@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=c7cdf6fe"></script>
+    <script src="../../_static/documentation_options.js?v=63b572e7"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.16" />
+  <meta name="docsearch:version" content="0.0.17" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1004,7 +1004,10 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">c</span> <span class="ow">in</span> <span class="n">_SHELL_META</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">tok</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"argument </span><span class="si">{</span><span class="n">tok</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> carries shell characters"</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">positional_pattern</span><span class="p">,</span> <span class="n">tok</span><span class="p">):</span>
-            <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"argument </span><span class="si">{</span><span class="n">tok</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> is not an allowed name"</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
+            <span class="n">expected</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">" (expected </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">arg</span><span class="si">}</span><span class="s2">, one this profile allows)"</span> <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">arg</span> <span class="k">else</span> <span class="s2">""</span>
+            <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span>
+                <span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"argument </span><span class="si">{</span><span class="n">tok</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> is not an allowed name</span><span class="si">{</span><span class="n">expected</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">rule</span>
+            <span class="p">)</span>
         <span class="n">positional</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">tok</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">rule</span><span class="o">.</span><span class="n">min_positional</span> <span class="o">&lt;=</span> <span class="nb">len</span><span class="p">(</span><span class="n">positional</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">rule</span><span class="o">.</span><span class="n">max_positional</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span>
