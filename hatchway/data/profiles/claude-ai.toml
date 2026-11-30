@@ -14,8 +14,8 @@ name = "claude-ai"
 instructions = """
 Tools into the owner's own machines: their Claude Code sessions, their open loops, their \
 GitHub repositories, and a handoff inbox shared with Claude Code. Often used by voice, so \
-call one tool at a time, start with the overview tools (session_triage, repo_overview, \
-list_issues, read_handoffs) and only then read in depth (read_repo_file, read_issue, \
+call one tool at a time, start with the overview tools (session_triage, questions, \
+repo_overview, list_issues, read_handoffs) and only then read in depth (read_repo_file, read_issue, \
 session_turns). Long answers come in pages: the answer says which offset to ask for next. \
 Summarise what comes back in a few spoken sentences unless asked for detail. A \
 'refused:' answer means the request is outside what this connector allows; say so, do \
@@ -135,6 +135,14 @@ argv = ["crowsnest", "ledger"]
 max_positional = 1
 arg = "a ledger's name; empty lists every ledger with its age"
 help = "A session's ledger: what it did and decided, written by the session itself."
+
+[[rule]]
+match = ["crowsnest", "questions"]
+tool = "questions"
+# --unread: only the answers probably unread, and only their short forms (the question's
+# and the answer's gists), never the reply; --json, which carries the reply, stays out.
+argv = ["crowsnest", "questions", "--all-homes", "--unread"]
+help = "What the owner asked sessions and has probably not read the answer to (nothing typed after it, not marked Seen, Later or Done), newest first: when, the session, the question and the answer in a few words each. Never the reply itself: session_turns reads that."
 
 # --- open loops (openloops) ------------------------------------------------------------
 

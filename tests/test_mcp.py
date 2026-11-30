@@ -394,6 +394,31 @@ def test_held_intents_is_read_only_takes_nothing_and_routes_with_intents():
     assert run("crowsnest intent held").out == "one"
 
 
+def test_questions_gives_only_unread_short_forms_and_refuses_every_other_flag():
+    from hatchway.config import load_profile
+    from hatchway.mcp import tool_name
+    from hatchway.policy import decide
+
+    p = load_profile("claude-ai")
+    d = decide("crowsnest questions", p, flags_present=set())
+    assert d.allowed
+    assert d.argv == ("crowsnest", "questions", "--all-homes", "--unread")
+    # --json would carry the whole reply; nothing else widens or narrows the view
+    for bad in (
+        "crowsnest questions --json",
+        "crowsnest questions -j",
+        "crowsnest questions --unanswered",
+        "crowsnest questions -u",
+        "crowsnest questions --home /tmp",
+        "crowsnest questions --all-homes",
+        "crowsnest questions --unread",
+        "crowsnest questions alpha",
+    ):
+        assert not decide(bad, p, flags_present=set()).allowed, bad
+    assert "questions" in p.instructions.split("and only then")[0]
+    assert "questions" in {tool_name(r) for r in p.rules}
+
+
 def test_issue_writes_are_gated_narrowed_and_read_their_text_from_stdin(tmp_path):
     from hatchway.config import load_profile
     from hatchway.policy import decide
