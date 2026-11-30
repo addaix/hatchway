@@ -29,7 +29,7 @@ and give its link. An intent id is a receipt for intent_status, not an answer: s
 was queued and for whom, never just the id. \
 create_issue and comment_issue write to GitHub: read the title and text back first; a \
 'needs_approval' or 'held' answer means the publication check kept it for the owner, so \
-say so and do not reword it to get past the check. message_session queues a message for one session (read it back first). It waits for the owner's yes, normally one tap on Approve after a push to their phone, so say so and follow it with intent_status; held_intents lists every message still waiting. add_reminder sets a reminder for the owner at a time they said (read back the line it prints); list_reminders, close_reminder and snooze_reminder manage them. The pile is the owner's capture list (pile_list): to go through it, read the count, then put ONE item at a time to the owner as one sentence with where you propose it goes, and act only on their yes to that item (pile_plan, then run its steps); five items at most per sitting. request_work asks for a job on one issue; it starts nothing: say that the owner confirms \
+say so and do not reword it to get past the check. message_session queues a message for one session (read it back first). It waits for the owner's yes, normally one tap on Approve after a push to their phone, so say so and follow it with intent_status, whose line gives the address of the page where the owner taps (say it when asked where to approve); held_intents lists every message still waiting, and withdraw_intent takes one back before the tap (read back which one first). add_reminder sets a reminder for the owner at a time they said (read back the line it prints); list_reminders, close_reminder and snooze_reminder manage them. The pile is the owner's capture list (pile_list): to go through it, read the count, then put ONE item at a time to the owner as one sentence with where you propose it goes, and act only on their yes to that item (pile_plan, then run its steps); five items at most per sitting. request_work asks for a job on one issue; it starts nothing: say that the owner confirms \
 it on their desk with Face ID or Touch ID, and use work_status to say what became of it. It \
 answers with one line for Claude Code: show that line to the owner exactly as given, on \
 its own, ready to copy, and tell them to paste it into a Claude Code session.
@@ -490,7 +490,19 @@ min_positional = 1
 max_positional = 1
 positional_pattern = "[A-Za-z0-9][A-Za-z0-9_.-]{0,63}(?:@[A-Za-z0-9_-]{1,32})?"
 arg = "the session's name, as session_roster shows it"
-help = "Send a message to one Claude Code session (text: what to do, e.g. 'work on X', 'stop', 'reply with your status'). It waits for the owner's yes: where approval is set up, a push reaches their phone and they tap Approve or Decline on the crowsnest page (unanswered, it expires); elsewhere the lookout (the watching session) holds it until they answer at the desk. Name the session the work belongs to, or 'lookout' for new work. Queued, not instant: the answer is an intent id, a receipt; use intent_status a few minutes later ('waiting for your yes' means it is held, 'delivered to <name>' that it went), and held_intents for all that still wait."
+help = "Send a message to one Claude Code session (text: what to do, e.g. 'work on X', 'stop', 'reply with your status'). It waits for the owner's yes: a push reaches their phone and they tap Approve or Decline on the crowsnest page (unanswered, it expires after 12 hours, never sent). Name the session the work belongs to, or 'lookout' for new work (once approved it goes to the one lookout session, which dispatches it). Queued, not instant: the answer is an intent id, a receipt; use intent_status a few minutes later ('waiting for your yes: open <address> ...' means it is held, 'delivered to <name>' that it went, then the session's own answer), held_intents for all that still wait, and withdraw_intent to take one back before the tap."
+
+[[rule]]
+match = ["crowsnest", "intent", "withdraw"]
+tool = "withdraw_intent"
+class = "session_message"
+param = "intent"
+argv = ["crowsnest", "intent", "withdraw", "--source", "claude-ai"]
+min_positional = 1
+max_positional = 1
+positional_pattern = "[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}|key-[0-9a-f]{32}"
+arg = "the intent's id, as message_session or held_intents gave it"
+help = "Take back a message sent with message_session that is still waiting (queued, or held for the owner's tap): it is then never delivered. Only messages sent from here can be withdrawn, and none already delivered. Takes effect at the courier's next tick (about a minute); intent_status then says 'withdrawn by its sender'."
 
 # --- work requests: a job on an issue, confirmed by the owner in person ----------------
 
