@@ -381,3 +381,27 @@ def test_claude_ai_pile_tools_reach_only_the_pile_and_never_close_silently():
         flags_present=on,
     )
     assert cap.allowed and cap.stdin == "- the owner's words" and "pile" in cap.argv
+
+
+def test_a_refused_name_says_the_expected_form():
+    """A refused positional names the form the rule expects, so a client can correct it."""
+    rule = {
+        "match": ["correspond", "send", "issue"],
+        "class": "issue_write",
+        "argv": ["correspond", "send", "--require-check"],
+        "min_positional": 1,
+        "max_positional": 1,
+        "positional_pattern": "github:octo/app",
+        "arg": "github:OWNER/REPO",
+    }
+    profile = Profile.from_dict({"rule": [rule]})
+    d = decide("correspond send issue help", profile, flags_present=frozenset({"issue_write"}))
+    assert not d.allowed
+    assert "expected github:OWNER/REPO" in d.reason
+    d = decide(
+        "correspond send issue github:octo/app",
+        profile,
+        flags_present=frozenset({"issue_write"}),
+    )
+    assert d.allowed, d.reason
+    assert d.argv[:3] == ("correspond", "send", "--require-check")
