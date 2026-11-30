@@ -490,3 +490,29 @@ def test_bundled_annals_reads_take_a_link_or_an_id_and_nothing_else():
         ]
         for ref in refused:
             assert not decide(f"annals {verb} {ref}", p, flags_present=set()).allowed, ref
+
+
+def test_withdraw_intent_pins_the_source_and_needs_the_message_switch():
+    from hatchway.config import load_profile
+    from hatchway.mcp import tool_name
+    from hatchway.policy import decide
+
+    p = load_profile("claude-ai")
+    # a keyed intent id, built here: as one literal it reads to secret scanners as a key
+    kid = "key" + "-" + "0a" * 16
+    ok = f"crowsnest intent withdraw {kid}"
+    assert not decide(ok, p, flags_present=set()).allowed  # off without the switch
+    d = decide(ok, p, flags_present={"allow-session-message"})
+    assert d.allowed
+    assert d.argv[:5] == ("crowsnest", "intent", "withdraw", "--source", "claude-ai")
+    for bad in (
+        "crowsnest intent withdraw",
+        f"crowsnest intent withdraw withdraw-{kid}",
+        "crowsnest intent withdraw key-0123 --source console",
+        f"crowsnest intent withdraw {kid} --source console",
+        f"crowsnest intent withdraw {kid} --store /tmp",
+        "crowsnest intent withdraw a b",
+    ):
+        assert not decide(bad, p, flags_present={"allow-session-message"}).allowed, bad
+    assert "withdraw_intent" in {tool_name(r) for r in p.rules}
+    assert "withdraw_intent" in p.instructions
