@@ -2,18 +2,18 @@
 
 # About this build
 
-This documentation was built on **2026-11-30 11:20 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/a2633751782d687568ca41670a0e6f2cd6f5083f"><code>a263375</code></a> on branch <code>main</code>, for **hatchway 0.0.17** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-11-30 11:39 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/2f3eef39527b70bfdb5fc1112ef42591cd18276b"><code>2f3eef3</code></a> on branch <code>main</code>, for **hatchway 0.0.18** (from <code>pyproject.toml</code>).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.17) is behind the latest release on PyPI (0.0.18): `pip install hatchway` gives newer code than these docs describe.
+- The documented version (0.0.18) is behind the latest release on PyPI (0.0.19): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                            |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/a2633751782d687568ca41670a0e6f2cd6f5083f"><code>a2633751782d687568ca41670a0e6f2cd6f5083f</code></a> |
+| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/2f3eef39527b70bfdb5fc1112ef42591cd18276b"><code>2f3eef39527b70bfdb5fc1112ef42591cd18276b</code></a> |
 | Branch              | <code>main</code>                                                                                                                                          |
 | Tags at this commit | none                                                                                                                                                       |
 | Working tree        | clean                                                                                                                                                      |
@@ -24,9 +24,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>thorwhalen/hatchway</code>                                                           |
-| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/46408154694">46408154694</a>  |
+| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/46411083386">46411083386</a>  |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>a2633751782d687568ca41670a0e6f2cd6f5083f</code> (in the history of the built commit) |
+| Event commit | <code>2f3eef39527b70bfdb5fc1112ef42591cd18276b</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -51,13 +51,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.18/">0.0.18</a>, newer than the documented version (0.0.17).
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.19/">0.0.19</a>, newer than the documented version (0.0.18).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/hatchway && cd hatchway
-git checkout a2633751782d687568ca41670a0e6f2cd6f5083f
+git checkout 2f3eef39527b70bfdb5fc1112ef42591cd18276b
 pip install "epythet==0.2.25"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
