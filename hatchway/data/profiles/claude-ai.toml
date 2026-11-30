@@ -500,13 +500,15 @@ arg = "the request id request_work gave"
 help = "What became of a work request: queued, started, declined, refused or expired."
 
 # --- issue writes: open an issue or comment, through the publication check ----------------
+# `--require-check` (correspond >= 0.0.57) stops a write when the machine's correspond config
+# names no before_send check, instead of posting it unchecked.
 
 [[rule]]
 match = ["correspond", "send", "issue"]
 tool = "create_issue"
 class = "issue_write"
 param = "repo"
-argv = ["correspond", "send"]
+argv = ["correspond", "send", "--require-check"]
 value_flags = [
   { names = ["--title", "-t"], free = true },
   { names = ["--text"], free = true },
@@ -528,7 +530,7 @@ match = ["correspond", "send", "comment"]
 tool = "comment_issue"
 class = "issue_write"
 param = "issue"
-argv = ["correspond", "send"]
+argv = ["correspond", "send", "--require-check"]
 value_flags = [
   { names = ["--text"], free = true },
   { names = ["--idempotency-key"], pattern = "[A-Za-z0-9_.-]{1,64}" },

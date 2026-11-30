@@ -273,7 +273,10 @@ def decide(
         if any(c in _SHELL_META for c in tok):
             return _refuse(request, f"argument {tok[:40]!r} carries shell characters", rule)
         if not re.fullmatch(rule.positional_pattern, tok):
-            return _refuse(request, f"argument {tok[:40]!r} is not an allowed name", rule)
+            expected = f" (expected {rule.arg}, one this profile allows)" if rule.arg else ""
+            return _refuse(
+                request, f"argument {tok[:40]!r} is not an allowed name{expected}", rule
+            )
         positional.append(tok)
     if not rule.min_positional <= len(positional) <= rule.max_positional:
         return _refuse(
