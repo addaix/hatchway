@@ -29,7 +29,7 @@ and give its link. An intent id is a receipt for intent_status, not an answer: s
 was queued and for whom, never just the id. \
 create_issue and comment_issue write to GitHub: read the title and text back first; a \
 'needs_approval' or 'held' answer means the publication check kept it for the owner, so \
-say so and do not reword it to get past the check. message_session queues a message for one session (read it back first); the lookout reads it first, answers a status question itself and holds anything that starts work until the owner says yes at the desk, so say so and follow it with intent_status a few minutes later. add_reminder sets a reminder for the owner at a time they said (read back the line it prints); list_reminders, close_reminder and snooze_reminder manage them. The pile is the owner's capture list (pile_list): to go through it, read the count, then put ONE item at a time to the owner as one sentence with where you propose it goes, and act only on their yes to that item (pile_plan, then run its steps); five items at most per sitting. request_work asks for a job on one issue; it starts nothing: say that the owner confirms \
+say so and do not reword it to get past the check. message_session queues a message for one session (read it back first). It waits for the owner's yes, normally one tap on Approve after a push to their phone, so say so and follow it with intent_status; held_intents lists every message still waiting. add_reminder sets a reminder for the owner at a time they said (read back the line it prints); list_reminders, close_reminder and snooze_reminder manage them. The pile is the owner's capture list (pile_list): to go through it, read the count, then put ONE item at a time to the owner as one sentence with where you propose it goes, and act only on their yes to that item (pile_plan, then run its steps); five items at most per sitting. request_work asks for a job on one issue; it starts nothing: say that the owner confirms \
 it on their desk with Face ID or Touch ID, and use work_status to say what became of it. It \
 answers with one line for Claude Code: show that line to the owner exactly as given, on \
 its own, ready to copy, and tell them to paste it into a Claude Code session.
@@ -462,6 +462,12 @@ arg = "the intent's id"
 help = "Whether a message queued for a session was picked up: queued, handed, done or failed, with its one-line answer."
 
 [[rule]]
+match = ["crowsnest", "intent", "held"]
+tool = "held_intents"
+argv = ["crowsnest", "intent", "held"]
+help = "The messages from here still waiting for the owner's yes (Approve or Decline on the crowsnest page), newest first: id, time, target session, kind, source and the start of the text; 'no held intents' when none wait."
+
+[[rule]]
 match = ["crowsnest", "intent", "put"]
 tool = "message_session"
 class = "session_message"
@@ -476,7 +482,7 @@ min_positional = 1
 max_positional = 1
 positional_pattern = "[A-Za-z0-9][A-Za-z0-9_.-]{0,63}(?:@[A-Za-z0-9_-]{1,32})?"
 arg = "the session's name, as session_roster shows it"
-help = "Send a message to one Claude Code session (text: what to do, e.g. 'work on X', 'stop', 'reply with your status'). The lookout (the watching session) reads every message from here first: it answers a status question itself, and holds anything that starts or changes work until the owner says yes at the desk. Name the session the work belongs to, or 'lookout' for new work. Queued, not instant: the answer is an intent id; use intent_status a few minutes later ('handed to <name>, the watching session' means the lookout has it; its answer says whether it is held for the owner's yes)."
+help = "Send a message to one Claude Code session (text: what to do, e.g. 'work on X', 'stop', 'reply with your status'). It waits for the owner's yes: where approval is set up, a push reaches their phone and they tap Approve or Decline on the crowsnest page (unanswered, it expires); elsewhere the lookout (the watching session) holds it until they answer at the desk. Name the session the work belongs to, or 'lookout' for new work. Queued, not instant: the answer is an intent id, a receipt; use intent_status a few minutes later ('waiting for your yes' means it is held, 'delivered to <name>' that it went), and held_intents for all that still wait."
 
 # --- work requests: a job on an issue, confirmed by the owner in person ----------------
 

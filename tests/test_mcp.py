@@ -374,6 +374,26 @@ def test_intent_status_is_read_only_and_routed_alone():
     assert run(ok).out == "one" and run("crowsnest roster").out == "[a] a\n[b] b\n"
 
 
+def test_held_intents_is_read_only_takes_nothing_and_routes_with_intents():
+    from hatchway.config import load_profile
+    from hatchway.mcp import routed_runner
+    from hatchway.policy import decide
+
+    p = load_profile("claude-ai")
+    d = decide("crowsnest intent held", p, flags_present=set())
+    assert d.allowed and d.argv == ("crowsnest", "intent", "held")
+    for bad in (
+        "crowsnest intent held x",
+        "crowsnest intent held --store /tmp",
+        "crowsnest intent held --json",
+    ):
+        assert not decide(bad, p, flags_present=set()).allowed, bad
+    run = routed_runner(
+        lambda r: Result(0, "server", ""), {"crowsnest intent": lambda r: Result(0, "one", "")}
+    )
+    assert run("crowsnest intent held").out == "one"
+
+
 def test_issue_writes_are_gated_narrowed_and_read_their_text_from_stdin(tmp_path):
     from hatchway.config import load_profile
     from hatchway.policy import decide
