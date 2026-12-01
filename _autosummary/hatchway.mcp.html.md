@@ -42,19 +42,20 @@ holding any of their credentials. Building the server needs `fastmcp`
 
 ### Functions
 
-| [`fan_out`](#hatchway.mcp.fan_out)(runners, \*[, label, is_down, ...])       | Ask every runner at once and merge their answers, each part labelled with its name.       |
-|----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------|
-| [`local_runner`](#hatchway.mcp.local_runner)(\*[, agent, profile, timeout, ...])  | Run each request through `hatchway gate` on this machine, as this user.                   |
-| [`mk_server`](#hatchway.mcp.mk_server)([profile, runner, settings, ...])       | A `FastMCP` server over `profile`'s rules.                                                |
-| [`mk_tool`](#hatchway.mcp.mk_tool)(rule, \*, runner[, max_chars])            | One callable for `rule`, with a real signature, so any MCP host can type it.              |
-| [`mk_tools`](#hatchway.mcp.mk_tools)(profile, \*, runner[, classes, ...])     | The tools for every rule of `profile` in one of `classes`, in profile order.              |
-| [`routed_runner`](#hatchway.mcp.routed_runner)(default, routes)                    | Send a request to the runner of the longest leading words it matches in `routes`.         |
-| [`ssh_runner`](#hatchway.mcp.ssh_runner)(destination, \*[, identity, ssh, ...]) | Send each request over SSH to `destination`, whose key's forced command is the gate.      |
-| [`tag_lines`](#hatchway.mcp.tag_lines)(name, text)                             | Every non-blank line of `text` prefixed with `[name]`, so merged rows say whose they are. |
-| [`tagged`](#hatchway.mcp.tagged)(tag, instructions, tools)                  | `instructions` and `tools` marked with the connector's name `tag`.                        |
-| [`tool_name`](#hatchway.mcp.tool_name)(rule)                                   | The MCP name of a rule: its `tool` key, else its words joined by underscores.             |
-| [`unreachable`](#hatchway.mcp.unreachable)(result)                               | Whether `result` is ssh failing to connect, as opposed to the far side answering.         |
-| [`with_fallback`](#hatchway.mcp.with_fallback)(primary, fallback, \*[, note, ...]) | `primary`, unless it could not be reached; then `fallback`, with `note` first.            |
+| [`annotations_of`](#hatchway.mcp.annotations_of)(tool, profile)                     | The MCP annotations a client sees for `tool`: `readOnlyHint` for a rule of class `read`, and for any other class `destructiveHint` from that class's `destructive` key (default true, as MCP assumes for a tool that is not read-only).   |
+|----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`fan_out`](#hatchway.mcp.fan_out)(runners, \*[, label, is_down, ...])       | Ask every runner at once and merge their answers, each part labelled with its name.                                                                                                                                                       |
+| [`local_runner`](#hatchway.mcp.local_runner)(\*[, agent, profile, timeout, ...])  | Run each request through `hatchway gate` on this machine, as this user.                                                                                                                                                                   |
+| [`mk_server`](#hatchway.mcp.mk_server)([profile, runner, settings, ...])       | A `FastMCP` server over `profile`'s rules.                                                                                                                                                                                                |
+| [`mk_tool`](#hatchway.mcp.mk_tool)(rule, \*, runner[, max_chars])            | One callable for `rule`, with a real signature, so any MCP host can type it.                                                                                                                                                              |
+| [`mk_tools`](#hatchway.mcp.mk_tools)(profile, \*, runner[, classes, ...])     | The tools for every rule of `profile` in one of `classes`, in profile order.                                                                                                                                                              |
+| [`routed_runner`](#hatchway.mcp.routed_runner)(default, routes)                    | Send a request to the runner of the longest leading words it matches in `routes`.                                                                                                                                                         |
+| [`ssh_runner`](#hatchway.mcp.ssh_runner)(destination, \*[, identity, ssh, ...]) | Send each request over SSH to `destination`, whose key's forced command is the gate.                                                                                                                                                      |
+| [`tag_lines`](#hatchway.mcp.tag_lines)(name, text)                             | Every non-blank line of `text` prefixed with `[name]`, so merged rows say whose they are.                                                                                                                                                 |
+| [`tagged`](#hatchway.mcp.tagged)(tag, instructions, tools)                  | `instructions` and `tools` marked with the connector's name `tag`.                                                                                                                                                                        |
+| [`tool_name`](#hatchway.mcp.tool_name)(rule)                                   | The MCP name of a rule: its `tool` key, else its words joined by underscores.                                                                                                                                                             |
+| [`unreachable`](#hatchway.mcp.unreachable)(result)                               | Whether `result` is ssh failing to connect, as opposed to the far side answering.                                                                                                                                                         |
+| [`with_fallback`](#hatchway.mcp.with_fallback)(primary, fallback, \*[, note, ...]) | `primary`, unless it could not be reached; then `fallback`, with `note` first.                                                                                                                                                            |
 
 ### Classes
 
@@ -97,6 +98,19 @@ the gate’s exit statuses a runner may see
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 What came back from the gate: its exit status, standard output and error.
+
+### hatchway.mcp.annotations_of(tool, profile)
+
+The MCP annotations a client sees for `tool`: `readOnlyHint` for a rule of
+class `read`, and for any other class `destructiveHint` from that class’s
+`destructive` key (default true, as MCP assumes for a tool that is not read-only).
+
+A client such as claude.ai asks its person before calling a destructive-looking tool,
+so a class that only adds (a note, a reminder, an issue held by a publication check)
+says `destructive = false`, and the person is asked only for what deserves it.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
 ### hatchway.mcp.fan_out(runners, \*, label=<function tag_lines>, is_down=<function unreachable>, deadline=25.0, ttl=30.0, clock=<built-in function monotonic>)
 

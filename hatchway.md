@@ -1,4 +1,4 @@
-> built 2026-11-30 18:27 UTC from 51bc3a4 (main) · hatchway 0.0.20. Details: build_info.json
+> built 2026-12-01 16:19 UTC from ce6b0cd (main) · hatchway 0.0.21. Details: build_info.json
 
 # index.html.md
 
@@ -523,19 +523,20 @@ holding any of their credentials. Building the server needs `fastmcp`
 
 ### Functions
 
-| [`fan_out`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.fan_out)(runners, \*[, label, is_down, ...])       | Ask every runner at once and merge their answers, each part labelled with its name.       |
-|----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------|
-| [`local_runner`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.local_runner)(\*[, agent, profile, timeout, ...])  | Run each request through `hatchway gate` on this machine, as this user.                   |
-| [`mk_server`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mk_server)([profile, runner, settings, ...])       | A `FastMCP` server over `profile`'s rules.                                                |
-| [`mk_tool`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mk_tool)(rule, \*, runner[, max_chars])            | One callable for `rule`, with a real signature, so any MCP host can type it.              |
-| [`mk_tools`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mk_tools)(profile, \*, runner[, classes, ...])     | The tools for every rule of `profile` in one of `classes`, in profile order.              |
-| [`routed_runner`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.routed_runner)(default, routes)                    | Send a request to the runner of the longest leading words it matches in `routes`.         |
-| [`ssh_runner`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.ssh_runner)(destination, \*[, identity, ssh, ...]) | Send each request over SSH to `destination`, whose key's forced command is the gate.      |
-| [`tag_lines`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.tag_lines)(name, text)                             | Every non-blank line of `text` prefixed with `[name]`, so merged rows say whose they are. |
-| [`tagged`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.tagged)(tag, instructions, tools)                  | `instructions` and `tools` marked with the connector's name `tag`.                        |
-| [`tool_name`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.tool_name)(rule)                                   | The MCP name of a rule: its `tool` key, else its words joined by underscores.             |
-| [`unreachable`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.unreachable)(result)                               | Whether `result` is ssh failing to connect, as opposed to the far side answering.         |
-| [`with_fallback`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.with_fallback)(primary, fallback, \*[, note, ...]) | `primary`, unless it could not be reached; then `fallback`, with `note` first.            |
+| [`annotations_of`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.annotations_of)(tool, profile)                     | The MCP annotations a client sees for `tool`: `readOnlyHint` for a rule of class `read`, and for any other class `destructiveHint` from that class's `destructive` key (default true, as MCP assumes for a tool that is not read-only).   |
+|----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`fan_out`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.fan_out)(runners, \*[, label, is_down, ...])       | Ask every runner at once and merge their answers, each part labelled with its name.                                                                                                                                                       |
+| [`local_runner`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.local_runner)(\*[, agent, profile, timeout, ...])  | Run each request through `hatchway gate` on this machine, as this user.                                                                                                                                                                   |
+| [`mk_server`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mk_server)([profile, runner, settings, ...])       | A `FastMCP` server over `profile`'s rules.                                                                                                                                                                                                |
+| [`mk_tool`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mk_tool)(rule, \*, runner[, max_chars])            | One callable for `rule`, with a real signature, so any MCP host can type it.                                                                                                                                                              |
+| [`mk_tools`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mk_tools)(profile, \*, runner[, classes, ...])     | The tools for every rule of `profile` in one of `classes`, in profile order.                                                                                                                                                              |
+| [`routed_runner`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.routed_runner)(default, routes)                    | Send a request to the runner of the longest leading words it matches in `routes`.                                                                                                                                                         |
+| [`ssh_runner`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.ssh_runner)(destination, \*[, identity, ssh, ...]) | Send each request over SSH to `destination`, whose key's forced command is the gate.                                                                                                                                                      |
+| [`tag_lines`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.tag_lines)(name, text)                             | Every non-blank line of `text` prefixed with `[name]`, so merged rows say whose they are.                                                                                                                                                 |
+| [`tagged`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.tagged)(tag, instructions, tools)                  | `instructions` and `tools` marked with the connector's name `tag`.                                                                                                                                                                        |
+| [`tool_name`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.tool_name)(rule)                                   | The MCP name of a rule: its `tool` key, else its words joined by underscores.                                                                                                                                                             |
+| [`unreachable`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.unreachable)(result)                               | Whether `result` is ssh failing to connect, as opposed to the far side answering.                                                                                                                                                         |
+| [`with_fallback`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.with_fallback)(primary, fallback, \*[, note, ...]) | `primary`, unless it could not be reached; then `fallback`, with `note` first.                                                                                                                                                            |
 
 ### Classes
 
@@ -578,6 +579,19 @@ the gate’s exit statuses a runner may see
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 What came back from the gate: its exit status, standard output and error.
+
+### hatchway.mcp.annotations_of(tool, profile)
+
+The MCP annotations a client sees for `tool`: `readOnlyHint` for a rule of
+class `read`, and for any other class `destructiveHint` from that class’s
+`destructive` key (default true, as MCP assumes for a tool that is not read-only).
+
+A client such as claude.ai asks its person before calling a destructive-looking tool,
+so a class that only adds (a note, a reminder, an issue held by a publication check)
+says `destructive = false`, and the person is asked only for what deserves it.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
 ### hatchway.mcp.fan_out(runners, \*, label=<function tag_lines>, is_down=<function unreachable>, deadline=25.0, ttl=30.0, clock=<built-in function monotonic>)
 
@@ -854,16 +868,18 @@ One line per rule, for the `help` answer an agent gets.
 
 # About this build
 
-This documentation was built on **2026-11-30 18:27 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/51bc3a4a24bb56dd5e8cab96e21610c8ac902f85"><code>51bc3a4</code></a> on branch <code>main</code>, for **hatchway 0.0.20** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-01 16:19 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/ce6b0cdacbe8cd3c0ec3abc2e2894206f20a5fa9"><code>ce6b0cd</code></a> on branch <code>main</code>, for **hatchway 0.0.21** (from <code>pyproject.toml</code>).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.21) is behind the latest release on PyPI (0.0.22): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                            |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/51bc3a4a24bb56dd5e8cab96e21610c8ac902f85"><code>51bc3a4a24bb56dd5e8cab96e21610c8ac902f85</code></a> |
+| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/ce6b0cdacbe8cd3c0ec3abc2e2894206f20a5fa9"><code>ce6b0cdacbe8cd3c0ec3abc2e2894206f20a5fa9</code></a> |
 | Branch              | <code>main</code>                                                                                                                                          |
 | Tags at this commit | none                                                                                                                                                       |
 | Working tree        | clean                                                                                                                                                      |
@@ -874,9 +890,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>thorwhalen/hatchway</code>                                                           |
-| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/46484168888">46484168888</a>  |
+| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/46689393680">46689393680</a>  |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>51bc3a4a24bb56dd5e8cab96e21610c8ac902f85</code> (in the history of the built commit) |
+| Event commit | <code>ce6b0cdacbe8cd3c0ec3abc2e2894206f20a5fa9</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -901,13 +917,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.20/">0.0.20</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.22/">0.0.22</a>, newer than the documented version (0.0.21).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/hatchway && cd hatchway
-git checkout 51bc3a4a24bb56dd5e8cab96e21610c8ac902f85
+git checkout ce6b0cdacbe8cd3c0ec3abc2e2894206f20a5fa9
 pip install "epythet==0.2.25"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=056c92e6"></script>
+    <script src="../../_static/documentation_options.js?v=a11416ff"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.20" />
+  <meta name="docsearch:version" content="0.0.21" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1257,7 +1257,7 @@ window.runMermaid = runMermaid;</script>
         <span class="o">**</span><span class="n">server_kwargs</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="k">for</span> <span class="n">tool</span> <span class="ow">in</span> <span class="n">tools</span><span class="p">:</span>
-        <span class="n">server</span><span class="o">.</span><span class="n">tool</span><span class="p">(</span><span class="n">tool</span><span class="p">,</span> <span class="n">annotations</span><span class="o">=</span><span class="p">{</span><span class="s2">"readOnlyHint"</span><span class="p">:</span> <span class="n">_read_only</span><span class="p">(</span><span class="n">tool</span><span class="p">,</span> <span class="n">profile</span><span class="p">)})</span>
+        <span class="n">server</span><span class="o">.</span><span class="n">tool</span><span class="p">(</span><span class="n">tool</span><span class="p">,</span> <span class="n">annotations</span><span class="o">=</span><span class="n">annotations_of</span><span class="p">(</span><span class="n">tool</span><span class="p">,</span> <span class="n">profile</span><span class="p">))</span>
     <span class="k">return</span> <span class="n">server</span></div>
 
 
@@ -1293,9 +1293,23 @@ window.runMermaid = runMermaid;</script>
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_read_only</span><span class="p">(</span><span class="n">tool</span><span class="p">:</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<div class="viewcode-block" id="annotations_of">
+<a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.annotations_of">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">annotations_of</span><span class="p">(</span><span class="n">tool</span><span class="p">:</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The MCP annotations a client sees for ``tool``: ``readOnlyHint`` for a rule of</span>
+<span class="sd">    class ``read``, and for any other class ``destructiveHint`` from that class's</span>
+<span class="sd">    ``destructive`` key (default true, as MCP assumes for a tool that is not read-only).</span>
+
+<span class="sd">    A client such as claude.ai asks its person before calling a destructive-looking tool,</span>
+<span class="sd">    so a class that only adds (a note, a reminder, an issue held by a publication check)</span>
+<span class="sd">    says ``destructive = false``, and the person is asked only for what deserves it.</span>
+<span class="sd">    """</span>
     <span class="n">rule</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">profile</span><span class="o">.</span><span class="n">rules</span> <span class="k">if</span> <span class="n">tool_name</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="o">==</span> <span class="n">tool</span><span class="o">.</span><span class="vm">__name__</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">rule</span><span class="o">.</span><span class="n">klass</span> <span class="o">==</span> <span class="s2">"read"</span>
+    <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">klass</span> <span class="o">==</span> <span class="s2">"read"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"readOnlyHint"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}</span>
+    <span class="n">destructive</span> <span class="o">=</span> <span class="n">profile</span><span class="o">.</span><span class="n">classes</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"destructive"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"readOnlyHint"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"destructiveHint"</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="n">destructive</span><span class="p">)}</span></div>
+
 </pre></div>
 
                 </article>
