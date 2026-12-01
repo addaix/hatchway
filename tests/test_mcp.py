@@ -516,3 +516,19 @@ def test_withdraw_intent_pins_the_source_and_needs_the_message_switch():
         assert not decide(bad, p, flags_present={"allow-session-message"}).allowed, bad
     assert "withdraw_intent" in {tool_name(r) for r in p.rules}
     assert "withdraw_intent" in p.instructions
+
+
+def test_only_the_message_tool_looks_destructive_to_the_client():
+    from hatchway.config import load_profile
+    from hatchway.mcp import annotations_of, mk_tools
+
+    p = load_profile("claude-ai")
+    every = {k for k in p.classes} | {r.klass for r in p.rules}
+    made = mk_tools(p, runner=lambda r: Result(0, "", ""), classes=every)
+    tools = {t.__name__: t for t in made}
+    seen = {name: annotations_of(t, p) for name, t in tools.items()}
+    assert seen["message_session"] == {"readOnlyHint": False, "destructiveHint": True}
+    assert seen["withdraw_intent"]["destructiveHint"] is True  # same class
+    assert seen["post_handoff"] == {"readOnlyHint": False, "destructiveHint": False}
+    assert seen["create_issue"]["destructiveHint"] is False
+    assert seen["session_roster"] == {"readOnlyHint": True}
