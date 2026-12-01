@@ -508,7 +508,7 @@ def mk_server(
         **server_kwargs,
     )
     for tool in tools:
-        server.tool(tool, annotations={"readOnlyHint": _read_only(tool, profile)})
+        server.tool(tool, annotations=annotations_of(tool, profile))
     return server
 
 
@@ -540,6 +540,17 @@ def tagged(
     return (f"{instructions.rstrip()}\n{hint}" if instructions else hint), list(tools)
 
 
-def _read_only(tool: Callable, profile: Profile) -> bool:
+def annotations_of(tool: Callable, profile: Profile) -> dict:
+    """The MCP annotations a client sees for ``tool``: ``readOnlyHint`` for a rule of
+    class ``read``, and for any other class ``destructiveHint`` from that class's
+    ``destructive`` key (default true, as MCP assumes for a tool that is not read-only).
+
+    A client such as claude.ai asks its person before calling a destructive-looking tool,
+    so a class that only adds (a note, a reminder, an issue held by a publication check)
+    says ``destructive = false``, and the person is asked only for what deserves it.
+    """
     rule = next(r for r in profile.rules if tool_name(r) == tool.__name__)
-    return rule.klass == "read"
+    if rule.klass == "read":
+        return {"readOnlyHint": True}
+    destructive = profile.classes.get(rule.klass, {}).get("destructive", True)
+    return {"readOnlyHint": False, "destructiveHint": bool(destructive)}

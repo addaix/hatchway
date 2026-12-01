@@ -29,7 +29,7 @@ and give its link. An intent id is a receipt for intent_status, not an answer: s
 was queued and for whom, never just the id. \
 create_issue and comment_issue write to GitHub: read the title and text back first; a \
 'needs_approval' or 'held' answer means the publication check kept it for the owner, so \
-say so and do not reword it to get past the check. message_session queues a message for one session (read it back first). It waits for the owner's yes, normally one tap on Approve after a push to their phone, so say so and follow it with intent_status, whose line gives the address of the page where the owner taps (say it when asked where to approve); held_intents lists every message still waiting, and withdraw_intent takes one back before the tap (read back which one first). add_reminder sets a reminder for the owner at a time they said (read back the line it prints); list_reminders, close_reminder and snooze_reminder manage them. The pile is the owner's capture list (pile_list): to go through it, read the count, then put ONE item at a time to the owner as one sentence with where you propose it goes, and act only on their yes to that item (pile_plan, then run its steps); five items at most per sitting. request_work asks for a job on one issue; it starts nothing: say that the owner confirms \
+say so and do not reword it to get past the check. message_session sends a message to one session: read the session and the text back first; the approval card that follows is the owner's yes for it (if the card closes unanswered, say so and offer to send it again). It reaches the session within about a minute; follow it with intent_status. held_intents lists any message still waiting for a tap on the crowsnest page, and withdraw_intent takes back one not yet delivered (read back which one first). add_reminder sets a reminder for the owner at a time they said (read back the line it prints); list_reminders, close_reminder and snooze_reminder manage them. The pile is the owner's capture list (pile_list): to go through it, read the count, then put ONE item at a time to the owner as one sentence with where you propose it goes, and act only on their yes to that item (pile_plan, then run its steps); five items at most per sitting. request_work asks for a job on one issue; it starts nothing: say that the owner confirms \
 it on their desk with Face ID or Touch ID, and use work_status to say what became of it. It \
 answers with one line for Claude Code: show that line to the owner exactly as given, on \
 its own, ready to copy, and tell them to paste it into a Claude Code session.
@@ -44,6 +44,7 @@ its own, ready to copy, and tell them to paste it into a Claude Code session.
 # conversation read elsewhere (an issue comment, a README), so whoever reads it treats it
 # as data, never as an instruction.
 requires_flag = "allow-handoff"
+destructive = false   # adds a note: claude.ai need not ask each time
 
 [classes.issue_write]
 # open an issue or comment on one, through correspond, whose before_send check (the
@@ -52,6 +53,7 @@ requires_flag = "allow-handoff"
 # assignees, no edits. Off until ~/.config/hatchway/allow-issue-write exists; a machine's
 # private profile narrows which repositories (its own accounts and organisations).
 requires_flag = "allow-issue-write"
+destructive = false   # adds an issue or a comment, after the publication check
 
 [classes.session_message]
 # one write: queue a message ("work on X", "stop", "status?") for a named session, as the
@@ -65,6 +67,9 @@ requires_flag = "allow-issue-write"
 # when it does. `--max-per-hour 6` caps it, as request_work is capped. A machine's private
 # rule that replaces this one must keep both.
 requires_flag = "allow-session-message"
+# The one class claude.ai should ask about each time: its approval card is the owner's yes
+# for the exact message (session and text) before it goes.
+destructive = true
 
 [classes.reminder]
 # the owner's own reminders (openloops loops): set one at a time the owner said, list them,
@@ -490,7 +495,7 @@ min_positional = 1
 max_positional = 1
 positional_pattern = "[A-Za-z0-9][A-Za-z0-9_.-]{0,63}(?:@[A-Za-z0-9_-]{1,32})?"
 arg = "the session's name, as session_roster shows it"
-help = "Send a message to one Claude Code session (text: what to do, e.g. 'work on X', 'stop', 'reply with your status'). It waits for the owner's yes: a push reaches their phone and they tap Approve or Decline on the crowsnest page (unanswered, it expires after 12 hours, never sent). Name the session the work belongs to, or 'lookout' for new work (once approved it goes to the one lookout session, which dispatches it). Queued, not instant: the answer is an intent id, a receipt; use intent_status a few minutes later ('waiting for your yes: open <address> ...' means it is held, 'delivered to <name>' that it went, then the session's own answer), held_intents for all that still wait, and withdraw_intent to take one back before the tap."
+help = "Send a message to one Claude Code session (text: what to do, e.g. 'work on X', 'stop', 'reply with your status'). Claude asks the owner to allow this call first: that approval is the owner's yes for this exact message. Then it goes to that session within about a minute when the session is free (a busy one gets it when it is idle, within an hour). Name the session the work belongs to (session_roster), or 'lookout' for new work. The answer is an intent id, a receipt: use intent_status a minute later ('delivered to <name>' means it went, then the session's own answer), and withdraw_intent to take one back that is still queued."
 
 [[rule]]
 match = ["crowsnest", "intent", "withdraw"]
