@@ -1,4 +1,4 @@
-> built 2026-12-02 15:08 UTC from 989c60e (main) · hatchway 0.0.22. Details: build_info.json
+> built 2026-12-02 17:34 UTC from c6c79f8 (main) · hatchway 0.0.23. Details: build_info.json
 
 # index.html.md
 
@@ -903,7 +903,7 @@ One line per rule, for the `help` answer an agent gets.
 
 # About this build
 
-This documentation was built on **2026-12-02 15:08 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/989c60e14f382bf92df41eb5d7e4d41cd4f687ca"><code>989c60e</code></a> on branch <code>main</code>, for **hatchway 0.0.22** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-02 17:34 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/c6c79f8725d730d200f641d36459f31d6663d545"><code>c6c79f8</code></a> on branch <code>main</code>, for **hatchway 0.0.23** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -912,7 +912,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                            |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/989c60e14f382bf92df41eb5d7e4d41cd4f687ca"><code>989c60e14f382bf92df41eb5d7e4d41cd4f687ca</code></a> |
+| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/c6c79f8725d730d200f641d36459f31d6663d545"><code>c6c79f8725d730d200f641d36459f31d6663d545</code></a> |
 | Branch              | <code>main</code>                                                                                                                                          |
 | Tags at this commit | none                                                                                                                                                       |
 | Working tree        | clean                                                                                                                                                      |
@@ -923,9 +923,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>thorwhalen/hatchway</code>                                                           |
-| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/46910622891">46910622891</a>  |
+| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/46933703646">46933703646</a>  |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>989c60e14f382bf92df41eb5d7e4d41cd4f687ca</code> (in the history of the built commit) |
+| Event commit | <code>c6c79f8725d730d200f641d36459f31d6663d545</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -950,13 +950,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.22/">0.0.22</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.23/">0.0.23</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/hatchway && cd hatchway
-git checkout 989c60e14f382bf92df41eb5d7e4d41cd4f687ca
+git checkout c6c79f8725d730d200f641d36459f31d6663d545
 pip install "epythet==0.2.25"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
