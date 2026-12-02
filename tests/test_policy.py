@@ -439,3 +439,42 @@ def test_a_refused_name_says_the_expected_form():
     )
     assert d.allowed, d.reason
     assert d.argv[:3] == ("correspond", "send", "--require-check")
+
+
+def test_claude_ai_listening_steers_the_player_and_nothing_else():
+    from hatchway.config import load_profile
+    from hatchway.policy import decide
+
+    p = load_profile("claude-ai")
+    for ok in (
+        "chantey audio-list",
+        "chantey audio-list --limit 8 --query 'interest rates' --source podpatch",
+        "chantey audio-play 2",
+        "chantey audio-play 'the second one'",
+        "chantey audio-play 'rates outlook' --from-start",
+        "chantey audio-pause",
+        "chantey audio-resume",
+        "chantey audio-next",
+        "chantey audio-previous",
+        "chantey audio-seek --by-s -30",
+        "chantey audio-seek --to-s 600",
+        "chantey audio-set-speed 1.5",
+        "chantey audio-set-speed 0.75",
+        "chantey audio-status",
+    ):
+        assert decide(ok, p, flags_present=set()).allowed, ok  # no flag: reversible steering
+    for bad in (
+        "chantey audio-list --limit 500",
+        "chantey audio-list --config /etc/passwd",
+        "chantey audio-play '--help'",
+        "chantey audio-play 'x; rm -rf ~'",
+        "chantey audio-play 2 3",
+        "chantey audio-next 2",
+        "chantey audio-skip next",
+        "chantey audio-seek --by-s 1e9",
+        "chantey audio-set-speed 9",
+        "chantey configure",
+        "chantey audio-pause --data-dir /tmp",
+        "chantey",
+    ):
+        assert not decide(bad, p, flags_present=set()).allowed, bad
