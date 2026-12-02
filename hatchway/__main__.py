@@ -70,6 +70,16 @@ def main(argv: list[str] | None = None) -> int:
     t = sub.add_parser("schedule", help="run the snapshot on a timer")
     t.add_argument("--every", type=int, default=300, help="seconds (default 300)")
     t.add_argument("--dry-run", action="store_true")
+    t.add_argument("--status", action="store_true", help="who schedules it, and its state")
+    t.add_argument(
+        "--no-whenthen",
+        action="store_true",
+        help="use launchd/systemd even when whenthen is there",
+    )
+    t.add_argument("--source", default="hatchway schedule", help="whenthen: who asked")
+    t.add_argument(
+        "--quote", default="", help="whenthen: the request, in the words it was made"
+    )
 
     k = sub.add_parser("install-skills", help="link the bundled skills into Claude homes")
     k.add_argument("--home", action="append", help="a Claude home; repeat for several")
@@ -196,9 +206,20 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
     if args.cmd == "schedule":
-        from hatchway.install import install_schedule
+        from hatchway.install import install_schedule, schedule_status
 
-        _print(install_schedule(every=args.every, dry_run=args.dry_run))
+        if args.status:
+            _print(schedule_status())
+            return 0
+        _print(
+            install_schedule(
+                every=args.every,
+                dry_run=args.dry_run,
+                use_whenthen=False if args.no_whenthen else None,
+                source=args.source,
+                quote=args.quote,
+            )
+        )
         return 0
     if args.cmd == "install-skills":
         from hatchway.install import install_skills
