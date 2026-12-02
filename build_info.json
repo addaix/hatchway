@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-02T17:34:21Z",
+  "built_at": "2026-12-02T19:31:47Z",
   "package": {
     "name": "hatchway",
-    "version": "0.0.23",
+    "version": "0.0.24",
     "display_name": "hatchway",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "c6c79f8725d730d200f641d36459f31d6663d545",
-    "short_commit": "c6c79f8",
+    "commit": "842aea0c61c6b406639c8dc5c42eacc7ddc81d86",
+    "short_commit": "842aea0",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/thorwhalen/hatchway",
-    "commit_url": "https://github.com/thorwhalen/hatchway/commit/c6c79f8725d730d200f641d36459f31d6663d545",
+    "commit_url": "https://github.com/thorwhalen/hatchway/commit/842aea0c61c6b406639c8dc5c42eacc7ddc81d86",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "thorwhalen/hatchway",
-    "sha": "c6c79f8725d730d200f641d36459f31d6663d545",
+    "sha": "842aea0c61c6b406639c8dc5c42eacc7ddc81d86",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "46933703646",
-    "run_url": "https://github.com/thorwhalen/hatchway/actions/runs/46933703646",
+    "run_id": "46952643362",
+    "run_url": "https://github.com/thorwhalen/hatchway/actions/runs/46952643362",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -60,11 +60,11 @@
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.23",
+    "latest": "0.0.24",
     "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/thorwhalen/hatchway && cd hatchway\ngit checkout c6c79f8725d730d200f641d36459f31d6663d545\npip install \"epythet==0.2.25\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/thorwhalen/hatchway && cd hatchway\ngit checkout 842aea0c61c6b406639c8dc5c42eacc7ddc81d86\npip install \"epythet==0.2.25\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,
