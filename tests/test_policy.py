@@ -200,7 +200,7 @@ def test_message_session_use_and_abuse():
     assert d.allowed and d.argv[:4] == ("crowsnest", "intent", "put", "tell")
     assert d.stdin == "stop now" and d.argv[-2:] == ("--", "alpha-1")
     # the origin and the cap are pinned by the profile, never by the caller
-    assert d.argv[4:8] == ("--source", "claude-ai", "--max-per-hour", "6")
+    assert d.argv[4:8] == ("--source", "claude-ai", "--max-per-hour", "10")
     for abuse in (
         "crowsnest intent put alpha --source console --text hi",
         "crowsnest intent put alpha --source=console --text hi",
@@ -219,6 +219,33 @@ def test_message_session_use_and_abuse():
     ).allowed
     assert not decide("crowsnest intent put ../x --text hi", p, flags_present=on).allowed
     assert not decide("crowsnest intent put alpha", p, flags_present=on).allowed
+
+
+def test_message_limit_use_and_abuse():
+    """The connector may ask to change its own hourly limit; the source is pinned, and only
+    a number passes. Whether it applies (lower at once, a raise only on the owner's tap on
+    the crowsnest page) is the courier's decision, not the caller's (crowsnest#288)."""
+    from hatchway.config import load_profile
+    from hatchway.policy import decide
+
+    p = load_profile("claude-ai")
+    on = {"allow-session-message"}
+    d = decide("crowsnest intent limit 15", p, flags_present=on)
+    assert d.allowed and d.argv == (
+        "crowsnest", "intent", "limit", "claude-ai", "--by", "claude-ai", "--", "15"
+    )
+    assert decide("crowsnest intent limit 0", p, flags_present=on).allowed
+    for abuse in (
+        "crowsnest intent limit console 15",
+        "crowsnest intent limit 15 --by console",
+        "crowsnest intent limit 15 --store /x",
+        "crowsnest intent limit 1000",
+        "crowsnest intent limit -1",
+        "crowsnest intent limit 15 16",
+        "crowsnest intent limit",
+    ):
+        assert not decide(abuse, p, flags_present=on).allowed, abuse
+    assert not decide("crowsnest intent limit 15", p, flags_present=set()).allowed
 
 
 def test_read_issue_asks_for_json_not_the_deprecated_projects_field():
