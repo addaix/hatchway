@@ -23,7 +23,7 @@ False
 | [`decide`](#hatchway.decide)(request, profile, \*[, flags_present, ...]) | Decide what to do with `request` (the agent's command line, as SSH hands it).                       |
 | [`describe`](#hatchway.describe)(profile)                                  | One line per rule, for the `help` answer an agent gets.                                             |
 | [`gate`](#hatchway.gate)([request, agent, profile, settings])          | Decide and run one request.                                                                         |
-| [`install_schedule`](#hatchway.install_schedule)(\*[, every, dry_run])             | Write the units and load them (launchd on macOS, systemd --user on Linux).                          |
+| [`install_schedule`](#hatchway.install_schedule)(\*[, every, dry_run, ...])        | Run the snapshot every `every` seconds.                                                             |
 | [`install_skills`](#hatchway.install_skills)(\*[, homes, force, dry_run])        | Link the bundled skills (and agents, if any) into each Claude home.                                 |
 | [`key_line`](#hatchway.key_line)(public_key, \*, agent[, profile, ...])    | The `authorized_keys` line that confines `public_key` to the gate.                                  |
 | `load_profile`([name_or_path, settings])                                                            |                                                                                                     |
@@ -133,9 +133,12 @@ Decide and run one request. `request` defaults to `$SSH_ORIGINAL_COMMAND`.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-### hatchway.install_schedule(, every=300, dry_run=False)
+### hatchway.install_schedule(, every=300, dry_run=False, use_whenthen=None, source='hatchway schedule', quote='')
 
-Write the units and load them (launchd on macOS, systemd –user on Linux).
+Run the snapshot every `every` seconds.
+
+Through whenthen when it is there (`use_whenthen=None` decides; an interval under a
+minute cannot be a whenthen job), else with launchd (macOS) or a systemd user timer.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)

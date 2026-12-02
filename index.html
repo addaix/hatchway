@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="_static/documentation_options.js?v=a11416ff"></script>
+    <script src="_static/documentation_options.js?v=96ec9c95"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.21" />
+  <meta name="docsearch:version" content="0.0.22" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -352,7 +352,7 @@ hatchway<span class="w"> </span>check<span class="w"> </span><span class="s2">"c
 <li><p><strong>A confined key.</strong> <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">authorize</span></code> writes one <code class="docutils literal notranslate"><span class="pre">authorized_keys</span></code> line with <code class="docutils literal notranslate"><span class="pre">command=&quot;hatchway</span> <span class="pre">gate</span> <span class="pre">--agent</span> <span class="pre">NAME&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">restrict</span></code> (no shell, no port, agent or X11 forwarding, no pty), and by default <code class="docutils literal notranslate"><span class="pre">from=&quot;100.64.0.0/10,fd7a:115c:a1e0::/48&quot;</span></code>, so the key works only from a Tailscale tailnet even if sshd is reachable elsewhere. It keeps every other line, backs the file up first, and is idempotent. <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">revoke</span> <span class="pre">--agent</span> <span class="pre">NAME</span></code> takes it out.</p></li>
 <li><p><strong>A log of every call</strong> in <code class="docutils literal notranslate"><span class="pre">~/.local/share/hatchway/calls.jsonl</span></code>: when, which agent, from where, what was asked, allowed or refused, exit status. Never the output. <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">log</span></code> shows the tail.</p></li>
 <li><p><strong>Gated classes.</strong> A rule can belong to a class that stays off until a flag file exists. The bundled profile’s <code class="docutils literal notranslate"><span class="pre">dispatch</span></code> class (starting a Claude Code session) needs both <code class="docutils literal notranslate"><span class="pre">~/.config/hatchway/allow-dispatch</span></code> and a list of directories it may start sessions in.</p></li>
-<li><p><strong>A snapshot for pulling instead of waiting.</strong> <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">snapshot</span></code> runs the profile’s snapshot requests (through the same allowlist) and writes the answers atomically to <code class="docutils literal notranslate"><span class="pre">~/.local/share/hatchway/out/</span></code>, with an <code class="docutils literal notranslate"><span class="pre">index.json</span></code>. The agent reads them through the gate (<code class="docutils literal notranslate"><span class="pre">snapshot</span> <span class="pre">triage.md</span></code>) without waiting for anything to run. <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">schedule</span> <span class="pre">--every</span> <span class="pre">300</span></code> keeps them fresh with launchd (macOS) or a systemd user timer (Linux).</p></li>
+<li><p><strong>A snapshot for pulling instead of waiting.</strong> <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">snapshot</span></code> runs the profile’s snapshot requests (through the same allowlist) and writes the answers atomically to <code class="docutils literal notranslate"><span class="pre">~/.local/share/hatchway/out/</span></code>, with an <code class="docutils literal notranslate"><span class="pre">index.json</span></code>. The agent reads them through the gate (<code class="docutils literal notranslate"><span class="pre">snapshot</span> <span class="pre">triage.md</span></code>) without waiting for anything to run. <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">schedule</span> <span class="pre">--every</span> <span class="pre">300</span></code> keeps them fresh: as a <a class="reference external" href="https://github.com/thorwhalen/whenthen">whenthen</a> job when whenthen is installed, else with launchd (macOS) or a systemd user timer (Linux). <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">schedule</span> <span class="pre">--status</span></code> says which, and its state.</p></li>
 <li><p><strong>Skills for the agents that set it up.</strong> <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">install-skills</span></code> links the bundled skills into one or more Claude Code homes.</p></li>
 </ul>
 </section>
@@ -448,7 +448,7 @@ hatchway<span class="w"> </span>mcp<span class="w"> </span>--profile<span class=
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-01 16:19 UTC from <a href="https://github.com/thorwhalen/hatchway/commit/ce6b0cdacbe8cd3c0ec3abc2e2894206f20a5fa9">ce6b0cd</a> (main) · hatchway 0.0.21 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-02 15:08 UTC from <a href="https://github.com/thorwhalen/hatchway/commit/989c60e14f382bf92df41eb5d7e4d41cd4f687ca">989c60e</a> (main) · hatchway 0.0.22 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               

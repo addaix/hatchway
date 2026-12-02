@@ -1,4 +1,4 @@
-> built 2026-12-01 16:19 UTC from ce6b0cd (main) · hatchway 0.0.21. Details: build_info.json
+> built 2026-12-02 15:08 UTC from 989c60e (main) · hatchway 0.0.22. Details: build_info.json
 
 # index.html.md
 
@@ -24,7 +24,7 @@ It is the “reach in” half of connecting an outside agent to the tools on you
 - **A confined key.** `hatchway authorize` writes one `authorized_keys` line with `command="hatchway gate --agent NAME"`, `restrict` (no shell, no port, agent or X11 forwarding, no pty), and by default `from="100.64.0.0/10,fd7a:115c:a1e0::/48"`, so the key works only from a Tailscale tailnet even if sshd is reachable elsewhere. It keeps every other line, backs the file up first, and is idempotent. `hatchway revoke --agent NAME` takes it out.
 - **A log of every call** in `~/.local/share/hatchway/calls.jsonl`: when, which agent, from where, what was asked, allowed or refused, exit status. Never the output. `hatchway log` shows the tail.
 - **Gated classes.** A rule can belong to a class that stays off until a flag file exists. The bundled profile’s `dispatch` class (starting a Claude Code session) needs both `~/.config/hatchway/allow-dispatch` and a list of directories it may start sessions in.
-- **A snapshot for pulling instead of waiting.** `hatchway snapshot` runs the profile’s snapshot requests (through the same allowlist) and writes the answers atomically to `~/.local/share/hatchway/out/`, with an `index.json`. The agent reads them through the gate (`snapshot triage.md`) without waiting for anything to run. `hatchway schedule --every 300` keeps them fresh with launchd (macOS) or a systemd user timer (Linux).
+- **A snapshot for pulling instead of waiting.** `hatchway snapshot` runs the profile’s snapshot requests (through the same allowlist) and writes the answers atomically to `~/.local/share/hatchway/out/`, with an `index.json`. The agent reads them through the gate (`snapshot triage.md`) without waiting for anything to run. `hatchway schedule --every 300` keeps them fresh: as a [whenthen](https://github.com/thorwhalen/whenthen) job when whenthen is installed, else with launchd (macOS) or a systemd user timer (Linux). `hatchway schedule --status` says which, and its state.
 - **Skills for the agents that set it up.** `hatchway install-skills` links the bundled skills into one or more Claude Code homes.
 
 ## The bundled profile: `claude-fleet`
@@ -196,7 +196,7 @@ False
 | [`decide`](_autosummary/hatchway.html.md#hatchway.decide)(request, profile, \*[, flags_present, ...]) | Decide what to do with `request` (the agent's command line, as SSH hands it).                       |
 | [`describe`](_autosummary/hatchway.html.md#hatchway.describe)(profile)                                  | One line per rule, for the `help` answer an agent gets.                                             |
 | [`gate`](_autosummary/hatchway.html.md#hatchway.gate)([request, agent, profile, settings])          | Decide and run one request.                                                                         |
-| [`install_schedule`](_autosummary/hatchway.html.md#hatchway.install_schedule)(\*[, every, dry_run])             | Write the units and load them (launchd on macOS, systemd --user on Linux).                          |
+| [`install_schedule`](_autosummary/hatchway.html.md#hatchway.install_schedule)(\*[, every, dry_run, ...])        | Run the snapshot every `every` seconds.                                                             |
 | [`install_skills`](_autosummary/hatchway.html.md#hatchway.install_skills)(\*[, homes, force, dry_run])        | Link the bundled skills (and agents, if any) into each Claude home.                                 |
 | [`key_line`](_autosummary/hatchway.html.md#hatchway.key_line)(public_key, \*, agent[, profile, ...])    | The `authorized_keys` line that confines `public_key` to the gate.                                  |
 | `load_profile`([name_or_path, settings])                                                            |                                                                                                     |
@@ -306,9 +306,12 @@ Decide and run one request. `request` defaults to `$SSH_ORIGINAL_COMMAND`.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-### hatchway.install_schedule(, every=300, dry_run=False)
+### hatchway.install_schedule(, every=300, dry_run=False, use_whenthen=None, source='hatchway schedule', quote='')
 
-Write the units and load them (launchd on macOS, systemd –user on Linux).
+Run the snapshot every `every` seconds.
+
+Through whenthen when it is there (`use_whenthen=None` decides; an interval under a
+minute cannot be a whenthen job), else with launchd (macOS) or a systemd user timer.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
@@ -379,13 +382,16 @@ Every function here is idempotent, backs a file up before changing it (into
 | `backup`(path, \*, settings)                                                                        |                                                                                                                                                |
 | [`claude_homes`](_autosummary/hatchway.install.html.md#hatchway.install.claude_homes)()                                     | Every Claude Code home here: `~/.claude` and `~/.claude-*` with a skills folder.                                                               |
 | [`hatchway_bin`](_autosummary/hatchway.install.html.md#hatchway.install.hatchway_bin)()                                     | The absolute path of this install's `hatchway` script, for the forced command.                                                                 |
-| [`install_schedule`](_autosummary/hatchway.install.html.md#hatchway.install.install_schedule)(\*[, every, dry_run])             | Write the units and load them (launchd on macOS, systemd --user on Linux).                                                                     |
+| [`install_schedule`](_autosummary/hatchway.install.html.md#hatchway.install.install_schedule)(\*[, every, dry_run, ...])        | Run the snapshot every `every` seconds.                                                                                                        |
 | [`install_skills`](_autosummary/hatchway.install.html.md#hatchway.install.install_skills)(\*[, homes, force, dry_run])        | Link the bundled skills (and agents, if any) into each Claude home.                                                                            |
 | [`key_line`](_autosummary/hatchway.install.html.md#hatchway.install.key_line)(public_key, \*, agent[, profile, ...])    | The `authorized_keys` line that confines `public_key` to the gate.                                                                             |
 | [`revoke`](_autosummary/hatchway.install.html.md#hatchway.install.revoke)(agent, \*[, authorized_keys, dry_run, ...]) | Remove every line whose forced command is the gate for `agent`.                                                                                |
+| [`schedule_status`](_autosummary/hatchway.install.html.md#hatchway.install.schedule_status)()                                  | Who schedules the snapshot, and its state: the whenthen job when there is one.                                                                 |
 | [`schedule_units`](_autosummary/hatchway.install.html.md#hatchway.install.schedule_units)(\*[, every, binary])                | The files that run `hatchway snapshot` every `every` seconds, for this OS.                                                                     |
+| [`schedule_via_whenthen`](_autosummary/hatchway.install.html.md#hatchway.install.schedule_via_whenthen)(\*[, every, source, ...])    | Register the snapshot as a whenthen job; take over from this package's own OS timer.                                                           |
 | [`self_test`](_autosummary/hatchway.install.html.md#hatchway.install.self_test)(\*[, settings])                          | Run the gate as sshd would (empty environment) on one allowed and one forbidden request.                                                       |
 | [`setup`](_autosummary/hatchway.install.html.md#hatchway.install.setup)(public_key, \*, agent[, every, skills, ...]) | Everything a machine needs, in order, stopping before the key if the gate fails: config, self-test, authorize, snapshot and its timer, skills. |
+| [`whenthen_available`](_autosummary/hatchway.install.html.md#hatchway.install.whenthen_available)(\*[, python])                   | True when `python -m whenthen --help` works under the interpreter this package runs in.                                                        |
 | [`write_config`](_autosummary/hatchway.install.html.md#hatchway.install.write_config)(\*[, tools, profile, settings])       | Write `config.toml` with `path` set to where `tools` live, unless one exists.                                                                  |
 
 ### hatchway.install.authorize(public_key, , agent, profile=None, from_='100.64.0.0/10,fd7a:115c:a1e0::/48', authorized_keys='~/.ssh/authorized_keys', replace=False, dry_run=False, settings=None)
@@ -412,9 +418,12 @@ The absolute path of this install’s `hatchway` script, for the forced command.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### hatchway.install.install_schedule(, every=300, dry_run=False)
+### hatchway.install.install_schedule(, every=300, dry_run=False, use_whenthen=None, source='hatchway schedule', quote='')
 
-Write the units and load them (launchd on macOS, systemd –user on Linux).
+Run the snapshot every `every` seconds.
+
+Through whenthen when it is there (`use_whenthen=None` decides; an interval under a
+minute cannot be a whenthen job), else with launchd (macOS) or a systemd user timer.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
@@ -446,12 +455,29 @@ Remove every line whose forced command is the gate for `agent`.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
+### hatchway.install.schedule_status()
+
+Who schedules the snapshot, and its state: the whenthen job when there is one.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
 ### hatchway.install.schedule_units(, every=300, binary=None)
 
 The files that run `hatchway snapshot` every `every` seconds, for this OS.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### hatchway.install.schedule_via_whenthen(, every=300, source='hatchway schedule', quote='', dry_run=False, run_once=True)
+
+Register the snapshot as a whenthen job; take over from this package’s own OS timer.
+
+Order: dry run, stop the old timer, add the job, run it once. If the add fails the old
+timer is put back. Returns `{"scheduler": "whenthen", "job": ..., "echo": ...}`.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
 ### hatchway.install.self_test(, settings=None)
 
@@ -468,6 +494,15 @@ config, self-test, authorize, snapshot and its timer, skills. Idempotent.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+### hatchway.install.whenthen_available(, python=None)
+
+True when `python -m whenthen --help` works under the interpreter this package runs in.
+
+whenthen is the scheduler the fleet hands its schedules to; it is never a hard dependency.
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
 ### hatchway.install.write_config(, tools=('crowsnest', 'ol', 'claude', 'gh'), profile='claude-fleet', settings=None)
 
@@ -868,18 +903,16 @@ One line per rule, for the `help` answer an agent gets.
 
 # About this build
 
-This documentation was built on **2026-12-01 16:19 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/ce6b0cdacbe8cd3c0ec3abc2e2894206f20a5fa9"><code>ce6b0cd</code></a> on branch <code>main</code>, for **hatchway 0.0.21** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-02 15:08 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/989c60e14f382bf92df41eb5d7e4d41cd4f687ca"><code>989c60e</code></a> on branch <code>main</code>, for **hatchway 0.0.22** (from <code>pyproject.toml</code>).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.21) is behind the latest release on PyPI (0.0.22): `pip install hatchway` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                                                                                                                                            |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/ce6b0cdacbe8cd3c0ec3abc2e2894206f20a5fa9"><code>ce6b0cdacbe8cd3c0ec3abc2e2894206f20a5fa9</code></a> |
+| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/989c60e14f382bf92df41eb5d7e4d41cd4f687ca"><code>989c60e14f382bf92df41eb5d7e4d41cd4f687ca</code></a> |
 | Branch              | <code>main</code>                                                                                                                                          |
 | Tags at this commit | none                                                                                                                                                       |
 | Working tree        | clean                                                                                                                                                      |
@@ -890,9 +923,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>thorwhalen/hatchway</code>                                                           |
-| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/46689393680">46689393680</a>  |
+| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/46910622891">46910622891</a>  |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>ce6b0cdacbe8cd3c0ec3abc2e2894206f20a5fa9</code> (in the history of the built commit) |
+| Event commit | <code>989c60e14f382bf92df41eb5d7e4d41cd4f687ca</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -917,13 +950,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.22/">0.0.22</a>, newer than the documented version (0.0.21).
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.22/">0.0.22</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/hatchway && cd hatchway
-git checkout ce6b0cdacbe8cd3c0ec3abc2e2894206f20a5fa9
+git checkout 989c60e14f382bf92df41eb5d7e4d41cd4f687ca
 pip install "epythet==0.2.25"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

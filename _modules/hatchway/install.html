@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=a11416ff"></script>
+    <script src="../../_static/documentation_options.js?v=96ec9c95"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.21" />
+  <meta name="docsearch:version" content="0.0.22" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -720,6 +720,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
@@ -940,10 +941,172 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<span class="n">WHENTHEN_JOB</span> <span class="o">=</span> <span class="s2">"hatchway-snapshot"</span>
+<span class="n">INTENT_FILE</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span> <span class="o">/</span> <span class="s2">"data"</span> <span class="o">/</span> <span class="s2">"intents"</span> <span class="o">/</span> <span class="s2">"hatchway-snapshot.json"</span>
+
+
+<div class="viewcode-block" id="whenthen_available">
+<a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.whenthen_available">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">whenthen_available</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">python</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""True when ``python -m whenthen --help`` works under the interpreter this package runs in.</span>
+
+<span class="sd">    whenthen is the scheduler the fleet hands its schedules to; it is never a hard dependency.</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">r</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+            <span class="p">[</span><span class="n">python</span> <span class="ow">or</span> <span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="s2">"-m"</span><span class="p">,</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="s2">"--help"</span><span class="p">],</span>
+            <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="n">timeout</span><span class="o">=</span><span class="mi">60</span><span class="p">,</span>
+            <span class="n">check</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">SubprocessError</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">return</span> <span class="n">r</span><span class="o">.</span><span class="n">returncode</span> <span class="o">==</span> <span class="mi">0</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_whenthen</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">dict</span> <span class="o">|</span> <span class="nb">list</span> <span class="o">|</span> <span class="nb">str</span><span class="p">]:</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="s2">"-m"</span><span class="p">,</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">],</span> <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">text</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">check</span><span class="o">=</span><span class="kc">False</span>
+    <span class="p">)</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">stdout</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">or</span> <span class="n">r</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">r</span><span class="o">.</span><span class="n">returncode</span><span class="p">,</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">r</span><span class="o">.</span><span class="n">returncode</span><span class="p">,</span> <span class="n">out</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_every_flag</span><span class="p">(</span><span class="n">every</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">every</span><span class="w"> </span><span class="o">//</span><span class="w"> </span><span class="mi">60</span><span class="si">}</span><span class="s2">m"</span> <span class="k">if</span> <span class="n">every</span> <span class="o">%</span> <span class="mi">60</span> <span class="o">==</span> <span class="mi">0</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">every</span><span class="si">}</span><span class="s2">s"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_stop_os_timer</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Boot out and remove this package's own launchd agent or systemd timer, if present."""</span>
+    <span class="n">stopped</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">if</span> <span class="n">sys</span><span class="o">.</span><span class="n">platform</span> <span class="o">==</span> <span class="s2">"darwin"</span><span class="p">:</span>
+        <span class="n">plist</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="sa">f</span><span class="s2">"~/Library/LaunchAgents/</span><span class="si">{</span><span class="n">LAUNCHD_LABEL</span><span class="si">}</span><span class="s2">.plist"</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span>
+        <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+            <span class="p">[</span><span class="s2">"launchctl"</span><span class="p">,</span> <span class="s2">"bootout"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"gui/</span><span class="si">{</span><span class="n">os</span><span class="o">.</span><span class="n">getuid</span><span class="p">()</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">LAUNCHD_LABEL</span><span class="si">}</span><span class="s2">"</span><span class="p">],</span>
+            <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="n">check</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="n">plist</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+            <span class="n">plist</span><span class="o">.</span><span class="n">unlink</span><span class="p">()</span>
+            <span class="n">stopped</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">plist</span><span class="p">))</span>
+    <span class="k">elif</span> <span class="n">shutil</span><span class="o">.</span><span class="n">which</span><span class="p">(</span><span class="s2">"systemctl"</span><span class="p">):</span>
+        <span class="n">unit_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"~/.config/systemd/user"</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span>
+        <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+            <span class="p">[</span><span class="s2">"systemctl"</span><span class="p">,</span> <span class="s2">"--user"</span><span class="p">,</span> <span class="s2">"disable"</span><span class="p">,</span> <span class="s2">"--now"</span><span class="p">,</span> <span class="s2">"hatchway-snapshot.timer"</span><span class="p">],</span>
+            <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="n">check</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"hatchway-snapshot.timer"</span><span class="p">,</span> <span class="s2">"hatchway-snapshot.service"</span><span class="p">):</span>
+            <span class="k">if</span> <span class="p">(</span><span class="n">unit_dir</span> <span class="o">/</span> <span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+                <span class="p">(</span><span class="n">unit_dir</span> <span class="o">/</span> <span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">unlink</span><span class="p">()</span>
+                <span class="n">stopped</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">unit_dir</span> <span class="o">/</span> <span class="n">name</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">stopped</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_os_timer_present</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">sys</span><span class="o">.</span><span class="n">platform</span> <span class="o">==</span> <span class="s2">"darwin"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">Path</span><span class="p">(</span><span class="sa">f</span><span class="s2">"~/Library/LaunchAgents/</span><span class="si">{</span><span class="n">LAUNCHD_LABEL</span><span class="si">}</span><span class="s2">.plist"</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"~/.config/systemd/user/hatchway-snapshot.timer"</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span>
+
+
+<div class="viewcode-block" id="schedule_via_whenthen">
+<a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.schedule_via_whenthen">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">schedule_via_whenthen</span><span class="p">(</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">every</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">300</span><span class="p">,</span>
+    <span class="n">source</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"hatchway schedule"</span><span class="p">,</span>
+    <span class="n">quote</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+    <span class="n">dry_run</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">run_once</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Register the snapshot as a whenthen job; take over from this package's own OS timer.</span>
+
+<span class="sd">    Order: dry run, stop the old timer, add the job, run it once. If the add fails the old</span>
+<span class="sd">    timer is put back. Returns ``{"scheduler": "whenthen", "job": ..., "echo": ...}``.</span>
+<span class="sd">    """</span>
+    <span class="n">_whenthen</span><span class="p">(</span><span class="s2">"intent-add"</span><span class="p">,</span> <span class="s2">"--from"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">INTENT_FILE</span><span class="p">),</span> <span class="s2">"--replace"</span><span class="p">)</span>
+    <span class="n">add</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="s2">"add"</span><span class="p">,</span>
+        <span class="n">WHENTHEN_JOB</span><span class="p">,</span>
+        <span class="s2">"--intent"</span><span class="p">,</span>
+        <span class="s2">"hatchway-snapshot"</span><span class="p">,</span>
+        <span class="s2">"--every"</span><span class="p">,</span>
+        <span class="n">_every_flag</span><span class="p">(</span><span class="n">every</span><span class="p">),</span>
+        <span class="s2">"--timeout"</span><span class="p">,</span>
+        <span class="s2">"10m"</span><span class="p">,</span>
+        <span class="s2">"--source"</span><span class="p">,</span>
+        <span class="n">source</span><span class="p">,</span>
+        <span class="s2">"--quote"</span><span class="p">,</span>
+        <span class="n">quote</span> <span class="ow">or</span> <span class="s2">"run the hatchway snapshot on a schedule"</span><span class="p">,</span>
+        <span class="s2">"--replace"</span><span class="p">,</span>
+    <span class="p">]</span>
+    <span class="n">code</span><span class="p">,</span> <span class="n">dry</span> <span class="o">=</span> <span class="n">_whenthen</span><span class="p">(</span><span class="o">*</span><span class="n">add</span><span class="p">,</span> <span class="s2">"--dry-run"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">code</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"scheduler"</span><span class="p">:</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="s2">"error"</span><span class="p">:</span> <span class="n">dry</span><span class="p">}</span>
+    <span class="k">if</span> <span class="n">dry_run</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"scheduler"</span><span class="p">:</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="s2">"dry_run"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"echo"</span><span class="p">:</span> <span class="n">dry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"echo"</span><span class="p">)}</span>
+    <span class="n">removed</span> <span class="o">=</span> <span class="n">_stop_os_timer</span><span class="p">()</span>
+    <span class="n">code</span><span class="p">,</span> <span class="n">added</span> <span class="o">=</span> <span class="n">_whenthen</span><span class="p">(</span><span class="o">*</span><span class="n">add</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">code</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">removed</span><span class="p">:</span>
+            <span class="n">install_schedule</span><span class="p">(</span><span class="n">every</span><span class="o">=</span><span class="n">every</span><span class="p">,</span> <span class="n">use_whenthen</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"scheduler"</span><span class="p">:</span> <span class="s2">"launchd/systemd"</span><span class="p">,</span> <span class="s2">"error"</span><span class="p">:</span> <span class="n">added</span><span class="p">,</span> <span class="s2">"restored"</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="n">removed</span><span class="p">)}</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="s2">"scheduler"</span><span class="p">:</span> <span class="s2">"whenthen"</span><span class="p">,</span>
+        <span class="s2">"job"</span><span class="p">:</span> <span class="n">WHENTHEN_JOB</span><span class="p">,</span>
+        <span class="s2">"echo"</span><span class="p">:</span> <span class="n">added</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"echo"</span><span class="p">),</span>
+        <span class="s2">"removed"</span><span class="p">:</span> <span class="n">removed</span><span class="p">,</span>
+    <span class="p">}</span>
+    <span class="k">if</span> <span class="n">run_once</span><span class="p">:</span>
+        <span class="n">_</span><span class="p">,</span> <span class="n">ran</span> <span class="o">=</span> <span class="n">_whenthen</span><span class="p">(</span><span class="s2">"run"</span><span class="p">,</span> <span class="n">WHENTHEN_JOB</span><span class="p">)</span>
+        <span class="n">result</span><span class="p">[</span><span class="s2">"first_run"</span><span class="p">]</span> <span class="o">=</span> <span class="n">ran</span>
+    <span class="k">return</span> <span class="n">result</span></div>
+
+
+
+<div class="viewcode-block" id="schedule_status">
+<a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.schedule_status">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">schedule_status</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Who schedules the snapshot, and its state: the whenthen job when there is one."""</span>
+    <span class="k">if</span> <span class="n">whenthen_available</span><span class="p">():</span>
+        <span class="n">code</span><span class="p">,</span> <span class="n">job</span> <span class="o">=</span> <span class="n">_whenthen</span><span class="p">(</span><span class="s2">"show"</span><span class="p">,</span> <span class="n">WHENTHEN_JOB</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">code</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">job</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="k">return</span> <span class="p">{</span>
+                <span class="s2">"scheduler"</span><span class="p">:</span> <span class="s2">"whenthen"</span><span class="p">,</span>
+                <span class="s2">"job"</span><span class="p">:</span> <span class="n">WHENTHEN_JOB</span><span class="p">,</span>
+                <span class="s2">"state"</span><span class="p">:</span> <span class="n">job</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"state"</span><span class="p">),</span>
+                <span class="s2">"when"</span><span class="p">:</span> <span class="n">job</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"when"</span><span class="p">),</span>
+                <span class="s2">"next"</span><span class="p">:</span> <span class="n">job</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"next"</span><span class="p">),</span>
+                <span class="s2">"last"</span><span class="p">:</span> <span class="n">job</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"last"</span><span class="p">),</span>
+            <span class="p">}</span>
+    <span class="n">present</span> <span class="o">=</span> <span class="n">_os_timer_present</span><span class="p">()</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"scheduler"</span><span class="p">:</span> <span class="s2">"launchd/systemd"</span> <span class="k">if</span> <span class="n">present</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span> <span class="s2">"installed"</span><span class="p">:</span> <span class="n">present</span><span class="p">}</span></div>
+
+
+
 <div class="viewcode-block" id="install_schedule">
 <a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.install_schedule">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">install_schedule</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">every</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">300</span><span class="p">,</span> <span class="n">dry_run</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Write the units and load them (launchd on macOS, systemd --user on Linux)."""</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">install_schedule</span><span class="p">(</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">every</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">300</span><span class="p">,</span>
+    <span class="n">dry_run</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">use_whenthen</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">source</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"hatchway schedule"</span><span class="p">,</span>
+    <span class="n">quote</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Run the snapshot every ``every`` seconds.</span>
+
+<span class="sd">    Through whenthen when it is there (``use_whenthen=None`` decides; an interval under a</span>
+<span class="sd">    minute cannot be a whenthen job), else with launchd (macOS) or a systemd user timer.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">use_whenthen</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">use_whenthen</span> <span class="o">=</span> <span class="n">every</span> <span class="o">&gt;=</span> <span class="mi">60</span> <span class="ow">and</span> <span class="n">whenthen_available</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">use_whenthen</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">schedule_via_whenthen</span><span class="p">(</span><span class="n">every</span><span class="o">=</span><span class="n">every</span><span class="p">,</span> <span class="n">source</span><span class="o">=</span><span class="n">source</span><span class="p">,</span> <span class="n">quote</span><span class="o">=</span><span class="n">quote</span><span class="p">,</span> <span class="n">dry_run</span><span class="o">=</span><span class="n">dry_run</span><span class="p">)</span>
     <span class="n">units</span> <span class="o">=</span> <span class="n">schedule_units</span><span class="p">(</span><span class="n">every</span><span class="o">=</span><span class="n">every</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">dry_run</span><span class="p">:</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"dry_run"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"files"</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="n">units</span><span class="p">)}</span>

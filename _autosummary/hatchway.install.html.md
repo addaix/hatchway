@@ -12,13 +12,16 @@ Every function here is idempotent, backs a file up before changing it (into
 | `backup`(path, \*, settings)                                                                        |                                                                                                                                                |
 | [`claude_homes`](#hatchway.install.claude_homes)()                                     | Every Claude Code home here: `~/.claude` and `~/.claude-*` with a skills folder.                                                               |
 | [`hatchway_bin`](#hatchway.install.hatchway_bin)()                                     | The absolute path of this install's `hatchway` script, for the forced command.                                                                 |
-| [`install_schedule`](#hatchway.install.install_schedule)(\*[, every, dry_run])             | Write the units and load them (launchd on macOS, systemd --user on Linux).                                                                     |
+| [`install_schedule`](#hatchway.install.install_schedule)(\*[, every, dry_run, ...])        | Run the snapshot every `every` seconds.                                                                                                        |
 | [`install_skills`](#hatchway.install.install_skills)(\*[, homes, force, dry_run])        | Link the bundled skills (and agents, if any) into each Claude home.                                                                            |
 | [`key_line`](#hatchway.install.key_line)(public_key, \*, agent[, profile, ...])    | The `authorized_keys` line that confines `public_key` to the gate.                                                                             |
 | [`revoke`](#hatchway.install.revoke)(agent, \*[, authorized_keys, dry_run, ...]) | Remove every line whose forced command is the gate for `agent`.                                                                                |
+| [`schedule_status`](#hatchway.install.schedule_status)()                                  | Who schedules the snapshot, and its state: the whenthen job when there is one.                                                                 |
 | [`schedule_units`](#hatchway.install.schedule_units)(\*[, every, binary])                | The files that run `hatchway snapshot` every `every` seconds, for this OS.                                                                     |
+| [`schedule_via_whenthen`](#hatchway.install.schedule_via_whenthen)(\*[, every, source, ...])    | Register the snapshot as a whenthen job; take over from this package's own OS timer.                                                           |
 | [`self_test`](#hatchway.install.self_test)(\*[, settings])                          | Run the gate as sshd would (empty environment) on one allowed and one forbidden request.                                                       |
 | [`setup`](#hatchway.install.setup)(public_key, \*, agent[, every, skills, ...]) | Everything a machine needs, in order, stopping before the key if the gate fails: config, self-test, authorize, snapshot and its timer, skills. |
+| [`whenthen_available`](#hatchway.install.whenthen_available)(\*[, python])                   | True when `python -m whenthen --help` works under the interpreter this package runs in.                                                        |
 | [`write_config`](#hatchway.install.write_config)(\*[, tools, profile, settings])       | Write `config.toml` with `path` set to where `tools` live, unless one exists.                                                                  |
 
 ### hatchway.install.authorize(public_key, , agent, profile=None, from_='100.64.0.0/10,fd7a:115c:a1e0::/48', authorized_keys='~/.ssh/authorized_keys', replace=False, dry_run=False, settings=None)
@@ -45,9 +48,12 @@ The absolute path of this install’s `hatchway` script, for the forced command.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### hatchway.install.install_schedule(, every=300, dry_run=False)
+### hatchway.install.install_schedule(, every=300, dry_run=False, use_whenthen=None, source='hatchway schedule', quote='')
 
-Write the units and load them (launchd on macOS, systemd –user on Linux).
+Run the snapshot every `every` seconds.
+
+Through whenthen when it is there (`use_whenthen=None` decides; an interval under a
+minute cannot be a whenthen job), else with launchd (macOS) or a systemd user timer.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
@@ -79,12 +85,29 @@ Remove every line whose forced command is the gate for `agent`.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
+### hatchway.install.schedule_status()
+
+Who schedules the snapshot, and its state: the whenthen job when there is one.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
 ### hatchway.install.schedule_units(, every=300, binary=None)
 
 The files that run `hatchway snapshot` every `every` seconds, for this OS.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### hatchway.install.schedule_via_whenthen(, every=300, source='hatchway schedule', quote='', dry_run=False, run_once=True)
+
+Register the snapshot as a whenthen job; take over from this package’s own OS timer.
+
+Order: dry run, stop the old timer, add the job, run it once. If the add fails the old
+timer is put back. Returns `{"scheduler": "whenthen", "job": ..., "echo": ...}`.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
 ### hatchway.install.self_test(, settings=None)
 
@@ -101,6 +124,15 @@ config, self-test, authorize, snapshot and its timer, skills. Idempotent.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+### hatchway.install.whenthen_available(, python=None)
+
+True when `python -m whenthen --help` works under the interpreter this package runs in.
+
+whenthen is the scheduler the fleet hands its schedules to; it is never a hard dependency.
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
 ### hatchway.install.write_config(, tools=('crowsnest', 'ol', 'claude', 'gh'), profile='claude-fleet', settings=None)
 

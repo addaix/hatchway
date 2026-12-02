@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=a11416ff"></script>
+    <script src="../_static/documentation_options.js?v=96ec9c95"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.21" />
+  <meta name="docsearch:version" content="0.0.22" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -409,8 +409,8 @@
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.hatchway_bin" title="hatchway.install.hatchway_bin"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hatchway_bin</span></code></a>()</p></td>
 <td><p>The absolute path of this install's <code class="docutils literal notranslate"><span class="pre">hatchway</span></code> script, for the forced command.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.install_schedule" title="hatchway.install.install_schedule"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install_schedule</span></code></a>(*[, every, dry_run])</p></td>
-<td><p>Write the units and load them (launchd on macOS, systemd --user on Linux).</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.install_schedule" title="hatchway.install.install_schedule"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install_schedule</span></code></a>(*[, every, dry_run, ...])</p></td>
+<td><p>Run the snapshot every <code class="docutils literal notranslate"><span class="pre">every</span></code> seconds.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.install_skills" title="hatchway.install.install_skills"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install_skills</span></code></a>(*[, homes, force, dry_run])</p></td>
 <td><p>Link the bundled skills (and agents, if any) into each Claude home.</p></td>
@@ -421,8 +421,14 @@
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.revoke" title="hatchway.install.revoke"><code class="xref py py-obj docutils literal notranslate"><span class="pre">revoke</span></code></a>(agent, *[, authorized_keys, dry_run, ...])</p></td>
 <td><p>Remove every line whose forced command is the gate for <code class="docutils literal notranslate"><span class="pre">agent</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.schedule_units" title="hatchway.install.schedule_units"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_units</span></code></a>(*[, every, binary])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.schedule_status" title="hatchway.install.schedule_status"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_status</span></code></a>()</p></td>
+<td><p>Who schedules the snapshot, and its state: the whenthen job when there is one.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.schedule_units" title="hatchway.install.schedule_units"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_units</span></code></a>(*[, every, binary])</p></td>
 <td><p>The files that run <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">snapshot</span></code> every <code class="docutils literal notranslate"><span class="pre">every</span></code> seconds, for this OS.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.schedule_via_whenthen" title="hatchway.install.schedule_via_whenthen"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_via_whenthen</span></code></a>(*[, every, source, ...])</p></td>
+<td><p>Register the snapshot as a whenthen job; take over from this package's own OS timer.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.self_test" title="hatchway.install.self_test"><code class="xref py py-obj docutils literal notranslate"><span class="pre">self_test</span></code></a>(*[, settings])</p></td>
 <td><p>Run the gate as sshd would (empty environment) on one allowed and one forbidden request.</p></td>
@@ -430,7 +436,10 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.setup" title="hatchway.install.setup"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setup</span></code></a>(public_key, *, agent[, every, skills, ...])</p></td>
 <td><p>Everything a machine needs, in order, stopping before the key if the gate fails: config, self-test, authorize, snapshot and its timer, skills.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.write_config" title="hatchway.install.write_config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">write_config</span></code></a>(*[, tools, profile, settings])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.whenthen_available" title="hatchway.install.whenthen_available"><code class="xref py py-obj docutils literal notranslate"><span class="pre">whenthen_available</span></code></a>(*[, python])</p></td>
+<td><p>True when <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">whenthen</span> <span class="pre">--help</span></code> works under the interpreter this package runs in.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.write_config" title="hatchway.install.write_config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">write_config</span></code></a>(*[, tools, profile, settings])</p></td>
 <td><p>Write <code class="docutils literal notranslate"><span class="pre">config.toml</span></code> with <code class="docutils literal notranslate"><span class="pre">path</span></code> set to where <code class="docutils literal notranslate"><span class="pre">tools</span></code> live, unless one exists.</p></td>
 </tr>
 </tbody>
@@ -473,8 +482,10 @@ same key with different options is a <code class="docutils literal notranslate">
 
 <dl class="py function">
 <dt class="sig sig-object py" id="hatchway.install.install_schedule">
-<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">install_schedule</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">300</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dry_run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#install_schedule"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.install_schedule" title="Link to this definition">#</a></dt>
-<dd><p>Write the units and load them (launchd on macOS, systemd –user on Linux).</p>
+<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">install_schedule</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">300</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dry_run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">use_whenthen</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'hatchway</span> <span class="pre">schedule'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">quote</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#install_schedule"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.install_schedule" title="Link to this definition">#</a></dt>
+<dd><p>Run the snapshot every <code class="docutils literal notranslate"><span class="pre">every</span></code> seconds.</p>
+<p>Through whenthen when it is there (<code class="docutils literal notranslate"><span class="pre">use_whenthen=None</span></code> decides; an interval under a
+minute cannot be a whenthen job), else with launchd (macOS) or a systemd user timer.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a></span></p>
@@ -521,12 +532,36 @@ something else already at a name is reported as <code class="docutils literal no
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="hatchway.install.schedule_status">
+<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">schedule_status</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#schedule_status"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.schedule_status" title="Link to this definition">#</a></dt>
+<dd><p>Who schedules the snapshot, and its state: the whenthen job when there is one.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="hatchway.install.schedule_units">
 <span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">schedule_units</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">300</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">binary</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#schedule_units"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.schedule_units" title="Link to this definition">#</a></dt>
 <dd><p>The files that run <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">snapshot</span></code> every <code class="docutils literal notranslate"><span class="pre">every</span></code> seconds, for this OS.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.install.schedule_via_whenthen">
+<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">schedule_via_whenthen</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">300</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'hatchway</span> <span class="pre">schedule'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">quote</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dry_run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run_once</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#schedule_via_whenthen"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.schedule_via_whenthen" title="Link to this definition">#</a></dt>
+<dd><p>Register the snapshot as a whenthen job; take over from this package’s own OS timer.</p>
+<p>Order: dry run, stop the old timer, add the job, run it once. If the add fails the old
+timer is put back. Returns <code class="docutils literal notranslate"><span class="pre">{&quot;scheduler&quot;:</span> <span class="pre">&quot;whenthen&quot;,</span> <span class="pre">&quot;job&quot;:</span> <span class="pre">...,</span> <span class="pre">&quot;echo&quot;:</span> <span class="pre">...}</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -551,6 +586,18 @@ config, self-test, authorize, snapshot and its timer, skills. Idempotent.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.install.whenthen_available">
+<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">whenthen_available</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">python</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#whenthen_available"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.whenthen_available" title="Link to this definition">#</a></dt>
+<dd><p>True when <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">whenthen</span> <span class="pre">--help</span></code> works under the interpreter this package runs in.</p>
+<p>whenthen is the scheduler the fleet hands its schedules to; it is never a hard dependency.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -622,9 +669,12 @@ config, self-test, authorize, snapshot and its timer, skills. Idempotent.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.install_skills"><code class="docutils literal notranslate"><span class="pre">install_skills()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.key_line"><code class="docutils literal notranslate"><span class="pre">key_line()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.revoke"><code class="docutils literal notranslate"><span class="pre">revoke()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.schedule_status"><code class="docutils literal notranslate"><span class="pre">schedule_status()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.schedule_units"><code class="docutils literal notranslate"><span class="pre">schedule_units()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.schedule_via_whenthen"><code class="docutils literal notranslate"><span class="pre">schedule_via_whenthen()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.self_test"><code class="docutils literal notranslate"><span class="pre">self_test()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.setup"><code class="docutils literal notranslate"><span class="pre">setup()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.whenthen_available"><code class="docutils literal notranslate"><span class="pre">whenthen_available()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.write_config"><code class="docutils literal notranslate"><span class="pre">write_config()</span></code></a></li>
 </ul>
   </nav></div>

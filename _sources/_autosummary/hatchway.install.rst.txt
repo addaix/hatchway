@@ -16,8 +16,11 @@ hatchway.install
       install_skills
       key_line
       revoke
+      schedule_status
       schedule_units
+      schedule_via_whenthen
       self_test
       setup
+      whenthen_available
       write_config
    
