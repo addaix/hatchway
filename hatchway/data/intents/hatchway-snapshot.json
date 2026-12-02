@@ -1,0 +1,7 @@
+{
+  "key": "hatchway-snapshot",
+  "command": "{python} -m hatchway snapshot",
+  "phrases": ["refresh the hatchway snapshot", "update what the outside agent may read"],
+  "description": "Rewrite the snapshot an outside agent reads without waiting (triage, roster, owed, blocked). Exit 0: done; 1: a retry may help.",
+  "contributed_by": "hatchway"
+}

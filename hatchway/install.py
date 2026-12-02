@@ -6,6 +6,7 @@ Every function here is idempotent, backs a file up before changing it (into
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -211,8 +212,161 @@ WantedBy=timers.target
     }
 
 
-def install_schedule(*, every: int = 300, dry_run: bool = False) -> dict:
-    """Write the units and load them (launchd on macOS, systemd --user on Linux)."""
+WHENTHEN_JOB = "hatchway-snapshot"
+INTENT_FILE = Path(__file__).parent / "data" / "intents" / "hatchway-snapshot.json"
+
+
+def whenthen_available(*, python: str | None = None) -> bool:
+    """True when ``python -m whenthen --help`` works under the interpreter this package runs in.
+
+    whenthen is the scheduler the fleet hands its schedules to; it is never a hard dependency.
+    """
+    try:
+        r = subprocess.run(
+            [python or sys.executable, "-m", "whenthen", "--help"],
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return r.returncode == 0
+
+
+def _whenthen(*args: str) -> tuple[int, dict | list | str]:
+    r = subprocess.run(
+        [sys.executable, "-m", "whenthen", *args], capture_output=True, text=True, check=False
+    )
+    out = r.stdout.strip() or r.stderr.strip()
+    try:
+        return r.returncode, json.loads(out)
+    except ValueError:
+        return r.returncode, out
+
+
+def _every_flag(every: int) -> str:
+    return f"{every // 60}m" if every % 60 == 0 else f"{every}s"
+
+
+def _stop_os_timer() -> list[str]:
+    """Boot out and remove this package's own launchd agent or systemd timer, if present."""
+    stopped = []
+    if sys.platform == "darwin":
+        plist = Path(f"~/Library/LaunchAgents/{LAUNCHD_LABEL}.plist").expanduser()
+        subprocess.run(
+            ["launchctl", "bootout", f"gui/{os.getuid()}/{LAUNCHD_LABEL}"],
+            capture_output=True,
+            check=False,
+        )
+        if plist.exists():
+            plist.unlink()
+            stopped.append(str(plist))
+    elif shutil.which("systemctl"):
+        unit_dir = Path("~/.config/systemd/user").expanduser()
+        subprocess.run(
+            ["systemctl", "--user", "disable", "--now", "hatchway-snapshot.timer"],
+            capture_output=True,
+            check=False,
+        )
+        for name in ("hatchway-snapshot.timer", "hatchway-snapshot.service"):
+            if (unit_dir / name).exists():
+                (unit_dir / name).unlink()
+                stopped.append(str(unit_dir / name))
+    return stopped
+
+
+def _os_timer_present() -> bool:
+    if sys.platform == "darwin":
+        return Path(f"~/Library/LaunchAgents/{LAUNCHD_LABEL}.plist").expanduser().exists()
+    return Path("~/.config/systemd/user/hatchway-snapshot.timer").expanduser().exists()
+
+
+def schedule_via_whenthen(
+    *,
+    every: int = 300,
+    source: str = "hatchway schedule",
+    quote: str = "",
+    dry_run: bool = False,
+    run_once: bool = True,
+) -> dict:
+    """Register the snapshot as a whenthen job; take over from this package's own OS timer.
+
+    Order: dry run, stop the old timer, add the job, run it once. If the add fails the old
+    timer is put back. Returns ``{"scheduler": "whenthen", "job": ..., "echo": ...}``.
+    """
+    _, intent = _whenthen("intent-add", "--from", str(INTENT_FILE), "--replace")
+    add = [
+        "add",
+        WHENTHEN_JOB,
+        "--intent",
+        "hatchway-snapshot",
+        "--every",
+        _every_flag(every),
+        "--timeout",
+        "10m",
+        "--source",
+        source,
+        "--quote",
+        quote or "run the hatchway snapshot on a schedule",
+        "--replace",
+    ]
+    code, dry = _whenthen(*add, "--dry-run")
+    if code != 0:
+        return {"scheduler": "whenthen", "error": dry}
+    if dry_run:
+        return {"scheduler": "whenthen", "dry_run": True, "echo": dry.get("echo")}
+    removed = _stop_os_timer()
+    code, added = _whenthen(*add)
+    if code != 0:
+        if removed:
+            install_schedule(every=every, use_whenthen=False)
+        return {"scheduler": "launchd/systemd", "error": added, "restored": bool(removed)}
+    result = {
+        "scheduler": "whenthen",
+        "job": WHENTHEN_JOB,
+        "echo": added.get("echo"),
+        "removed": removed,
+    }
+    if run_once:
+        _, ran = _whenthen("run", WHENTHEN_JOB)
+        result["first_run"] = ran
+    return result
+
+
+def schedule_status() -> dict:
+    """Who schedules the snapshot, and its state: the whenthen job when there is one."""
+    if whenthen_available():
+        code, job = _whenthen("show", WHENTHEN_JOB)
+        if code == 0 and isinstance(job, dict):
+            return {
+                "scheduler": "whenthen",
+                "job": WHENTHEN_JOB,
+                "state": job.get("state"),
+                "when": job.get("when"),
+                "next": job.get("next"),
+                "last": job.get("last"),
+            }
+    present = _os_timer_present()
+    return {"scheduler": "launchd/systemd" if present else None, "installed": present}
+
+
+def install_schedule(
+    *,
+    every: int = 300,
+    dry_run: bool = False,
+    use_whenthen: bool | None = None,
+    source: str = "hatchway schedule",
+    quote: str = "",
+) -> dict:
+    """Run the snapshot every ``every`` seconds.
+
+    Through whenthen when it is there (``use_whenthen=None`` decides; an interval under a
+    minute cannot be a whenthen job), else with launchd (macOS) or a systemd user timer.
+    """
+    if use_whenthen is None:
+        use_whenthen = every >= 60 and whenthen_available()
+    if use_whenthen:
+        return schedule_via_whenthen(every=every, source=source, quote=quote, dry_run=dry_run)
     units = schedule_units(every=every)
     if dry_run:
         return {"dry_run": True, "files": list(units)}

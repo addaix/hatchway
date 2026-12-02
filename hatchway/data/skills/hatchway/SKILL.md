@@ -16,7 +16,7 @@ The agent gets a key. The key runs `hatchway gate`, nothing else. The gate runs 
    `env -i HOME=$HOME PATH=/usr/bin:/bin SSH_ORIGINAL_COMMAND="crowsnest triage -q" $(which hatchway) gate --agent test`
    and once more with a forbidden request (`cat ~/.ssh/id_ed25519`, expect exit 126). `hatchway check "<request>"` shows the decision without running anything.
 4. **Authorise the key**: `hatchway authorize "<the agent's whole public key line>" --agent <name>`. It backs up `authorized_keys`, keeps every other line, adds `restrict` and `from=` Tailscale's ranges. `conflict` means that key is already there with other options: show the user both lines, never pass `--replace` on your own.
-5. **Snapshot timer** (optional, for pulling without waiting): `hatchway snapshot` once, then `hatchway schedule --every 300`.
+5. **Snapshot timer** (optional, for pulling without waiting): `hatchway snapshot` once, then `hatchway schedule --every 300` (a whenthen job when whenthen is installed, else launchd/systemd; `hatchway schedule --status` reports which). Never load a launchd agent or timer for it by hand when `hatchway schedule --status` shows a whenthen job: two schedulers would run it.
 6. **Skills**: `hatchway install-skills --home ~/.claude --home <each other Claude home>`. Report `conflict` rows; never `--force` over a file that is not ours.
 
 ## What only the user can do (file it as a `manual-task`, do not hand over steps)
