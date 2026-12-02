@@ -232,7 +232,14 @@ def test_message_limit_use_and_abuse():
     on = {"allow-session-message"}
     d = decide("crowsnest intent limit 15", p, flags_present=on)
     assert d.allowed and d.argv == (
-        "crowsnest", "intent", "limit", "claude-ai", "--by", "claude-ai", "--", "15"
+        "crowsnest",
+        "intent",
+        "limit",
+        "claude-ai",
+        "--by",
+        "claude-ai",
+        "--",
+        "15",
     )
     assert decide("crowsnest intent limit 0", p, flags_present=on).allowed
     for abuse in (
