@@ -294,7 +294,7 @@ def schedule_via_whenthen(
     Order: dry run, stop the old timer, add the job, run it once. If the add fails the old
     timer is put back. Returns ``{"scheduler": "whenthen", "job": ..., "echo": ...}``.
     """
-    _, intent = _whenthen("intent-add", "--from", str(INTENT_FILE), "--replace")
+    _whenthen("intent-add", "--from", str(INTENT_FILE), "--replace")
     add = [
         "add",
         WHENTHEN_JOB,

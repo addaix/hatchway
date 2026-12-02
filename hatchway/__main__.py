@@ -71,9 +71,15 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--every", type=int, default=300, help="seconds (default 300)")
     t.add_argument("--dry-run", action="store_true")
     t.add_argument("--status", action="store_true", help="who schedules it, and its state")
-    t.add_argument("--no-whenthen", action="store_true", help="use launchd/systemd even when whenthen is there")
+    t.add_argument(
+        "--no-whenthen",
+        action="store_true",
+        help="use launchd/systemd even when whenthen is there",
+    )
     t.add_argument("--source", default="hatchway schedule", help="whenthen: who asked")
-    t.add_argument("--quote", default="", help="whenthen: the request, in the words it was made")
+    t.add_argument(
+        "--quote", default="", help="whenthen: the request, in the words it was made"
+    )
 
     k = sub.add_parser("install-skills", help="link the bundled skills into Claude homes")
     k.add_argument("--home", action="append", help="a Claude home; repeat for several")
