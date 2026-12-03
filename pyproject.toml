@@ -37,6 +37,8 @@ Issues = "https://github.com/thorwhalen/hatchway/issues"
 dev = ["pytest>=7.0", "ruff>=0.1.0"]
 # The MCP transport (hatchway.mcp). Optional: the gate itself never imports it.
 mcp = ["fastmcp>=2.10"]
+# `hatchway connector`: OAuth proxy, encrypted token store
+connector = ["fastmcp>=3", "cryptography"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["hatchway"]

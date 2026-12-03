@@ -117,7 +117,8 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
     instructions first; this file's rules come after them and replace a rule with the
     same ``match``. So a machine's private profile adds what only it has without copying
     the bundled one. A class table is merged key by key, and a ``requires_flag`` of the
-    base is kept, so extending never removes a gate.
+    base is kept, so extending never removes a gate. ``drop = ["tool_name", ...]`` removes
+    those tools of the base (a narrower profile: the one thing extending cannot otherwise do).
     """
     path = profile_path(name_or_path, settings=settings)
     if path in seen:
@@ -126,6 +127,7 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
     d.setdefault("name", path.stem)
     base_name = d.pop("extends", None)
     if not base_name:
+        d.pop("drop", None)
         return d
     if base_name == path.stem and (BUNDLED_PROFILES / f"{base_name}.toml") != path:
         base_name = str(
@@ -133,7 +135,12 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
         )  # a local copy extends the bundled one
     base = _profile_dict(base_name, settings=settings, seen=(*seen, path))
     own = {tuple(r["match"]) for r in d.get("rule", ())}
-    rules = [r for r in base.get("rule", ()) if tuple(r["match"]) not in own]
+    drop = set(d.pop("drop", ()))  # tools this profile takes away from what it extends
+    rules = [
+        r
+        for r in base.get("rule", ())
+        if tuple(r["match"]) not in own and r.get("tool") not in drop
+    ]
     return {
         **base,
         **d,
