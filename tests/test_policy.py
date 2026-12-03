@@ -478,3 +478,16 @@ def test_claude_ai_listening_steers_the_player_and_nothing_else():
         "chantey",
     ):
         assert not decide(bad, p, flags_present=set()).allowed, bad
+
+
+def test_needs_me_runs_the_desk_read_verb_and_nothing_else_of_it():
+    p = load_profile("claude-ai")
+    assert decide("desk show", p, flags_present=set()).allowed
+    assert decide("desk show -n 5", p, flags_present=set()).allowed
+    for bad in (
+        "desk show -n 500",
+        "desk show --rebuild",
+        "desk tick",
+        "desk request-work --repo a/b --number 1",
+    ):
+        assert not decide(bad, p, flags_present=set()).allowed
