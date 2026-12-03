@@ -536,8 +536,15 @@ def test_only_the_message_tool_looks_destructive_to_the_client():
 
 
 AUDIO_TOOLS = {
-    "audio_list", "audio_play", "audio_pause", "audio_resume", "audio_next",
-    "audio_previous", "audio_seek", "audio_set_speed", "audio_status",
+    "audio_list",
+    "audio_play",
+    "audio_pause",
+    "audio_resume",
+    "audio_next",
+    "audio_previous",
+    "audio_seek",
+    "audio_set_speed",
+    "audio_status",
 }
 
 
@@ -550,7 +557,10 @@ def test_listening_serves_only_the_nine_audio_tools_by_default():
 
 def test_claude_ai_still_has_the_same_audio_tools_from_the_shared_fragment():
     p = load_profile("claude-ai")
-    names = {t.__name__ for t in mk_tools(p, runner=lambda r: Result(0, "", ""), classes=("read", "listen"))}
+    names = {
+        t.__name__
+        for t in mk_tools(p, runner=lambda r: Result(0, "", ""), classes=("read", "listen"))
+    }
     assert AUDIO_TOOLS <= names
     assert {r.match for r in p.rules if r.klass == "listen"} == {
         r.match for r in load_profile("listening").rules if r.klass == "listen"
