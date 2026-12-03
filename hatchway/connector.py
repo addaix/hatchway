@@ -129,7 +129,9 @@ def middleware(allow: Allow, *, settings: Settings, token_getter=None):
                 },
                 settings=settings,
             )
-            raise PermissionError("refused: this connector serves one person, and you are not them")
+            raise PermissionError(
+                "refused: this connector serves one person, and you are not them"
+            )
 
     return _OneIdentity()
 
@@ -137,7 +139,9 @@ def middleware(allow: Allow, *, settings: Settings, token_getter=None):
 # --- credentials and the token store ---------------------------------------------------
 
 
-def credentials(settings: Settings, *, environ: Mapping[str, str] | None = None) -> tuple[str, str]:
+def credentials(
+    settings: Settings, *, environ: Mapping[str, str] | None = None
+) -> tuple[str, str]:
     """The OAuth app's ``(client_id, client_secret)``: the environment first, else the config file."""
     environ = os.environ if environ is None else environ
     if environ.get(ENV_ID) and environ.get(ENV_SECRET):
@@ -179,15 +183,16 @@ def token_store(settings: Settings, secret: str):
     import base64
     import hashlib
 
+    from cryptography.fernet import Fernet
     from key_value.aio.stores.filetree import FileTreeStore
     from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
-
-    from cryptography.fernet import Fernet
 
     folder = _private_dir(settings.data_dir) / "connector-tokens"
     folder.mkdir(mode=0o700, exist_ok=True)
     key = base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest())
-    return FernetEncryptionWrapper(key_value=FileTreeStore(data_directory=folder), fernet=Fernet(key))
+    return FernetEncryptionWrapper(
+        key_value=FileTreeStore(data_directory=folder), fernet=Fernet(key)
+    )
 
 
 # --- the server ------------------------------------------------------------------------
@@ -199,7 +204,9 @@ def mk_provider(allow: Allow, *, public_url: str, client_id: str, client_secret:
         from fastmcp.server.auth.providers.github import GitHubProvider as Provider
     else:
         from fastmcp.server.auth.providers.google import GoogleProvider as Provider
-    return Provider(client_id=client_id, client_secret=client_secret, base_url=public_url, **kw)
+    return Provider(
+        client_id=client_id, client_secret=client_secret, base_url=public_url, **kw
+    )
 
 
 def mk_connector(
@@ -226,7 +233,9 @@ def mk_connector(
     if persistent:
         secret = signing_secret(settings)
         extra = {"jwt_signing_key": secret, "client_storage": token_store(settings, secret)}
-    auth = mk_provider(allow, public_url=public_url, client_id=cid, client_secret=csecret, **extra)
+    auth = mk_provider(
+        allow, public_url=public_url, client_id=cid, client_secret=csecret, **extra
+    )
     load_profile(profile, settings=settings)  # fail early on an unknown profile
     return mk_server(
         profile,

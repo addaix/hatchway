@@ -9,7 +9,13 @@ import pytest
 
 from hatchway.config import Settings, load_profile
 from hatchway.connector import (
-    Allow, connector_units, credentials, identity_allowed, middleware, parse_allow, save_credentials,
+    Allow,
+    connector_units,
+    credentials,
+    identity_allowed,
+    middleware,
+    parse_allow,
+    save_credentials,
 )
 
 pytest.importorskip("fastmcp")
@@ -19,7 +25,9 @@ def _settings(tmp_path):
     return Settings.from_mapping({}, config_dir=tmp_path / "c", data_dir=tmp_path / "d")
 
 
-@pytest.mark.parametrize("bad", ["", "octocat", "twitter:x", "github:", "github:a b", "github:a\nb", "github:../x"])
+@pytest.mark.parametrize(
+    "bad", ["", "octocat", "twitter:x", "github:", "github:a b", "github:a\nb", "github:../x"]
+)
 def test_allow_refuses_what_is_not_one_identity(bad):
     with pytest.raises(ValueError):
         parse_allow(bad)
@@ -28,13 +36,23 @@ def test_allow_refuses_what_is_not_one_identity(bad):
 def test_only_the_exact_identity_passes():
     a = Allow("github", "octocat")
     assert identity_allowed({"login": "OCTOCAT"}, a)
-    for claims in ({"login": "octocat-evil"}, {"login": "octoca"}, {"email": "octocat"}, {"login": None}, None):
+    for claims in (
+        {"login": "octocat-evil"},
+        {"login": "octoca"},
+        {"email": "octocat"},
+        {"login": None},
+        None,
+    ):
         assert not identity_allowed(claims, a)
     assert identity_allowed({"email": "Me@Example.org"}, Allow("google", "me@example.org"))
 
 
 def _call(settings, claims):
-    mw = middleware(Allow("github", "octocat"), settings=settings, token_getter=lambda: SimpleNamespace(claims=claims) if claims is not None else None)
+    mw = middleware(
+        Allow("github", "octocat"),
+        settings=settings,
+        token_getter=lambda: SimpleNamespace(claims=claims) if claims is not None else None,
+    )
     ctx = SimpleNamespace(method="tools/call")
 
     async def nxt(_):
@@ -57,15 +75,21 @@ def test_credentials_from_env_then_file(tmp_path):
     s = _settings(tmp_path)
     with pytest.raises(SystemExit):
         credentials(s, environ={})
-    assert credentials(s, environ={"HATCHWAY_OAUTH_CLIENT_ID": "i", "HATCHWAY_OAUTH_CLIENT_SECRET": "s"}) == ("i", "s")
+    assert credentials(
+        s, environ={"HATCHWAY_OAUTH_CLIENT_ID": "i", "HATCHWAY_OAUTH_CLIENT_SECRET": "s"}
+    ) == ("i", "s")
     p = save_credentials("fid", "fsecret", settings=s)
     assert oct(p.stat().st_mode)[-3:] == "600"
     assert credentials(s, environ={}) == ("fid", "fsecret")
 
 
 def test_service_unit_runs_the_command(tmp_path):
-    units = connector_units(["/bin/hatchway", "connector", "--allow", "github:x"], log=tmp_path / "l", home=tmp_path)
-    (path, text), = units.items()
+    units = connector_units(
+        ["/bin/hatchway", "connector", "--allow", "github:x"],
+        log=tmp_path / "l",
+        home=tmp_path,
+    )
+    ((path, text),) = units.items()
     assert "hatchway" in text and "connector" in text and str(tmp_path) in path
     if sys.platform != "darwin":
         assert "Restart=on-failure" in text
@@ -84,8 +108,12 @@ def test_the_connector_builds_with_oauth_and_the_one_identity_middleware(tmp_pat
 
     s = _settings(tmp_path)
     server = mk_connector(
-        "listening", allow=Allow("github", "octocat"), public_url="https://box.example.ts.net",
-        settings=s, client=("id", "secret"), persistent=persistent,
+        "listening",
+        allow=Allow("github", "octocat"),
+        public_url="https://box.example.ts.net",
+        settings=s,
+        client=("id", "secret"),
+        persistent=persistent,
     )
     assert server.auth is not None
     assert len(server.middleware) >= 1

@@ -58,12 +58,19 @@ def _connector(args, ap, settings) -> int:
     )
     if args.install:
         import subprocess
-
         from pathlib import Path
 
         run = [
-            cn.hatchway_bin_for_service(), "connector", "--profile", args.profile,
-            "--allow", str(allow), "--public-url", args.public_url, "--port", str(args.port),
+            cn.hatchway_bin_for_service(),
+            "connector",
+            "--profile",
+            args.profile,
+            "--allow",
+            str(allow),
+            "--public-url",
+            args.public_url,
+            "--port",
+            str(args.port),
         ] + (["--classes", args.classes] if args.classes else [])
         units = cn.connector_units(run, log=settings.data_dir / "connector.log")
         for path, text in units.items():
@@ -74,17 +81,32 @@ def _connector(args, ap, settings) -> int:
         if not args.dry_run:
             if sys.platform == "darwin":
                 uid = os.getuid()
-                subprocess.run(["launchctl", "bootout", f"gui/{uid}/{cn.LAUNCHD_LABEL}"], capture_output=True, check=False)
-                subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", next(iter(units))], check=True)
+                subprocess.run(
+                    ["launchctl", "bootout", f"gui/{uid}/{cn.LAUNCHD_LABEL}"],
+                    capture_output=True,
+                    check=False,
+                )
+                subprocess.run(
+                    ["launchctl", "bootstrap", f"gui/{uid}", next(iter(units))], check=True
+                )
             else:
                 subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
-                subprocess.run(["systemctl", "--user", "enable", "--now", cn.SYSTEMD_UNIT], check=True)
+                subprocess.run(
+                    ["systemctl", "--user", "enable", "--now", cn.SYSTEMD_UNIT], check=True
+                )
         print(f"then publish it: {cn.funnel_line(args.port)}")
         return 0
     server = cn.mk_connector(
-        args.profile, allow=allow, public_url=args.public_url, classes=classes, settings=settings
+        args.profile,
+        allow=allow,
+        public_url=args.public_url,
+        classes=classes,
+        settings=settings,
     )
-    print(f"serving {args.profile} for {allow} on 127.0.0.1:{args.port}; publish: {cn.funnel_line(args.port)}", file=sys.stderr)
+    print(
+        f"serving {args.profile} for {allow} on 127.0.0.1:{args.port}; publish: {cn.funnel_line(args.port)}",
+        file=sys.stderr,
+    )
     server.run(transport="streamable-http", host="127.0.0.1", port=args.port)
     return 0
 
@@ -175,16 +197,33 @@ def main(argv: list[str] | None = None) -> int:
         "--tag", help="the name the client knows this connector by: starts every description"
     )
 
-    c = sub.add_parser("connector", help="serve a profile to claude.ai from this machine (OAuth, one identity)")
+    c = sub.add_parser(
+        "connector",
+        help="serve a profile to claude.ai from this machine (OAuth, one identity)",
+    )
     c.add_argument("--profile", default="claude-ai")
     c.add_argument("--allow", help="the one identity: github:<login> or google:<email>")
     c.add_argument("--public-url", help="the https URL the tunnel publishes (no path)")
     c.add_argument("--port", type=int, default=8799)
     c.add_argument("--classes", help="comma separated (default: the profile's own, else read)")
-    c.add_argument("--set-credentials", action="store_true", help="store the OAuth app's client id and secret (secret read with echo off)")
-    c.add_argument("--check", action="store_true", help="print the tunnel line and test that the public URL answers")
-    c.add_argument("--install", action="store_true", help="keep it running: a launchd agent or systemd user unit")
-    c.add_argument("--dry-run", action="store_true", help="with --install: print what would be written")
+    c.add_argument(
+        "--set-credentials",
+        action="store_true",
+        help="store the OAuth app's client id and secret (secret read with echo off)",
+    )
+    c.add_argument(
+        "--check",
+        action="store_true",
+        help="print the tunnel line and test that the public URL answers",
+    )
+    c.add_argument(
+        "--install",
+        action="store_true",
+        help="keep it running: a launchd agent or systemd user unit",
+    )
+    c.add_argument(
+        "--dry-run", action="store_true", help="with --install: print what would be written"
+    )
 
     args = ap.parse_args(argv)
     settings = load_settings()
@@ -333,4 +372,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-
