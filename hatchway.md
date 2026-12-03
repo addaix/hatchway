@@ -1,4 +1,4 @@
-> built 2026-12-02 20:35 UTC from 3de35b6 (main) · hatchway 0.0.25. Details: build_info.json
+> built 2026-12-03 10:26 UTC from fa21651 (main) · hatchway 0.0.26. Details: build_info.json
 
 # index.html.md
 
@@ -72,6 +72,8 @@ app = mk_server("claude-ai", runner=runner, auth=..., classes=("read", "handoff"
 The *runner* is the seam: `local_runner` runs the gate on this machine; `ssh_runner` sends the request to a key whose forced command is the gate, so a server process running as its own account reaches tools it holds no credentials for. `routed_runner` sends a request to the runner of the longest leading words it matches (`"crowsnest"`, `"crowsnest intent"`); `with_fallback` asks a second machine only when the first cannot be reached; `fan_out` asks several machines in parallel and merges their answers, each line tagged with its machine, and names on its own line any machine that did not answer, so a partial list never reads as a whole one. Use it for reads only: a request that changes something goes to one runner. A rule’s `reply` (a template over `{out}`, the command’s output) shapes a successful answer for these transports, as `post_handoff` does to return a line to paste into Claude Code. Authentication is the job of whoever serves it on a network (`auth=` goes to `FastMCP`). Only the classes you name are offered (default: `read`). Long answers are paged: every tool takes `offset`, and the answer says where to resume. `tag=` (CLI `--tag`) is the name the client knows the connector by: every tool’s description starts with it and the instructions say to search for it, because a client holding many tools may offer some only through a tool search.
 
 **The bundled `claude-ai` profile** is shaped for a conversation, typed or spoken: Claude Code sessions (`session_triage`, `session_roster`, `session_recap`, `session_turns`, `session_ledger`), open loops (`owed_by_owner`, `blocked_work`), the owner’s reminders (`list_reminders`; and `add_reminder`, `close_reminder`, `snooze_reminder` in the `reminder` class, off until `allow-reminder` exists; a push never reveals its title), GitHub read-only (`list_repos`, `repo_overview`, `read_repo_file`, `list_issues`, `read_issue`; a repository whose name contains `secret` is refused), and a handoff inbox shared with Claude Code through [annals](https://github.com/thorwhalen/annals) (`read_handoffs`, `read_document` and `document_info`, which take an annals link as handed, on any annals the machine’s annals config can read, and `post_handoff` in the `handoff` class, whose text goes to the command’s standard input, never its arguments). A machine adds what only it has in a private profile that starts with `extends = "claude-ai"`.
+
+**The bundled `listening` profile** is a connector for steering a media player and nothing else: the nine `audio_` tools (`audio_list`, `audio_play`, `audio_pause`, `audio_resume`, `audio_next`, `audio_previous`, `audio_seek`, `audio_set_speed`, `audio_status`), through the machine’s `chantey` command. Its rules live in the shared `chantey` fragment, which `claude-ai` extends too, so they are said once. A profile may name the classes a bare connector offers (`serve = ["read", "listen"]`); `hatchway mcp --profile listening` therefore offers all nine, and `--classes` still overrides. It serves one account: the player’s data is that account’s.
 
 ## Configuration
 
@@ -218,7 +220,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 What the gate does with a request: run `argv`, print `path`, or refuse.
 
-### *class* hatchway.Profile(rules, classes=dict(), name='', snapshot=(), instructions='')
+### *class* hatchway.Profile(rules, classes=dict(), name='', snapshot=(), instructions='', serve=())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -230,6 +232,11 @@ The rule with the longest `match` that prefixes `tokens`.
 
 * **Return type:**
   [`Rule`](_autosummary/hatchway.policy.html.md#hatchway.policy.Rule) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+#### serve *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), ...]* *= ()*
+
+the classes a connector over this profile offers when the caller names none (empty:
+reading only). A profile made for one purpose (`listening`) says so here.
 
 ### *class* hatchway.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=())
 
@@ -668,7 +675,7 @@ exactly as they do behind sshd.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.Result)]
 
-### hatchway.mcp.mk_server(profile=None, , runner=None, settings=None, classes=('read',), max_chars=6000, name=None, instructions=None, tag=None, \*\*server_kwargs)
+### hatchway.mcp.mk_server(profile=None, , runner=None, settings=None, classes=None, max_chars=6000, name=None, instructions=None, tag=None, \*\*server_kwargs)
 
 A `FastMCP` server over `profile`’s rules.
 
@@ -688,9 +695,11 @@ One callable for `rule`, with a real signature, so any MCP host can type it.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)
 
-### hatchway.mcp.mk_tools(profile, , runner, classes=('read',), max_chars=6000)
+### hatchway.mcp.mk_tools(profile, , runner, classes=None, max_chars=6000)
 
 The tools for every rule of `profile` in one of `classes`, in profile order.
+
+`classes` left out: the profile’s own `serve` classes, else reading only.
 
 A class left out is not offered at all; one offered is still decided by the gate,
 so a gated class whose flag is absent answers “refused” rather than running.
@@ -830,7 +839,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 What the gate does with a request: run `argv`, print `path`, or refuse.
 
-### *class* hatchway.policy.Profile(rules, classes=dict(), name='', snapshot=(), instructions='')
+### *class* hatchway.policy.Profile(rules, classes=dict(), name='', snapshot=(), instructions='', serve=())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -842,6 +851,11 @@ The rule with the longest `match` that prefixes `tokens`.
 
 * **Return type:**
   [`Rule`](_autosummary/hatchway.policy.html.md#hatchway.policy.Rule) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+#### serve *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), ...]* *= ()*
+
+the classes a connector over this profile offers when the caller names none (empty:
+reading only). A profile made for one purpose (`listening`) says so here.
 
 ### *class* hatchway.policy.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=())
 
@@ -903,16 +917,18 @@ One line per rule, for the `help` answer an agent gets.
 
 # About this build
 
-This documentation was built on **2026-12-02 20:35 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/3de35b6fc538d198b116229f2138384762770429"><code>3de35b6</code></a> on branch <code>main</code>, for **hatchway 0.0.25** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-03 10:26 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/fa21651f0fe7466ca09940f9e24ee8df31f4b7c6"><code>fa21651</code></a> on branch <code>main</code>, for **hatchway 0.0.26** (from <code>pyproject.toml</code>).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.26) is behind the latest release on PyPI (0.0.27): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                            |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/3de35b6fc538d198b116229f2138384762770429"><code>3de35b6fc538d198b116229f2138384762770429</code></a> |
+| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/fa21651f0fe7466ca09940f9e24ee8df31f4b7c6"><code>fa21651f0fe7466ca09940f9e24ee8df31f4b7c6</code></a> |
 | Branch              | <code>main</code>                                                                                                                                          |
 | Tags at this commit | none                                                                                                                                                       |
 | Working tree        | clean                                                                                                                                                      |
@@ -923,9 +939,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>thorwhalen/hatchway</code>                                                           |
-| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/46964736663">46964736663</a>  |
+| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47085895840">47085895840</a>  |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>3de35b6fc538d198b116229f2138384762770429</code> (in the history of the built commit) |
+| Event commit | <code>fa21651f0fe7466ca09940f9e24ee8df31f4b7c6</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -950,13 +966,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.25/">0.0.25</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.27/">0.0.27</a>, newer than the documented version (0.0.26).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/hatchway && cd hatchway
-git checkout 3de35b6fc538d198b116229f2138384762770429
+git checkout fa21651f0fe7466ca09940f9e24ee8df31f4b7c6
 pip install "epythet==0.2.25"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

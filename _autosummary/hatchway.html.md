@@ -45,7 +45,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 What the gate does with a request: run `argv`, print `path`, or refuse.
 
-### *class* hatchway.Profile(rules, classes=dict(), name='', snapshot=(), instructions='')
+### *class* hatchway.Profile(rules, classes=dict(), name='', snapshot=(), instructions='', serve=())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -57,6 +57,11 @@ The rule with the longest `match` that prefixes `tokens`.
 
 * **Return type:**
   [`Rule`](hatchway.policy.html.md#hatchway.policy.Rule) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+#### serve *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), ...]* *= ()*
+
+the classes a connector over this profile offers when the caller names none (empty:
+reading only). A profile made for one purpose (`listening`) says so here.
 
 ### *class* hatchway.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=())
 

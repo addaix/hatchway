@@ -152,7 +152,7 @@ exactly as they do behind sshd.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](#hatchway.mcp.Result)]
 
-### hatchway.mcp.mk_server(profile=None, , runner=None, settings=None, classes=('read',), max_chars=6000, name=None, instructions=None, tag=None, \*\*server_kwargs)
+### hatchway.mcp.mk_server(profile=None, , runner=None, settings=None, classes=None, max_chars=6000, name=None, instructions=None, tag=None, \*\*server_kwargs)
 
 A `FastMCP` server over `profile`’s rules.
 
@@ -172,9 +172,11 @@ One callable for `rule`, with a real signature, so any MCP host can type it.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)
 
-### hatchway.mcp.mk_tools(profile, , runner, classes=('read',), max_chars=6000)
+### hatchway.mcp.mk_tools(profile, , runner, classes=None, max_chars=6000)
 
 The tools for every rule of `profile` in one of `classes`, in profile order.
+
+`classes` left out: the profile’s own `serve` classes, else reading only.
 
 A class left out is not offered at all; one offered is still decided by the gate,
 so a gated class whose flag is absent answers “refused” rather than running.
