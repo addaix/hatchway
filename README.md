@@ -94,3 +94,15 @@ Also built in: the commands run with an allowlisted environment (nothing the con
 
 - `hatchway` skill: install and verify a connection for an outside agent on this machine (the steps, the checks, the Tailscale policy).
 - `hatchway-muse` skill: when a task would be better handed to a personal Muse agent (Meta), which integration pattern fits, and the exact prompt to give it.
+
+## `hatchway connector`: a profile on claude.ai from your own machine
+
+```bash
+hatchway connector --set-credentials                       # the OAuth app's client id and secret (secret read hidden)
+hatchway connector --profile claude-ai-summaries --allow github:<login> --public-url https://<machine>.<tailnet>.ts.net
+tailscale funnel --bg 8799                                 # public HTTPS; TLS ends on this machine
+hatchway connector ... --check                             # prints the tunnel line, tests that the URL answers
+hatchway connector ... --install                           # keep it running (launchd agent or systemd user unit)
+```
+
+It needs the `connector` extra (FastMCP 3 and `cryptography`). FastMCP's OAuth proxy (GitHub or Google; client registration, consent screen, tokens in an encrypted store) does the protocol; hatchway adds an allowlist of **exactly one identity**, checked on every request. Anyone else who signs in is refused and the refusal is written to `calls.jsonl`. The tunnel stays outside hatchway. The OAuth app is created once by hand (GitHub: Settings, Developer settings, OAuth Apps; callback URL `<public-url>/auth/callback`). `claude-ai-summaries` is `claude-ai` without `session_turns` and `session_ledger`, the tools that quote a session's own words; a profile can take tools away from the one it extends with `drop = [...]`.

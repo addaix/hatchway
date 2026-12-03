@@ -1,0 +1,7 @@
+# claude-ai-summaries: `claude-ai` without the tools that quote a session's own words
+# (turns verbatim, the session's ledger), for a person who should not send transcripts to a
+# chat. Recaps, triage and the rest stay: they are summaries.
+
+extends = "claude-ai"
+name = "claude-ai-summaries"
+drop = ["session_turns", "session_ledger"]
