@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="_static/documentation_options.js?v=6a9d8632"></script>
+    <script src="_static/documentation_options.js?v=cee5022b"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.26" />
+  <meta name="docsearch:version" content="0.0.27" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -443,13 +443,24 @@ hatchway<span class="w"> </span>mcp<span class="w"> </span>--profile<span class=
 <li><p><code class="docutils literal notranslate"><span class="pre">hatchway</span></code> skill: install and verify a connection for an outside agent on this machine (the steps, the checks, the Tailscale policy).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">hatchway-muse</span></code> skill: when a task would be better handed to a personal Muse agent (Meta), which integration pattern fits, and the exact prompt to give it.</p></li>
 </ul>
+</section>
+<section id="hatchway-connector-a-profile-on-claude-ai-from-your-own-machine">
+<span id="hatchway-connector-a-profile-on-claudeai-from-your-own-machine"></span><h2><code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">connector</span></code>: a profile on claude.ai from your own machine<a class="headerlink" href="#hatchway-connector-a-profile-on-claude-ai-from-your-own-machine" title="Link to this heading">#</a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>hatchway<span class="w"> </span>connector<span class="w"> </span>--set-credentials<span class="w">                       </span><span class="c1"># the OAuth app's client id and secret (secret read hidden)</span>
+hatchway<span class="w"> </span>connector<span class="w"> </span>--profile<span class="w"> </span>claude-ai-summaries<span class="w"> </span>--allow<span class="w"> </span>github:&lt;login&gt;<span class="w"> </span>--public-url<span class="w"> </span>https://&lt;machine&gt;.&lt;tailnet&gt;.ts.net
+tailscale<span class="w"> </span>funnel<span class="w"> </span>--bg<span class="w"> </span><span class="m">8799</span><span class="w">                                 </span><span class="c1"># public HTTPS; TLS ends on this machine</span>
+hatchway<span class="w"> </span>connector<span class="w"> </span>...<span class="w"> </span>--check<span class="w">                             </span><span class="c1"># prints the tunnel line, tests that the URL answers</span>
+hatchway<span class="w"> </span>connector<span class="w"> </span>...<span class="w"> </span>--install<span class="w">                           </span><span class="c1"># keep it running (launchd agent or systemd user unit)</span>
+</pre></div>
+</div>
+<p>It needs the <code class="docutils literal notranslate"><span class="pre">connector</span></code> extra (FastMCP 3 and <code class="docutils literal notranslate"><span class="pre">cryptography</span></code>). FastMCP’s OAuth proxy (GitHub or Google; client registration, consent screen, tokens in an encrypted store) does the protocol; hatchway adds an allowlist of <strong>exactly one identity</strong>, checked on every request. Anyone else who signs in is refused and the refusal is written to <code class="docutils literal notranslate"><span class="pre">calls.jsonl</span></code>. The tunnel stays outside hatchway. The OAuth app is created once by hand (GitHub: Settings, Developer settings, OAuth Apps; callback URL <code class="docutils literal notranslate"><span class="pre">&lt;public-url&gt;/auth/callback</span></code>). <code class="docutils literal notranslate"><span class="pre">claude-ai-summaries</span></code> is <code class="docutils literal notranslate"><span class="pre">claude-ai</span></code> without <code class="docutils literal notranslate"><span class="pre">session_turns</span></code> and <code class="docutils literal notranslate"><span class="pre">session_ledger</span></code>, the tools that quote a session’s own words; a profile can take tools away from the one it extends with <code class="docutils literal notranslate"><span class="pre">drop</span> <span class="pre">=</span> <span class="pre">[...]</span></code>.</p>
 <p class="epythet-aggregates">This documentation as a single file: <a href="hatchway.md">hatchway.md</a> (Markdown, for agents).</p>
 <div class="toctree-wrapper compound">
 </div>
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-03 10:26 UTC from <a href="https://github.com/thorwhalen/hatchway/commit/fa21651f0fe7466ca09940f9e24ee8df31f4b7c6">fa21651</a> (main) · hatchway 0.0.26 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-03 10:36 UTC from <a href="https://github.com/thorwhalen/hatchway/commit/eb54034893fc41193dab125b2434237657e5714b">eb54034</a> (main) · hatchway 0.0.27 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               
@@ -494,6 +505,7 @@ hatchway<span class="w"> </span>mcp<span class="w"> </span>--profile<span class=
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#configuration">Configuration</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-security-model-in-one-paragraph">The security model, in one paragraph</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#agents">Agents</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway-connector-a-profile-on-claude-ai-from-your-own-machine"><code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">connector</span></code>: a profile on claude.ai from your own machine</a></li>
 </ul>
   </nav></div>
 

@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+<link rel="alternate" type="text/markdown" href="hatchway.connector.html.md">
+<link rel="describedby" href="../llms.txt" type="text/markdown">
+<link rel="alternate" type="text/markdown" href="hatchway.connector.html.md">
+<link rel="describedby" href="llms.txt">
+    <title>hatchway.connector &#8212; hatchway</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d75fae25" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../_static/epythet.css?v=5785dcac" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+
+    <script src="../_static/documentation_options.js?v=cee5022b"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../_static/copybutton.js?v=fd10adb8"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = '_autosummary/hatchway.connector';</script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="hatchway.install" href="hatchway.install.html" />
+    <link rel="prev" title="hatchway.config" href="hatchway.config.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.0.27" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">hatchway</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../ai-agents.html">
+    For AI agents
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/thorwhalen/hatchway" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../ai-agents.html">
+    For AI agents
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/thorwhalen/hatchway" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1 current active has-children"><a class="reference internal" href="hatchway.html">hatchway</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="hatchway.config.html">hatchway.config</a></li>
+<li class="toctree-l2 current active"><a aria-current="page" class="current reference internal" href="#">hatchway.connector</a></li>
+<li class="toctree-l2"><a class="reference internal" href="hatchway.install.html">hatchway.install</a></li>
+<li class="toctree-l2"><a class="reference internal" href="hatchway.mcp.html">hatchway.mcp</a></li>
+<li class="toctree-l2"><a class="reference internal" href="hatchway.policy.html">hatchway.policy</a></li>
+</ul>
+</details></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../api.html" class="nav-link">API reference</a></li>
+    
+    
+    <li class="breadcrumb-item"><a href="hatchway.html" class="nav-link">hatchway</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">hatchway.connector</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="module-hatchway.connector">
+<span id="hatchway-connector"></span><h1>hatchway.connector<a class="headerlink" href="#module-hatchway.connector" title="Link to this heading">#</a></h1>
+<p>Serve a profile to claude.ai from your own machine: OAuth for exactly one identity, behind a tunnel.</p>
+<p><code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">mcp</span> <span class="pre">--http</span></code> serves on 127.0.0.1 with no authentication. claude.ai needs a public
+HTTPS URL and OAuth, so this module adds the missing part (FastMCP’s OAuth proxy does the
+protocol: client registration, consent screen, encrypted token store) and the one rule
+FastMCP leaves to the caller: <strong>an allowlist of exactly one identity</strong>, checked on every
+request. Anyone else who signs in to the identity provider is refused, and the refusal is
+logged like any other call.</p>
+<p>The pieces, each usable alone:</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="#hatchway.connector.parse_allow" title="hatchway.connector.parse_allow"><code class="xref py py-func docutils literal notranslate"><span class="pre">parse_allow()</span></code></a>: <code class="docutils literal notranslate"><span class="pre">github:&lt;login&gt;</span></code> or <code class="docutils literal notranslate"><span class="pre">google:&lt;email&gt;</span></code> -&gt; <a class="reference internal" href="#hatchway.connector.Allow" title="hatchway.connector.Allow"><code class="xref py py-class docutils literal notranslate"><span class="pre">Allow</span></code></a>.</p></li>
+<li><p><a class="reference internal" href="#hatchway.connector.identity_allowed" title="hatchway.connector.identity_allowed"><code class="xref py py-func docutils literal notranslate"><span class="pre">identity_allowed()</span></code></a>: the pure check of an access token’s claims against it.</p></li>
+<li><p><a class="reference internal" href="#hatchway.connector.OneIdentity" title="hatchway.connector.OneIdentity"><code class="xref py py-class docutils literal notranslate"><span class="pre">OneIdentity</span></code></a>: the FastMCP middleware that applies it to every request.</p></li>
+<li><p><a class="reference internal" href="#hatchway.connector.mk_connector" title="hatchway.connector.mk_connector"><code class="xref py py-func docutils literal notranslate"><span class="pre">mk_connector()</span></code></a>: the server (profile + provider + allowlist + persistent token store).</p></li>
+<li><p><a class="reference internal" href="#hatchway.connector.connector_units" title="hatchway.connector.connector_units"><code class="xref py py-func docutils literal notranslate"><span class="pre">connector_units()</span></code></a>: the launchd agent or systemd user unit that keeps it running.</p></li>
+<li><p><a class="reference internal" href="#hatchway.connector.funnel_line" title="hatchway.connector.funnel_line"><code class="xref py py-func docutils literal notranslate"><span class="pre">funnel_line()</span></code></a> / <a class="reference internal" href="#hatchway.connector.probe" title="hatchway.connector.probe"><code class="xref py py-func docutils literal notranslate"><span class="pre">probe()</span></code></a>: what to run for the public URL, and whether it answers.</p></li>
+</ul>
+<p>The tunnel stays outside (<code class="docutils literal notranslate"><span class="pre">tailscale</span> <span class="pre">funnel</span></code> or a Cloudflare tunnel): hatchway prints the
+line and checks the URL, it does not manage the tunnel. The OAuth app’s client id and secret are
+read from the environment (<code class="docutils literal notranslate"><span class="pre">HATCHWAY_OAUTH_CLIENT_ID</span></code>, <code class="docutils literal notranslate"><span class="pre">HATCHWAY_OAUTH_CLIENT_SECRET</span></code>) or
+from <code class="docutils literal notranslate"><span class="pre">connector.json</span></code> in the config folder, written by <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">connector</span> <span class="pre">--set-credentials</span></code>
+(the secret is read with echo off, never as an argument).</p>
+<p class="rubric">Module Attributes</p>
+<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.connector.PROVIDERS" title="hatchway.connector.PROVIDERS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PROVIDERS</span></code></a></p></td>
+<td><p>the identity providers, and the claim that names the one person</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p class="rubric">Functions</p>
+<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.connector.connector_units" title="hatchway.connector.connector_units"><code class="xref py py-obj docutils literal notranslate"><span class="pre">connector_units</span></code></a>(argv, *, log[, home])</p></td>
+<td><p>The file that keeps <code class="docutils literal notranslate"><span class="pre">argv</span></code> running: a launchd agent (macOS) or a systemd user unit (Linux).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.connector.credentials" title="hatchway.connector.credentials"><code class="xref py py-obj docutils literal notranslate"><span class="pre">credentials</span></code></a>(settings, *[, environ])</p></td>
+<td><p>The OAuth app's <code class="docutils literal notranslate"><span class="pre">(client_id,</span> <span class="pre">client_secret)</span></code>: the environment first, else the config file.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.connector.funnel_line" title="hatchway.connector.funnel_line"><code class="xref py py-obj docutils literal notranslate"><span class="pre">funnel_line</span></code></a>([port])</p></td>
+<td><p>The line that publishes the local port on the machine's own HTTPS name (Tailscale Funnel).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.connector.hatchway_bin_for_service" title="hatchway.connector.hatchway_bin_for_service"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hatchway_bin_for_service</span></code></a>()</p></td>
+<td><p>The hatchway executable a service should run (the one that is installed here).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.connector.identity_allowed" title="hatchway.connector.identity_allowed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">identity_allowed</span></code></a>(claims, allow)</p></td>
+<td><p>True only when the token's claim for this provider is exactly the allowed identity.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.connector.middleware" title="hatchway.connector.middleware"><code class="xref py py-obj docutils literal notranslate"><span class="pre">middleware</span></code></a>(allow, *, settings[, token_getter])</p></td>
+<td><p>The middleware instance enforcing <code class="docutils literal notranslate"><span class="pre">allow</span></code>; <code class="docutils literal notranslate"><span class="pre">token_getter</span></code> is a test seam.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.connector.mk_connector" title="hatchway.connector.mk_connector"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mk_connector</span></code></a>(profile, *, allow, public_url)</p></td>
+<td><p>A FastMCP server for <code class="docutils literal notranslate"><span class="pre">profile</span></code> that only <code class="docutils literal notranslate"><span class="pre">allow</span></code> can reach, over OAuth.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.connector.mk_provider" title="hatchway.connector.mk_provider"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mk_provider</span></code></a>(allow, *, public_url, client_id, ...)</p></td>
+<td><p>The FastMCP OAuth provider for <code class="docutils literal notranslate"><span class="pre">allow.provider</span></code> (client registration, consent, tokens).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.connector.parse_allow" title="hatchway.connector.parse_allow"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_allow</span></code></a>(spec)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">'github:octocat'</span></code> -&gt; <code class="docutils literal notranslate"><span class="pre">Allow('github',</span> <span class="pre">'octocat')</span></code>; anything else is an error.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.connector.probe" title="hatchway.connector.probe"><code class="xref py py-obj docutils literal notranslate"><span class="pre">probe</span></code></a>(public_url, *[, timeout])</p></td>
+<td><p>Whether the public URL answers like this connector: its OAuth discovery document is served.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.connector.save_credentials" title="hatchway.connector.save_credentials"><code class="xref py py-obj docutils literal notranslate"><span class="pre">save_credentials</span></code></a>(client_id, client_secret, ...)</p></td>
+<td><p>Write the OAuth app's credentials to the config folder, mode 0600 (backing up nothing: one small file).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.connector.signing_secret" title="hatchway.connector.signing_secret"><code class="xref py py-obj docutils literal notranslate"><span class="pre">signing_secret</span></code></a>(settings)</p></td>
+<td><p>A random secret made once and kept (mode 0600) under the data folder: it signs the tokens handed to claude.ai and keys the encrypted token store, so both survive a restart.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.connector.token_store" title="hatchway.connector.token_store"><code class="xref py py-obj docutils literal notranslate"><span class="pre">token_store</span></code></a>(settings, secret)</p></td>
+<td><p>The OAuth proxy's client storage: files, encrypted with a key derived from <code class="docutils literal notranslate"><span class="pre">secret</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p class="rubric">Classes</p>
+<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.connector.Allow" title="hatchway.connector.Allow"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Allow</span></code></a>(provider, who)</p></td>
+<td><p>The one identity that may use the connector: a provider and who, as it names them.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.connector.OneIdentity" title="hatchway.connector.OneIdentity"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OneIdentity</span></code></a>()</p></td>
+<td><p>FastMCP middleware: every request must carry the allowed identity, else it is refused.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<dl class="py class">
+<dt class="sig sig-object py" id="hatchway.connector.Allow">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hatchway.connector.</span></span><span class="sig-name descname"><span class="pre">Allow</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">who</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/connector.html#Allow"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.connector.Allow" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
+<p>The one identity that may use the connector: a provider and who, as it names them.</p>
+<dl class="field-list simple">
+</dl>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="hatchway.connector.OneIdentity">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hatchway.connector.</span></span><span class="sig-name descname"><span class="pre">OneIdentity</span></span><a class="reference internal" href="../_modules/hatchway/connector.html#OneIdentity"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.connector.OneIdentity" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
+<p>FastMCP middleware: every request must carry the allowed identity, else it is refused.</p>
+<p>Built lazily as a <code class="docutils literal notranslate"><span class="pre">fastmcp.server.middleware.Middleware</span></code> subclass (<a class="reference internal" href="#hatchway.connector.middleware" title="hatchway.connector.middleware"><code class="xref py py-func docutils literal notranslate"><span class="pre">middleware()</span></code></a>), so
+importing this module needs no optional dependency.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.connector.PROVIDERS">
+<span class="sig-prename descclassname"><span class="pre">hatchway.connector.</span></span><span class="sig-name descname"><span class="pre">PROVIDERS</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Mapping" title="(in Python v3.15)"><span class="pre">Mapping</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'github':</span> <span class="pre">'login',</span> <span class="pre">'google':</span> <span class="pre">'email'}</span></span><a class="headerlink" href="#hatchway.connector.PROVIDERS" title="Link to this definition">#</a></dt>
+<dd><p>the identity providers, and the claim that names the one person</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.connector.connector_units">
+<span class="sig-prename descclassname"><span class="pre">hatchway.connector.</span></span><span class="sig-name descname"><span class="pre">connector_units</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">argv</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">log</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">home</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/connector.html#connector_units"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.connector.connector_units" title="Link to this definition">#</a></dt>
+<dd><p>The file that keeps <code class="docutils literal notranslate"><span class="pre">argv</span></code> running: a launchd agent (macOS) or a systemd user unit (Linux).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.connector.credentials">
+<span class="sig-prename descclassname"><span class="pre">hatchway.connector.</span></span><span class="sig-name descname"><span class="pre">credentials</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">settings</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">environ</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/connector.html#credentials"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.connector.credentials" title="Link to this definition">#</a></dt>
+<dd><p>The OAuth app’s <code class="docutils literal notranslate"><span class="pre">(client_id,</span> <span class="pre">client_secret)</span></code>: the environment first, else the config file.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.connector.funnel_line">
+<span class="sig-prename descclassname"><span class="pre">hatchway.connector.</span></span><span class="sig-name descname"><span class="pre">funnel_line</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">port</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">8799</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/connector.html#funnel_line"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.connector.funnel_line" title="Link to this definition">#</a></dt>
+<dd><p>The line that publishes the local port on the machine’s own HTTPS name (Tailscale Funnel).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.connector.hatchway_bin_for_service">
+<span class="sig-prename descclassname"><span class="pre">hatchway.connector.</span></span><span class="sig-name descname"><span class="pre">hatchway_bin_for_service</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/connector.html#hatchway_bin_for_service"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.connector.hatchway_bin_for_service" title="Link to this definition">#</a></dt>
+<dd><p>The hatchway executable a service should run (the one that is installed here).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.connector.identity_allowed">
+<span class="sig-prename descclassname"><span class="pre">hatchway.connector.</span></span><span class="sig-name descname"><span class="pre">identity_allowed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">claims</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">allow</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/connector.html#identity_allowed"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.connector.identity_allowed" title="Link to this definition">#</a></dt>
+<dd><p>True only when the token’s claim for this provider is exactly the allowed identity.</p>
+<p>Case-insensitive (both providers treat their names so); a missing or empty claim, or no
+token, is a refusal. Never a prefix or a substring match.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">a</span> <span class="o">=</span> <span class="n">Allow</span><span class="p">(</span><span class="s2">"github"</span><span class="p">,</span> <span class="s2">"octocat"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">identity_allowed</span><span class="p">({</span><span class="s2">"login"</span><span class="p">:</span> <span class="s2">"OctoCat"</span><span class="p">},</span> <span class="n">a</span><span class="p">),</span> <span class="n">identity_allowed</span><span class="p">({</span><span class="s2">"login"</span><span class="p">:</span> <span class="s2">"octocat2"</span><span class="p">},</span> <span class="n">a</span><span class="p">)</span>
+<span class="go">(True, False)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">identity_allowed</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">a</span><span class="p">),</span> <span class="n">identity_allowed</span><span class="p">({</span><span class="s2">"login"</span><span class="p">:</span> <span class="s2">""</span><span class="p">},</span> <span class="n">a</span><span class="p">),</span> <span class="n">identity_allowed</span><span class="p">({},</span> <span class="n">a</span><span class="p">)</span>
+<span class="go">(False, False, False)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.connector.middleware">
+<span class="sig-prename descclassname"><span class="pre">hatchway.connector.</span></span><span class="sig-name descname"><span class="pre">middleware</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">allow</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">settings</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">token_getter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/connector.html#middleware"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.connector.middleware" title="Link to this definition">#</a></dt>
+<dd><p>The middleware instance enforcing <code class="docutils literal notranslate"><span class="pre">allow</span></code>; <code class="docutils literal notranslate"><span class="pre">token_getter</span></code> is a test seam.</p>
+<dl class="field-list simple">
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.connector.mk_connector">
+<span class="sig-prename descclassname"><span class="pre">hatchway.connector.</span></span><span class="sig-name descname"><span class="pre">mk_connector</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">profile</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">allow</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">public_url</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">classes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">settings</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">client</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">persistent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tag</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/connector.html#mk_connector"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.connector.mk_connector" title="Link to this definition">#</a></dt>
+<dd><p>A FastMCP server for <code class="docutils literal notranslate"><span class="pre">profile</span></code> that only <code class="docutils literal notranslate"><span class="pre">allow</span></code> can reach, over OAuth.</p>
+<p><code class="docutils literal notranslate"><span class="pre">classes</span></code> as in <a class="reference internal" href="hatchway.mcp.html#hatchway.mcp.mk_server" title="hatchway.mcp.mk_server"><code class="xref py py-func docutils literal notranslate"><span class="pre">hatchway.mcp.mk_server()</span></code></a> (default: the profile’s <code class="docutils literal notranslate"><span class="pre">serve</span></code>, else
+reading only). <code class="docutils literal notranslate"><span class="pre">persistent=False</span></code> keeps the token store in memory (tests).</p>
+<dl class="field-list simple">
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.connector.mk_provider">
+<span class="sig-prename descclassname"><span class="pre">hatchway.connector.</span></span><span class="sig-name descname"><span class="pre">mk_provider</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">allow</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">public_url</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">client_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">client_secret</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kw</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/connector.html#mk_provider"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.connector.mk_provider" title="Link to this definition">#</a></dt>
+<dd><p>The FastMCP OAuth provider for <code class="docutils literal notranslate"><span class="pre">allow.provider</span></code> (client registration, consent, tokens).</p>
+<dl class="field-list simple">
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.connector.parse_allow">
+<span class="sig-prename descclassname"><span class="pre">hatchway.connector.</span></span><span class="sig-name descname"><span class="pre">parse_allow</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">spec</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/connector.html#parse_allow"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.connector.parse_allow" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">'github:octocat'</span></code> -&gt; <code class="docutils literal notranslate"><span class="pre">Allow('github',</span> <span class="pre">'octocat')</span></code>; anything else is an error.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">parse_allow</span><span class="p">(</span><span class="s2">"github:Octocat"</span><span class="p">)</span>
+<span class="go">Allow(provider='github', who='Octocat')</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">parse_allow</span><span class="p">(</span><span class="s2">"google:me@example.org"</span><span class="p">)</span><span class="o">.</span><span class="n">provider</span>
+<span class="go">'google'</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference internal" href="#hatchway.connector.Allow" title="hatchway.connector.Allow"><code class="xref py py-class docutils literal notranslate"><span class="pre">Allow</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.connector.probe">
+<span class="sig-prename descclassname"><span class="pre">hatchway.connector.</span></span><span class="sig-name descname"><span class="pre">probe</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">public_url</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">8.0</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/connector.html#probe"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.connector.probe" title="Link to this definition">#</a></dt>
+<dd><p>Whether the public URL answers like this connector: its OAuth discovery document is served.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.connector.save_credentials">
+<span class="sig-prename descclassname"><span class="pre">hatchway.connector.</span></span><span class="sig-name descname"><span class="pre">save_credentials</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">client_secret</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">settings</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/connector.html#save_credentials"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.connector.save_credentials" title="Link to this definition">#</a></dt>
+<dd><p>Write the OAuth app’s credentials to the config folder, mode 0600 (backing up nothing: one small file).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Path</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.connector.signing_secret">
+<span class="sig-prename descclassname"><span class="pre">hatchway.connector.</span></span><span class="sig-name descname"><span class="pre">signing_secret</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">settings</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/connector.html#signing_secret"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.connector.signing_secret" title="Link to this definition">#</a></dt>
+<dd><p>A random secret made once and kept (mode 0600) under the data folder: it signs the tokens
+handed to claude.ai and keys the encrypted token store, so both survive a restart.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.connector.token_store">
+<span class="sig-prename descclassname"><span class="pre">hatchway.connector.</span></span><span class="sig-name descname"><span class="pre">token_store</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">settings</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">secret</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/connector.html#token_store"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.connector.token_store" title="Link to this definition">#</a></dt>
+<dd><p>The OAuth proxy’s client storage: files, encrypted with a key derived from <code class="docutils literal notranslate"><span class="pre">secret</span></code>.</p>
+<dl class="field-list simple">
+</dl>
+</dd></dl>
+
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="hatchway.config.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">hatchway.config</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="hatchway.install.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">hatchway.install</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.connector.Allow"><code class="docutils literal notranslate"><span class="pre">Allow</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.connector.OneIdentity"><code class="docutils literal notranslate"><span class="pre">OneIdentity</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.connector.PROVIDERS"><code class="docutils literal notranslate"><span class="pre">PROVIDERS</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.connector.connector_units"><code class="docutils literal notranslate"><span class="pre">connector_units()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.connector.credentials"><code class="docutils literal notranslate"><span class="pre">credentials()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.connector.funnel_line"><code class="docutils literal notranslate"><span class="pre">funnel_line()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.connector.hatchway_bin_for_service"><code class="docutils literal notranslate"><span class="pre">hatchway_bin_for_service()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.connector.identity_allowed"><code class="docutils literal notranslate"><span class="pre">identity_allowed()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.connector.middleware"><code class="docutils literal notranslate"><span class="pre">middleware()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.connector.mk_connector"><code class="docutils literal notranslate"><span class="pre">mk_connector()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.connector.mk_provider"><code class="docutils literal notranslate"><span class="pre">mk_provider()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.connector.parse_allow"><code class="docutils literal notranslate"><span class="pre">parse_allow()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.connector.probe"><code class="docutils literal notranslate"><span class="pre">probe()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.connector.save_credentials"><code class="docutils literal notranslate"><span class="pre">save_credentials()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.connector.signing_secret"><code class="docutils literal notranslate"><span class="pre">signing_secret()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.connector.token_store"><code class="docutils literal notranslate"><span class="pre">token_store()</span></code></a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/_autosummary/hatchway.connector.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.24.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

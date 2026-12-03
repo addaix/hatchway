@@ -36,6 +36,7 @@
    :recursive:
 
    config
+   connector
    install
    mcp
    policy

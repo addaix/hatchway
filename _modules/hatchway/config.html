@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=6a9d8632"></script>
+    <script src="../../_static/documentation_options.js?v=cee5022b"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.26" />
+  <meta name="docsearch:version" content="0.0.27" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -843,7 +843,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    instructions first; this file's rules come after them and replace a rule with the</span>
 <span class="sd">    same ``match``. So a machine's private profile adds what only it has without copying</span>
 <span class="sd">    the bundled one. A class table is merged key by key, and a ``requires_flag`` of the</span>
-<span class="sd">    base is kept, so extending never removes a gate.</span>
+<span class="sd">    base is kept, so extending never removes a gate. ``drop = ["tool_name", ...]`` removes</span>
+<span class="sd">    those tools of the base (a narrower profile: the one thing extending cannot otherwise do).</span>
 <span class="sd">    """</span>
     <span class="n">path</span> <span class="o">=</span> <span class="n">profile_path</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">seen</span><span class="p">:</span>
@@ -852,6 +853,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">d</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"name"</span><span class="p">,</span> <span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">)</span>
     <span class="n">base_name</span> <span class="o">=</span> <span class="n">d</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"extends"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">base_name</span><span class="p">:</span>
+        <span class="n">d</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"drop"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">d</span>
     <span class="k">if</span> <span class="n">base_name</span> <span class="o">==</span> <span class="n">path</span><span class="o">.</span><span class="n">stem</span> <span class="ow">and</span> <span class="p">(</span><span class="n">BUNDLED_PROFILES</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base_name</span><span class="si">}</span><span class="s2">.toml"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">path</span><span class="p">:</span>
         <span class="n">base_name</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span>
@@ -859,7 +861,12 @@ window.runMermaid = runMermaid;</script>
         <span class="p">)</span>  <span class="c1"># a local copy extends the bundled one</span>
     <span class="n">base</span> <span class="o">=</span> <span class="n">_profile_dict</span><span class="p">(</span><span class="n">base_name</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">,</span> <span class="n">seen</span><span class="o">=</span><span class="p">(</span><span class="o">*</span><span class="n">seen</span><span class="p">,</span> <span class="n">path</span><span class="p">))</span>
     <span class="n">own</span> <span class="o">=</span> <span class="p">{</span><span class="nb">tuple</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"match"</span><span class="p">])</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="p">())}</span>
-    <span class="n">rules</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">base</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="p">())</span> <span class="k">if</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"match"</span><span class="p">])</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">own</span><span class="p">]</span>
+    <span class="n">drop</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"drop"</span><span class="p">,</span> <span class="p">()))</span>  <span class="c1"># tools this profile takes away from what it extends</span>
+    <span class="n">rules</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">r</span>
+        <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">base</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="p">())</span>
+        <span class="k">if</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"match"</span><span class="p">])</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">own</span> <span class="ow">and</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tool"</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">drop</span>
+    <span class="p">]</span>
     <span class="k">return</span> <span class="p">{</span>
         <span class="o">**</span><span class="n">base</span><span class="p">,</span>
         <span class="o">**</span><span class="n">d</span><span class="p">,</span>

@@ -1,0 +1,37 @@
+hatchway.connector
+==================
+
+.. automodule:: hatchway.connector
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      PROVIDERS
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      connector_units
+      credentials
+      funnel_line
+      hatchway_bin_for_service
+      identity_allowed
+      middleware
+      mk_connector
+      mk_provider
+      parse_allow
+      probe
+      save_credentials
+      signing_secret
+      token_store
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Allow
+      OneIdentity
+   

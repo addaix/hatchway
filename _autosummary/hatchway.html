@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=6a9d8632"></script>
+    <script src="../_static/documentation_options.js?v=cee5022b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.26" />
+  <meta name="docsearch:version" content="0.0.27" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -321,6 +321,7 @@
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
 <li class="toctree-l1 current active has-children"><a aria-current="page" class="current reference internal" href="#">hatchway</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="hatchway.config.html">hatchway.config</a></li>
+<li class="toctree-l2"><a class="reference internal" href="hatchway.connector.html">hatchway.connector</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hatchway.install.html">hatchway.install</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hatchway.mcp.html">hatchway.mcp</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hatchway.policy.html">hatchway.policy</a></li>
@@ -669,13 +670,16 @@ something else already at a name is reported as <code class="docutils literal no
 <tr class="row-odd"><td><p><a class="reference internal" href="hatchway.config.html#module-hatchway.config" title="hatchway.config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">config</span></code></a></p></td>
 <td><p>Where hatchway keeps its configuration and its records, and how a profile is found.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="hatchway.install.html#module-hatchway.install" title="hatchway.install"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="hatchway.connector.html#module-hatchway.connector" title="hatchway.connector"><code class="xref py py-obj docutils literal notranslate"><span class="pre">connector</span></code></a></p></td>
+<td><p>Serve a profile to claude.ai from your own machine: OAuth for exactly one identity, behind a tunnel.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="hatchway.install.html#module-hatchway.install" title="hatchway.install"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install</span></code></a></p></td>
 <td><p>Putting a hatch on a machine: the <code class="docutils literal notranslate"><span class="pre">authorized_keys</span></code> line, the snapshot timer, the skills.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="hatchway.mcp.html#module-hatchway.mcp" title="hatchway.mcp"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mcp</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="hatchway.mcp.html#module-hatchway.mcp" title="hatchway.mcp"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mcp</span></code></a></p></td>
 <td><p>The second transport: a profile served as MCP tools, one tool per rule.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="hatchway.policy.html#module-hatchway.policy" title="hatchway.policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">policy</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="hatchway.policy.html#module-hatchway.policy" title="hatchway.policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">policy</span></code></a></p></td>
 <td><p>The allowlist: which command lines an outside agent may run, decided without running anything.</p></td>
 </tr>
 </tbody>
