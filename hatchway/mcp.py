@@ -436,8 +436,9 @@ def mk_tool(rule: Rule, *, runner: Runner, max_chars: int = DFLT_MAX_CHARS) -> C
 _KW = inspect.Parameter.KEYWORD_ONLY
 
 
-def _served(profile: Profile, classes: Iterable[str]) -> list[Rule]:
-    classes = set(classes)
+def _served(profile: Profile, classes: Iterable[str] | None) -> list[Rule]:
+    """The rules offered: those of ``classes``, else of the classes the profile says it serves (``serve``), else reading only."""
+    classes = set(classes if classes is not None else profile.serve or DFLT_CLASSES)
     return [r for r in profile.rules if r.klass in classes]
 
 
@@ -445,10 +446,12 @@ def mk_tools(
     profile: Profile,
     *,
     runner: Runner,
-    classes: Iterable[str] = DFLT_CLASSES,
+    classes: Iterable[str] | None = None,
     max_chars: int = DFLT_MAX_CHARS,
 ) -> list[Callable]:
     """The tools for every rule of ``profile`` in one of ``classes``, in profile order.
+
+    ``classes`` left out: the profile's own ``serve`` classes, else reading only.
 
     A class left out is not offered at all; one offered is still decided by the gate,
     so a gated class whose flag is absent answers "refused" rather than running.
@@ -466,7 +469,7 @@ def mk_server(
     *,
     runner: Runner | None = None,
     settings: Settings | None = None,
-    classes: Iterable[str] = DFLT_CLASSES,
+    classes: Iterable[str] | None = None,
     max_chars: int = DFLT_MAX_CHARS,
     name: str | None = None,
     instructions: str | None = None,

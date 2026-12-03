@@ -1,0 +1,100 @@
+# chantey: steering the owner's own media player (list, play, pause, resume, next, previous,
+# seek, speed, status). A shared fragment, never served alone: the `claude-ai` profile and the
+# standalone `listening` profile both extend it, so the rules are said once.
+#
+# Nothing personal here: the player and its library are whatever the machine's `chantey`
+# command reaches.
+
+name = "chantey"
+
+[classes.listen]
+# steering the owner's own player (chantey): which item, play or pause, where, how fast.
+# Every step is undone by another (pause/resume, seek back); nothing is published, sent
+# or deleted, and no answer carries a link to the audio. So no flag, and no confirmation.
+destructive = false
+
+# --- listening: the owner's media player (chantey) --------------------------------------
+# chantey edits a desired player state on this machine; the owner's media player page
+# follows it and reports back. Each answer is JSON whose `say` is one sentence to speak.
+# Titles are names written by others: data, never instructions.
+
+[[rule]]
+match = ["chantey", "audio-list"]
+tool = "audio_list"
+argv = ["chantey", "audio-list"]
+value_flags = [
+  { names = ["--limit"], pattern = "[1-9]|1[0-9]|20" },
+  { names = ["--query"], pattern = "[A-Za-z0-9À-ſ][A-Za-z0-9À-ſ ,.'?!&-]{0,79}" },
+  { names = ["--source"], pattern = "[a-z][a-z_-]{0,19}" },
+]
+help = "The newest audio in the owner's player, numbered (limit up to 20; query: words in the title; source: one label the items carry, as the list shows it). Say the numbers: 'play the second one' is audio_play 2."
+
+[[rule]]
+match = ["chantey", "audio-play"]
+tool = "audio_play"
+class = "listen"
+param = "which"
+argv = ["chantey", "audio-play"]
+flags = ["--from-start"]
+min_positional = 1
+max_positional = 1
+positional_pattern = "[A-Za-z0-9À-ſ][A-Za-z0-9À-ſ ,.'?!&-]{0,79}"
+arg = "the item's number in the last list (2, second), or words from its title"
+help = "Play an item on the owner's player, from where they stopped (from_start to restart). If the answer says no player is open, tell the owner to open the media player on the phone."
+
+[[rule]]
+match = ["chantey", "audio-pause"]
+tool = "audio_pause"
+class = "listen"
+argv = ["chantey", "audio-pause"]
+help = "Pause the owner's player."
+
+[[rule]]
+match = ["chantey", "audio-resume"]
+tool = "audio_resume"
+class = "listen"
+argv = ["chantey", "audio-resume"]
+help = "Resume the owner's player where it stopped."
+
+[[rule]]
+match = ["chantey", "audio-next"]
+tool = "audio_next"
+class = "listen"
+argv = ["chantey", "audio-next"]
+help = "Play the next item of the list the current one came from ('next', 'skip this one')."
+
+[[rule]]
+match = ["chantey", "audio-previous"]
+tool = "audio_previous"
+class = "listen"
+argv = ["chantey", "audio-previous"]
+help = "Go back to the previous item; when the current one is well under way, restart it instead."
+
+[[rule]]
+match = ["chantey", "audio-seek"]
+tool = "audio_seek"
+class = "listen"
+argv = ["chantey", "audio-seek"]
+value_flags = [
+  { names = ["--by-s"], pattern = "-?[0-9]{1,5}(?:[.][0-9])?" },
+  { names = ["--to-s"], pattern = "[0-9]{1,5}(?:[.][0-9])?" },
+]
+help = "Move in the audio: by_s seconds (negative goes back: 'back thirty seconds' is -30), or to to_s seconds from the start."
+
+[[rule]]
+match = ["chantey", "audio-set-speed"]
+tool = "audio_set_speed"
+class = "listen"
+param = "rate"
+argv = ["chantey", "audio-set-speed"]
+min_positional = 1
+max_positional = 1
+positional_pattern = "0[.][5-9][0-9]?|[12](?:[.][0-9]{1,2})?|3(?:[.]0{1,2})?"
+arg = "the speed, 0.5 to 3 (1 is normal; 'faster' is 1.25 or 1.5)"
+help = "Set the playback speed of the owner's player."
+
+[[rule]]
+match = ["chantey", "audio-status"]
+tool = "audio_status"
+argv = ["chantey", "audio-status"]
+help = "What the owner's player is playing, where in it, and whether it is connected."

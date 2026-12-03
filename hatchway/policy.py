@@ -154,6 +154,9 @@ class Profile:
     name: str = ""
     snapshot: tuple[Mapping, ...] = ()
     instructions: str = ""
+    #: the classes a connector over this profile offers when the caller names none (empty:
+    #: reading only). A profile made for one purpose (``listening``) says so here.
+    serve: tuple[str, ...] = ()
 
     @classmethod
     def from_dict(cls, d: Mapping, *, name: str = "") -> Profile:
@@ -163,6 +166,7 @@ class Profile:
             name=d.get("name", name),
             snapshot=tuple(d.get("snapshot", ())),
             instructions=d.get("instructions", ""),
+            serve=tuple(d.get("serve", ())),
         )
 
     def rule_for(self, tokens: Sequence[str]) -> Rule | None:
