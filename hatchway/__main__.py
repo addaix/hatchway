@@ -99,7 +99,10 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--profile")
     m.add_argument("--ssh", help="send each call to this [user@]host's gate instead")
     m.add_argument("--identity", help="the ssh key for --ssh")
-    m.add_argument("--classes", default="read", help="comma separated (default: read)")
+    m.add_argument(
+        "--classes",
+        help="comma separated (default: the profile's own `serve` classes, else read)",
+    )
     m.add_argument("--http", type=int, help="serve streamable HTTP on 127.0.0.1:PORT")
     m.add_argument(
         "--no-auth",
@@ -117,7 +120,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "mcp":
         from hatchway.mcp import local_runner, mk_server, mk_tools, ssh_runner
 
-        classes = [c.strip() for c in args.classes.split(",") if c.strip()]
+        classes = (
+            [c.strip() for c in args.classes.split(",") if c.strip()]
+            if args.classes is not None
+            else None
+        )
         runner = (
             ssh_runner(args.ssh, identity=args.identity)
             if args.ssh
