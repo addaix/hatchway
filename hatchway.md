@@ -1,4 +1,4 @@
-> built 2026-12-04 18:13 UTC from 9c352cd (main) · hatchway 0.0.36. Details: build_info.json
+> built 2026-12-04 19:26 UTC from 67577fa (main) · hatchway 0.0.37. Details: build_info.json
 
 # index.html.md
 
@@ -120,6 +120,64 @@ hatchway connector ... --install                           # keep it running (la
 It needs the `connector` extra (FastMCP 3 and `cryptography`). FastMCP’s OAuth proxy (GitHub or Google; client registration, consent screen, tokens in an encrypted store) does the protocol; hatchway adds an allowlist of **exactly one identity**, checked on every request. Anyone else who signs in is refused and the refusal is written to `calls.jsonl`. The tunnel stays outside hatchway. The OAuth app is created once by hand (GitHub: Settings, Developer settings, OAuth Apps; callback URL `<public-url>/auth/callback`). `claude-ai-summaries` is `claude-ai` without `session_turns` and `session_ledger`, the tools that quote a session’s own words; a profile can take tools away from the one it extends with `drop = [...]`.
 
 <p class="epythet-aggregates">This documentation as a single file: <a href="hatchway.md">hatchway.md</a> (Markdown, for agents).</p>
+
+
+# _autosummary/hatchway.clock.html.md
+
+# hatchway.clock
+
+Times in an answer, in the reader’s own zone, with the zone named.
+
+The commands behind a connector print UTC (a server’s clock, ISO timestamps). A model
+that speaks those to a person compares them with the person’s own clock, and gets it
+wrong by the offset: “16:18 UTC” was read as an hour ago in Paris when it was six
+minutes. [`localize()`](_autosummary/hatchway.clock.html.md#hatchway.clock.localize) rewrites every time that is marked as UTC into the given zone
+and names the zone, and leaves everything else alone (an id that embeds a compact
+timestamp, a time with no zone, a time already in another zone). When it rewrote any,
+it adds one first line with the zone and the current time, so “how long ago” can be
+worked out from the answer itself.
+
+### Functions
+
+| [`localize`](_autosummary/hatchway.clock.html.md#hatchway.clock.localize)(text, tz, \*[, now])   | `text` with every UTC-marked time shown in `tz`, the zone named.       |
+|----------------------------------------------------------------------------------|------------------------------------------------------------------------|
+| [`zone`](_autosummary/hatchway.clock.html.md#hatchway.clock.zone)(name)                      | `name` as a `tzinfo` (an IANA name such as `Europe/Paris`), or `None`. |
+
+### hatchway.clock.localize(text, tz, , now=None)
+
+`text` with every UTC-marked time shown in `tz`, the zone named.
+
+```pycon
+>>> now = datetime(2026, 12, 4, 18, 30, tzinfo=UTC)
+>>> print(localize("ready at 2026-12-04T18:24:02Z, asked 18:17 UTC", 'Europe/Paris', now=now))
+(times in Europe/Paris; now Fri 4 Dec 19:30 CET)
+ready at 2026-12-04 19:24 CET, asked 19:17 CET
+>>> localize("id 20261201T151433Z-48d04132, at 10:00, UTC+1", 'Europe/Paris', now=now)
+'id 20261201T151433Z-48d04132, at 10:00, UTC+1'
+>>> localize("2026-12-04T18:24:02Z", None)
+'2026-12-04T18:24:02Z'
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### hatchway.clock.zone(name)
+
+`name` as a `tzinfo` (an IANA name such as `Europe/Paris`), or `None`.
+
+```pycon
+>>> zone('UTC') is UTC
+True
+>>> zone(None) is None
+True
+>>> zone('Mars/Olympus')
+Traceback (most recent call last):
+  ...
+ValueError: unknown time zone 'Mars/Olympus'; name one like 'Europe/Paris'
+```
+
+* **Return type:**
+  [`tzinfo`](https://docs.python.org/3/library/datetime.html#datetime.tzinfo) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
 
 # _autosummary/hatchway.config.html.md
@@ -561,8 +619,9 @@ Run every snapshot request once; return the index that was written.
 
 ### Modules
 
-| [`config`](_autosummary/hatchway.config.html.md#module-hatchway.config)       | Where hatchway keeps its configuration and its records, and how a profile is found.                  |
+| [`clock`](_autosummary/hatchway.clock.html.md#module-hatchway.clock)         | Times in an answer, in the reader's own zone, with the zone named.                                   |
 |--------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
+| [`config`](_autosummary/hatchway.config.html.md#module-hatchway.config)       | Where hatchway keeps its configuration and its records, and how a profile is found.                  |
 | [`connector`](_autosummary/hatchway.connector.html.md#module-hatchway.connector) | Serve a profile to claude.ai from your own machine: OAuth for exactly one identity, behind a tunnel. |
 | [`install`](_autosummary/hatchway.install.html.md#module-hatchway.install)     | Putting a hatch on a machine: the `authorized_keys` line, the snapshot timer, the skills.            |
 | [`mcp`](_autosummary/hatchway.mcp.html.md#module-hatchway.mcp)             | The second transport: a profile served as MCP tools, one tool per rule.                              |
@@ -766,7 +825,7 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`fan_out`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.fan_out)(runners, \*[, label, is_down, ...])       | Ask every runner at once and merge their answers, each part labelled with its name.                                                                                                                                                       |
 | [`local_runner`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.local_runner)(\*[, agent, profile, timeout, ...])  | Run each request through `hatchway gate` on this machine, as this user.                                                                                                                                                                   |
 | [`mk_server`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mk_server)([profile, runner, settings, ...])       | A `FastMCP` server over `profile`'s rules.                                                                                                                                                                                                |
-| [`mk_tool`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mk_tool)(rule, \*, runner[, max_chars])            | One callable for `rule`, with a real signature, so any MCP host can type it.                                                                                                                                                              |
+| [`mk_tool`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mk_tool)(rule, \*, runner[, max_chars, tz])        | One callable for `rule`, with a real signature, so any MCP host can type it.                                                                                                                                                              |
 | [`mk_tools`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mk_tools)(profile, \*, runner[, classes, ...])     | The tools for every rule of `profile` in one of `classes`, in profile order.                                                                                                                                                              |
 | [`routed_runner`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.routed_runner)(default, routes)                    | Send a request to the runner of the longest leading words it matches in `routes`.                                                                                                                                                         |
 | [`ssh_runner`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.ssh_runner)(destination, \*[, identity, ssh, ...]) | Send each request over SSH to `destination`, whose key's forced command is the gate.                                                                                                                                                      |
@@ -871,7 +930,7 @@ exactly as they do behind sshd.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.Result)]
 
-### hatchway.mcp.mk_server(profile=None, , runner=None, settings=None, classes=None, max_chars=6000, name=None, instructions=None, tag=None, \*\*server_kwargs)
+### hatchway.mcp.mk_server(profile=None, , runner=None, settings=None, classes=None, max_chars=6000, name=None, instructions=None, tag=None, timezone=None, \*\*server_kwargs)
 
 A `FastMCP` server over `profile`’s rules.
 
@@ -879,19 +938,25 @@ A `FastMCP` server over `profile`’s rules.
 go to `FastMCP` (`auth=`, `middleware=`): authentication belongs to whoever
 serves this over a network, not to hatchway.
 
+`timezone` (else `$HATCHWAY_TZ`): the reader’s zone, an IANA name; every UTC-marked
+time in an answer is shown in it, with the zone named ([`hatchway.clock`](_autosummary/hatchway.clock.html.md#module-hatchway.clock)).
+
 `tag` is the name the client knows this connector by. When given, every tool’s
 description starts with it and the instructions say to search for it
 ([`tagged()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.tagged)): a client that holds many tools offers some only through a tool
 search, which then finds all of these by one word.
 
-### hatchway.mcp.mk_tool(rule, , runner, max_chars=6000)
+### hatchway.mcp.mk_tool(rule, , runner, max_chars=6000, tz=None)
 
 One callable for `rule`, with a real signature, so any MCP host can type it.
+
+`tz` (an IANA name): UTC-marked times in its answers are shown in that zone, named
+([`hatchway.clock.localize()`](_autosummary/hatchway.clock.html.md#hatchway.clock.localize)), so a reader does not compare UTC with their clock.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)
 
-### hatchway.mcp.mk_tools(profile, , runner, classes=None, max_chars=6000)
+### hatchway.mcp.mk_tools(profile, , runner, classes=None, max_chars=6000, tz=None)
 
 The tools for every rule of `profile` in one of `classes`, in profile order.
 
@@ -1113,18 +1178,18 @@ One line per rule, for the `help` answer an agent gets.
 
 # About this build
 
-This documentation was built on **2026-12-04 18:13 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/9c352cde282fe89a27e60ae43015fbb8b5bc049a"><code>9c352cd</code></a> on branch <code>main</code>, for **hatchway 0.0.36** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-04 19:26 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/67577fa2677aa27a98e3f52f953df8c254124680"><code>67577fa</code></a> on branch <code>main</code>, for **hatchway 0.0.37** (from <code>pyproject.toml</code>).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.36) is behind the latest release on PyPI (0.0.37): `pip install hatchway` gives newer code than these docs describe.
+- The documented version (0.0.37) is behind the latest release on PyPI (0.0.38): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                            |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/9c352cde282fe89a27e60ae43015fbb8b5bc049a"><code>9c352cde282fe89a27e60ae43015fbb8b5bc049a</code></a> |
+| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/67577fa2677aa27a98e3f52f953df8c254124680"><code>67577fa2677aa27a98e3f52f953df8c254124680</code></a> |
 | Branch              | <code>main</code>                                                                                                                                          |
 | Tags at this commit | none                                                                                                                                                       |
 | Working tree        | clean                                                                                                                                                      |
@@ -1135,9 +1200,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>thorwhalen/hatchway</code>                                                           |
-| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47395177934">47395177934</a>  |
+| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47408068481">47408068481</a>  |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>9c352cde282fe89a27e60ae43015fbb8b5bc049a</code> (in the history of the built commit) |
+| Event commit | <code>67577fa2677aa27a98e3f52f953df8c254124680</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1162,13 +1227,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.37/">0.0.37</a>, newer than the documented version (0.0.36).
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.38/">0.0.38</a>, newer than the documented version (0.0.37).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/hatchway && cd hatchway
-git checkout 9c352cde282fe89a27e60ae43015fbb8b5bc049a
+git checkout 67577fa2677aa27a98e3f52f953df8c254124680
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

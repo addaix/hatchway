@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=0e525676"></script>
+    <script src="../../_static/documentation_options.js?v=aa2ad26f"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.36" />
+  <meta name="docsearch:version" content="0.0.37" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -759,6 +759,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="c1">#: how many characters of a command's output one tool call returns; the rest is paged</span>
 <span class="n">DFLT_MAX_CHARS</span> <span class="o">=</span> <span class="mi">6000</span>
+<span class="n">TZ_ENV</span> <span class="o">=</span> <span class="s2">"HATCHWAY_TZ"</span>  <span class="c1"># the reader's zone (IANA): UTC times in answers are shown in it</span>
 <span class="c1">#: the classes served by default: reading only</span>
 <span class="n">DFLT_CLASSES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"read"</span><span class="p">,)</span>
 <span class="c1">#: the gate's exit statuses a runner may see</span>
@@ -1114,8 +1115,14 @@ window.runMermaid = runMermaid;</script>
 
 <div class="viewcode-block" id="mk_tool">
 <a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.mk_tool">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">mk_tool</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">runner</span><span class="p">:</span> <span class="n">Runner</span><span class="p">,</span> <span class="n">max_chars</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_MAX_CHARS</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""One callable for ``rule``, with a real signature, so any MCP host can type it."""</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">mk_tool</span><span class="p">(</span>
+    <span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">runner</span><span class="p">:</span> <span class="n">Runner</span><span class="p">,</span> <span class="n">max_chars</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_MAX_CHARS</span><span class="p">,</span> <span class="n">tz</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""One callable for ``rule``, with a real signature, so any MCP host can type it.</span>
+
+<span class="sd">    ``tz`` (an IANA name): UTC-marked times in its answers are shown in that zone, named</span>
+<span class="sd">    (:func:`hatchway.clock.localize`), so a reader does not compare UTC with their clock.</span>
+<span class="sd">    """</span>
     <span class="n">flags</span> <span class="o">=</span> <span class="p">{</span><span class="n">_param_name</span><span class="p">(</span><span class="n">f</span><span class="p">):</span> <span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">_bool_flags</span><span class="p">(</span><span class="n">rule</span><span class="p">)}</span>
     <span class="n">value_flags</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="n">vf</span> <span class="ow">in</span> <span class="n">rule</span><span class="o">.</span><span class="n">value_flags</span><span class="p">:</span>
@@ -1166,6 +1173,10 @@ window.runMermaid = runMermaid;</script>
         <span class="n">result</span> <span class="o">=</span> <span class="n">runner</span><span class="p">(</span><span class="n">shlex</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">words</span><span class="p">))</span>
         <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">reply</span> <span class="ow">and</span> <span class="n">result</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
             <span class="n">result</span> <span class="o">=</span> <span class="n">Result</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">rule</span><span class="o">.</span><span class="n">reply</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">out</span><span class="o">=</span><span class="n">result</span><span class="o">.</span><span class="n">out</span><span class="o">.</span><span class="n">strip</span><span class="p">()),</span> <span class="n">result</span><span class="o">.</span><span class="n">err</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">tz</span><span class="p">:</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.clock</span><span class="w"> </span><span class="kn">import</span> <span class="n">localize</span>
+
+            <span class="n">result</span> <span class="o">=</span> <span class="n">Result</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">status</span><span class="p">,</span> <span class="n">localize</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">out</span><span class="p">,</span> <span class="n">tz</span><span class="p">),</span> <span class="n">localize</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">err</span><span class="p">,</span> <span class="n">tz</span><span class="p">))</span>
         <span class="n">offset</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">kw</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"offset"</span><span class="p">)</span> <span class="ow">or</span> <span class="mi">0</span><span class="p">))</span> <span class="k">if</span> <span class="n">pages</span> <span class="k">else</span> <span class="mi">0</span>
         <span class="k">return</span> <span class="n">_answer</span><span class="p">(</span><span class="n">result</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="n">offset</span><span class="p">,</span> <span class="n">max_chars</span><span class="o">=</span><span class="n">max_chars</span><span class="p">)</span>
 
@@ -1194,6 +1205,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">runner</span><span class="p">:</span> <span class="n">Runner</span><span class="p">,</span>
     <span class="n">classes</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">max_chars</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_MAX_CHARS</span><span class="p">,</span>
+    <span class="n">tz</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Callable</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""The tools for every rule of ``profile`` in one of ``classes``, in profile order.</span>
 
@@ -1202,7 +1214,10 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    A class left out is not offered at all; one offered is still decided by the gate,</span>
 <span class="sd">    so a gated class whose flag is absent answers "refused" rather than running.</span>
 <span class="sd">    """</span>
-    <span class="n">tools</span> <span class="o">=</span> <span class="p">[</span><span class="n">mk_tool</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">runner</span><span class="o">=</span><span class="n">runner</span><span class="p">,</span> <span class="n">max_chars</span><span class="o">=</span><span class="n">max_chars</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">_served</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">classes</span><span class="p">)]</span>
+    <span class="n">tools</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">mk_tool</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">runner</span><span class="o">=</span><span class="n">runner</span><span class="p">,</span> <span class="n">max_chars</span><span class="o">=</span><span class="n">max_chars</span><span class="p">,</span> <span class="n">tz</span><span class="o">=</span><span class="n">tz</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">_served</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">classes</span><span class="p">)</span>
+    <span class="p">]</span>
     <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">t</span><span class="o">.</span><span class="vm">__name__</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">tools</span><span class="p">]</span>
     <span class="n">dupes</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">({</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span> <span class="k">if</span> <span class="n">names</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">})</span>
     <span class="k">if</span> <span class="n">dupes</span><span class="p">:</span>
@@ -1223,6 +1238,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">instructions</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">tag</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">timezone</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="o">**</span><span class="n">server_kwargs</span><span class="p">,</span>
 <span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A ``FastMCP`` server over ``profile``'s rules.</span>
@@ -1230,6 +1246,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    ``runner`` defaults to :func:`local_runner` with the same profile. ``server_kwargs``</span>
 <span class="sd">    go to ``FastMCP`` (``auth=``, ``middleware=``): authentication belongs to whoever</span>
 <span class="sd">    serves this over a network, not to hatchway.</span>
+
+<span class="sd">    ``timezone`` (else ``$HATCHWAY_TZ``): the reader's zone, an IANA name; every UTC-marked</span>
+<span class="sd">    time in an answer is shown in it, with the zone named (:mod:`hatchway.clock`).</span>
 
 <span class="sd">    ``tag`` is the name the client knows this connector by. When given, every tool's</span>
 <span class="sd">    description starts with it and the instructions say to search for it</span>
@@ -1251,7 +1270,14 @@ window.runMermaid = runMermaid;</script>
         <span class="n">runner</span> <span class="o">=</span> <span class="n">runner</span> <span class="ow">or</span> <span class="n">local_runner</span><span class="p">(</span><span class="n">profile</span><span class="o">=</span><span class="n">profile</span><span class="p">)</span>
         <span class="n">profile</span> <span class="o">=</span> <span class="n">load_profile</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
     <span class="n">instructions</span> <span class="o">=</span> <span class="n">instructions</span> <span class="k">if</span> <span class="n">instructions</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">profile</span><span class="o">.</span><span class="n">instructions</span>
-    <span class="n">tools</span> <span class="o">=</span> <span class="n">mk_tools</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">runner</span><span class="o">=</span><span class="n">runner</span><span class="p">,</span> <span class="n">classes</span><span class="o">=</span><span class="n">classes</span><span class="p">,</span> <span class="n">max_chars</span><span class="o">=</span><span class="n">max_chars</span><span class="p">)</span>
+    <span class="n">timezone</span> <span class="o">=</span> <span class="n">timezone</span> <span class="k">if</span> <span class="n">timezone</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">TZ_ENV</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">timezone</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.clock</span><span class="w"> </span><span class="kn">import</span> <span class="n">zone</span>
+
+        <span class="n">zone</span><span class="p">(</span><span class="n">timezone</span><span class="p">)</span>  <span class="c1"># an unknown name fails at start, not on the first answer</span>
+    <span class="n">tools</span> <span class="o">=</span> <span class="n">mk_tools</span><span class="p">(</span>
+        <span class="n">profile</span><span class="p">,</span> <span class="n">runner</span><span class="o">=</span><span class="n">runner</span><span class="p">,</span> <span class="n">classes</span><span class="o">=</span><span class="n">classes</span><span class="p">,</span> <span class="n">max_chars</span><span class="o">=</span><span class="n">max_chars</span><span class="p">,</span> <span class="n">tz</span><span class="o">=</span><span class="n">timezone</span> <span class="ow">or</span> <span class="kc">None</span>
+    <span class="p">)</span>
     <span class="k">if</span> <span class="n">tag</span><span class="p">:</span>
         <span class="n">instructions</span><span class="p">,</span> <span class="n">tools</span> <span class="o">=</span> <span class="n">tagged</span><span class="p">(</span><span class="n">tag</span><span class="p">,</span> <span class="n">instructions</span><span class="p">,</span> <span class="n">tools</span><span class="p">)</span>
     <span class="n">server</span> <span class="o">=</span> <span class="n">FastMCP</span><span class="p">(</span>

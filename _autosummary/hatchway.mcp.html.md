@@ -47,7 +47,7 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`fan_out`](#hatchway.mcp.fan_out)(runners, \*[, label, is_down, ...])       | Ask every runner at once and merge their answers, each part labelled with its name.                                                                                                                                                       |
 | [`local_runner`](#hatchway.mcp.local_runner)(\*[, agent, profile, timeout, ...])  | Run each request through `hatchway gate` on this machine, as this user.                                                                                                                                                                   |
 | [`mk_server`](#hatchway.mcp.mk_server)([profile, runner, settings, ...])       | A `FastMCP` server over `profile`'s rules.                                                                                                                                                                                                |
-| [`mk_tool`](#hatchway.mcp.mk_tool)(rule, \*, runner[, max_chars])            | One callable for `rule`, with a real signature, so any MCP host can type it.                                                                                                                                                              |
+| [`mk_tool`](#hatchway.mcp.mk_tool)(rule, \*, runner[, max_chars, tz])        | One callable for `rule`, with a real signature, so any MCP host can type it.                                                                                                                                                              |
 | [`mk_tools`](#hatchway.mcp.mk_tools)(profile, \*, runner[, classes, ...])     | The tools for every rule of `profile` in one of `classes`, in profile order.                                                                                                                                                              |
 | [`routed_runner`](#hatchway.mcp.routed_runner)(default, routes)                    | Send a request to the runner of the longest leading words it matches in `routes`.                                                                                                                                                         |
 | [`ssh_runner`](#hatchway.mcp.ssh_runner)(destination, \*[, identity, ssh, ...]) | Send each request over SSH to `destination`, whose key's forced command is the gate.                                                                                                                                                      |
@@ -152,7 +152,7 @@ exactly as they do behind sshd.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](#hatchway.mcp.Result)]
 
-### hatchway.mcp.mk_server(profile=None, , runner=None, settings=None, classes=None, max_chars=6000, name=None, instructions=None, tag=None, \*\*server_kwargs)
+### hatchway.mcp.mk_server(profile=None, , runner=None, settings=None, classes=None, max_chars=6000, name=None, instructions=None, tag=None, timezone=None, \*\*server_kwargs)
 
 A `FastMCP` server over `profile`’s rules.
 
@@ -160,19 +160,25 @@ A `FastMCP` server over `profile`’s rules.
 go to `FastMCP` (`auth=`, `middleware=`): authentication belongs to whoever
 serves this over a network, not to hatchway.
 
+`timezone` (else `$HATCHWAY_TZ`): the reader’s zone, an IANA name; every UTC-marked
+time in an answer is shown in it, with the zone named ([`hatchway.clock`](hatchway.clock.html.md#module-hatchway.clock)).
+
 `tag` is the name the client knows this connector by. When given, every tool’s
 description starts with it and the instructions say to search for it
 ([`tagged()`](#hatchway.mcp.tagged)): a client that holds many tools offers some only through a tool
 search, which then finds all of these by one word.
 
-### hatchway.mcp.mk_tool(rule, , runner, max_chars=6000)
+### hatchway.mcp.mk_tool(rule, , runner, max_chars=6000, tz=None)
 
 One callable for `rule`, with a real signature, so any MCP host can type it.
+
+`tz` (an IANA name): UTC-marked times in its answers are shown in that zone, named
+([`hatchway.clock.localize()`](hatchway.clock.html.md#hatchway.clock.localize)), so a reader does not compare UTC with their clock.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)
 
-### hatchway.mcp.mk_tools(profile, , runner, classes=None, max_chars=6000)
+### hatchway.mcp.mk_tools(profile, , runner, classes=None, max_chars=6000, tz=None)
 
 The tools for every rule of `profile` in one of `classes`, in profile order.
 
