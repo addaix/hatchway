@@ -39,5 +39,12 @@ def test_the_instructions_offer_a_briefing_pack_through_existing_tools():
     text = P.instructions
     assert "offer a briefing pack" in text and "read_handoffs tagged pack" in text
     tools = {r.tool for r in P.rules}
-    for name in ("message_session", "read_handoffs", "read_document", "org_show", "session_recap", "read_issue"):
+    for name in (
+        "message_session",
+        "read_handoffs",
+        "read_document",
+        "org_show",
+        "session_recap",
+        "read_issue",
+    ):
         assert name in tools, name
