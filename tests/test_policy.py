@@ -516,3 +516,78 @@ def test_claude_ai_instructions_say_where_friction_goes():
 
     text = " ".join(load_profile("claude-ai").instructions.split())
     assert "pile_capture and the label friction" in text
+
+
+def _close_profile():
+    """The bundled claude-ai profile with close_issue narrowed to `o/<name>`, as a
+    machine's private profile would."""
+    import dataclasses
+
+    from hatchway.config import load_profile
+
+    p = load_profile("claude-ai")
+    rules = tuple(
+        dataclasses.replace(r, positional_pattern=r"o/[a-z_]{1,20}#[0-9]{1,7}")
+        if r.tool == "close_issue"
+        else r
+        for r in p.rules
+    )
+    return dataclasses.replace(p, rules=rules)
+
+
+def test_the_bundled_close_issue_matches_no_repository_and_needs_its_flag():
+    from hatchway.config import load_profile
+    from hatchway.policy import decide
+
+    req = "ol close-issue o/x#3 --reason completed --comment done --expect-title 'a title'"
+    assert not decide(
+        req, load_profile("claude-ai"), flags_present={"allow-issue-close"}
+    ).allowed
+    assert not decide(req, _close_profile(), flags_present=set()).allowed
+    assert not decide(req, _close_profile(), flags_present={"allow-issue-write"}).allowed
+
+
+def test_close_issue_takes_one_ref_and_every_required_flag():
+    import shlex
+
+    from hatchway.policy import decide
+
+    p = _close_profile()
+    on = {"allow-issue-close"}
+    good = [
+        "ol",
+        "close-issue",
+        "o/x#3",
+        "--reason",
+        "not planned",
+        "--comment",
+        "went elsewhere",
+        "--expect-title",
+        "a title",
+    ]
+    d = decide(shlex.join(good), p, flags_present=on)
+    assert d.allowed, d.reason
+    assert d.argv[:4] == ("ol", "close-issue", "--by", "bosun") and d.argv[-1] == "o/x#3"
+    for bad in (
+        "ol close-issue https://github.com/o/x/issues/3 --reason completed --comment c --expect-title t",
+        "ol close-issue o/x --reason completed --comment c --expect-title t",
+        "ol close-issue o/x#3 o/y#4 --reason completed --comment c --expect-title t",
+        "ol close-issue evil/x#3 --reason completed --comment c --expect-title t",
+        "ol close-issue o/x#3 --reason duplicate --comment c --expect-title t",
+        "ol close-issue o/x#3 --reason completed --expect-title t",
+        "ol close-issue o/x#3 --reason completed --comment c",
+        "ol close-issue o/x#3 --reason completed --comment c --expect-title t --by someone",
+        "ol close-issue o/x#3 --reason completed --comment c --expect-title t --dry-run",
+        "ol close-issue o/x#3 --reason completed --comment '--repo' --expect-title t",
+    ):
+        assert not decide(bad, p, flags_present=on).allowed, bad
+
+
+def test_close_issue_is_its_own_class_and_asks_each_time():
+    from hatchway.config import load_profile
+
+    p = load_profile("claude-ai")
+    rule = next(r for r in p.rules if r.tool == "close_issue")
+    assert rule.klass == "issue_close"
+    assert p.classes["issue_close"]["requires_flag"] == "allow-issue-close"
+    assert p.classes["issue_close"]["destructive"] is True

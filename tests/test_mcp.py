@@ -42,6 +42,7 @@ def test_every_rule_is_a_uniquely_named_tool(claude_ai):
             "handoff",
             "work_request",
             "issue_write",
+            "issue_close",
             "session_message",
             "reminder",
             "pile",
