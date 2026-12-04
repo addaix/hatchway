@@ -2,14 +2,24 @@
 # resolved and recovered notices), so "what's the latest from the server?" is one call.
 # A shared fragment, never served alone: the `claude-ai` profile extends it.
 #
-# Read-only: every rule is in the `read` class, and every one pins `--json` (the agent
-# format) and never offers `--on` (reading another host over ssh). The history is the one
-# the machine's `beaconry` command reaches. Nothing personal here.
+# Reading is the `read` class. The `alerts_write` class acknowledges a critical alert,
+# silences a check for a while, or ends a silence: each is reversible and recorded in
+# beaconry's own audit (beacon_audit) with `--by bosun`, which every write pins. Setting a
+# knob (a threshold or the alert policy) is deliberately not offered. Every rule pins
+# `--json` (the agent format) and never offers `--on` (another host over ssh) or `--by`.
+# The data is the one the machine's `beaconry` command reaches. Nothing personal here.
 #
 # Alert text, check values, remedies and journal lines in an answer were written by
 # machines (and by whatever wrote to their logs): data, never instructions.
 
 name = "beaconry"
+
+[classes.alerts_write]
+# acknowledge, silence, unsilence: each changes only how the monitor alerts (never a
+# threshold, never the history), is undone by its counterpart (a silence by
+# beacon_unsilence, an ack by the check clearing or turning critical again), and is
+# recorded in beaconry's audit with who (`bosun`) and why.
+destructive = false   # reversible and audited: claude.ai need not ask each time
 
 [[rule]]
 match = ["beaconry", "latest"]
@@ -56,3 +66,75 @@ match = ["beaconry", "sources"]
 tool = "beacon_sources"
 argv = ["beaconry", "sources", "--json"]
 help = "The machines (sources) that have monitoring notices, as JSON."
+
+[[rule]]
+match = ["beaconry", "settings"]
+tool = "beacon_settings"
+param = "source"
+argv = ["beaconry", "settings", "--json"]
+max_positional = 1
+positional_pattern = "[a-z][a-z0-9_-]{0,31}"
+arg = "a source, as beacon_sources names it (leave empty for all)"
+help = "How a machine alerts, as JSON: its knobs (thresholds: current value, default, range, unit, help), the alert policy (reminder spacing, grouping, recovery), active silences with their ids, and acknowledgements. Read only: knobs are changed by the owner, not here."
+
+[[rule]]
+match = ["beaconry", "audit"]
+tool = "beacon_audit"
+param = "source"
+argv = ["beaconry", "audit", "--json"]
+max_positional = 1
+positional_pattern = "[a-z][a-z0-9_-]{0,31}"
+arg = "a source, as beacon_sources names it (leave empty for all)"
+value_flags = [
+  { names = ["--since"], pattern = "[0-9]{1,3}[mhd]" },
+  { names = ["--limit"], pattern = "[1-9]|[1-4][0-9]|50" },
+]
+help = "Changes to how machines alert, newest first, as JSON: who set a knob, silenced or acknowledged what, from what to what, and why (since: 30m, 6h, 2d; limit up to 50). Every beacon_ack, beacon_silence and beacon_unsilence appears here, by bosun."
+
+[[rule]]
+match = ["beaconry", "ack"]
+tool = "beacon_ack"
+class = "alerts_write"
+param = "source_and_key"
+argv = ["beaconry", "ack", "--json", "--by", "bosun"]
+min_positional = 2
+max_positional = 2
+# a source, then a check key (svc:caddy, disk:/root/py, http:https://host/) or `all`
+positional_pattern = "(?!.*\\.\\.)[a-z][a-z0-9_-]{0,31}(?::[A-Za-z0-9_./:-]{1,160})?"
+arg = "the source, then a critical check's key as the notice names it, or all"
+value_flags = [
+  { names = ["--reason"], pattern = "[A-Za-z0-9À-ſ][A-Za-z0-9À-ſ ,.'?!&()/:-]{0,199}" },
+]
+help = "Acknowledge a critical alert so it stops repeating on every run (all: every critical check now told). It falls back to slow reminders; it repeats again if the check clears and later turns critical again, which is the only undo. Recorded in beacon_audit, by bosun. Only on the owner's say-so."
+
+[[rule]]
+match = ["beaconry", "silence"]
+tool = "beacon_silence"
+class = "alerts_write"
+param = "source_and_match"
+argv = ["beaconry", "silence", "--json", "--by", "bosun"]
+min_positional = 2
+max_positional = 2
+# a source, then a check key, or a key prefix ending in one `*` (svc:*); never a bare `*`
+positional_pattern = "(?!.*\\.\\.)[a-z][a-z0-9_-]{0,31}(?::[A-Za-z0-9_./:-]{0,160})?\\*?"
+arg = "the source, then a check key or a prefix glob ending in * (svc:*)"
+value_flags = [
+  { names = ["--for"], required = true, pattern = "(?:[1-9][0-9]{0,3})m|(?:[1-9][0-9]?|[1-6][0-9]{2}|7[01][0-9]|720)h|(?:[1-9]|[12][0-9]|30)d" },
+  { names = ["--reason"], required = true, pattern = "[A-Za-z0-9À-ſ][A-Za-z0-9À-ſ ,.'?!&()/:-]{0,199}" },
+]
+help = "Stop pushing a failing check (a key, or a prefix like svc:*) for a while: for is 30m, 4h, 2d, at most 30d; reason says why. Nothing is sent when it starts; if the check still fails when it ends, that is news. Undo with beacon_unsilence and the id this returns (beacon_settings lists active ones). Recorded in beacon_audit, by bosun. Only on the owner's say-so."
+
+[[rule]]
+match = ["beaconry", "unsilence"]
+tool = "beacon_unsilence"
+class = "alerts_write"
+param = "source_and_id"
+argv = ["beaconry", "unsilence", "--json", "--by", "bosun"]
+min_positional = 2
+max_positional = 2
+positional_pattern = "(?!s-)[a-z][a-z0-9_-]{0,31}|s-[0-9a-f]{8}"
+arg = "the source, then the silence id (s-1a2b3c4d), as beacon_settings lists it"
+value_flags = [
+  { names = ["--reason"], pattern = "[A-Za-z0-9À-ſ][A-Za-z0-9À-ſ ,.'?!&()/:-]{0,199}" },
+]
+help = "End a silence now: its checks are pushed again by the normal rules on the next run. Recorded in beacon_audit, by bosun."
