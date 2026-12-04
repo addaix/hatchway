@@ -1,4 +1,4 @@
-> built 2026-12-04 17:57 UTC from bf9f63b (main) · hatchway 0.0.35. Details: build_info.json
+> built 2026-12-04 18:13 UTC from 9c352cd (main) · hatchway 0.0.36. Details: build_info.json
 
 # index.html.md
 
@@ -1113,16 +1113,18 @@ One line per rule, for the `help` answer an agent gets.
 
 # About this build
 
-This documentation was built on **2026-12-04 17:57 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/bf9f63bcbdee8c08f8ef5fddc3a2881cf8dce897"><code>bf9f63b</code></a> on branch <code>main</code>, for **hatchway 0.0.35** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-04 18:13 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/9c352cde282fe89a27e60ae43015fbb8b5bc049a"><code>9c352cd</code></a> on branch <code>main</code>, for **hatchway 0.0.36** (from <code>pyproject.toml</code>).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.36) is behind the latest release on PyPI (0.0.37): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                            |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/bf9f63bcbdee8c08f8ef5fddc3a2881cf8dce897"><code>bf9f63bcbdee8c08f8ef5fddc3a2881cf8dce897</code></a> |
+| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/9c352cde282fe89a27e60ae43015fbb8b5bc049a"><code>9c352cde282fe89a27e60ae43015fbb8b5bc049a</code></a> |
 | Branch              | <code>main</code>                                                                                                                                          |
 | Tags at this commit | none                                                                                                                                                       |
 | Working tree        | clean                                                                                                                                                      |
@@ -1133,9 +1135,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>thorwhalen/hatchway</code>                                                           |
-| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47392251880">47392251880</a>  |
+| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47395177934">47395177934</a>  |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>bf9f63bcbdee8c08f8ef5fddc3a2881cf8dce897</code> (in the history of the built commit) |
+| Event commit | <code>9c352cde282fe89a27e60ae43015fbb8b5bc049a</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1160,13 +1162,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.35/">0.0.35</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.37/">0.0.37</a>, newer than the documented version (0.0.36).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/hatchway && cd hatchway
-git checkout bf9f63bcbdee8c08f8ef5fddc3a2881cf8dce897
+git checkout 9c352cde282fe89a27e60ae43015fbb8b5bc049a
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
