@@ -15,15 +15,18 @@ def test_the_tour_and_a_phrase_are_allowed():
     assert decide("equerry-desk org vocabulary", P).allowed
 
 
-@pytest.mark.parametrize("req", [
-    "equerry-desk org 'marketing; rm -rf ~'",
-    "equerry-desk org 'a & b'",
-    "equerry-desk org '$(id)'",
-    "equerry-desk org --root /etc",
-    "equerry-desk org marketing legal",  # one phrase only
-    "equerry-desk org ../../etc/passwd",
-    "equerry-desk org '" + "x" * 81 + "'",
-])
+@pytest.mark.parametrize(
+    "req",
+    [
+        "equerry-desk org 'marketing; rm -rf ~'",
+        "equerry-desk org 'a & b'",
+        "equerry-desk org '$(id)'",
+        "equerry-desk org --root /etc",
+        "equerry-desk org marketing legal",  # one phrase only
+        "equerry-desk org ../../etc/passwd",
+        "equerry-desk org '" + "x" * 81 + "'",
+    ],
+)
 def test_anything_but_one_plain_phrase_is_refused(req):
     assert not decide(req, P).allowed
 
