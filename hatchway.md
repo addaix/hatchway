@@ -1,4 +1,4 @@
-> built 2026-12-04 17:44 UTC from 6645378 (main) · hatchway 0.0.33. Details: build_info.json
+> built 2026-12-04 17:45 UTC from 1764650 (main) · hatchway 0.0.34. Details: build_info.json
 
 # index.html.md
 
@@ -1113,18 +1113,18 @@ One line per rule, for the `help` answer an agent gets.
 
 # About this build
 
-This documentation was built on **2026-12-04 17:44 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/664537845833e8bca9cf5cbc59ad2d306975f1b0"><code>6645378</code></a> on branch <code>main</code>, for **hatchway 0.0.33** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-04 17:45 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/1764650f36654688c578e67cf1591efce2f77da3"><code>1764650</code></a> on branch <code>main</code>, for **hatchway 0.0.34** (from <code>pyproject.toml</code>).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.33) is behind the latest release on PyPI (0.0.34): `pip install hatchway` gives newer code than these docs describe.
+- The documented version (0.0.34) is behind the latest release on PyPI (0.0.35): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                            |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/664537845833e8bca9cf5cbc59ad2d306975f1b0"><code>664537845833e8bca9cf5cbc59ad2d306975f1b0</code></a> |
+| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/1764650f36654688c578e67cf1591efce2f77da3"><code>1764650f36654688c578e67cf1591efce2f77da3</code></a> |
 | Branch              | <code>main</code>                                                                                                                                          |
 | Tags at this commit | none                                                                                                                                                       |
 | Working tree        | clean                                                                                                                                                      |
@@ -1135,9 +1135,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>thorwhalen/hatchway</code>                                                           |
-| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47389910335">47389910335</a>  |
+| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47390114332">47390114332</a>  |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>a0db9cdd21979a7235bca58eafacde8adcbd46e4</code> (in the history of the built commit) |
+| Event commit | <code>664537845833e8bca9cf5cbc59ad2d306975f1b0</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1162,13 +1162,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.34/">0.0.34</a>, newer than the documented version (0.0.33).
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.35/">0.0.35</a>, newer than the documented version (0.0.34).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/hatchway && cd hatchway
-git checkout 664537845833e8bca9cf5cbc59ad2d306975f1b0
+git checkout 1764650f36654688c578e67cf1591efce2f77da3
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
