@@ -110,32 +110,9 @@ def profile_path(name_or_path: str, *, settings: Settings | None = None) -> Path
     raise FileNotFoundError(f"no profile {name_or_path!r}; bundled: {', '.join(known)}")
 
 
-def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
-    """A profile's TOML as a dict, with ``extends`` resolved.
-
-    ``extends = "claude-ai"`` takes that profile's rules, classes, snapshot and
-    instructions first; this file's rules come after them and replace a rule with the
-    same ``match``. So a machine's private profile adds what only it has without copying
-    the bundled one. A class table is merged key by key, and a ``requires_flag`` of the
-    base is kept, so extending never removes a gate. ``drop = ["tool_name", ...]`` removes
-    those tools of the base (a narrower profile: the one thing extending cannot otherwise do).
-    """
-    path = profile_path(name_or_path, settings=settings)
-    if path in seen:
-        raise ValueError(f"profile {path.stem!r} extends itself")
-    d = tomllib.loads(path.read_text())
-    d.setdefault("name", path.stem)
-    base_name = d.pop("extends", None)
-    if not base_name:
-        d.pop("drop", None)
-        return d
-    if base_name == path.stem and (BUNDLED_PROFILES / f"{base_name}.toml") != path:
-        base_name = str(
-            BUNDLED_PROFILES / f"{base_name}.toml"
-        )  # a local copy extends the bundled one
-    base = _profile_dict(base_name, settings=settings, seen=(*seen, path))
+def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
+    """``d`` over ``base``: its rules replace a base rule with the same ``match``."""
     own = {tuple(r["match"]) for r in d.get("rule", ())}
-    drop = set(d.pop("drop", ()))  # tools this profile takes away from what it extends
     rules = [
         r
         for r in base.get("rule", ())
@@ -152,6 +129,47 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
         },
         "snapshot": list(base.get("snapshot", ())) + list(d.get("snapshot", ())),
     }
+
+
+def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
+    """A profile's TOML as a dict, with ``extends`` resolved.
+
+    ``extends = "claude-ai"`` takes that profile's rules, classes, snapshot and
+    instructions first; this file's rules come after them and replace a rule with the
+    same ``match``. So a machine's private profile adds what only it has without copying
+    the bundled one. A class table is merged key by key, and a ``requires_flag`` of the
+    base is kept, so extending never removes a gate. ``drop = ["tool_name", ...]`` removes
+    those tools of the base (a narrower profile: the one thing extending cannot otherwise do).
+
+    ``extends`` may also be a list of names: each is resolved as a single one would be,
+    and they are merged in order (a later base overrides an earlier on the same tool),
+    then this profile overrides them all.
+    """
+    path = profile_path(name_or_path, settings=settings)
+    if path in seen:
+        chain = " -> ".join(q.stem for q in (*seen, path))
+        raise ValueError(
+            f"profile {path.stem!r} extends itself"
+            + (f" (cycle: {chain})" if len(seen) else "")
+        )
+    d = tomllib.loads(path.read_text())
+    d.setdefault("name", path.stem)
+    base_names = d.pop("extends", None)
+    if not base_names:
+        d.pop("drop", None)
+        return d
+    if isinstance(base_names, str):
+        base_names = [base_names]
+    base: dict = {}
+    for base_name in base_names:
+        if base_name == path.stem and (BUNDLED_PROFILES / f"{base_name}.toml") != path:
+            base_name = str(
+                BUNDLED_PROFILES / f"{base_name}.toml"
+            )  # a local copy extends the bundled one
+        one = _profile_dict(base_name, settings=settings, seen=(*seen, path))
+        base = _merge_profiles(base, one)
+    drop = set(d.pop("drop", ()))  # tools this profile takes away from what it extends
+    return _merge_profiles(base, d, drop)
 
 
 def load_profile(
