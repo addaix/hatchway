@@ -29,7 +29,7 @@ _BARE = re.compile(r"(?<![\d:-])(?P<h>\d{1,2}):(?P<m>\d{2})(?::\d{2})?\s?UTC(?![
 def zone(name: str | tzinfo | None) -> tzinfo | None:
     """``name`` as a ``tzinfo`` (an IANA name such as ``Europe/Paris``), or ``None``.
 
-    >>> zone('UTC') is timezone.utc
+    >>> zone('UTC') is UTC
     True
     >>> zone(None) is None
     True
@@ -60,7 +60,7 @@ def _label(tz: tzinfo, when: datetime) -> str:
 def localize(text: str, tz: str | tzinfo | None, *, now: datetime | None = None) -> str:
     """``text`` with every UTC-marked time shown in ``tz``, the zone named.
 
-    >>> now = datetime(2026, 12, 4, 18, 30, tzinfo=timezone.utc)
+    >>> now = datetime(2026, 12, 4, 18, 30, tzinfo=UTC)
     >>> print(localize("ready at 2026-12-04T18:24:02Z, asked 18:17 UTC", 'Europe/Paris', now=now))
     (times in Europe/Paris; now Fri 4 Dec 19:30 CET)
     ready at 2026-12-04 19:24 CET, asked 19:17 CET
