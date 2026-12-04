@@ -2,16 +2,18 @@
 
 # About this build
 
-This documentation was built on **2026-12-04 11:00 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/fa1c657f74d2b1e662eb3d6e809abcc963144792"><code>fa1c657</code></a> on branch <code>main</code>, for **hatchway 0.0.32** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-04 17:44 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/664537845833e8bca9cf5cbc59ad2d306975f1b0"><code>6645378</code></a> on branch <code>main</code>, for **hatchway 0.0.33** (from <code>pyproject.toml</code>).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.33) is behind the latest release on PyPI (0.0.34): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                            |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/fa1c657f74d2b1e662eb3d6e809abcc963144792"><code>fa1c657f74d2b1e662eb3d6e809abcc963144792</code></a> |
+| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/664537845833e8bca9cf5cbc59ad2d306975f1b0"><code>664537845833e8bca9cf5cbc59ad2d306975f1b0</code></a> |
 | Branch              | <code>main</code>                                                                                                                                          |
 | Tags at this commit | none                                                                                                                                                       |
 | Working tree        | clean                                                                                                                                                      |
@@ -22,15 +24,15 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>thorwhalen/hatchway</code>                                                           |
-| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47321030797">47321030797</a>  |
+| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47389910335">47389910335</a>  |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>fa1c657f74d2b1e662eb3d6e809abcc963144792</code> (in the history of the built commit) |
+| Event commit | <code>a0db9cdd21979a7235bca58eafacde8adcbd46e4</code> (in the history of the built commit) |
 
 ## Tools
 
 |          |         |
 |----------|---------|
-| epythet  | 0.2.25  |
+| epythet  | 0.2.26  |
 | Sphinx   | 9.1.1   |
 | docutils | 0.22.4  |
 | Python   | 3.12.16 |
@@ -49,14 +51,14 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.32/">0.0.32</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.34/">0.0.34</a>, newer than the documented version (0.0.33).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/hatchway && cd hatchway
-git checkout fa1c657f74d2b1e662eb3d6e809abcc963144792
-pip install "epythet==0.2.25"
+git checkout 664537845833e8bca9cf5cbc59ad2d306975f1b0
+pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
 

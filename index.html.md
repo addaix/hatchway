@@ -92,6 +92,12 @@ What the key can do is the profile, so read it before you authorise a key. Read 
 
 Also built in: the commands run with an allowlisted environment (nothing the connecting client can set reaches them beyond `LANG`), in their own process group so a timeout stops their children too, one call at a time per agent (a concurrent call is refused with exit 75), and every allowed call is logged before it runs, so a dropped connection still leaves its line.
 
+## Friction from a conversation
+
+When something in a claude.ai conversation is awkward, slow, wrong or refused, the owner says so (“that’s annoying”, “note that friction”) and the conversation files it where fixes are picked up, instead of it being forgotten when the call ends. The `claude-ai` profile’s instructions send it to the owner’s capture pile: `pile_capture` with the label `friction`, the owner’s words, then one line naming the tool or answer it was about. `pile_list` with `label: friction` reads back what waits. The bundled profile matches no pile repository and no label; a machine’s private profile names its own pile and lists `friction` among its labels.
+
+Fixing them is pile triage (openloops’ `openloops-pile` skill): each item becomes an issue in the package that owns the fix, or is dropped with a reason. A tool that was refused or missing goes to the profile (a rule here, or the machine’s private profile). A message that did not arrive goes to the tool behind `message_session`. Wording the conversation misunderstood goes to the instructions or the tool’s `help`. A public repository gets the technical ask only, never the dictation.
+
 ## Agents
 
 - `hatchway` skill: install and verify a connection for an outside agent on this machine (the steps, the checks, the Tailscale policy).

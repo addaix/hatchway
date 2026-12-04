@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="_static/documentation_options.js?v=f2234cd1"></script>
+    <script src="_static/documentation_options.js?v=565bc8c8"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.32" />
+  <meta name="docsearch:version" content="0.0.33" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -437,6 +437,11 @@ hatchway<span class="w"> </span>mcp<span class="w"> </span>--profile<span class=
 <p>What the key can do is the profile, so read it before you authorise a key. Read commands still send what they read to wherever the agent runs: <code class="docutils literal notranslate"><span class="pre">crowsnest</span> <span class="pre">show</span></code> quotes your sessions’ transcripts, so authorise only an agent you would show them to. Keep the <code class="docutils literal notranslate"><span class="pre">from=</span></code> restriction. If the agent joins your Tailscale tailnet, give it a policy that allows <strong>only TCP port 22</strong> to the machines it serves and <strong>no Tailscale SSH rule</strong>: Tailscale SSH authenticates by tailnet identity and never reads <code class="docutils literal notranslate"><span class="pre">authorized_keys</span></code>, so it would bypass the gate entirely. <code class="docutils literal notranslate"><span class="pre">100.64.0.0/10</span></code> is also ordinary carrier-grade NAT space, so once you know the agent’s own tailnet address, narrow <code class="docutils literal notranslate"><span class="pre">--from</span></code> to it (<code class="docutils literal notranslate"><span class="pre">--from</span> <span class="pre">100.x.y.z/32</span></code>). Leave dispatch off until you have watched the log for a while: a session it starts runs code as you. The bundled rule pins <code class="docutils literal notranslate"><span class="pre">--model</span> <span class="pre">sonnet</span></code> and <code class="docutils literal notranslate"><span class="pre">--permission-mode</span> <span class="pre">default</span></code> (the session asks before acting), refuses a prompt that starts with <code class="docutils literal notranslate"><span class="pre">-</span></code>, and starts sessions only under the directories you list.</p>
 <p>Also built in: the commands run with an allowlisted environment (nothing the connecting client can set reaches them beyond <code class="docutils literal notranslate"><span class="pre">LANG</span></code>), in their own process group so a timeout stops their children too, one call at a time per agent (a concurrent call is refused with exit 75), and every allowed call is logged before it runs, so a dropped connection still leaves its line.</p>
 </section>
+<section id="friction-from-a-conversation">
+<h2>Friction from a conversation<a class="headerlink" href="#friction-from-a-conversation" title="Link to this heading">#</a></h2>
+<p>When something in a claude.ai conversation is awkward, slow, wrong or refused, the owner says so (“that’s annoying”, “note that friction”) and the conversation files it where fixes are picked up, instead of it being forgotten when the call ends. The <code class="docutils literal notranslate"><span class="pre">claude-ai</span></code> profile’s instructions send it to the owner’s capture pile: <code class="docutils literal notranslate"><span class="pre">pile_capture</span></code> with the label <code class="docutils literal notranslate"><span class="pre">friction</span></code>, the owner’s words, then one line naming the tool or answer it was about. <code class="docutils literal notranslate"><span class="pre">pile_list</span></code> with <code class="docutils literal notranslate"><span class="pre">label:</span> <span class="pre">friction</span></code> reads back what waits. The bundled profile matches no pile repository and no label; a machine’s private profile names its own pile and lists <code class="docutils literal notranslate"><span class="pre">friction</span></code> among its labels.</p>
+<p>Fixing them is pile triage (openloops’ <code class="docutils literal notranslate"><span class="pre">openloops-pile</span></code> skill): each item becomes an issue in the package that owns the fix, or is dropped with a reason. A tool that was refused or missing goes to the profile (a rule here, or the machine’s private profile). A message that did not arrive goes to the tool behind <code class="docutils literal notranslate"><span class="pre">message_session</span></code>. Wording the conversation misunderstood goes to the instructions or the tool’s <code class="docutils literal notranslate"><span class="pre">help</span></code>. A public repository gets the technical ask only, never the dictation.</p>
+</section>
 <section id="agents">
 <h2>Agents<a class="headerlink" href="#agents" title="Link to this heading">#</a></h2>
 <ul class="simple">
@@ -460,7 +465,7 @@ hatchway<span class="w"> </span>connector<span class="w"> </span>...<span class=
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-04 11:00 UTC from <a href="https://github.com/thorwhalen/hatchway/commit/fa1c657f74d2b1e662eb3d6e809abcc963144792">fa1c657</a> (main) · hatchway 0.0.32 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-04 17:44 UTC from <a href="https://github.com/thorwhalen/hatchway/commit/664537845833e8bca9cf5cbc59ad2d306975f1b0">6645378</a> (main) · hatchway 0.0.33 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               
@@ -504,6 +509,7 @@ hatchway<span class="w"> </span>connector<span class="w"> </span>...<span class=
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-second-transport-mcp">The second transport: MCP</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#configuration">Configuration</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-security-model-in-one-paragraph">The security model, in one paragraph</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#friction-from-a-conversation">Friction from a conversation</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#agents">Agents</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway-connector-a-profile-on-claude-ai-from-your-own-machine"><code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">connector</span></code>: a profile on claude.ai from your own machine</a></li>
 </ul>

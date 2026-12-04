@@ -1,4 +1,4 @@
-> built 2026-12-04 11:00 UTC from fa1c657 (main) · hatchway 0.0.32. Details: build_info.json
+> built 2026-12-04 17:44 UTC from 6645378 (main) · hatchway 0.0.33. Details: build_info.json
 
 # index.html.md
 
@@ -95,6 +95,12 @@ to = ""                           # optional private copy: a local dir or host:p
 What the key can do is the profile, so read it before you authorise a key. Read commands still send what they read to wherever the agent runs: `crowsnest show` quotes your sessions’ transcripts, so authorise only an agent you would show them to. Keep the `from=` restriction. If the agent joins your Tailscale tailnet, give it a policy that allows **only TCP port 22** to the machines it serves and **no Tailscale SSH rule**: Tailscale SSH authenticates by tailnet identity and never reads `authorized_keys`, so it would bypass the gate entirely. `100.64.0.0/10` is also ordinary carrier-grade NAT space, so once you know the agent’s own tailnet address, narrow `--from` to it (`--from 100.x.y.z/32`). Leave dispatch off until you have watched the log for a while: a session it starts runs code as you. The bundled rule pins `--model sonnet` and `--permission-mode default` (the session asks before acting), refuses a prompt that starts with `-`, and starts sessions only under the directories you list.
 
 Also built in: the commands run with an allowlisted environment (nothing the connecting client can set reaches them beyond `LANG`), in their own process group so a timeout stops their children too, one call at a time per agent (a concurrent call is refused with exit 75), and every allowed call is logged before it runs, so a dropped connection still leaves its line.
+
+## Friction from a conversation
+
+When something in a claude.ai conversation is awkward, slow, wrong or refused, the owner says so (“that’s annoying”, “note that friction”) and the conversation files it where fixes are picked up, instead of it being forgotten when the call ends. The `claude-ai` profile’s instructions send it to the owner’s capture pile: `pile_capture` with the label `friction`, the owner’s words, then one line naming the tool or answer it was about. `pile_list` with `label: friction` reads back what waits. The bundled profile matches no pile repository and no label; a machine’s private profile names its own pile and lists `friction` among its labels.
+
+Fixing them is pile triage (openloops’ `openloops-pile` skill): each item becomes an issue in the package that owns the fix, or is dropped with a reason. A tool that was refused or missing goes to the profile (a rule here, or the machine’s private profile). A message that did not arrive goes to the tool behind `message_session`. Wording the conversation misunderstood goes to the instructions or the tool’s `help`. A public repository gets the technical ask only, never the dictation.
 
 ## Agents
 
@@ -1107,16 +1113,18 @@ One line per rule, for the `help` answer an agent gets.
 
 # About this build
 
-This documentation was built on **2026-12-04 11:00 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/fa1c657f74d2b1e662eb3d6e809abcc963144792"><code>fa1c657</code></a> on branch <code>main</code>, for **hatchway 0.0.32** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-04 17:44 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/664537845833e8bca9cf5cbc59ad2d306975f1b0"><code>6645378</code></a> on branch <code>main</code>, for **hatchway 0.0.33** (from <code>pyproject.toml</code>).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.33) is behind the latest release on PyPI (0.0.34): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                            |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/fa1c657f74d2b1e662eb3d6e809abcc963144792"><code>fa1c657f74d2b1e662eb3d6e809abcc963144792</code></a> |
+| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/664537845833e8bca9cf5cbc59ad2d306975f1b0"><code>664537845833e8bca9cf5cbc59ad2d306975f1b0</code></a> |
 | Branch              | <code>main</code>                                                                                                                                          |
 | Tags at this commit | none                                                                                                                                                       |
 | Working tree        | clean                                                                                                                                                      |
@@ -1127,15 +1135,15 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>thorwhalen/hatchway</code>                                                           |
-| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47321030797">47321030797</a>  |
+| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47389910335">47389910335</a>  |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>fa1c657f74d2b1e662eb3d6e809abcc963144792</code> (in the history of the built commit) |
+| Event commit | <code>a0db9cdd21979a7235bca58eafacde8adcbd46e4</code> (in the history of the built commit) |
 
 ## Tools
 
 |          |         |
 |----------|---------|
-| epythet  | 0.2.25  |
+| epythet  | 0.2.26  |
 | Sphinx   | 9.1.1   |
 | docutils | 0.22.4  |
 | Python   | 3.12.16 |
@@ -1154,14 +1162,14 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.32/">0.0.32</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.34/">0.0.34</a>, newer than the documented version (0.0.33).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/hatchway && cd hatchway
-git checkout fa1c657f74d2b1e662eb3d6e809abcc963144792
-pip install "epythet==0.2.25"
+git checkout 664537845833e8bca9cf5cbc59ad2d306975f1b0
+pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
 
