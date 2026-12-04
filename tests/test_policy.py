@@ -491,3 +491,28 @@ def test_needs_me_runs_the_desk_read_verb_and_nothing_else_of_it():
         "desk request-work --repo a/b --number 1",
     ):
         assert not decide(bad, p, flags_present=set()).allowed
+
+
+def test_claude_ai_pile_list_filters_by_one_label_and_nothing_else():
+    from hatchway.config import load_profile
+    from hatchway.policy import decide
+
+    p = load_profile("claude-ai")
+    d = decide("ol pile --label friction", p, flags_present=set())
+    assert d.allowed and d.argv == ("ol", "pile", "--label", "friction")
+    assert decide("ol pile -l friction", p, flags_present=set()).allowed
+    for bad in (
+        "ol pile --label 'friction;x'",
+        "ol pile --label --repo",
+        "ol pile --label Friction",
+        "ol pile --repo evil/_pile",
+        "ol pile --label friction --json-out --repo o/x",
+    ):
+        assert not decide(bad, p, flags_present=set()).allowed, bad
+
+
+def test_claude_ai_instructions_say_where_friction_goes():
+    from hatchway.config import load_profile
+
+    text = " ".join(load_profile("claude-ai").instructions.split())
+    assert "pile_capture and the label friction" in text
