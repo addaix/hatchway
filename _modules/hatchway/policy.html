@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=aa2ad26f"></script>
+    <script src="../../_static/documentation_options.js?v=423071ad"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.37" />
+  <meta name="docsearch:version" content="0.0.38" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -929,6 +929,40 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">path</span> <span class="o">==</span> <span class="n">r</span> <span class="ow">or</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">path</span><span class="o">.</span><span class="n">parents</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">roots</span><span class="p">)</span>
 
 
+<span class="n">_LITERALS</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\(\?:([A-Za-z0-9_.\-|]+)\)|([A-Za-z0-9_.\-|]+)"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_did_you_mean</span><span class="p">(</span><span class="n">tok</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">pattern</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""When ``pattern`` is a plain list of names (``(?:a|b|c)``), the one ``tok`` most</span>
+<span class="sd">    likely meant, matched without case and hyphens, else the names themselves; else ``""``.</span>
+
+<span class="sd">    A model that says "northwind" for the organisation ``Northwind-Travel`` is told the</span>
+<span class="sd">    spelling once, instead of guessing variations.</span>
+
+<span class="sd">    &gt;&gt;&gt; _did_you_mean("northwind", "(?:thorwhalen|Northwind-Travel)")</span>
+<span class="sd">    "; did you mean 'Northwind-Travel'?"</span>
+<span class="sd">    &gt;&gt;&gt; _did_you_mean("acme", "(?:thorwhalen|i2mint)")</span>
+<span class="sd">    '; allowed: thorwhalen, i2mint'</span>
+<span class="sd">    &gt;&gt;&gt; _did_you_mean("x", "[a-z]{1,3}/[0-9]+")</span>
+<span class="sd">    ''</span>
+<span class="sd">    """</span>
+    <span class="n">m</span> <span class="o">=</span> <span class="n">_LITERALS</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">pattern</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">m</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="ow">or</span> <span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"|"</span><span class="p">)</span> <span class="k">if</span> <span class="n">n</span><span class="p">]</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">names</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">20</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">squash</span><span class="p">(</span><span class="n">s</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[^a-z0-9]"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span>
+
+    <span class="n">want</span> <span class="o">=</span> <span class="n">squash</span><span class="p">(</span><span class="n">tok</span><span class="p">)</span>
+    <span class="n">close</span> <span class="o">=</span> <span class="p">[</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span> <span class="k">if</span> <span class="n">want</span> <span class="ow">and</span> <span class="p">(</span><span class="n">squash</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="o">==</span> <span class="n">want</span> <span class="ow">or</span> <span class="n">squash</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">want</span><span class="p">))]</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">close</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"; did you mean </span><span class="si">{</span><span class="n">close</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">!r}</span><span class="s2">?"</span>
+    <span class="k">return</span> <span class="s2">"; allowed: "</span> <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">names</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="decide">
 <a class="viewcode-back" href="../../_autosummary/hatchway.policy.html#hatchway.decide">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">decide</span><span class="p">(</span>
@@ -1010,7 +1044,10 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">positional_pattern</span><span class="p">,</span> <span class="n">tok</span><span class="p">):</span>
             <span class="n">expected</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">" (expected </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">arg</span><span class="si">}</span><span class="s2">, one this profile allows)"</span> <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">arg</span> <span class="k">else</span> <span class="s2">""</span>
             <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span>
-                <span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"argument </span><span class="si">{</span><span class="n">tok</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> is not an allowed name</span><span class="si">{</span><span class="n">expected</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">rule</span>
+                <span class="n">request</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"argument </span><span class="si">{</span><span class="n">tok</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> is not an allowed name</span><span class="si">{</span><span class="n">expected</span><span class="si">}</span><span class="s2">"</span>
+                <span class="o">+</span> <span class="n">_did_you_mean</span><span class="p">(</span><span class="n">tok</span><span class="p">,</span> <span class="n">rule</span><span class="o">.</span><span class="n">positional_pattern</span><span class="p">),</span>
+                <span class="n">rule</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="n">positional</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">tok</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">rule</span><span class="o">.</span><span class="n">min_positional</span> <span class="o">&lt;=</span> <span class="nb">len</span><span class="p">(</span><span class="n">positional</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">rule</span><span class="o">.</span><span class="n">max_positional</span><span class="p">:</span>

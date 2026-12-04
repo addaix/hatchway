@@ -1,4 +1,4 @@
-> built 2026-12-04 19:26 UTC from 67577fa (main) · hatchway 0.0.37. Details: build_info.json
+> built 2026-12-04 19:42 UTC from 6718e6b (main) · hatchway 0.0.38. Details: build_info.json
 
 # index.html.md
 
@@ -1178,18 +1178,16 @@ One line per rule, for the `help` answer an agent gets.
 
 # About this build
 
-This documentation was built on **2026-12-04 19:26 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/67577fa2677aa27a98e3f52f953df8c254124680"><code>67577fa</code></a> on branch <code>main</code>, for **hatchway 0.0.37** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-04 19:42 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/6718e6b542fadd57b3c07fa38532c5a545bd186f"><code>6718e6b</code></a> on branch <code>main</code>, for **hatchway 0.0.38** (from <code>pyproject.toml</code>).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.37) is behind the latest release on PyPI (0.0.38): `pip install hatchway` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                                                                                                                                            |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/67577fa2677aa27a98e3f52f953df8c254124680"><code>67577fa2677aa27a98e3f52f953df8c254124680</code></a> |
+| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/6718e6b542fadd57b3c07fa38532c5a545bd186f"><code>6718e6b542fadd57b3c07fa38532c5a545bd186f</code></a> |
 | Branch              | <code>main</code>                                                                                                                                          |
 | Tags at this commit | none                                                                                                                                                       |
 | Working tree        | clean                                                                                                                                                      |
@@ -1200,9 +1198,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>thorwhalen/hatchway</code>                                                           |
-| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47408068481">47408068481</a>  |
+| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47410730783">47410730783</a>  |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>67577fa2677aa27a98e3f52f953df8c254124680</code> (in the history of the built commit) |
+| Event commit | <code>6718e6b542fadd57b3c07fa38532c5a545bd186f</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1227,13 +1225,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.38/">0.0.38</a>, newer than the documented version (0.0.37).
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.38/">0.0.38</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/hatchway && cd hatchway
-git checkout 67577fa2677aa27a98e3f52f953df8c254124680
+git checkout 6718e6b542fadd57b3c07fa38532c5a545bd186f
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
