@@ -45,6 +45,7 @@ from hatchway.policy import Profile, Rule
 
 #: how many characters of a command's output one tool call returns; the rest is paged
 DFLT_MAX_CHARS = 6000
+TZ_ENV = "HATCHWAY_TZ"  # the reader's zone (IANA): UTC times in answers are shown in it
 #: the classes served by default: reading only
 DFLT_CLASSES = ("read",)
 #: the gate's exit statuses a runner may see
@@ -371,8 +372,14 @@ def _described(tp, text: str):
     return Annotated[tp, Field(description=text)]
 
 
-def mk_tool(rule: Rule, *, runner: Runner, max_chars: int = DFLT_MAX_CHARS) -> Callable:
-    """One callable for ``rule``, with a real signature, so any MCP host can type it."""
+def mk_tool(
+    rule: Rule, *, runner: Runner, max_chars: int = DFLT_MAX_CHARS, tz: str | None = None
+) -> Callable:
+    """One callable for ``rule``, with a real signature, so any MCP host can type it.
+
+    ``tz`` (an IANA name): UTC-marked times in its answers are shown in that zone, named
+    (:func:`hatchway.clock.localize`), so a reader does not compare UTC with their clock.
+    """
     flags = {_param_name(f): f for f in _bool_flags(rule)}
     value_flags = {}
     for vf in rule.value_flags:
@@ -423,6 +430,10 @@ def mk_tool(rule: Rule, *, runner: Runner, max_chars: int = DFLT_MAX_CHARS) -> C
         result = runner(shlex.join(words))
         if rule.reply and result.status == 0:
             result = Result(0, rule.reply.format(out=result.out.strip()), result.err)
+        if tz:
+            from hatchway.clock import localize
+
+            result = Result(result.status, localize(result.out, tz), localize(result.err, tz))
         offset = max(0, int(kw.get("offset") or 0)) if pages else 0
         return _answer(result, offset=offset, max_chars=max_chars)
 
@@ -448,6 +459,7 @@ def mk_tools(
     runner: Runner,
     classes: Iterable[str] | None = None,
     max_chars: int = DFLT_MAX_CHARS,
+    tz: str | None = None,
 ) -> list[Callable]:
     """The tools for every rule of ``profile`` in one of ``classes``, in profile order.
 
@@ -456,7 +468,10 @@ def mk_tools(
     A class left out is not offered at all; one offered is still decided by the gate,
     so a gated class whose flag is absent answers "refused" rather than running.
     """
-    tools = [mk_tool(r, runner=runner, max_chars=max_chars) for r in _served(profile, classes)]
+    tools = [
+        mk_tool(r, runner=runner, max_chars=max_chars, tz=tz)
+        for r in _served(profile, classes)
+    ]
     names = [t.__name__ for t in tools]
     dupes = sorted({n for n in names if names.count(n) > 1})
     if dupes:
@@ -474,6 +489,7 @@ def mk_server(
     name: str | None = None,
     instructions: str | None = None,
     tag: str | None = None,
+    timezone: str | None = None,
     **server_kwargs,
 ):
     """A ``FastMCP`` server over ``profile``'s rules.
@@ -481,6 +497,9 @@ def mk_server(
     ``runner`` defaults to :func:`local_runner` with the same profile. ``server_kwargs``
     go to ``FastMCP`` (``auth=``, ``middleware=``): authentication belongs to whoever
     serves this over a network, not to hatchway.
+
+    ``timezone`` (else ``$HATCHWAY_TZ``): the reader's zone, an IANA name; every UTC-marked
+    time in an answer is shown in it, with the zone named (:mod:`hatchway.clock`).
 
     ``tag`` is the name the client knows this connector by. When given, every tool's
     description starts with it and the instructions say to search for it
@@ -502,7 +521,14 @@ def mk_server(
         runner = runner or local_runner(profile=profile)
         profile = load_profile(profile, settings=settings)
     instructions = instructions if instructions is not None else profile.instructions
-    tools = mk_tools(profile, runner=runner, classes=classes, max_chars=max_chars)
+    timezone = timezone if timezone is not None else os.environ.get(TZ_ENV, "")
+    if timezone:
+        from hatchway.clock import zone
+
+        zone(timezone)  # an unknown name fails at start, not on the first answer
+    tools = mk_tools(
+        profile, runner=runner, classes=classes, max_chars=max_chars, tz=timezone or None
+    )
     if tag:
         instructions, tools = tagged(tag, instructions, tools)
     server = FastMCP(
