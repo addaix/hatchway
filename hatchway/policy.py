@@ -200,6 +200,40 @@ def _under(path: Path, roots: Sequence[Path]) -> bool:
     return any(path == r or r in path.parents for r in roots)
 
 
+_LITERALS = re.compile(r"\(\?:([A-Za-z0-9_.\-|]+)\)|([A-Za-z0-9_.\-|]+)")
+
+
+def _did_you_mean(tok: str, pattern: str) -> str:
+    """When ``pattern`` is a plain list of names (``(?:a|b|c)``), the one ``tok`` most
+    likely meant, matched without case and hyphens, else the names themselves; else ``""``.
+
+    A model that says "northwind" for the organisation ``Northwind-Travel`` is told the
+    spelling once, instead of guessing variations.
+
+    >>> _did_you_mean("northwind", "(?:thorwhalen|Northwind-Travel)")
+    "; did you mean 'Northwind-Travel'?"
+    >>> _did_you_mean("acme", "(?:thorwhalen|i2mint)")
+    '; allowed: thorwhalen, i2mint'
+    >>> _did_you_mean("x", "[a-z]{1,3}/[0-9]+")
+    ''
+    """
+    m = _LITERALS.fullmatch(pattern)
+    if not m:
+        return ""
+    names = [n for n in (m.group(1) or m.group(2)).split("|") if n]
+    if not names or len(names) > 20:
+        return ""
+
+    def squash(s: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", s.lower())
+
+    want = squash(tok)
+    close = [n for n in names if want and (squash(n) == want or squash(n).startswith(want))]
+    if len(close) == 1:
+        return f"; did you mean {close[0]!r}?"
+    return "; allowed: " + ", ".join(names)
+
+
 def decide(
     request: str,
     profile: Profile,
@@ -279,7 +313,10 @@ def decide(
         if not re.fullmatch(rule.positional_pattern, tok):
             expected = f" (expected {rule.arg}, one this profile allows)" if rule.arg else ""
             return _refuse(
-                request, f"argument {tok[:40]!r} is not an allowed name{expected}", rule
+                request,
+                f"argument {tok[:40]!r} is not an allowed name{expected}"
+                + _did_you_mean(tok, rule.positional_pattern),
+                rule,
             )
         positional.append(tok)
     if not rule.min_positional <= len(positional) <= rule.max_positional:

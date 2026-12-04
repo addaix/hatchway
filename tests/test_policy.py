@@ -591,3 +591,24 @@ def test_close_issue_is_its_own_class_and_asks_each_time():
     assert rule.klass == "issue_close"
     assert p.classes["issue_close"]["requires_flag"] == "allow-issue-close"
     assert p.classes["issue_close"]["destructive"] is True
+
+
+def test_a_refused_name_from_a_plain_list_says_the_spelling():
+    import dataclasses
+
+    from hatchway.config import load_profile
+    from hatchway.policy import decide
+
+    p = load_profile("claude-ai")
+    rules = tuple(
+        dataclasses.replace(r, positional_pattern="(?:thorwhalen|Northwind-Travel|i2mint)")
+        if r.tool == "list_repos"
+        else r
+        for r in p.rules
+    )
+    p = dataclasses.replace(p, rules=rules)
+    d = decide("gh repo list northwind", p, flags_present=set())
+    assert not d.allowed and "did you mean 'Northwind-Travel'?" in d.reason
+    d = decide("gh repo list acme", p, flags_present=set())
+    assert "allowed: thorwhalen, Northwind-Travel, i2mint" in d.reason
+    assert decide("gh repo list Northwind-Travel", p, flags_present=set()).allowed
