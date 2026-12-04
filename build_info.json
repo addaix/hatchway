@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-04T08:30:36Z",
+  "built_at": "2026-12-04T09:21:09Z",
   "package": {
     "name": "hatchway",
-    "version": "0.0.29",
+    "version": "0.0.30",
     "display_name": "hatchway",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "6f4438e2db29a5c98de107da06f3a12d1a52a8f7",
-    "short_commit": "6f4438e",
+    "commit": "09ba2308bb75e572b0c1672a1d4a17efd5129865",
+    "short_commit": "09ba230",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/thorwhalen/hatchway",
-    "commit_url": "https://github.com/thorwhalen/hatchway/commit/6f4438e2db29a5c98de107da06f3a12d1a52a8f7",
+    "commit_url": "https://github.com/thorwhalen/hatchway/commit/09ba2308bb75e572b0c1672a1d4a17efd5129865",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "thorwhalen/hatchway",
-    "sha": "6f4438e2db29a5c98de107da06f3a12d1a52a8f7",
+    "sha": "09ba2308bb75e572b0c1672a1d4a17efd5129865",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "47297914086",
-    "run_url": "https://github.com/thorwhalen/hatchway/actions/runs/47297914086",
+    "run_id": "47305493300",
+    "run_url": "https://github.com/thorwhalen/hatchway/actions/runs/47305493300",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -60,14 +60,16 @@
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.29",
-    "relation": "same",
+    "latest": "0.0.31",
+    "relation": "behind",
     "error": null
   },
-  "reproduce": "git clone https://github.com/thorwhalen/hatchway && cd hatchway\ngit checkout 6f4438e2db29a5c98de107da06f3a12d1a52a8f7\npip install \"epythet==0.2.25\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/thorwhalen/hatchway && cd hatchway\ngit checkout 09ba2308bb75e572b0c1672a1d4a17efd5129865\npip install \"epythet==0.2.25\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
-    "aligned": true,
-    "notes": []
+    "aligned": false,
+    "notes": [
+      "The documented version (0.0.30) is behind the latest release on PyPI (0.0.31): `pip install hatchway` gives newer code than these docs describe."
+    ]
   }
 }
