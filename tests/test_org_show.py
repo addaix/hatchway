@@ -33,3 +33,11 @@ def test_anything_but_one_plain_phrase_is_refused(req):
 
 def test_the_instructions_send_team_words_to_org_show():
     assert "call org_show with his words" in P.instructions
+
+
+def test_the_instructions_offer_a_briefing_pack_through_existing_tools():
+    text = P.instructions
+    assert "offer a briefing pack" in text and "read_handoffs tagged pack" in text
+    tools = {r.tool for r in P.rules}
+    for name in ("message_session", "read_handoffs", "read_document", "org_show", "session_recap", "read_issue"):
+        assert name in tools, name
