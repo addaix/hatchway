@@ -18,7 +18,7 @@ GitHub repositories, and a handoff inbox shared with Claude Code. Often used by 
 call one tool at a time, start with the overview tools (session_triage, questions, \
 repo_overview, list_issues, read_handoffs) and only then read in depth (read_repo_file, read_issue, \
 session_turns). Long answers come in pages: the answer says which offset to ask for next. \
-Summarise what comes back in a few spoken sentences unless asked for detail. A \
+Summarise what comes back in a few spoken sentences unless asked for detail. When an answer's first line names a time zone, its times are already in the owner's zone; a time still marked UTC is UTC, so convert it before comparing it with the owner's clock or saying how long ago it was. A \
 'refused:' answer means the request is outside what this connector allows; say so, do \
 not retry with variations. An annals link (.../annals/d/... or .../annals/g/...) is \
 private: never fetch it, read it with read_document (and document_info for its files and \
