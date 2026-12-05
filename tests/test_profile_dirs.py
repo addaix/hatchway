@@ -170,3 +170,51 @@ def test_an_unknown_name_lists_every_known_one(contributed, settings):
     (folder / "productx.toml").write_text(_rule("hello"))
     with pytest.raises(FileNotFoundError, match="productx"):
         profile_path("nope", settings=settings)
+
+
+@pytest.mark.parametrize(
+    "value", ["hatchway.data/../..", "hatchway./etc", "hatchway.data.profiles/../../.."]
+)
+def test_an_entry_point_cannot_point_outside_its_package(value):
+    """Abuse: a typo or hostile metadata must not aim the gate at another folder."""
+    with pytest.raises(ValueError, match="not a dotted package name"):
+        config._folder_of(value)
+
+
+def test_a_folder_inside_the_package_is_found():
+    assert config._folder_of("hatchway.data.profiles") == BUNDLED_PROFILES
+
+
+def test_the_profiles_command_reports_two_contributors_without_a_traceback(
+    contributed, settings, tmp_path, monkeypatch, capsys
+):
+    from hatchway.__main__ import _print_profiles
+
+    folder, eps = contributed
+    (folder / "productx.toml").write_text(_rule("hello"))
+    other = tmp_path / "site2" / "otherprod" / "profiles"
+    other.mkdir(parents=True)
+    (other / "productx.toml").write_text(_rule("impostor"))
+    monkeypatch.syspath_prepend(str(tmp_path / "site2"))
+    eps.append(
+        metadata.EntryPoint(
+            name="otherprod", value="otherprod.profiles", group=PROFILES_ENTRY_POINT_GROUP
+        )
+    )
+    config.contributed_profile_dirs.cache_clear()
+    monkeypatch.setenv("HATCHWAY_CONFIG_DIR", str(settings.config_dir))
+    assert _print_profiles("productx") == 1
+    assert "more than one installed package" in capsys.readouterr().out
+
+
+def test_the_profiles_command_marks_a_shadow_that_does_not_extend(
+    contributed, settings, monkeypatch, capsys
+):
+    from hatchway.__main__ import _print_profiles
+
+    folder, _ = contributed
+    (folder / "chantey.toml").write_text(_rule("replaced"))
+    monkeypatch.setenv("HATCHWAY_CONFIG_DIR", str(settings.config_dir))
+    assert _print_profiles("chantey") == 0
+    out = capsys.readouterr().out
+    assert "(replaces, does not extend)" in out and "shadows" in out

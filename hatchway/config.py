@@ -110,19 +110,23 @@ def load_settings(*, config_file: str | Path | None = None, **overrides) -> Sett
 
 
 def _folder_of(module: str) -> Path | None:
-    """The folder of a dotted package name, found WITHOUT importing anything.
+    """The folder of a dotted package name, found without importing the package.
 
-    Only the top-level name is looked up (``find_spec`` of a top-level name runs no code);
-    the rest of the dotted name is a path under it. The gate runs on an outside agent's
-    behalf, so a contributor's ``__init__`` never runs in it.
+    Only the top-level name is looked up with ``find_spec``, which runs the import
+    system's finders (an editable install's finder among them) but never the package's
+    own ``__init__``; the rest of the dotted name is a folder path under it. Each part must
+    be an identifier and the result must stay inside the package: an entry point cannot
+    point the gate at any other folder.
     """
     top, *rest = module.split(".")
+    if not all(part.isidentifier() for part in (top, *rest)):
+        raise ValueError(f"not a dotted package name: {module!r}")
     spec = util.find_spec(top)
     if spec is None or not spec.submodule_search_locations:
         return None
     for base in spec.submodule_search_locations:
         d = Path(base).joinpath(*rest)
-        if d.is_dir():
+        if d.is_dir() and d.resolve().is_relative_to(Path(base).resolve()):
             return d
     return None
 
@@ -134,7 +138,9 @@ def contributed_profile_dirs(group: str = PROFILES_ENTRY_POINT_GROUP) -> tuple[P
     Each entry point's value is a dotted package name; its folder is found without
     importing it (:func:`_folder_of`). A contribution whose folder cannot be found is
     skipped with a line on stderr: one broken package must not stop the gate answering
-    with every other profile. Read once per process (``cache_clear()`` to read again).
+    with every other profile. Read once per process (``cache_clear()`` to read again): the
+    gate is a new process per call and sees an install at once; a long-lived server (the
+    MCP connector) sees one after a restart.
     """
     dirs = []
     for ep in sorted(metadata.entry_points(group=group), key=lambda e: (e.name, e.value)):

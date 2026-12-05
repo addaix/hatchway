@@ -112,7 +112,13 @@ def _connector(args, ap, settings) -> int:
 
 
 def _print_profiles(name: str | None = None) -> int:
-    """One line per name: the file it resolves to, then the files it shadows."""
+    """One line per name: the file it resolves to, then the files it shadows.
+
+    A file that shadows another without extending it replaces that profile outright (every
+    rule and every ``requires_flag`` of the one below is gone); it is marked so.
+    """
+    import tomllib
+
     from hatchway.config import profile_candidates, profile_dirs
 
     names = (
@@ -120,12 +126,20 @@ def _print_profiles(name: str | None = None) -> int:
     )
     status = 0
     for n in names:
-        found = profile_candidates(n)
+        try:
+            found = profile_candidates(n)
+        except ValueError as e:
+            print(f"{n}: {e}")
+            status = 1
+            continue
         if not found:
             print(f"{n}: not found in {', '.join(map(str, profile_dirs()))}")
             status = 1
             continue
-        print(f"{n}: {found[0]}" + "".join(f"\n    shadows {q}" for q in found[1:]))
+        extends = tomllib.loads(found[0].read_text()).get("extends", ())
+        extends = [extends] if isinstance(extends, str) else list(extends)
+        mark = "" if len(found) == 1 or n in extends else "  (replaces, does not extend)"
+        print(f"{n}: {found[0]}{mark}" + "".join(f"\n    shadows {q}" for q in found[1:]))
     return status
 
 
