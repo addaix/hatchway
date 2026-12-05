@@ -111,6 +111,24 @@ def _connector(args, ap, settings) -> int:
     return 0
 
 
+def _print_profiles(name: str | None = None) -> int:
+    """One line per name: the file it resolves to, then the files it shadows."""
+    from hatchway.config import profile_candidates, profile_dirs
+
+    names = (
+        [name] if name else sorted({p.stem for d in profile_dirs() for p in d.glob("*.toml")})
+    )
+    status = 0
+    for n in names:
+        found = profile_candidates(n)
+        if not found:
+            print(f"{n}: not found in {', '.join(map(str, profile_dirs()))}")
+            status = 1
+            continue
+        print(f"{n}: {found[0]}" + "".join(f"\n    shadows {q}" for q in found[1:]))
+    return status
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="hatchway", description=__doc__.splitlines()[1])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -175,6 +193,10 @@ def main(argv: list[str] | None = None) -> int:
     su.add_argument("--every", type=int, default=300, help="snapshot seconds; 0 for none")
     su.add_argument("--no-skills", action="store_true")
 
+    pr = sub.add_parser(
+        "profiles", help="every profile name and the file it resolves to (and what it shadows)"
+    )
+    pr.add_argument("name", nargs="?", help="only this name")
     lg = sub.add_parser("log", help="the last calls made through the gate")
     lg.add_argument("-n", type=int, default=20)
 
@@ -360,6 +382,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         _print(res)
         return 0 if "stopped" not in res and res["authorize"]["action"] != "conflict" else 1
+    if args.cmd == "profiles":
+        return _print_profiles(args.name)
     if args.cmd == "log":
         path = settings.data_dir / "calls.jsonl"
         lines = (

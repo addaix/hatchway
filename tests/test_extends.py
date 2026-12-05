@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from hatchway import load_profile
-from hatchway.config import BUNDLED_PROFILES, _profile_dict
+from hatchway.config import _profile_dict
 
 # Resolved bundled profiles, snapshotted before `extends` accepted a list.
 _BUNDLED_TOOLS = {
