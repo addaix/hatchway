@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=e648f5b4"></script>
+    <script src="../_static/documentation_options.js?v=84bd753f"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.39" />
+  <meta name="docsearch:version" content="0.0.40" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -500,13 +500,32 @@ that reads its text from standard input only in that position).</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="hatchway.policy.ValueFlag">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hatchway.policy.</span></span><span class="sig-name descname"><span class="pre">ValueFlag</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">names</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pattern</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'[A-Za-z0-9][A-Za-z0-9._&#64;:+-]{0,127}'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">free</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">path_under_roots</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">required</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/policy.html#ValueFlag"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.policy.ValueFlag" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hatchway.policy.</span></span><span class="sig-name descname"><span class="pre">ValueFlag</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">names</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pattern</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'[A-Za-z0-9][A-Za-z0-9._&#64;:+-]{0,127}'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">free</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">path_under_roots</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">required</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reject</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/policy.html#ValueFlag"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.policy.ValueFlag" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>A flag that takes one value, checked against <code class="docutils literal notranslate"><span class="pre">pattern</span></code> (or free text, or a
 directory under one of the dispatch roots). <code class="docutils literal notranslate"><span class="pre">required</span></code>: a request without it is
-refused (a close that must carry its comment, say).</p>
+refused (a close that must carry its comment, say). <code class="docutils literal notranslate"><span class="pre">reject</span></code>: pairs of (regex,
+reason); a value any regex finds (<code class="docutils literal notranslate"><span class="pre">re.search</span></code>) is refused with that reason, which
+says what to send instead (a handoff body that carries a note to the person, say).
+The patterns are the profile’s data, so a profile adds a check without code.</p>
 <dl class="field-list simple">
 </dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="hatchway.policy.ValueFlag.rejection">
+<span class="sig-name descname"><span class="pre">rejection</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/policy.html#ValueFlag.rejection"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.policy.ValueFlag.rejection" title="Link to this definition">#</a></dt>
+<dd><p>The reason of the first <code class="docutils literal notranslate"><span class="pre">reject</span></code> pattern found in <code class="docutils literal notranslate"><span class="pre">value</span></code>, else ‘’.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">vf</span> <span class="o">=</span> <span class="n">ValueFlag</span><span class="p">((</span><span class="s2">"--text"</span><span class="p">,),</span> <span class="n">free</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">reject</span><span class="o">=</span><span class="p">((</span><span class="sa">r</span><span class="s2">"(?im)^paste this"</span><span class="p">,</span> <span class="s2">"no"</span><span class="p">),))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">vf</span><span class="o">.</span><span class="n">rejection</span><span class="p">(</span><span class="s2">"Paste this into a chat:</span><span class="se">\n</span><span class="s2">hello"</span><span class="p">),</span> <span class="n">vf</span><span class="o">.</span><span class="n">rejection</span><span class="p">(</span><span class="s2">"hello"</span><span class="p">)</span>
+<span class="go">('no', '')</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py function">
@@ -596,7 +615,10 @@ refused (a close that must carry its comment, say).</p>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.Rule"><code class="docutils literal notranslate"><span class="pre">Rule</span></code></a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.ValueFlag"><code class="docutils literal notranslate"><span class="pre">ValueFlag</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.ValueFlag"><code class="docutils literal notranslate"><span class="pre">ValueFlag</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.ValueFlag.rejection"><code class="docutils literal notranslate"><span class="pre">ValueFlag.rejection()</span></code></a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.decide"><code class="docutils literal notranslate"><span class="pre">decide()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.describe"><code class="docutils literal notranslate"><span class="pre">describe()</span></code></a></li>
 </ul>

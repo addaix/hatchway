@@ -1,4 +1,4 @@
-> built 2026-12-05 10:41 UTC from 73d1a15 (main) · hatchway 0.0.39. Details: build_info.json
+> built 2026-12-05 10:43 UTC from bd053ab (main) · hatchway 0.0.40. Details: build_info.json
 
 # index.html.md
 
@@ -1138,13 +1138,29 @@ command’s output stripped (a published link turned into a line to paste elsewh
 `tail` is fixed words placed after the request’s arguments (`-`, for a command
 that reads its text from standard input only in that position).
 
-### *class* hatchway.policy.ValueFlag(names, pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', free=False, path_under_roots=False, required=False)
+### *class* hatchway.policy.ValueFlag(names, pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', free=False, path_under_roots=False, required=False, reject=())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 A flag that takes one value, checked against `pattern` (or free text, or a
 directory under one of the dispatch roots). `required`: a request without it is
-refused (a close that must carry its comment, say).
+refused (a close that must carry its comment, say). `reject`: pairs of (regex,
+reason); a value any regex finds (`re.search`) is refused with that reason, which
+says what to send instead (a handoff body that carries a note to the person, say).
+The patterns are the profile’s data, so a profile adds a check without code.
+
+#### rejection(value)
+
+The reason of the first `reject` pattern found in `value`, else ‘’.
+
+```pycon
+>>> vf = ValueFlag(("--text",), free=True, reject=((r"(?im)^paste this", "no"),))
+>>> vf.rejection("Paste this into a chat:\nhello"), vf.rejection("hello")
+('no', '')
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 ### hatchway.policy.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None)
 
@@ -1178,7 +1194,7 @@ One line per rule, for the `help` answer an agent gets.
 
 # About this build
 
-This documentation was built on **2026-12-05 10:41 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/73d1a15d711caeb13596abf5875bd7a4fdd22b12"><code>73d1a15</code></a> on branch <code>main</code>, for **hatchway 0.0.39** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-05 10:43 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/bd053ab16ef931edeb28babc1b39902cdd1eb499"><code>bd053ab</code></a> on branch <code>main</code>, for **hatchway 0.0.40** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -1187,7 +1203,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                            |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/73d1a15d711caeb13596abf5875bd7a4fdd22b12"><code>73d1a15d711caeb13596abf5875bd7a4fdd22b12</code></a> |
+| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/bd053ab16ef931edeb28babc1b39902cdd1eb499"><code>bd053ab16ef931edeb28babc1b39902cdd1eb499</code></a> |
 | Branch              | <code>main</code>                                                                                                                                          |
 | Tags at this commit | none                                                                                                                                                       |
 | Working tree        | clean                                                                                                                                                      |
@@ -1198,9 +1214,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>thorwhalen/hatchway</code>                                                           |
-| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47510561342">47510561342</a>  |
+| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47510704241">47510704241</a>  |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>73d1a15d711caeb13596abf5875bd7a4fdd22b12</code> (in the history of the built commit) |
+| Event commit | <code>bd053ab16ef931edeb28babc1b39902cdd1eb499</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1225,13 +1241,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.39/">0.0.39</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.40/">0.0.40</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/hatchway && cd hatchway
-git checkout 73d1a15d711caeb13596abf5875bd7a4fdd22b12
+git checkout bd053ab16ef931edeb28babc1b39902cdd1eb499
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=e648f5b4"></script>
+    <script src="../../_static/documentation_options.js?v=84bd753f"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.39" />
+  <meta name="docsearch:version" content="0.0.40" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -757,13 +757,17 @@ window.runMermaid = runMermaid;</script>
 <span class="k">class</span><span class="w"> </span><span class="nc">ValueFlag</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""A flag that takes one value, checked against ``pattern`` (or free text, or a</span>
 <span class="sd">    directory under one of the dispatch roots). ``required``: a request without it is</span>
-<span class="sd">    refused (a close that must carry its comment, say)."""</span>
+<span class="sd">    refused (a close that must carry its comment, say). ``reject``: pairs of (regex,</span>
+<span class="sd">    reason); a value any regex finds (``re.search``) is refused with that reason, which</span>
+<span class="sd">    says what to send instead (a handoff body that carries a note to the person, say).</span>
+<span class="sd">    The patterns are the profile's data, so a profile adds a check without code."""</span>
 
     <span class="n">names</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
     <span class="n">pattern</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">DFLT_POSITIONAL_PATTERN</span>
     <span class="n">free</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">path_under_roots</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">required</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">reject</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
 
     <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">d</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ValueFlag</span><span class="p">:</span>
@@ -775,8 +779,29 @@ window.runMermaid = runMermaid;</script>
             <span class="n">free</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"free"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)),</span>
             <span class="n">path_under_roots</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path_under_roots"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)),</span>
             <span class="n">required</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"required"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)),</span>
-        <span class="p">)</span></div>
+            <span class="n">reject</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">_reject_pair</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"reject"</span><span class="p">,</span> <span class="p">())),</span>
+        <span class="p">)</span>
 
+<div class="viewcode-block" id="ValueFlag.rejection">
+<a class="viewcode-back" href="../../_autosummary/hatchway.policy.html#hatchway.ValueFlag.rejection">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">rejection</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sa">r</span><span class="sd">"""The reason of the first ``reject`` pattern found in ``value``, else ''.</span>
+
+<span class="sd">        &gt;&gt;&gt; vf = ValueFlag(("--text",), free=True, reject=((r"(?im)^paste this", "no"),))</span>
+<span class="sd">        &gt;&gt;&gt; vf.rejection("Paste this into a chat:\nhello"), vf.rejection("hello")</span>
+<span class="sd">        ('no', '')</span>
+<span class="sd">        """</span>
+        <span class="k">return</span> <span class="nb">next</span><span class="p">((</span><span class="n">why</span> <span class="k">for</span> <span class="n">pat</span><span class="p">,</span> <span class="n">why</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">reject</span> <span class="k">if</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">pat</span><span class="p">,</span> <span class="n">value</span><span class="p">)),</span> <span class="s2">""</span><span class="p">)</span></div>
+</div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_reject_pair</span><span class="p">(</span><span class="n">names</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="n">r</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+    <span class="n">pattern</span><span class="p">,</span> <span class="n">reason</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pattern"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"reason"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">pattern</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">reason</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"value flag </span><span class="si">{</span><span class="n">names</span><span class="si">!r}</span><span class="s2">: a reject entry needs a pattern and a reason"</span><span class="p">)</span>
+    <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="n">pattern</span><span class="p">)</span>  <span class="c1"># a bad pattern fails when the profile loads, not on a request</span>
+    <span class="k">return</span> <span class="n">pattern</span><span class="p">,</span> <span class="n">reason</span>
 
 
 <div class="viewcode-block" id="Rule">
@@ -1029,6 +1054,8 @@ window.runMermaid = runMermaid;</script>
             <span class="p">)</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">problem</span> <span class="ow">and</span> <span class="n">vf</span><span class="o">.</span><span class="n">required</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\w"</span><span class="p">,</span> <span class="n">value</span><span class="p">):</span>
                 <span class="n">problem</span> <span class="o">=</span> <span class="s2">"a required value needs at least one letter or digit"</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">problem</span><span class="p">:</span>
+                <span class="n">problem</span> <span class="o">=</span> <span class="n">vf</span><span class="o">.</span><span class="n">rejection</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">problem</span><span class="p">:</span>
                 <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">problem</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
             <span class="n">given</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">vf</span><span class="o">.</span><span class="n">names</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>

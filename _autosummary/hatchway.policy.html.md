@@ -79,13 +79,29 @@ command’s output stripped (a published link turned into a line to paste elsewh
 `tail` is fixed words placed after the request’s arguments (`-`, for a command
 that reads its text from standard input only in that position).
 
-### *class* hatchway.policy.ValueFlag(names, pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', free=False, path_under_roots=False, required=False)
+### *class* hatchway.policy.ValueFlag(names, pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', free=False, path_under_roots=False, required=False, reject=())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 A flag that takes one value, checked against `pattern` (or free text, or a
 directory under one of the dispatch roots). `required`: a request without it is
-refused (a close that must carry its comment, say).
+refused (a close that must carry its comment, say). `reject`: pairs of (regex,
+reason); a value any regex finds (`re.search`) is refused with that reason, which
+says what to send instead (a handoff body that carries a note to the person, say).
+The patterns are the profile’s data, so a profile adds a check without code.
+
+#### rejection(value)
+
+The reason of the first `reject` pattern found in `value`, else ‘’.
+
+```pycon
+>>> vf = ValueFlag(("--text",), free=True, reject=((r"(?im)^paste this", "no"),))
+>>> vf.rejection("Paste this into a chat:\nhello"), vf.rejection("hello")
+('no', '')
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 ### hatchway.policy.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None)
 
