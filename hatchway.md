@@ -1,4 +1,4 @@
-> built 2026-12-05 11:19 UTC from 6b4e1a3 (main) · hatchway 0.0.41. Details: build_info.json
+> built 2026-12-05 12:48 UTC from 0c3423f (main) · hatchway 0.0.42. Details: build_info.json
 
 # index.html.md
 
@@ -1249,29 +1249,29 @@ One line per rule, for the `help` answer an agent gets.
 
 # About this build
 
-This documentation was built on **2026-12-05 11:19 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/6b4e1a3675e248a54c941c36e4d80c6b74eda8af"><code>6b4e1a3</code></a> on branch <code>main</code>, for **hatchway 0.0.41** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-05 12:48 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/0c3423f00ab7dcb0ab413e48bdae18966af100f1"><code>0c3423f</code></a> on branch <code>main</code>, for **hatchway 0.0.42** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
-|                     |                                                                                                                                                            |
-|---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/6b4e1a3675e248a54c941c36e4d80c6b74eda8af"><code>6b4e1a3675e248a54c941c36e4d80c6b74eda8af</code></a> |
-| Branch              | <code>main</code>                                                                                                                                          |
-| Tags at this commit | none                                                                                                                                                       |
-| Working tree        | clean                                                                                                                                                      |
-| Remote              | <code>https://github.com/thorwhalen/hatchway</code>                                                                                                        |
+|                     |                                                                                                                                                        |
+|---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/0c3423f00ab7dcb0ab413e48bdae18966af100f1"><code>0c3423f00ab7dcb0ab413e48bdae18966af100f1</code></a> |
+| Branch              | <code>main</code>                                                                                                                                      |
+| Tags at this commit | none                                                                                                                                                   |
+| Working tree        | clean                                                                                                                                                  |
+| Remote              | <code>https://github.com/addaix/hatchway</code>                                                                                                        |
 
 ## Continuous integration
 
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
-| Repository   | <code>thorwhalen/hatchway</code>                                                           |
-| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47513759625">47513759625</a>  |
+| Repository   | <code>addaix/hatchway</code>                                                               |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47521495456">47521495456</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>6b4e1a3675e248a54c941c36e4d80c6b74eda8af</code> (in the history of the built commit) |
+| Event commit | <code>0c3423f00ab7dcb0ab413e48bdae18966af100f1</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1296,13 +1296,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.41/">0.0.41</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.42/">0.0.42</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
-git clone https://github.com/thorwhalen/hatchway && cd hatchway
-git checkout 6b4e1a3675e248a54c941c36e4d80c6b74eda8af
+git clone https://github.com/addaix/hatchway && cd hatchway
+git checkout 0c3423f00ab7dcb0ab413e48bdae18966af100f1
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
@@ -1329,20 +1329,20 @@ Skills are folders holding a `SKILL.md` (the [Agent Skills](https://agentskills.
 Connect an outside agent (a personal assistant on its own cloud VM such as Meta’s Muse, another machine’s scheduler, a phone shortcut) to the tools on this machine through one confined SSH key: `hatchway authorize` writes a forced-command authorized_keys line, the gate runs only an allowlist kept as a TOML profile, every call is logged, and a snapshot keeps the answers on disk. Use when asked to “let my assistant read my sessions”, “give my assistant access to crowsnest”, “set up a bridge”, “allow an agent to SSH in but only run X”, “forced command”, “restricted SSH key”, “lock down an agent’s access”, “what did the agent run”, “revoke the agent”, and to add a rule, a profile or a gated class. Not for exposing tools over MCP or HTTP (a different surface, not yet built).
 
 ```bash
-gh skill install thorwhalen/hatchway hatchway --agent claude-code
+gh skill install addaix/hatchway hatchway --agent claude-code
 ```
 
-Source: [`hatchway/data/skills/hatchway`](https://github.com/thorwhalen/hatchway/tree/HEAD/hatchway/data/skills/hatchway) (bundled with the pip package).
+Source: [`hatchway/data/skills/hatchway`](https://github.com/addaix/hatchway/tree/HEAD/hatchway/data/skills/hatchway) (bundled with the pip package).
 
 ### `hatchway-muse`
 
 Recognise when a task would be better handed to a personal Muse agent (Meta’s consumer agent with its own cloud VM, reachable by phone and chat) than done in a Claude Code session, pick the integration pattern that fits (hatchway SSH gate, custom MCP connector, Tailscale, a published connector, Poppy, the Gadget SDK, or Meta’s Model API for models), and write the exact prompt to paste to the agent. Use when a session meets non-code work (follow-ups, deadlines, email, calendar, bookings, purchases, monitoring prices or listings, waiting on hold, recurring digests), when the user mentions Muse, “my Meta agent”, “personal agent”, “can my assistant do this”, “hand this to my agent”, “muse connector”, “Meta Model API”, “muse-spark”, “muse-wonder”, or wants their own product reachable by personal agents.
 
 ```bash
-gh skill install thorwhalen/hatchway hatchway-muse --agent claude-code
+gh skill install addaix/hatchway hatchway-muse --agent claude-code
 ```
 
-Source: [`hatchway/data/skills/hatchway-muse`](https://github.com/thorwhalen/hatchway/tree/HEAD/hatchway/data/skills/hatchway-muse) (bundled with the pip package).
+Source: [`hatchway/data/skills/hatchway-muse`](https://github.com/addaix/hatchway/tree/HEAD/hatchway/data/skills/hatchway-muse) (bundled with the pip package).
 
 The bundled skills are also on disk after `pip install hatchway`, under the package’s `data/skills/` directory; link them into an agent without network access with `skill link-skills <that directory>`.
 
@@ -1350,16 +1350,16 @@ The bundled skills are also on disk after `pip install hatchway`, under the pack
 
 Files agents read before working in this repository.
 
-- [`CLAUDE.md`](https://github.com/thorwhalen/hatchway/tree/HEAD/CLAUDE.md): read by Claude Code
+- [`CLAUDE.md`](https://github.com/addaix/hatchway/tree/HEAD/CLAUDE.md): read by Claude Code
 
 ## Machine-readable documentation
 
 This site publishes the same documentation in forms that fit an agent’s context window:
 
-- [`llms.txt`](https://thorwhalen.github.io/hatchway/llms.txt): an index of every page with a one-line description ([llms.txt](https://llmstxt.org) format)
-- [`hatchway.md`](https://thorwhalen.github.io/hatchway/hatchway.md): the whole documentation as one Markdown file
+- [`llms.txt`](https://addaix.github.io/hatchway/llms.txt): an index of every page with a one-line description ([llms.txt](https://llmstxt.org) format)
+- [`hatchway.md`](https://addaix.github.io/hatchway/hatchway.md): the whole documentation as one Markdown file
 - `<page>.html.md`: a rendered Markdown twin of every page, advertised from each page’s `<head>` with `<link rel="alternate" type="text/markdown">`
-- [`objects.inv`](https://thorwhalen.github.io/hatchway/objects.inv): the Sphinx inventory: a symbol-to-URL index (`sphobjinv convert plain objects.inv -`)
+- [`objects.inv`](https://addaix.github.io/hatchway/objects.inv): the Sphinx inventory: a symbol-to-URL index (`sphobjinv convert plain objects.inv -`)
 
 
 # api.html.md

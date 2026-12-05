@@ -2,29 +2,29 @@
 
 # About this build
 
-This documentation was built on **2026-12-05 11:19 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/6b4e1a3675e248a54c941c36e4d80c6b74eda8af"><code>6b4e1a3</code></a> on branch <code>main</code>, for **hatchway 0.0.41** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-05 12:48 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/0c3423f00ab7dcb0ab413e48bdae18966af100f1"><code>0c3423f</code></a> on branch <code>main</code>, for **hatchway 0.0.42** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
-|                     |                                                                                                                                                            |
-|---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/6b4e1a3675e248a54c941c36e4d80c6b74eda8af"><code>6b4e1a3675e248a54c941c36e4d80c6b74eda8af</code></a> |
-| Branch              | <code>main</code>                                                                                                                                          |
-| Tags at this commit | none                                                                                                                                                       |
-| Working tree        | clean                                                                                                                                                      |
-| Remote              | <code>https://github.com/thorwhalen/hatchway</code>                                                                                                        |
+|                     |                                                                                                                                                        |
+|---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/0c3423f00ab7dcb0ab413e48bdae18966af100f1"><code>0c3423f00ab7dcb0ab413e48bdae18966af100f1</code></a> |
+| Branch              | <code>main</code>                                                                                                                                      |
+| Tags at this commit | none                                                                                                                                                   |
+| Working tree        | clean                                                                                                                                                  |
+| Remote              | <code>https://github.com/addaix/hatchway</code>                                                                                                        |
 
 ## Continuous integration
 
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
-| Repository   | <code>thorwhalen/hatchway</code>                                                           |
-| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47513759625">47513759625</a>  |
+| Repository   | <code>addaix/hatchway</code>                                                               |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47521495456">47521495456</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>6b4e1a3675e248a54c941c36e4d80c6b74eda8af</code> (in the history of the built commit) |
+| Event commit | <code>0c3423f00ab7dcb0ab413e48bdae18966af100f1</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -49,13 +49,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.41/">0.0.41</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.42/">0.0.42</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
-git clone https://github.com/thorwhalen/hatchway && cd hatchway
-git checkout 6b4e1a3675e248a54c941c36e4d80c6b74eda8af
+git clone https://github.com/addaix/hatchway && cd hatchway
+git checkout 0c3423f00ab7dcb0ab413e48bdae18966af100f1
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
