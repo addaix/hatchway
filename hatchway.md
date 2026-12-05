@@ -1,4 +1,4 @@
-> built 2026-12-05 10:43 UTC from bd053ab (main) · hatchway 0.0.40. Details: build_info.json
+> built 2026-12-05 11:19 UTC from 6b4e1a3 (main) · hatchway 0.0.41. Details: build_info.json
 
 # index.html.md
 
@@ -191,6 +191,12 @@ files such as `allow-dispatch`, optional user profiles in `profiles/`).
 Data: `$HATCHWAY_DATA_DIR` or `~/.local/share/hatchway/` (`calls.jsonl`, the
 snapshot in `out/`, backups of files hatchway edited in `backups/`).
 
+A profile name is looked up in three places, first found wins: the config folder’s
+`profiles/`, then the folders installed packages contribute through the entry-point group
+`hatchway.profiles` (so a product built on hatchway ships its own profiles, and every
+machine that installs it finds them with no config line), then hatchway’s bundled ones.
+`hatchway profiles` prints where each name resolves.
+
 The config file is optional; every key has a default:
 
 ```default
@@ -205,19 +211,37 @@ roots = ["~/projects"]        # where a dispatch (spawn) may start a session
 to = ""                       # optional extra copy: a local dir or host:path (rsync)
 ```
 
+### Module Attributes
+
+| [`PROFILES_ENTRY_POINT_GROUP`](_autosummary/hatchway.config.html.md#hatchway.config.PROFILES_ENTRY_POINT_GROUP)   | Entry-point group through which an installed package contributes a folder of profiles. Each entry point names a package (`module`) whose folder holds `*.toml` profiles::.   |
+|-------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+
 ### Functions
 
-| `config_dir`()                                                                              |                                                                                                     |
-|---------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------|
-| `data_dir`()                                                                                |                                                                                                     |
-| `load_profile`([name_or_path, settings])                                                    |                                                                                                     |
-| [`load_settings`](_autosummary/hatchway.config.html.md#hatchway.config.load_settings)(\*[, config_file])           | Read `config.toml` (absent is fine) into [`Settings`](_autosummary/hatchway.config.html.md#hatchway.config.Settings). |
-| [`profile_path`](_autosummary/hatchway.config.html.md#hatchway.config.profile_path)(name_or_path, \*[, settings]) | A profile by path, else `<config>/profiles/<name>.toml`, else a bundled one.                        |
+| `config_dir`()                                                                              |                                                                                                                     |
+|---------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
+| [`contributed_profile_dirs`](_autosummary/hatchway.config.html.md#hatchway.config.contributed_profile_dirs)([group])          | The profile folders installed packages contribute, in entry-point name order.                                       |
+| `data_dir`()                                                                                |                                                                                                                     |
+| `load_profile`([name_or_path, settings])                                                    |                                                                                                                     |
+| [`load_settings`](_autosummary/hatchway.config.html.md#hatchway.config.load_settings)(\*[, config_file])           | Read `config.toml` (absent is fine) into [`Settings`](_autosummary/hatchway.config.html.md#hatchway.config.Settings).                 |
+| [`profile_candidates`](_autosummary/hatchway.config.html.md#hatchway.config.profile_candidates)(name, \*[, settings])   | Every file named `<name>.toml` in [`profile_dirs()`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs), in lookup order. |
+| [`profile_dirs`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs)(\*[, settings])               | Where a profile name is looked up, first found wins: config, contributed, bundled.                                  |
+| [`profile_path`](_autosummary/hatchway.config.html.md#hatchway.config.profile_path)(name_or_path, \*[, settings]) | A profile by path, else the first `<name>.toml` in [`profile_dirs()`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs). |
 
 ### Classes
 
 | [`Settings`](_autosummary/hatchway.config.html.md#hatchway.config.Settings)([profile, path, timeout, roots, ...])   | The resolved configuration the gate and the snapshot run with.   |
 |---------------------------------------------------------------------------------------------------|------------------------------------------------------------------|
+
+### hatchway.config.PROFILES_ENTRY_POINT_GROUP *= 'hatchway.profiles'*
+
+Entry-point group through which an installed package contributes a folder of profiles.
+Each entry point names a package (`module`) whose folder holds `*.toml` profiles:
+
+```default
+[project.entry-points."hatchway.profiles"]
+bosun = "bosun_fleet.data.profiles"
+```
 
 ### *class* hatchway.config.Settings(profile='claude-fleet', path=list(), timeout=120, roots=dict(), dispatch_roots=list(), snapshot_to='', config_dir=config_dir(), data_dir=data_dir())
 
@@ -232,6 +256,20 @@ File-rule roots: `out` (the snapshot) always, plus the configured ones.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
+### hatchway.config.contributed_profile_dirs(group='hatchway.profiles')
+
+The profile folders installed packages contribute, in entry-point name order.
+
+Each entry point’s value is a dotted package name; its folder is found without
+importing it (`_folder_of()`). A contribution whose folder cannot be found is
+skipped with a line on stderr: one broken package must not stop the gate answering
+with every other profile. Read once per process (`cache_clear()` to read again): the
+gate is a new process per call and sees an install at once; a long-lived server (the
+MCP connector) sees one after a restart.
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]
+
 ### hatchway.config.load_settings(, config_file=None, \*\*overrides)
 
 Read `config.toml` (absent is fine) into [`Settings`](_autosummary/hatchway.config.html.md#hatchway.config.Settings).
@@ -239,9 +277,26 @@ Read `config.toml` (absent is fine) into [`Settings`](_autosummary/hatchway.conf
 * **Return type:**
   [`Settings`](_autosummary/hatchway.config.html.md#hatchway.config.Settings)
 
+### hatchway.config.profile_candidates(name, , settings=None)
+
+Every file named `<name>.toml` in [`profile_dirs()`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs), in lookup order.
+
+The first is what `name` means; a later one is what that first one shadows (and what a
+profile of the same name extends: `extends = "claude-ai"` in a local `claude-ai.toml`).
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
+
+### hatchway.config.profile_dirs(, settings=None)
+
+Where a profile name is looked up, first found wins: config, contributed, bundled.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
+
 ### hatchway.config.profile_path(name_or_path, , settings=None)
 
-A profile by path, else `<config>/profiles/<name>.toml`, else a bundled one.
+A profile by path, else the first `<name>.toml` in [`profile_dirs()`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs).
 
 * **Return type:**
   [`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)
@@ -1194,7 +1249,7 @@ One line per rule, for the `help` answer an agent gets.
 
 # About this build
 
-This documentation was built on **2026-12-05 10:43 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/bd053ab16ef931edeb28babc1b39902cdd1eb499"><code>bd053ab</code></a> on branch <code>main</code>, for **hatchway 0.0.40** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-05 11:19 UTC** from commit <a href="https://github.com/thorwhalen/hatchway/commit/6b4e1a3675e248a54c941c36e4d80c6b74eda8af"><code>6b4e1a3</code></a> on branch <code>main</code>, for **hatchway 0.0.41** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -1203,7 +1258,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                            |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/bd053ab16ef931edeb28babc1b39902cdd1eb499"><code>bd053ab16ef931edeb28babc1b39902cdd1eb499</code></a> |
+| Commit              | <a href="https://github.com/thorwhalen/hatchway/commit/6b4e1a3675e248a54c941c36e4d80c6b74eda8af"><code>6b4e1a3675e248a54c941c36e4d80c6b74eda8af</code></a> |
 | Branch              | <code>main</code>                                                                                                                                          |
 | Tags at this commit | none                                                                                                                                                       |
 | Working tree        | clean                                                                                                                                                      |
@@ -1214,9 +1269,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>thorwhalen/hatchway</code>                                                           |
-| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47510704241">47510704241</a>  |
+| Run          | <a href="https://github.com/thorwhalen/hatchway/actions/runs/47513759625">47513759625</a>  |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>bd053ab16ef931edeb28babc1b39902cdd1eb499</code> (in the history of the built commit) |
+| Event commit | <code>6b4e1a3675e248a54c941c36e4d80c6b74eda8af</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1241,13 +1296,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.40/">0.0.40</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.41/">0.0.41</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/hatchway && cd hatchway
-git checkout bd053ab16ef931edeb28babc1b39902cdd1eb499
+git checkout 6b4e1a3675e248a54c941c36e4d80c6b74eda8af
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

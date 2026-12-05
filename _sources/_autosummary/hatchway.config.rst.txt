@@ -4,14 +4,23 @@ hatchway.config
 .. automodule:: hatchway.config
 
    
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      PROFILES_ENTRY_POINT_GROUP
+   
    .. rubric:: Functions
 
    .. autosummary::
    
       config_dir
+      contributed_profile_dirs
       data_dir
       load_profile
       load_settings
+      profile_candidates
+      profile_dirs
       profile_path
    
    .. rubric:: Classes

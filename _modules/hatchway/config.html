@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=84bd753f"></script>
+    <script src="../../_static/documentation_options.js?v=20c5f126"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.40" />
+  <meta name="docsearch:version" content="0.0.41" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -719,6 +719,12 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">Data: ``$HATCHWAY_DATA_DIR`` or ``~/.local/share/hatchway/`` (``calls.jsonl``, the</span>
 <span class="sd">snapshot in ``out/``, backups of files hatchway edited in ``backups/``).</span>
 
+<span class="sd">A profile name is looked up in three places, first found wins: the config folder's</span>
+<span class="sd">``profiles/``, then the folders installed packages contribute through the entry-point group</span>
+<span class="sd">``hatchway.profiles`` (so a product built on hatchway ships its own profiles, and every</span>
+<span class="sd">machine that installs it finds them with no config line), then hatchway's bundled ones.</span>
+<span class="sd">``hatchway profiles`` prints where each name resolves.</span>
+
 <span class="sd">The config file is optional; every key has a default::</span>
 
 <span class="sd">    profile = "claude-fleet"      # a bundled profile name, or a path to a .toml</span>
@@ -735,9 +741,12 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">tomllib</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">lru_cache</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">importlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">metadata</span><span class="p">,</span> <span class="n">util</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">Profile</span>
@@ -745,6 +754,12 @@ window.runMermaid = runMermaid;</script>
 <span class="n">DFLT_PROFILE</span> <span class="o">=</span> <span class="s2">"claude-fleet"</span>
 <span class="n">DFLT_TIMEOUT</span> <span class="o">=</span> <span class="mi">120</span>
 <span class="n">BUNDLED_PROFILES</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span> <span class="o">/</span> <span class="s2">"data"</span> <span class="o">/</span> <span class="s2">"profiles"</span>
+<span class="c1">#: Entry-point group through which an installed package contributes a folder of profiles.</span>
+<span class="c1">#: Each entry point names a package (``module``) whose folder holds ``*.toml`` profiles::</span>
+<span class="c1">#:</span>
+<span class="c1">#:     [project.entry-points."hatchway.profiles"]</span>
+<span class="c1">#:     bosun = "bosun_fleet.data.profiles"</span>
+<span class="n">PROFILES_ENTRY_POINT_GROUP</span> <span class="o">=</span> <span class="s2">"hatchway.profiles"</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">config_dir</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
@@ -817,23 +832,111 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_folder_of</span><span class="p">(</span><span class="n">module</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The folder of a dotted package name, found without importing the package.</span>
+
+<span class="sd">    Only the top-level name is looked up with ``find_spec``, which runs the import</span>
+<span class="sd">    system's finders (an editable install's finder among them) but never the package's</span>
+<span class="sd">    own ``__init__``; the rest of the dotted name is a folder path under it. Each part must</span>
+<span class="sd">    be an identifier and the result must stay inside the package: an entry point cannot</span>
+<span class="sd">    point the gate at any other folder.</span>
+<span class="sd">    """</span>
+    <span class="n">top</span><span class="p">,</span> <span class="o">*</span><span class="n">rest</span> <span class="o">=</span> <span class="n">module</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="n">part</span><span class="o">.</span><span class="n">isidentifier</span><span class="p">()</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="p">(</span><span class="n">top</span><span class="p">,</span> <span class="o">*</span><span class="n">rest</span><span class="p">)):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"not a dotted package name: </span><span class="si">{</span><span class="n">module</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">spec</span> <span class="o">=</span> <span class="n">util</span><span class="o">.</span><span class="n">find_spec</span><span class="p">(</span><span class="n">top</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">spec</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">spec</span><span class="o">.</span><span class="n">submodule_search_locations</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">for</span> <span class="n">base</span> <span class="ow">in</span> <span class="n">spec</span><span class="o">.</span><span class="n">submodule_search_locations</span><span class="p">:</span>
+        <span class="n">d</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">base</span><span class="p">)</span><span class="o">.</span><span class="n">joinpath</span><span class="p">(</span><span class="o">*</span><span class="n">rest</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">d</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">and</span> <span class="n">d</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span><span class="o">.</span><span class="n">is_relative_to</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">base</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()):</span>
+            <span class="k">return</span> <span class="n">d</span>
+    <span class="k">return</span> <span class="kc">None</span>
+
+
+<div class="viewcode-block" id="contributed_profile_dirs">
+<a class="viewcode-back" href="../../_autosummary/hatchway.config.html#hatchway.contributed_profile_dirs">[docs]</a>
+<span class="nd">@lru_cache</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">contributed_profile_dirs</span><span class="p">(</span><span class="n">group</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">PROFILES_ENTRY_POINT_GROUP</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The profile folders installed packages contribute, in entry-point name order.</span>
+
+<span class="sd">    Each entry point's value is a dotted package name; its folder is found without</span>
+<span class="sd">    importing it (:func:`_folder_of`). A contribution whose folder cannot be found is</span>
+<span class="sd">    skipped with a line on stderr: one broken package must not stop the gate answering</span>
+<span class="sd">    with every other profile. Read once per process (``cache_clear()`` to read again): the</span>
+<span class="sd">    gate is a new process per call and sees an install at once; a long-lived server (the</span>
+<span class="sd">    MCP connector) sees one after a restart.</span>
+<span class="sd">    """</span>
+    <span class="n">dirs</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">ep</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">metadata</span><span class="o">.</span><span class="n">entry_points</span><span class="p">(</span><span class="n">group</span><span class="o">=</span><span class="n">group</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">e</span><span class="p">:</span> <span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">e</span><span class="o">.</span><span class="n">value</span><span class="p">)):</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">d</span> <span class="o">=</span> <span class="n">_folder_of</span><span class="p">(</span><span class="n">ep</span><span class="o">.</span><span class="n">module</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">ImportError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="n">d</span><span class="p">,</span> <span class="n">why</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">why</span> <span class="o">=</span> <span class="s2">"no such package folder"</span>
+        <span class="k">if</span> <span class="n">d</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"hatchway: skipped profiles from </span><span class="si">{</span><span class="n">ep</span><span class="o">.</span><span class="n">value</span><span class="si">!r}</span><span class="s2">: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">file</span><span class="o">=</span><span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">d</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">dirs</span><span class="p">:</span>
+            <span class="n">dirs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">d</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">dirs</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="profile_dirs">
+<a class="viewcode-back" href="../../_autosummary/hatchway.config.html#hatchway.profile_dirs">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">profile_dirs</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">settings</span><span class="p">:</span> <span class="n">Settings</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Where a profile name is looked up, first found wins: config, contributed, bundled."""</span>
+    <span class="n">cdir</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">config_dir</span> <span class="k">if</span> <span class="n">settings</span> <span class="k">else</span> <span class="n">config_dir</span><span class="p">()</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">cdir</span> <span class="o">/</span> <span class="s2">"profiles"</span><span class="p">,</span> <span class="o">*</span><span class="n">contributed_profile_dirs</span><span class="p">(),</span> <span class="n">BUNDLED_PROFILES</span><span class="p">]</span></div>
+
+
+
+<div class="viewcode-block" id="profile_candidates">
+<a class="viewcode-back" href="../../_autosummary/hatchway.config.html#hatchway.profile_candidates">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">profile_candidates</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">settings</span><span class="p">:</span> <span class="n">Settings</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Every file named ``&lt;name&gt;.toml`` in :func:`profile_dirs`, in lookup order.</span>
+
+<span class="sd">    The first is what ``name`` means; a later one is what that first one shadows (and what a</span>
+<span class="sd">    profile of the same name extends: ``extends = "claude-ai"`` in a local ``claude-ai.toml``).</span>
+<span class="sd">    """</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">profile_dirs</span><span class="p">(</span><span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span> <span class="k">if</span> <span class="p">(</span><span class="n">p</span> <span class="o">:=</span> <span class="n">d</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">.toml"</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">()]</span>
+    <span class="n">contributed</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">found</span> <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">parent</span> <span class="ow">in</span> <span class="n">contributed_profile_dirs</span><span class="p">()]</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">contributed</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="c1"># entry-point order follows discovery, which differs between environments: which</span>
+        <span class="c1"># policy a gate decides with must never depend on it</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"profile </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> is contributed by more than one installed package: "</span>
+            <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="n">contributed</span><span class="p">))</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">found</span></div>
+
+
+
 <div class="viewcode-block" id="profile_path">
 <a class="viewcode-back" href="../../_autosummary/hatchway.config.html#hatchway.profile_path">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">profile_path</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">settings</span><span class="p">:</span> <span class="n">Settings</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""A profile by path, else ``&lt;config&gt;/profiles/&lt;name&gt;.toml``, else a bundled one."""</span>
+<span class="w">    </span><span class="sd">"""A profile by path, else the first ``&lt;name&gt;.toml`` in :func:`profile_dirs`."""</span>
     <span class="n">p</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span>
     <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">suffix</span> <span class="o">==</span> <span class="s2">".toml"</span> <span class="ow">and</span> <span class="n">p</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
         <span class="k">return</span> <span class="n">p</span>
-    <span class="n">cdir</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">config_dir</span> <span class="k">if</span> <span class="n">settings</span> <span class="k">else</span> <span class="n">config_dir</span><span class="p">()</span>
-    <span class="k">for</span> <span class="n">candidate</span> <span class="ow">in</span> <span class="p">(</span>
-        <span class="n">cdir</span> <span class="o">/</span> <span class="s2">"profiles"</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name_or_path</span><span class="si">}</span><span class="s2">.toml"</span><span class="p">,</span>
-        <span class="n">BUNDLED_PROFILES</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name_or_path</span><span class="si">}</span><span class="s2">.toml"</span><span class="p">,</span>
-    <span class="p">):</span>
-        <span class="k">if</span> <span class="n">candidate</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
-            <span class="k">return</span> <span class="n">candidate</span>
-    <span class="n">known</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">q</span><span class="o">.</span><span class="n">stem</span> <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">BUNDLED_PROFILES</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">"*.toml"</span><span class="p">))</span>
-    <span class="k">raise</span> <span class="ne">FileNotFoundError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"no profile </span><span class="si">{</span><span class="n">name_or_path</span><span class="si">!r}</span><span class="s2">; bundled: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">known</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span></div>
+    <span class="n">found</span> <span class="o">=</span> <span class="n">profile_candidates</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">found</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">found</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="n">known</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">({</span><span class="n">q</span><span class="o">.</span><span class="n">stem</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">profile_dirs</span><span class="p">(</span><span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span> <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">d</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">"*.toml"</span><span class="p">)})</span>
+    <span class="k">raise</span> <span class="ne">FileNotFoundError</span><span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"no profile </span><span class="si">{</span><span class="n">name_or_path</span><span class="si">!r}</span><span class="s2">; known: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">known</span><span class="p">)</span><span class="si">}</span><span class="s2">. A product's profiles come "</span>
+        <span class="sa">f</span><span class="s2">"from its package (entry-point group </span><span class="si">{</span><span class="n">PROFILES_ENTRY_POINT_GROUP</span><span class="si">!r}</span><span class="s2">): is it "</span>
+        <span class="s2">"installed in this interpreter?"</span>
+    <span class="p">)</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_shadowed_by</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">settings</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The ``&lt;name&gt;.toml`` that comes after ``path`` in lookup order, if any."""</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="n">profile_candidates</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
+    <span class="n">later</span> <span class="o">=</span> <span class="n">found</span><span class="p">[</span><span class="n">found</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span> <span class="p">:]</span> <span class="k">if</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">found</span> <span class="k">else</span> <span class="n">found</span>
+    <span class="k">return</span> <span class="n">later</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">later</span> <span class="k">else</span> <span class="kc">None</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_merge_profiles</span><span class="p">(</span><span class="n">base</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">d</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">drop</span><span class="o">=</span><span class="p">())</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
@@ -888,10 +991,10 @@ window.runMermaid = runMermaid;</script>
         <span class="n">base_names</span> <span class="o">=</span> <span class="p">[</span><span class="n">base_names</span><span class="p">]</span>
     <span class="n">base</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="n">base_name</span> <span class="ow">in</span> <span class="n">base_names</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">base_name</span> <span class="o">==</span> <span class="n">path</span><span class="o">.</span><span class="n">stem</span> <span class="ow">and</span> <span class="p">(</span><span class="n">BUNDLED_PROFILES</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base_name</span><span class="si">}</span><span class="s2">.toml"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">path</span><span class="p">:</span>
-            <span class="n">base_name</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span>
-                <span class="n">BUNDLED_PROFILES</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base_name</span><span class="si">}</span><span class="s2">.toml"</span>
-            <span class="p">)</span>  <span class="c1"># a local copy extends the bundled one</span>
+        <span class="k">if</span> <span class="n">base_name</span> <span class="o">==</span> <span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">:</span>  <span class="c1"># a local copy extends the one it shadows</span>
+            <span class="n">below</span> <span class="o">=</span> <span class="n">_shadowed_by</span><span class="p">(</span><span class="n">base_name</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">below</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">base_name</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">below</span><span class="p">)</span>
         <span class="n">one</span> <span class="o">=</span> <span class="n">_profile_dict</span><span class="p">(</span><span class="n">base_name</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">,</span> <span class="n">seen</span><span class="o">=</span><span class="p">(</span><span class="o">*</span><span class="n">seen</span><span class="p">,</span> <span class="n">path</span><span class="p">))</span>
         <span class="n">base</span> <span class="o">=</span> <span class="n">_merge_profiles</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">one</span><span class="p">)</span>
     <span class="n">drop</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"drop"</span><span class="p">,</span> <span class="p">()))</span>  <span class="c1"># tools this profile takes away from what it extends</span>

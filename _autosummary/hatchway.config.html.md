@@ -7,6 +7,12 @@ files such as `allow-dispatch`, optional user profiles in `profiles/`).
 Data: `$HATCHWAY_DATA_DIR` or `~/.local/share/hatchway/` (`calls.jsonl`, the
 snapshot in `out/`, backups of files hatchway edited in `backups/`).
 
+A profile name is looked up in three places, first found wins: the config folder’s
+`profiles/`, then the folders installed packages contribute through the entry-point group
+`hatchway.profiles` (so a product built on hatchway ships its own profiles, and every
+machine that installs it finds them with no config line), then hatchway’s bundled ones.
+`hatchway profiles` prints where each name resolves.
+
 The config file is optional; every key has a default:
 
 ```default
@@ -21,19 +27,37 @@ roots = ["~/projects"]        # where a dispatch (spawn) may start a session
 to = ""                       # optional extra copy: a local dir or host:path (rsync)
 ```
 
+### Module Attributes
+
+| [`PROFILES_ENTRY_POINT_GROUP`](#hatchway.config.PROFILES_ENTRY_POINT_GROUP)   | Entry-point group through which an installed package contributes a folder of profiles. Each entry point names a package (`module`) whose folder holds `*.toml` profiles::.   |
+|-------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+
 ### Functions
 
-| `config_dir`()                                                                              |                                                                                                     |
-|---------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------|
-| `data_dir`()                                                                                |                                                                                                     |
-| `load_profile`([name_or_path, settings])                                                    |                                                                                                     |
-| [`load_settings`](#hatchway.config.load_settings)(\*[, config_file])           | Read `config.toml` (absent is fine) into [`Settings`](#hatchway.config.Settings). |
-| [`profile_path`](#hatchway.config.profile_path)(name_or_path, \*[, settings]) | A profile by path, else `<config>/profiles/<name>.toml`, else a bundled one.                        |
+| `config_dir`()                                                                              |                                                                                                                     |
+|---------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
+| [`contributed_profile_dirs`](#hatchway.config.contributed_profile_dirs)([group])          | The profile folders installed packages contribute, in entry-point name order.                                       |
+| `data_dir`()                                                                                |                                                                                                                     |
+| `load_profile`([name_or_path, settings])                                                    |                                                                                                                     |
+| [`load_settings`](#hatchway.config.load_settings)(\*[, config_file])           | Read `config.toml` (absent is fine) into [`Settings`](#hatchway.config.Settings).                 |
+| [`profile_candidates`](#hatchway.config.profile_candidates)(name, \*[, settings])   | Every file named `<name>.toml` in [`profile_dirs()`](#hatchway.config.profile_dirs), in lookup order. |
+| [`profile_dirs`](#hatchway.config.profile_dirs)(\*[, settings])               | Where a profile name is looked up, first found wins: config, contributed, bundled.                                  |
+| [`profile_path`](#hatchway.config.profile_path)(name_or_path, \*[, settings]) | A profile by path, else the first `<name>.toml` in [`profile_dirs()`](#hatchway.config.profile_dirs). |
 
 ### Classes
 
 | [`Settings`](#hatchway.config.Settings)([profile, path, timeout, roots, ...])   | The resolved configuration the gate and the snapshot run with.   |
 |---------------------------------------------------------------------------------------------------|------------------------------------------------------------------|
+
+### hatchway.config.PROFILES_ENTRY_POINT_GROUP *= 'hatchway.profiles'*
+
+Entry-point group through which an installed package contributes a folder of profiles.
+Each entry point names a package (`module`) whose folder holds `*.toml` profiles:
+
+```default
+[project.entry-points."hatchway.profiles"]
+bosun = "bosun_fleet.data.profiles"
+```
 
 ### *class* hatchway.config.Settings(profile='claude-fleet', path=list(), timeout=120, roots=dict(), dispatch_roots=list(), snapshot_to='', config_dir=config_dir(), data_dir=data_dir())
 
@@ -48,6 +72,20 @@ File-rule roots: `out` (the snapshot) always, plus the configured ones.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
+### hatchway.config.contributed_profile_dirs(group='hatchway.profiles')
+
+The profile folders installed packages contribute, in entry-point name order.
+
+Each entry point’s value is a dotted package name; its folder is found without
+importing it (`_folder_of()`). A contribution whose folder cannot be found is
+skipped with a line on stderr: one broken package must not stop the gate answering
+with every other profile. Read once per process (`cache_clear()` to read again): the
+gate is a new process per call and sees an install at once; a long-lived server (the
+MCP connector) sees one after a restart.
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]
+
 ### hatchway.config.load_settings(, config_file=None, \*\*overrides)
 
 Read `config.toml` (absent is fine) into [`Settings`](#hatchway.config.Settings).
@@ -55,9 +93,26 @@ Read `config.toml` (absent is fine) into [`Settings`](#hatchway.config.Settings)
 * **Return type:**
   [`Settings`](#hatchway.config.Settings)
 
+### hatchway.config.profile_candidates(name, , settings=None)
+
+Every file named `<name>.toml` in [`profile_dirs()`](#hatchway.config.profile_dirs), in lookup order.
+
+The first is what `name` means; a later one is what that first one shadows (and what a
+profile of the same name extends: `extends = "claude-ai"` in a local `claude-ai.toml`).
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
+
+### hatchway.config.profile_dirs(, settings=None)
+
+Where a profile name is looked up, first found wins: config, contributed, bundled.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
+
 ### hatchway.config.profile_path(name_or_path, , settings=None)
 
-A profile by path, else `<config>/profiles/<name>.toml`, else a bundled one.
+A profile by path, else the first `<name>.toml` in [`profile_dirs()`](#hatchway.config.profile_dirs).
 
 * **Return type:**
   [`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)
