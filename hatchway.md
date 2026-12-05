@@ -1,4 +1,4 @@
-> built 2026-12-05 12:48 UTC from 0c3423f (main) · hatchway 0.0.42. Details: build_info.json
+> built 2026-12-05 13:07 UTC from 7e0698e (main) · hatchway 0.0.42. Details: build_info.json
 
 # index.html.md
 
@@ -71,9 +71,9 @@ app = mk_server("claude-ai", runner=runner, auth=..., classes=("read", "handoff"
 
 The *runner* is the seam: `local_runner` runs the gate on this machine; `ssh_runner` sends the request to a key whose forced command is the gate, so a server process running as its own account reaches tools it holds no credentials for. `routed_runner` sends a request to the runner of the longest leading words it matches (`"crowsnest"`, `"crowsnest intent"`); `with_fallback` asks a second machine only when the first cannot be reached; `fan_out` asks several machines in parallel and merges their answers, each line tagged with its machine, and names on its own line any machine that did not answer, so a partial list never reads as a whole one. Use it for reads only: a request that changes something goes to one runner. A rule’s `reply` (a template over `{out}`, the command’s output) shapes a successful answer for these transports, as `post_handoff` does to return a line to paste into Claude Code. Authentication is the job of whoever serves it on a network (`auth=` goes to `FastMCP`). Only the classes you name are offered (default: `read`). Long answers are paged: every tool takes `offset`, and the answer says where to resume. `tag=` (CLI `--tag`) is the name the client knows the connector by: every tool’s description starts with it and the instructions say to search for it, because a client holding many tools may offer some only through a tool search.
 
-**The bundled `claude-ai` profile** is shaped for a conversation, typed or spoken: Claude Code sessions (`session_triage`, `session_roster`, `session_recap`, `session_turns`, `session_ledger`), open loops (`owed_by_owner`, `blocked_work`), the owner’s reminders (`list_reminders`; and `add_reminder`, `close_reminder`, `snooze_reminder` in the `reminder` class, off until `allow-reminder` exists; a push never reveals its title), GitHub read-only (`list_repos`, `repo_overview`, `read_repo_file`, `list_issues`, `read_issue`; a repository whose name contains `secret` is refused), and a handoff inbox shared with Claude Code through [annals](https://github.com/thorwhalen/annals) (`read_handoffs`, `read_document` and `document_info`, which take an annals link as handed, on any annals the machine’s annals config can read, and `post_handoff` in the `handoff` class, whose text goes to the command’s standard input, never its arguments). A machine adds what only it has in a private profile that starts with `extends = "claude-ai"`.
+**The `claude-ai` profile** is no longer bundled: it ships in the product package `bosun-fleet`, which registers its profile directory through the `hatchway.profiles` entry point, so `--profile claude-ai` resolves by name once that package is installed. It is shaped for a conversation, typed or spoken, and extends the bundled `chantey` and `beaconry` fragments. A machine adds what only it has in a private profile that starts with `extends = "claude-ai"`; any package can contribute profiles the same way.
 
-**The bundled `listening` profile** is a connector for steering a media player and nothing else: the nine `audio_` tools (`audio_list`, `audio_play`, `audio_pause`, `audio_resume`, `audio_next`, `audio_previous`, `audio_seek`, `audio_set_speed`, `audio_status`), through the machine’s `chantey` command. Its rules live in the shared `chantey` fragment, which `claude-ai` extends too, so they are said once. A profile may name the classes a bare connector offers (`serve = ["read", "listen"]`); `hatchway mcp --profile listening` therefore offers all nine, and `--classes` still overrides. It serves one account: the player’s data is that account’s.
+**The bundled `listening` profile** is a connector for steering a media player and nothing else: the nine `audio_` tools (`audio_list`, `audio_play`, `audio_pause`, `audio_resume`, `audio_next`, `audio_previous`, `audio_seek`, `audio_set_speed`, `audio_status`), through the machine’s `chantey` command. Its rules live in the shared `chantey` fragment, which a product profile such as `claude-ai` can extend too, so they are said once. A profile may name the classes a bare connector offers (`serve = ["read", "listen"]`); `hatchway mcp --profile listening` therefore offers all nine, and `--classes` still overrides. It serves one account: the player’s data is that account’s.
 
 ## Configuration
 
@@ -98,7 +98,7 @@ Also built in: the commands run with an allowlisted environment (nothing the con
 
 ## Friction from a conversation
 
-When something in a claude.ai conversation is awkward, slow, wrong or refused, the owner says so (“that’s annoying”, “note that friction”) and the conversation files it where fixes are picked up, instead of it being forgotten when the call ends. The `claude-ai` profile’s instructions send it to the owner’s capture pile: `pile_capture` with the label `friction`, the owner’s words, then one line naming the tool or answer it was about. `pile_list` with `label: friction` reads back what waits. The bundled profile matches no pile repository and no label; a machine’s private profile names its own pile and lists `friction` among its labels.
+When something in a claude.ai conversation is awkward, slow, wrong or refused, the owner says so (“that’s annoying”, “note that friction”) and the conversation files it where fixes are picked up, instead of it being forgotten when the call ends. The `claude-ai` profile’s instructions send it to a capture pile: `pile_capture` with the label `friction`, the owner’s words, then one line naming the tool or answer it was about. A machine’s private profile names its own pile and lists `friction` among its labels.
 
 Fixing them is pile triage (openloops’ `openloops-pile` skill): each item becomes an issue in the package that owns the fix, or is dropped with a reason. A tool that was refused or missing goes to the profile (a rule here, or the machine’s private profile). A message that did not arrive goes to the tool behind `message_session`. Wording the conversation misunderstood goes to the instructions or the tool’s `help`. A public repository gets the technical ask only, never the dictation.
 
@@ -117,7 +117,7 @@ hatchway connector ... --check                             # prints the tunnel l
 hatchway connector ... --install                           # keep it running (launchd agent or systemd user unit)
 ```
 
-It needs the `connector` extra (FastMCP 3 and `cryptography`). FastMCP’s OAuth proxy (GitHub or Google; client registration, consent screen, tokens in an encrypted store) does the protocol; hatchway adds an allowlist of **exactly one identity**, checked on every request. Anyone else who signs in is refused and the refusal is written to `calls.jsonl`. The tunnel stays outside hatchway. The OAuth app is created once by hand (GitHub: Settings, Developer settings, OAuth Apps; callback URL `<public-url>/auth/callback`). `claude-ai-summaries` is `claude-ai` without `session_turns` and `session_ledger`, the tools that quote a session’s own words; a profile can take tools away from the one it extends with `drop = [...]`.
+It needs the `connector` extra (FastMCP 3 and `cryptography`). FastMCP’s OAuth proxy (GitHub or Google; client registration, consent screen, tokens in an encrypted store) does the protocol; hatchway adds an allowlist of **exactly one identity**, checked on every request. Anyone else who signs in is refused and the refusal is written to `calls.jsonl`. The tunnel stays outside hatchway. The OAuth app is created once by hand (GitHub: Settings, Developer settings, OAuth Apps; callback URL `<public-url>/auth/callback`). `claude-ai-summaries` (also from bosun-fleet) is `claude-ai` without `session_turns` and `session_ledger`, the tools that quote a session’s own words; a profile can take tools away from the one it extends with `drop = [...]`.
 
 <p class="epythet-aggregates">This documentation as a single file: <a href="hatchway.md">hatchway.md</a> (Markdown, for agents).</p>
 
@@ -1249,16 +1249,18 @@ One line per rule, for the `help` answer an agent gets.
 
 # About this build
 
-This documentation was built on **2026-12-05 12:48 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/0c3423f00ab7dcb0ab413e48bdae18966af100f1"><code>0c3423f</code></a> on branch <code>main</code>, for **hatchway 0.0.42** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-05 13:07 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/7e0698ed3fb6018d42af09916368227200600eea"><code>7e0698e</code></a> on branch <code>main</code>, for **hatchway 0.0.42** (from <code>pyproject.toml</code>).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.42) is behind the latest release on PyPI (0.0.43): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/0c3423f00ab7dcb0ab413e48bdae18966af100f1"><code>0c3423f00ab7dcb0ab413e48bdae18966af100f1</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/7e0698ed3fb6018d42af09916368227200600eea"><code>7e0698ed3fb6018d42af09916368227200600eea</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1269,9 +1271,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47521495456">47521495456</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47523165495">47523165495</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>0c3423f00ab7dcb0ab413e48bdae18966af100f1</code> (in the history of the built commit) |
+| Event commit | <code>7e0698ed3fb6018d42af09916368227200600eea</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1296,13 +1298,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.42/">0.0.42</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.43/">0.0.43</a>, newer than the documented version (0.0.42).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 0c3423f00ab7dcb0ab413e48bdae18966af100f1
+git checkout 7e0698ed3fb6018d42af09916368227200600eea
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
