@@ -46,7 +46,7 @@ def test_single_string_extends_unchanged(tmp_path):
 def test_bundled_chantey_rules_still_reach_profiles():
     chantey = _tools(_profile_dict("chantey", settings=None))
     assert chantey == _BUNDLED_TOOLS["chantey"]
-    for name in ("listening", "claude-ai", "claude-ai-summaries"):
+    for name in ("listening",):
         assert set(chantey) <= set(_tools(_profile_dict(name, settings=None))), name
         load_profile(name)
 

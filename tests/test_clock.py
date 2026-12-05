@@ -73,7 +73,7 @@ def test_mk_tools_passes_the_zone_to_every_tool():
     from hatchway.config import load_profile
 
     tools = mk_tools(
-        load_profile("claude-ai"),
+        load_profile("beaconry"),
         runner=lambda r: Result(0, "at 16:18 UTC", ""),
         tz=PARIS,
     )

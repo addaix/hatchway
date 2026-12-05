@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from hatchway.config import Settings, load_profile
+from hatchway.config import Settings
 from hatchway.connector import (
     Allow,
     connector_units,
@@ -93,13 +93,6 @@ def test_service_unit_runs_the_command(tmp_path):
     assert "hatchway" in text and "connector" in text and str(tmp_path) in path
     if sys.platform != "darwin":
         assert "Restart=on-failure" in text
-
-
-def test_summaries_profile_drops_the_tools_that_quote_sessions():
-    full = {r.tool for r in load_profile("claude-ai").rules}
-    summ = {r.tool for r in load_profile("claude-ai-summaries").rules}
-    assert {"session_turns", "session_ledger"} <= full
-    assert summ == full - {"session_turns", "session_ledger"}
 
 
 @pytest.mark.parametrize("persistent", [False, True])

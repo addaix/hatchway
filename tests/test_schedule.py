@@ -1,7 +1,6 @@
 """The snapshot schedule: handed to whenthen when it is there, launchd/systemd otherwise."""
 
 import json
-from pathlib import Path
 
 from hatchway import install
 
@@ -49,7 +48,7 @@ def test_without_whenthen_it_writes_the_units(monkeypatch, tmp_path):
 
 
 def test_a_failed_add_puts_the_old_timer_back(monkeypatch, tmp_path):
-    fake, _ = _setup(monkeypatch, tmp_path, fail_add=True)
+    _fake, _ = _setup(monkeypatch, tmp_path, fail_add=True)
     restored = []
     real = install.install_schedule
     monkeypatch.setattr(
