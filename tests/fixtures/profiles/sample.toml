@@ -1,0 +1,66 @@
+# A small profile for the tests of hatchway's generic mechanisms (tools, classes, stdin,
+# extends, paging, annotations). It pins nothing about any product's rules.
+
+name = "sample"
+
+instructions = """
+A sample connector. Start with session_triage, then read_issue. post_handoff leaves a note.
+"""
+
+[classes.read]
+
+[classes.handoff]
+requires_flag = "allow-handoff"
+destructive = false
+
+[classes.issue_write]
+requires_flag = "allow-issue-write"
+destructive = false
+
+[[rule]]
+match = ["crowsnest", "triage"]
+tool = "session_triage"
+argv = ["crowsnest", "triage", "--quiet"]
+help = "Which sessions need the owner."
+
+[[rule]]
+match = ["gh", "issue", "view"]
+tool = "read_issue"
+param = "number"
+argv = ["gh", "issue", "view", "--json", "number,title,state,body"]
+value_flags = [
+  { names = ["--repo", "-R"], pattern = "[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}" },
+]
+min_positional = 1
+max_positional = 1
+positional_pattern = "[0-9]{1,7}"
+arg = "the issue number"
+help = "One issue in full (repo: OWNER/REPO)."
+
+[[rule]]
+match = ["annals", "publish", "handoff"]
+tool = "post_handoff"
+class = "handoff"
+argv = ["annals", "publish", "-", "--tags", "handoff"]
+value_flags = [
+  { names = ["--title"], free = true },
+  { names = ["--text"], free = true },
+]
+stdin = "--text"
+help = "Leave a note."
+
+[[rule]]
+match = ["correspond", "send", "issue"]
+tool = "create_issue"
+class = "issue_write"
+argv = ["correspond", "send"]
+stdin = "--text"
+tail = ["-"]
+value_flags = [
+  { names = ["--title", "-t"], free = true },
+  { names = ["--text"], free = true },
+]
+min_positional = 1
+max_positional = 1
+positional_pattern = "github:o/[a-z]{1,9}"
+help = "Open an issue."

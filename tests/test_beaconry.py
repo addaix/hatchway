@@ -23,8 +23,9 @@ NID = "box/20261204T101500Z-3fa2c1"
 
 
 @pytest.fixture(scope="module")
-def claude_ai():
-    return load_profile("claude-ai")
+def beaconry_profile():
+    """The bundled beaconry fragment, which is what a product profile extends."""
+    return load_profile("beaconry")
 
 
 def _allowed(p, request):
@@ -69,8 +70,8 @@ def _allowed(p, request):
         ),
     ],
 )
-def test_reads_always_ask_for_json(claude_ai, request_, argv):
-    d = _allowed(claude_ai, request_)
+def test_reads_always_ask_for_json(beaconry_profile, request_, argv):
+    d = _allowed(beaconry_profile, request_)
     assert d.allowed, d.reason
     assert d.argv == argv
 
@@ -106,26 +107,19 @@ def test_reads_always_ask_for_json(claude_ai, request_, argv):
         "beaconry",
     ],
 )
-def test_abuse_is_refused(claude_ai, bad):
-    assert not _allowed(claude_ai, bad).allowed, bad
+def test_abuse_is_refused(beaconry_profile, bad):
+    assert not _allowed(beaconry_profile, bad).allowed, bad
 
 
-def test_claude_ai_serves_the_beacon_reads_as_reads(claude_ai):
-    names = {t.__name__ for t in mk_tools(claude_ai, runner=lambda r: Result(0, "", ""))}
-    assert BEACON_READS <= names and not BEACON_WRITES & names  # writes: only if served
-    assert {r.klass for r in claude_ai.rules if r.tool in BEACON_READS} == {"read"}
-    assert "beacon_latest" in claude_ai.instructions
-
-
-def test_beacon_tools_build_requests_the_gate_allows(claude_ai):
+def test_beacon_tools_build_requests_the_gate_allows(beaconry_profile):
     seen = []
 
     def run(request):
-        d = decide(request, claude_ai, flags_present=frozenset())
+        d = decide(request, beaconry_profile, flags_present=frozenset())
         seen.append(d)
         return Result(0 if d.allowed else 126, "null", d.reason)
 
-    tools = {t.__name__: t for t in mk_tools(claude_ai, runner=run)}
+    tools = {t.__name__: t for t in mk_tools(beaconry_profile, runner=run)}
     tools["beacon_latest"]()
     tools["beacon_latest"](source="box", kind="alert")
     tools["beacon_list"](source="box", since="6h", kind="resolved", q="disk", limit="10")
@@ -237,8 +231,8 @@ BY = ("--by", "bosun")
         ),
     ],
 )
-def test_writes_pin_json_and_bosun(claude_ai, request_, argv):
-    d = _allowed(claude_ai, request_)
+def test_writes_pin_json_and_bosun(beaconry_profile, request_, argv):
+    d = _allowed(beaconry_profile, request_)
     assert d.allowed, d.reason
     assert d.argv == argv and d.klass == "alerts_write"
 
@@ -288,18 +282,18 @@ def test_writes_pin_json_and_bosun(claude_ai, request_, argv):
         "beaconry audit --since 2w",
     ],
 )
-def test_write_abuse_is_refused(claude_ai, bad):
-    assert not _allowed(claude_ai, bad).allowed, bad
+def test_write_abuse_is_refused(beaconry_profile, bad):
+    assert not _allowed(beaconry_profile, bad).allowed, bad
 
 
-def test_the_writes_are_served_only_with_their_class_and_never_destructive(claude_ai):
+def test_the_writes_are_served_only_with_their_class_and_never_destructive(beaconry_profile):
     tools = mk_tools(
-        claude_ai, runner=lambda r: Result(0, "", ""), classes=["read", "alerts_write"]
+        beaconry_profile, runner=lambda r: Result(0, "", ""), classes=["read", "alerts_write"]
     )
     assert BEACON_TOOLS <= {t.__name__ for t in tools}
     for t in tools:
         if t.__name__ in BEACON_WRITES:
-            assert annotations_of(t, claude_ai) == {
+            assert annotations_of(t, beaconry_profile) == {
                 "readOnlyHint": False,
                 "destructiveHint": False,
             }
@@ -308,17 +302,17 @@ def test_the_writes_are_served_only_with_their_class_and_never_destructive(claud
             )  # a write is never re-run to page
 
 
-def test_write_tools_build_requests_the_gate_allows(claude_ai):
+def test_write_tools_build_requests_the_gate_allows(beaconry_profile):
     seen = []
 
     def run(request):
-        d = decide(request, claude_ai, flags_present=frozenset())
+        d = decide(request, beaconry_profile, flags_present=frozenset())
         seen.append(d)
         return Result(0 if d.allowed else 126, "{}", d.reason)
 
     tools = {
         t.__name__: t
-        for t in mk_tools(claude_ai, runner=run, classes=["read", "alerts_write"])
+        for t in mk_tools(beaconry_profile, runner=run, classes=["read", "alerts_write"])
     }
     tools["beacon_settings"](source="box")
     tools["beacon_audit"](source="box", since="2d", limit="5")
