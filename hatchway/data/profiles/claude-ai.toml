@@ -26,7 +26,10 @@ the documents it links to). post_handoff writes a note Claude Code will read: us
 when the owner asks to pass something on, and read the title and body back first. \
 It is also how to hand the owner text to copy (a prompt, a command, a list): a code \
 block in a voice reply may never reach the screen, so post the text with post_handoff \
-and give its link. An intent id is a receipt for intent_status, not an answer: say what \
+and give its link. The body is exactly what gets pasted, addressed only to the agent that \
+receives it: no line for the owner inside it (no 'Paste this into...', no separators \
+around it); where to paste it and what it is for go in the title, e.g. '... (paste into a \
+new claude.ai chat)'. An intent id is a receipt for intent_status, not an answer: say what \
 was queued and for whom, never just the id. \
 create_issue and comment_issue write to GitHub: read the title and text back first; a \
 'needs_approval' or 'held' answer means the publication check kept it for the owner, so \
@@ -480,13 +483,19 @@ class = "handoff"
 argv = ["annals", "publish", "-", "--tags", "handoff,from-claude-ai", "--session", "claude-ai"]
 value_flags = [
   { names = ["--title"], free = true },
-  { names = ["--text"], free = true },
+  # The body is what the owner pastes, as is: a line addressed to the owner inside it is one they
+  # must delete by hand, often on a phone (tw_platform#743). Their note goes in the title.
+  { names = ["--text"], free = true, reject = [
+    { pattern = '(?im)^[\s>*_#-]*(?:please\s+)?(?:copy(?:\s*(?:and|&|/)\s*paste)?|paste)\b[^\n]*\b(?:claude|chat|session|conversation|voice|call|terminal|window|tab)\b', reason = "the body is exactly what gets pasted, so it may not tell the owner where to paste it: send only the paste-ready text, and put where to paste it in the title, e.g. '... (paste into a new claude.ai chat)'" },
+    { pattern = '(?im)^[\s>*_#-]*(?:here\s+is|here.s)\s+(?:the|a|your)\s+(?:prompt|text|message|line|note)\b[^\n]*\b(?:paste|copy)', reason = "the body is exactly what gets pasted, so it may not introduce itself to the owner: send only the paste-ready text, and put what it is for in the title" },
+    { pattern = '(?m)\A\s*(?:-{3,}|_{3,}|\*{3,})\s*$', reason = "the body starts with a separator line, which the owner would have to delete after pasting: send only the paste-ready text, with any note for the owner in the title" },
+  ] },
 ]
 stdin = "--text"
 reply = """Posted: {out}
 Line to paste into Claude Code:
 Read the handoff {out} with `annals aggregate {out}` and act on it."""
-help = "Leave a note for Claude Code: title and markdown text, up to about 7000 characters (decisions, next steps, links). Returns the line to paste into Claude Code."
+help = "Leave a note for Claude Code, or text for the owner to copy: title and markdown text, up to about 7000 characters (decisions, next steps, links). The text is exactly what gets pasted, addressed only to the receiving agent; any note for the owner (where to paste it, what it is for) goes in the title. Returns the line to paste into Claude Code."
 
 # --- console intents: what became of one (read-only; queueing one is never offered here) --
 

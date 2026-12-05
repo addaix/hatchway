@@ -576,3 +576,36 @@ def test_listening_refuses_everything_that_is_not_listening():
     assert decide("chantey audio-pause", p, flags_present=set()).allowed
     for request in ("crowsnest roster", "gh issue list", "annals post --title x"):
         assert not decide(request, p, flags_present=set()).allowed
+
+
+def test_bundled_post_handoff_refuses_notes_to_the_owner_in_the_body():
+    """The body is exactly what gets pasted; a note for the owner goes in the title."""
+    import shlex
+
+    from hatchway.config import load_profile
+    from hatchway.policy import decide
+
+    p = load_profile("claude-ai")
+    flags = {"allow-handoff"}
+
+    def post(text, title="t"):
+        request = shlex.join(
+            ["annals", "publish", "handoff", "--title", title, "--text", text]
+        )
+        return decide(request, p, flags_present=frozenset(flags))
+
+    for bad in (
+        "Paste this into a new claude.ai chat/voice call:\n---\nDo the thing.",
+        "---\nDo the thing.\n---",
+        "**Copy and paste the following** into Claude Code\n\nDo the thing.",
+        "Here is the prompt to paste:\nDo the thing.",
+    ):
+        d = post(bad)
+        assert not d.allowed and "title" in d.reason, bad
+    for good in (
+        "Do the thing.\n\n- paste the output of `ls` into the issue\n- then stop",
+        "Paste the following into settings.json:\n\n{}",
+        "# Task\n\nFix the paste bug in the chat window.\n\n---\n\nNotes for you.",
+    ):
+        assert post(good).allowed, good
+    assert post("Do the thing.", title="Next steps (paste into a new claude.ai chat)").allowed

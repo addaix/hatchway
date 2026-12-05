@@ -612,3 +612,72 @@ def test_a_refused_name_from_a_plain_list_says_the_spelling():
     d = decide("gh repo list acme", p, flags_present=set())
     assert "allowed: thorwhalen, Northwind-Travel, i2mint" in d.reason
     assert decide("gh repo list Northwind-Travel", p, flags_present=set()).allowed
+
+
+import re
+import shlex
+
+# --- a free value's `reject` list (tw_platform#743: paste-ready handoff bodies) ---------
+
+
+def _reject_profile():
+    from hatchway.policy import Profile
+
+    return Profile.from_dict(
+        {
+            "rule": [
+                {
+                    "match": ["annals", "publish"],
+                    "argv": ["annals", "publish", "-"],
+                    "value_flags": [
+                        {"names": ["--title"], "free": True},
+                        {
+                            "names": ["--text"],
+                            "free": True,
+                            "reject": [
+                                {
+                                    "pattern": r"(?im)^paste this",
+                                    "reason": "send only the text",
+                                }
+                            ],
+                        },
+                    ],
+                    "stdin": "--text",
+                }
+            ]
+        }
+    )
+
+
+def test_reject_refuses_a_value_it_finds_with_its_reason():
+    from hatchway.policy import decide
+
+    d = decide(
+        shlex.join(["annals", "publish", "--text", "Paste this into a chat:\nhi"]),
+        _reject_profile(),
+    )
+    assert not d.allowed and "send only the text" in d.reason
+
+
+def test_reject_lets_other_values_through_and_spares_other_flags():
+    from hatchway.policy import decide
+
+    p = _reject_profile()
+    ok = decide(
+        shlex.join(
+            ["annals", "publish", "--title", "Paste this (into a chat)", "--text", "hi"]
+        ),
+        p,
+    )
+    assert ok.allowed and ok.stdin == "hi"
+
+
+def test_reject_entry_without_reason_or_with_bad_regex_fails_at_load():
+    import pytest
+
+    from hatchway.policy import ValueFlag
+
+    with pytest.raises(ValueError, match="pattern and a reason"):
+        ValueFlag.from_dict({"names": ["--text"], "reject": [{"pattern": "x"}]})
+    with pytest.raises(re.error):
+        ValueFlag.from_dict({"names": ["--text"], "reject": [{"pattern": "(", "reason": "r"}]})

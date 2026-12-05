@@ -41,13 +41,17 @@ _SHELL_META = set(";&|`$<>\\\n\r\x00")
 class ValueFlag:
     """A flag that takes one value, checked against ``pattern`` (or free text, or a
     directory under one of the dispatch roots). ``required``: a request without it is
-    refused (a close that must carry its comment, say)."""
+    refused (a close that must carry its comment, say). ``reject``: pairs of (regex,
+    reason); a value any regex finds (``re.search``) is refused with that reason, which
+    says what to send instead (a handoff body that carries a note to the person, say).
+    The patterns are the profile's data, so a profile adds a check without code."""
 
     names: tuple[str, ...]
     pattern: str = DFLT_POSITIONAL_PATTERN
     free: bool = False
     path_under_roots: bool = False
     required: bool = False
+    reject: tuple[tuple[str, str], ...] = ()
 
     @classmethod
     def from_dict(cls, d: Mapping) -> ValueFlag:
@@ -59,7 +63,25 @@ class ValueFlag:
             free=bool(d.get("free", False)),
             path_under_roots=bool(d.get("path_under_roots", False)),
             required=bool(d.get("required", False)),
+            reject=tuple(_reject_pair(names, r) for r in d.get("reject", ())),
         )
+
+    def rejection(self, value: str) -> str:
+        r"""The reason of the first ``reject`` pattern found in ``value``, else ''.
+
+        >>> vf = ValueFlag(("--text",), free=True, reject=((r"(?im)^paste this", "no"),))
+        >>> vf.rejection("Paste this into a chat:\nhello"), vf.rejection("hello")
+        ('no', '')
+        """
+        return next((why for pat, why in self.reject if re.search(pat, value)), "")
+
+
+def _reject_pair(names: tuple[str, ...], r: Mapping) -> tuple[str, str]:
+    pattern, reason = r.get("pattern", ""), r.get("reason", "")
+    if not pattern or not reason:
+        raise ValueError(f"value flag {names!r}: a reject entry needs a pattern and a reason")
+    re.compile(pattern)  # a bad pattern fails when the profile loads, not on a request
+    return pattern, reason
 
 
 @dataclass(frozen=True)
@@ -298,6 +320,8 @@ def decide(
             )
             if not problem and vf.required and not re.search(r"\w", value):
                 problem = "a required value needs at least one letter or digit"
+            if not problem:
+                problem = vf.rejection(value)
             if problem:
                 return _refuse(request, f"{name[:40]}: {problem}", rule)
             given.add(vf.names[0])
