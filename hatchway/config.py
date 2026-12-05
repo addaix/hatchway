@@ -5,6 +5,12 @@ files such as ``allow-dispatch``, optional user profiles in ``profiles/``).
 Data: ``$HATCHWAY_DATA_DIR`` or ``~/.local/share/hatchway/`` (``calls.jsonl``, the
 snapshot in ``out/``, backups of files hatchway edited in ``backups/``).
 
+A profile name is looked up in three places, first found wins: the config folder's
+``profiles/``, then the folders installed packages contribute through the entry-point group
+``hatchway.profiles`` (so a product built on hatchway ships its own profiles, and every
+machine that installs it finds them with no config line), then hatchway's bundled ones.
+``hatchway profiles`` prints where each name resolves.
+
 The config file is optional; every key has a default::
 
     profile = "claude-fleet"      # a bundled profile name, or a path to a .toml
@@ -21,9 +27,12 @@ The config file is optional; every key has a default::
 from __future__ import annotations
 
 import os
+import sys
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from functools import lru_cache
+from importlib import metadata, util
 from pathlib import Path
 
 from hatchway.policy import Profile
@@ -31,6 +40,12 @@ from hatchway.policy import Profile
 DFLT_PROFILE = "claude-fleet"
 DFLT_TIMEOUT = 120
 BUNDLED_PROFILES = Path(__file__).parent / "data" / "profiles"
+#: Entry-point group through which an installed package contributes a folder of profiles.
+#: Each entry point names a package (``module``) whose folder holds ``*.toml`` profiles::
+#:
+#:     [project.entry-points."hatchway.profiles"]
+#:     bosun = "bosun_fleet.data.profiles"
+PROFILES_ENTRY_POINT_GROUP = "hatchway.profiles"
 
 
 def config_dir() -> Path:
@@ -94,20 +109,99 @@ def load_settings(*, config_file: str | Path | None = None, **overrides) -> Sett
     return Settings.from_mapping(d, config_dir=cdir, data_dir=data_dir(), **overrides)
 
 
+def _folder_of(module: str) -> Path | None:
+    """The folder of a dotted package name, found without importing the package.
+
+    Only the top-level name is looked up with ``find_spec``, which runs the import
+    system's finders (an editable install's finder among them) but never the package's
+    own ``__init__``; the rest of the dotted name is a folder path under it. Each part must
+    be an identifier and the result must stay inside the package: an entry point cannot
+    point the gate at any other folder.
+    """
+    top, *rest = module.split(".")
+    if not all(part.isidentifier() for part in (top, *rest)):
+        raise ValueError(f"not a dotted package name: {module!r}")
+    spec = util.find_spec(top)
+    if spec is None or not spec.submodule_search_locations:
+        return None
+    for base in spec.submodule_search_locations:
+        d = Path(base).joinpath(*rest)
+        if d.is_dir() and d.resolve().is_relative_to(Path(base).resolve()):
+            return d
+    return None
+
+
+@lru_cache
+def contributed_profile_dirs(group: str = PROFILES_ENTRY_POINT_GROUP) -> tuple[Path, ...]:
+    """The profile folders installed packages contribute, in entry-point name order.
+
+    Each entry point's value is a dotted package name; its folder is found without
+    importing it (:func:`_folder_of`). A contribution whose folder cannot be found is
+    skipped with a line on stderr: one broken package must not stop the gate answering
+    with every other profile. Read once per process (``cache_clear()`` to read again): the
+    gate is a new process per call and sees an install at once; a long-lived server (the
+    MCP connector) sees one after a restart.
+    """
+    dirs = []
+    for ep in sorted(metadata.entry_points(group=group), key=lambda e: (e.name, e.value)):
+        try:
+            d = _folder_of(ep.module)
+        except (ImportError, ValueError) as e:
+            d, why = None, str(e)
+        else:
+            why = "no such package folder"
+        if d is None:
+            print(f"hatchway: skipped profiles from {ep.value!r}: {why}", file=sys.stderr)
+        elif d not in dirs:
+            dirs.append(d)
+    return tuple(dirs)
+
+
+def profile_dirs(*, settings: Settings | None = None) -> list[Path]:
+    """Where a profile name is looked up, first found wins: config, contributed, bundled."""
+    cdir = settings.config_dir if settings else config_dir()
+    return [cdir / "profiles", *contributed_profile_dirs(), BUNDLED_PROFILES]
+
+
+def profile_candidates(name: str, *, settings: Settings | None = None) -> list[Path]:
+    """Every file named ``<name>.toml`` in :func:`profile_dirs`, in lookup order.
+
+    The first is what ``name`` means; a later one is what that first one shadows (and what a
+    profile of the same name extends: ``extends = "claude-ai"`` in a local ``claude-ai.toml``).
+    """
+    found = [p for d in profile_dirs(settings=settings) if (p := d / f"{name}.toml").is_file()]
+    contributed = [p for p in found if p.parent in contributed_profile_dirs()]
+    if len(contributed) > 1:
+        # entry-point order follows discovery, which differs between environments: which
+        # policy a gate decides with must never depend on it
+        raise ValueError(
+            f"profile {name!r} is contributed by more than one installed package: "
+            + ", ".join(map(str, contributed))
+        )
+    return found
+
+
 def profile_path(name_or_path: str, *, settings: Settings | None = None) -> Path:
-    """A profile by path, else ``<config>/profiles/<name>.toml``, else a bundled one."""
+    """A profile by path, else the first ``<name>.toml`` in :func:`profile_dirs`."""
     p = Path(name_or_path).expanduser()
     if p.suffix == ".toml" and p.is_file():
         return p
-    cdir = settings.config_dir if settings else config_dir()
-    for candidate in (
-        cdir / "profiles" / f"{name_or_path}.toml",
-        BUNDLED_PROFILES / f"{name_or_path}.toml",
-    ):
-        if candidate.is_file():
-            return candidate
-    known = sorted(q.stem for q in BUNDLED_PROFILES.glob("*.toml"))
-    raise FileNotFoundError(f"no profile {name_or_path!r}; bundled: {', '.join(known)}")
+    found = profile_candidates(name_or_path, settings=settings)
+    if found:
+        return found[0]
+    known = sorted({q.stem for d in profile_dirs(settings=settings) for q in d.glob("*.toml")})
+    raise FileNotFoundError(
+        f"no profile {name_or_path!r}; known: {', '.join(known)}. A product's profiles come "
+        f"from its package (entry-point group {PROFILES_ENTRY_POINT_GROUP!r}): is it "
+        "installed in this interpreter?"
+    )
+
+
+def _shadowed_by(name: str, path: Path, *, settings) -> Path | None:
+    """The ``<name>.toml`` that comes after ``path`` in lookup order, if any."""
+    found = profile_candidates(name, settings=settings)
+    later = found[found.index(path) + 1 :] if path in found else found
+    return later[0] if later else None
 
 
 def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
@@ -162,10 +256,10 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
         base_names = [base_names]
     base: dict = {}
     for base_name in base_names:
-        if base_name == path.stem and (BUNDLED_PROFILES / f"{base_name}.toml") != path:
-            base_name = str(
-                BUNDLED_PROFILES / f"{base_name}.toml"
-            )  # a local copy extends the bundled one
+        if base_name == path.stem:  # a local copy extends the one it shadows
+            below = _shadowed_by(base_name, path, settings=settings)
+            if below is not None:
+                base_name = str(below)
         one = _profile_dict(base_name, settings=settings, seen=(*seen, path))
         base = _merge_profiles(base, one)
     drop = set(d.pop("drop", ()))  # tools this profile takes away from what it extends
