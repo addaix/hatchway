@@ -25,7 +25,7 @@ Every function here is idempotent, backs a file up before changing it (into
 | [`resolve_from`](#hatchway.install.resolve_from)(spec)                                 | The `from=` value a `--from` argument means: `tailnet` is the whole Tailscale range, anything else is used as given.                           |
 | [`revoke`](#hatchway.install.revoke)(agent, \*[, authorized_keys, dry_run, ...]) | Remove every line whose forced command is the gate for `agent`.                                                                                |
 | [`schedule_status`](#hatchway.install.schedule_status)()                                  | Who schedules the snapshot, and its state: the whenthen job when there is one.                                                                 |
-| [`schedule_units`](#hatchway.install.schedule_units)(\*[, every, binary])                | The files that run `hatchway snapshot` every `every` seconds, for this OS.                                                                     |
+| [`schedule_units`](#hatchway.install.schedule_units)(\*[, every, binary, platform, ...]) | The files that run `hatchway snapshot` every `every` seconds, for this OS (`platform`) under `home`.                                           |
 | [`schedule_via_whenthen`](#hatchway.install.schedule_via_whenthen)(\*[, every, source, ...])    | Register the snapshot as a whenthen job; take over from this package's own OS timer.                                                           |
 | [`self_test`](#hatchway.install.self_test)(\*[, settings])                          | Run the gate as sshd would (empty environment) on one allowed and one forbidden request.                                                       |
 | [`setup`](#hatchway.install.setup)(public_key, \*, agent[, every, skills, ...]) | Everything a machine needs, in order, stopping before the key if the gate fails: config, self-test, authorize, snapshot and its timer, skills. |
@@ -95,12 +95,14 @@ The absolute path of this install’s `hatchway` script, for the forced command.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### hatchway.install.install_schedule(, every=300, dry_run=False, use_whenthen=None, source='hatchway schedule', quote='')
+### hatchway.install.install_schedule(\*, every=300, dry_run=False, use_whenthen=None, source='hatchway schedule', quote='', home=None, platform=None, run=<function run>, which=<function which>)
 
 Run the snapshot every `every` seconds.
 
 Through whenthen when it is there (`use_whenthen=None` decides; an interval under a
 minute cannot be a whenthen job), else with launchd (macOS) or a systemd user timer.
+`home`, `platform`, `run` and `which` are the seams a test replaces (see
+[`hatchway.jobs.load_user_job()`](hatchway.jobs.html.md#hatchway.jobs.load_user_job)).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
@@ -153,9 +155,9 @@ Who schedules the snapshot, and its state: the whenthen job when there is one.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.install.schedule_units(, every=300, binary=None)
+### hatchway.install.schedule_units(, every=300, binary=None, platform=None, home=None)
 
-The files that run `hatchway snapshot` every `every` seconds, for this OS.
+The files that run `hatchway snapshot` every `every` seconds, for this OS (`platform`) under `home`.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]

@@ -153,12 +153,14 @@ Decide and run one request. `request` defaults to `$SSH_ORIGINAL_COMMAND`.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-### hatchway.install_schedule(, every=300, dry_run=False, use_whenthen=None, source='hatchway schedule', quote='')
+### hatchway.install_schedule(\*, every=300, dry_run=False, use_whenthen=None, source='hatchway schedule', quote='', home=None, platform=None, run=<function run>, which=<function which>)
 
 Run the snapshot every `every` seconds.
 
 Through whenthen when it is there (`use_whenthen=None` decides; an interval under a
 minute cannot be a whenthen job), else with launchd (macOS) or a systemd user timer.
+`home`, `platform`, `run` and `which` are the seams a test replaces (see
+[`hatchway.jobs.load_user_job()`](hatchway.jobs.html.md#hatchway.jobs.load_user_job)).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
@@ -225,6 +227,7 @@ Run every snapshot request once; return the index that was written.
 | [`config`](hatchway.config.html.md#module-hatchway.config)       | Where hatchway keeps its configuration and its records, and how a profile is found.                  |
 | [`connector`](hatchway.connector.html.md#module-hatchway.connector) | Serve a profile to claude.ai from your own machine: OAuth for exactly one identity, behind a tunnel. |
 | [`install`](hatchway.install.html.md#module-hatchway.install)     | Putting a hatch on a machine: the `authorized_keys` line, the snapshot timer, the skills.            |
+| [`jobs`](hatchway.jobs.html.md#module-hatchway.jobs)           | Write a per-user launchd agent or systemd user unit and load it: the one place that does.            |
 | [`mcp`](hatchway.mcp.html.md#module-hatchway.mcp)             | The second transport: a profile served as MCP tools, one tool per rule.                              |
 | [`policy`](hatchway.policy.html.md#module-hatchway.policy)       | The allowlist: which command lines an outside agent may run, decided without running anything.       |
 | [`tunnel`](hatchway.tunnel.html.md#module-hatchway.tunnel)       | Keep a reverse tunnel up, so a server can reach this machine's gate through loopback.                |

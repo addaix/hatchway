@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=d78a2f11"></script>
+    <script src="../_static/documentation_options.js?v=1c03bfdc"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -53,12 +53,12 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="hatchway.mcp" href="hatchway.mcp.html" />
+    <link rel="next" title="hatchway.jobs" href="hatchway.jobs.html" />
     <link rel="prev" title="hatchway.connector" href="hatchway.connector.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.53" />
+  <meta name="docsearch:version" content="0.0.54" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -326,6 +326,7 @@
 <li class="toctree-l2"><a class="reference internal" href="hatchway.config.html">hatchway.config</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hatchway.connector.html">hatchway.connector</a></li>
 <li class="toctree-l2 current active"><a aria-current="page" class="current reference internal" href="#">hatchway.install</a></li>
+<li class="toctree-l2"><a class="reference internal" href="hatchway.jobs.html">hatchway.jobs</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hatchway.mcp.html">hatchway.mcp</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hatchway.policy.html">hatchway.policy</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hatchway.tunnel.html">hatchway.tunnel</a></li>
@@ -447,8 +448,8 @@
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.schedule_status" title="hatchway.install.schedule_status"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_status</span></code></a>()</p></td>
 <td><p>Who schedules the snapshot, and its state: the whenthen job when there is one.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.schedule_units" title="hatchway.install.schedule_units"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_units</span></code></a>(*[, every, binary])</p></td>
-<td><p>The files that run <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">snapshot</span></code> every <code class="docutils literal notranslate"><span class="pre">every</span></code> seconds, for this OS.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.schedule_units" title="hatchway.install.schedule_units"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_units</span></code></a>(*[, every, binary, platform, ...])</p></td>
+<td><p>The files that run <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">snapshot</span></code> every <code class="docutils literal notranslate"><span class="pre">every</span></code> seconds, for this OS (<code class="docutils literal notranslate"><span class="pre">platform</span></code>) under <code class="docutils literal notranslate"><span class="pre">home</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.schedule_via_whenthen" title="hatchway.install.schedule_via_whenthen"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_via_whenthen</span></code></a>(*[, every, source, ...])</p></td>
 <td><p>Register the snapshot as a whenthen job; take over from this package's own OS timer.</p></td>
@@ -553,10 +554,12 @@ changed. Lines that are not the gate’s are ignored.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="hatchway.install.install_schedule">
-<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">install_schedule</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">300</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dry_run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">use_whenthen</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'hatchway</span> <span class="pre">schedule'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">quote</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#install_schedule"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.install_schedule" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">install_schedule</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">300</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dry_run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">use_whenthen</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'hatchway</span> <span class="pre">schedule'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">quote</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">home</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">platform</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">run&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">which</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">which&gt;</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#install_schedule"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.install_schedule" title="Link to this definition">#</a></dt>
 <dd><p>Run the snapshot every <code class="docutils literal notranslate"><span class="pre">every</span></code> seconds.</p>
 <p>Through whenthen when it is there (<code class="docutils literal notranslate"><span class="pre">use_whenthen=None</span></code> decides; an interval under a
-minute cannot be a whenthen job), else with launchd (macOS) or a systemd user timer.</p>
+minute cannot be a whenthen job), else with launchd (macOS) or a systemd user timer.
+<code class="docutils literal notranslate"><span class="pre">home</span></code>, <code class="docutils literal notranslate"><span class="pre">platform</span></code>, <code class="docutils literal notranslate"><span class="pre">run</span></code> and <code class="docutils literal notranslate"><span class="pre">which</span></code> are the seams a test replaces (see
+<a class="reference internal" href="hatchway.jobs.html#hatchway.jobs.load_user_job" title="hatchway.jobs.load_user_job"><code class="xref py py-func docutils literal notranslate"><span class="pre">hatchway.jobs.load_user_job()</span></code></a>).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a></span></p>
@@ -632,8 +635,8 @@ something else already at a name is reported as <code class="docutils literal no
 
 <dl class="py function">
 <dt class="sig sig-object py" id="hatchway.install.schedule_units">
-<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">schedule_units</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">300</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">binary</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#schedule_units"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.schedule_units" title="Link to this definition">#</a></dt>
-<dd><p>The files that run <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">snapshot</span></code> every <code class="docutils literal notranslate"><span class="pre">every</span></code> seconds, for this OS.</p>
+<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">schedule_units</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">300</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">binary</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">platform</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">home</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#schedule_units"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.schedule_units" title="Link to this definition">#</a></dt>
+<dd><p>The files that run <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">snapshot</span></code> every <code class="docutils literal notranslate"><span class="pre">every</span></code> seconds, for this OS (<code class="docutils literal notranslate"><span class="pre">platform</span></code>) under <code class="docutils literal notranslate"><span class="pre">home</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
@@ -723,11 +726,11 @@ config, self-test, authorize, snapshot and its timer, skills. Idempotent.</p>
       </div>
     </a>
     <a class="right-next"
-       href="hatchway.mcp.html"
+       href="hatchway.jobs.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">hatchway.mcp</p>
+        <p class="prev-next-title">hatchway.jobs</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

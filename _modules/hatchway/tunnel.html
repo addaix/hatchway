@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=d78a2f11"></script>
+    <script src="../../_static/documentation_options.js?v=1c03bfdc"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.53" />
+  <meta name="docsearch:version" content="0.0.54" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -744,6 +744,8 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.jobs</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_user_job</span>
+
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"install_tunnel"</span><span class="p">,</span> <span class="s2">"remove_tunnel"</span><span class="p">,</span> <span class="s2">"tunnel_argv"</span><span class="p">,</span> <span class="s2">"tunnel_status"</span><span class="p">,</span> <span class="s2">"tunnel_units"</span><span class="p">]</span>
 
 <span class="n">LABEL_PREFIX</span> <span class="o">=</span> <span class="s2">"io.github.hatchway.tunnel"</span>
@@ -892,25 +894,14 @@ window.runMermaid = runMermaid;</script>
     <span class="p">)</span>
     <span class="k">if</span> <span class="n">dry_run</span><span class="p">:</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"dry_run"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"files"</span><span class="p">:</span> <span class="n">units</span><span class="p">}</span>
-    <span class="k">for</span> <span class="n">path</span><span class="p">,</span> <span class="n">text</span> <span class="ow">in</span> <span class="n">units</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-        <span class="n">p</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
-        <span class="n">p</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-        <span class="n">p</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
     <span class="n">name</span> <span class="o">=</span> <span class="n">label</span><span class="p">(</span><span class="n">server</span><span class="p">,</span> <span class="n">port</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">plat</span> <span class="o">==</span> <span class="s2">"darwin"</span><span class="p">:</span>
-        <span class="n">path</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">units</span><span class="p">))</span>
-        <span class="n">run</span><span class="p">([</span><span class="s2">"launchctl"</span><span class="p">,</span> <span class="s2">"bootout"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"gui/</span><span class="si">{</span><span class="n">_uid</span><span class="p">()</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">],</span> <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">check</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-        <span class="n">run</span><span class="p">([</span><span class="s2">"launchctl"</span><span class="p">,</span> <span class="s2">"bootstrap"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"gui/</span><span class="si">{</span><span class="n">_uid</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">path</span><span class="p">],</span> <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-        <span class="n">loaded</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"launchd gui/</span><span class="si">{</span><span class="n">_uid</span><span class="p">()</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
-    <span class="k">elif</span> <span class="n">which</span><span class="p">(</span><span class="s2">"systemctl"</span><span class="p">):</span>
-        <span class="n">run</span><span class="p">([</span><span class="s2">"systemctl"</span><span class="p">,</span> <span class="s2">"--user"</span><span class="p">,</span> <span class="s2">"daemon-reload"</span><span class="p">],</span> <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-        <span class="n">run</span><span class="p">([</span><span class="s2">"systemctl"</span><span class="p">,</span> <span class="s2">"--user"</span><span class="p">,</span> <span class="s2">"enable"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">.service"</span><span class="p">],</span> <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-        <span class="n">run</span><span class="p">(</span>
-            <span class="p">[</span><span class="s2">"systemctl"</span><span class="p">,</span> <span class="s2">"--user"</span><span class="p">,</span> <span class="s2">"restart"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">.service"</span><span class="p">],</span> <span class="n">check</span><span class="o">=</span><span class="kc">True</span>
-        <span class="p">)</span>  <span class="c1"># --now would not restart a running one</span>
-        <span class="n">loaded</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"systemd --user </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">.service (runs while you are logged in; `loginctl enable-linger` keeps it after logout)"</span>
-    <span class="k">else</span><span class="p">:</span>
+    <span class="n">loaded</span> <span class="o">=</span> <span class="n">load_user_job</span><span class="p">(</span>
+        <span class="n">name</span><span class="p">,</span> <span class="n">units</span><span class="p">,</span> <span class="n">unit</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">.service"</span><span class="p">,</span> <span class="n">restart</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">platform</span><span class="o">=</span><span class="n">plat</span><span class="p">,</span> <span class="n">run</span><span class="o">=</span><span class="n">run</span><span class="p">,</span> <span class="n">which</span><span class="o">=</span><span class="n">which</span>
+    <span class="p">)</span>
+    <span class="k">if</span> <span class="n">loaded</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">loaded</span> <span class="o">=</span> <span class="s2">"no launchd or systemd: run the ssh command yourself or from a supervisor"</span>
+    <span class="k">elif</span> <span class="n">loaded</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"systemd"</span><span class="p">):</span>
+        <span class="n">loaded</span> <span class="o">+=</span> <span class="s2">" (runs while you are logged in; `loginctl enable-linger` keeps it after logout)"</span>
     <span class="k">return</span> <span class="p">{</span><span class="s2">"files"</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="n">units</span><span class="p">),</span> <span class="s2">"loaded"</span><span class="p">:</span> <span class="n">loaded</span><span class="p">}</span></div>
 
 

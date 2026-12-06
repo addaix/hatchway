@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=d78a2f11"></script>
+    <script src="../_static/documentation_options.js?v=1c03bfdc"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.53" />
+  <meta name="docsearch:version" content="0.0.54" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -326,6 +326,7 @@
 <li class="toctree-l2"><a class="reference internal" href="hatchway.config.html">hatchway.config</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hatchway.connector.html">hatchway.connector</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hatchway.install.html">hatchway.install</a></li>
+<li class="toctree-l2"><a class="reference internal" href="hatchway.jobs.html">hatchway.jobs</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hatchway.mcp.html">hatchway.mcp</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hatchway.policy.html">hatchway.policy</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hatchway.tunnel.html">hatchway.tunnel</a></li>
@@ -618,10 +619,12 @@ rather than defaulting; this function keeps the tailnet range as its default.</p
 
 <dl class="py function">
 <dt class="sig sig-object py" id="hatchway.install_schedule">
-<span class="sig-prename descclassname"><span class="pre">hatchway.</span></span><span class="sig-name descname"><span class="pre">install_schedule</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">300</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dry_run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">use_whenthen</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'hatchway</span> <span class="pre">schedule'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">quote</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#install_schedule"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install_schedule" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">hatchway.</span></span><span class="sig-name descname"><span class="pre">install_schedule</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">300</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dry_run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">use_whenthen</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'hatchway</span> <span class="pre">schedule'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">quote</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">home</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">platform</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">run&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">which</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">which&gt;</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#install_schedule"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install_schedule" title="Link to this definition">#</a></dt>
 <dd><p>Run the snapshot every <code class="docutils literal notranslate"><span class="pre">every</span></code> seconds.</p>
 <p>Through whenthen when it is there (<code class="docutils literal notranslate"><span class="pre">use_whenthen=None</span></code> decides; an interval under a
-minute cannot be a whenthen job), else with launchd (macOS) or a systemd user timer.</p>
+minute cannot be a whenthen job), else with launchd (macOS) or a systemd user timer.
+<code class="docutils literal notranslate"><span class="pre">home</span></code>, <code class="docutils literal notranslate"><span class="pre">platform</span></code>, <code class="docutils literal notranslate"><span class="pre">run</span></code> and <code class="docutils literal notranslate"><span class="pre">which</span></code> are the seams a test replaces (see
+<a class="reference internal" href="hatchway.jobs.html#hatchway.jobs.load_user_job" title="hatchway.jobs.load_user_job"><code class="xref py py-func docutils literal notranslate"><span class="pre">hatchway.jobs.load_user_job()</span></code></a>).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a></span></p>
@@ -725,13 +728,16 @@ the gate, which is a new process per request and must not pay for it or print it
 <tr class="row-even"><td><p><a class="reference internal" href="hatchway.install.html#module-hatchway.install" title="hatchway.install"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install</span></code></a></p></td>
 <td><p>Putting a hatch on a machine: the <code class="docutils literal notranslate"><span class="pre">authorized_keys</span></code> line, the snapshot timer, the skills.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="hatchway.mcp.html#module-hatchway.mcp" title="hatchway.mcp"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mcp</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="hatchway.jobs.html#module-hatchway.jobs" title="hatchway.jobs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">jobs</span></code></a></p></td>
+<td><p>Write a per-user launchd agent or systemd user unit and load it: the one place that does.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="hatchway.mcp.html#module-hatchway.mcp" title="hatchway.mcp"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mcp</span></code></a></p></td>
 <td><p>The second transport: a profile served as MCP tools, one tool per rule.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="hatchway.policy.html#module-hatchway.policy" title="hatchway.policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">policy</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="hatchway.policy.html#module-hatchway.policy" title="hatchway.policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">policy</span></code></a></p></td>
 <td><p>The allowlist: which command lines an outside agent may run, decided without running anything.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="hatchway.tunnel.html#module-hatchway.tunnel" title="hatchway.tunnel"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tunnel</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="hatchway.tunnel.html#module-hatchway.tunnel" title="hatchway.tunnel"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tunnel</span></code></a></p></td>
 <td><p>Keep a reverse tunnel up, so a server can reach this machine's gate through loopback.</p></td>
 </tr>
 </tbody>

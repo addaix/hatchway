@@ -1,4 +1,4 @@
-> built 2026-12-06 14:07 UTC from 1aee4ed (main) · hatchway 0.0.53. Details: build_info.json
+> built 2026-12-06 14:11 UTC from 69c9f2e (main) · hatchway 0.0.54. Details: build_info.json
 
 # index.html.md
 
@@ -841,12 +841,14 @@ Decide and run one request. `request` defaults to `$SSH_ORIGINAL_COMMAND`.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-### hatchway.install_schedule(, every=300, dry_run=False, use_whenthen=None, source='hatchway schedule', quote='')
+### hatchway.install_schedule(\*, every=300, dry_run=False, use_whenthen=None, source='hatchway schedule', quote='', home=None, platform=None, run=<function run>, which=<function which>)
 
 Run the snapshot every `every` seconds.
 
 Through whenthen when it is there (`use_whenthen=None` decides; an interval under a
 minute cannot be a whenthen job), else with launchd (macOS) or a systemd user timer.
+`home`, `platform`, `run` and `which` are the seams a test replaces (see
+[`hatchway.jobs.load_user_job()`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.load_user_job)).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
@@ -913,6 +915,7 @@ Run every snapshot request once; return the index that was written.
 | [`config`](_autosummary/hatchway.config.html.md#module-hatchway.config)       | Where hatchway keeps its configuration and its records, and how a profile is found.                  |
 | [`connector`](_autosummary/hatchway.connector.html.md#module-hatchway.connector) | Serve a profile to claude.ai from your own machine: OAuth for exactly one identity, behind a tunnel. |
 | [`install`](_autosummary/hatchway.install.html.md#module-hatchway.install)     | Putting a hatch on a machine: the `authorized_keys` line, the snapshot timer, the skills.            |
+| [`jobs`](_autosummary/hatchway.jobs.html.md#module-hatchway.jobs)           | Write a per-user launchd agent or systemd user unit and load it: the one place that does.            |
 | [`mcp`](_autosummary/hatchway.mcp.html.md#module-hatchway.mcp)             | The second transport: a profile served as MCP tools, one tool per rule.                              |
 | [`policy`](_autosummary/hatchway.policy.html.md#module-hatchway.policy)       | The allowlist: which command lines an outside agent may run, decided without running anything.       |
 | [`tunnel`](_autosummary/hatchway.tunnel.html.md#module-hatchway.tunnel)       | Keep a reverse tunnel up, so a server can reach this machine's gate through loopback.                |
@@ -947,7 +950,7 @@ Every function here is idempotent, backs a file up before changing it (into
 | [`resolve_from`](_autosummary/hatchway.install.html.md#hatchway.install.resolve_from)(spec)                                 | The `from=` value a `--from` argument means: `tailnet` is the whole Tailscale range, anything else is used as given.                           |
 | [`revoke`](_autosummary/hatchway.install.html.md#hatchway.install.revoke)(agent, \*[, authorized_keys, dry_run, ...]) | Remove every line whose forced command is the gate for `agent`.                                                                                |
 | [`schedule_status`](_autosummary/hatchway.install.html.md#hatchway.install.schedule_status)()                                  | Who schedules the snapshot, and its state: the whenthen job when there is one.                                                                 |
-| [`schedule_units`](_autosummary/hatchway.install.html.md#hatchway.install.schedule_units)(\*[, every, binary])                | The files that run `hatchway snapshot` every `every` seconds, for this OS.                                                                     |
+| [`schedule_units`](_autosummary/hatchway.install.html.md#hatchway.install.schedule_units)(\*[, every, binary, platform, ...]) | The files that run `hatchway snapshot` every `every` seconds, for this OS (`platform`) under `home`.                                           |
 | [`schedule_via_whenthen`](_autosummary/hatchway.install.html.md#hatchway.install.schedule_via_whenthen)(\*[, every, source, ...])    | Register the snapshot as a whenthen job; take over from this package's own OS timer.                                                           |
 | [`self_test`](_autosummary/hatchway.install.html.md#hatchway.install.self_test)(\*[, settings])                          | Run the gate as sshd would (empty environment) on one allowed and one forbidden request.                                                       |
 | [`setup`](_autosummary/hatchway.install.html.md#hatchway.install.setup)(public_key, \*, agent[, every, skills, ...]) | Everything a machine needs, in order, stopping before the key if the gate fails: config, self-test, authorize, snapshot and its timer, skills. |
@@ -1017,12 +1020,14 @@ The absolute path of this install’s `hatchway` script, for the forced command.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### hatchway.install.install_schedule(, every=300, dry_run=False, use_whenthen=None, source='hatchway schedule', quote='')
+### hatchway.install.install_schedule(\*, every=300, dry_run=False, use_whenthen=None, source='hatchway schedule', quote='', home=None, platform=None, run=<function run>, which=<function which>)
 
 Run the snapshot every `every` seconds.
 
 Through whenthen when it is there (`use_whenthen=None` decides; an interval under a
 minute cannot be a whenthen job), else with launchd (macOS) or a systemd user timer.
+`home`, `platform`, `run` and `which` are the seams a test replaces (see
+[`hatchway.jobs.load_user_job()`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.load_user_job)).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
@@ -1075,9 +1080,9 @@ Who schedules the snapshot, and its state: the whenthen job when there is one.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.install.schedule_units(, every=300, binary=None)
+### hatchway.install.schedule_units(, every=300, binary=None, platform=None, home=None)
 
-The files that run `hatchway snapshot` every `every` seconds, for this OS.
+The files that run `hatchway snapshot` every `every` seconds, for this OS (`platform`) under `home`.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
@@ -1123,6 +1128,49 @@ Write `config.toml` with `path` set to where `tools` live, unless one exists.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+
+# _autosummary/hatchway.jobs.html.md
+
+# hatchway.jobs
+
+Write a per-user launchd agent or systemd user unit and load it: the one place that does.
+
+`hatchway.tunnel` (an ssh tunnel that must stay up) and `hatchway.install` (the snapshot
+timer) each render their own unit files; loading them is the same job. Everything that touches
+the system goes through the keyword arguments `platform`, `run`, `which` and `uid`,
+so a test asserts on the commands and the files without a real `launchctl` or `systemctl`.
+
+```pycon
+>>> calls = []
+>>> run = lambda cmd, **kw: calls.append(cmd[:3])
+>>> import tempfile, pathlib
+>>> d = tempfile.mkdtemp()
+>>> load_user_job("job", {f"{d}/job.service": "x"}, unit="job.service", platform="linux",
+...               run=run, which=lambda n: "/bin/" + n)
+'systemd --user job.service'
+>>> calls
+[['systemctl', '--user', 'daemon-reload'], ['systemctl', '--user', 'enable']]
+```
+
+### Functions
+
+| [`load_user_job`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.load_user_job)(name, units, \*[, unit, ...])   | Write `units` (path -> text) and load the job; say how, or `None` when nothing here can.   |
+|------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------|
+
+### hatchway.jobs.load_user_job(name, units, \*, unit='', restart=False, platform=None, run=<function run>, which=<function which>, uid=<built-in function getuid>)
+
+Write `units` (path -> text) and load the job; say how, or `None` when nothing here can.
+
+On macOS the first path is the launchd plist: any old job of that label is booted out, then
+the plist is bootstrapped into `gui/<uid>`. Elsewhere, with `systemctl` on the path, the
+user manager reloads and `unit` (the service or timer to start, default `<name>.service`)
+is enabled; `restart=True` restarts it instead of `enable --now`, for a unit that may
+already be running with the old text. Returns `launchd gui/<uid>/<name>` or
+`systemd --user <unit>`; `None` (files written, nothing loaded) without launchd or systemd.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
 
 # _autosummary/hatchway.mcp.html.md
@@ -1661,7 +1709,7 @@ tunnel being up and something accepting on its loopback port are one fact.
 
 # About this build
 
-This documentation was built on **2026-12-06 14:07 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/1aee4edc3b8fa6a09a0fe39bc45305e7f0961ef7"><code>1aee4ed</code></a> on branch <code>main</code>, for **hatchway 0.0.53** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 14:11 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/69c9f2ea37ed2ab84fe875ebd39fe5bc18c6f30c"><code>69c9f2e</code></a> on branch <code>main</code>, for **hatchway 0.0.54** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -1670,7 +1718,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/1aee4edc3b8fa6a09a0fe39bc45305e7f0961ef7"><code>1aee4edc3b8fa6a09a0fe39bc45305e7f0961ef7</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/69c9f2ea37ed2ab84fe875ebd39fe5bc18c6f30c"><code>69c9f2ea37ed2ab84fe875ebd39fe5bc18c6f30c</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1681,9 +1729,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47658791704">47658791704</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47659164632">47659164632</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>1aee4edc3b8fa6a09a0fe39bc45305e7f0961ef7</code> (in the history of the built commit) |
+| Event commit | <code>69c9f2ea37ed2ab84fe875ebd39fe5bc18c6f30c</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1708,13 +1756,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.53/">0.0.53</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.54/">0.0.54</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 1aee4edc3b8fa6a09a0fe39bc45305e7f0961ef7
+git checkout 69c9f2ea37ed2ab84fe875ebd39fe5bc18c6f30c
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
