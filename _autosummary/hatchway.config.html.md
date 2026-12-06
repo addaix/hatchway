@@ -77,7 +77,7 @@ Each entry point names a package (`module`) whose folder holds `*.toml` profiles
 bosun = "bosun_fleet.data.profiles"
 ```
 
-### *class* hatchway.config.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), snapshot_to='', config_dir=config_dir(), data_dir=data_dir())
+### *class* hatchway.config.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), snapshot_to='', mcp_default='on', config_dir=config_dir(), data_dir=data_dir())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -89,6 +89,11 @@ File-rule roots: `out` (the snapshot) always, plus the configured ones.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+#### mcp_default *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)* *= 'on'*
+
+how a class that does not say `mcp` is reached over MCP (`config.toml` `[mcp] default`):
+`on` (the long-standing behaviour) or `flag` (needs `allow-mcp-NAME`)
 
 ### hatchway.config.contributed_profile_dirs(group='hatchway.profiles')
 

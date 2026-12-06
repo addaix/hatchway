@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=c3e19674"></script>
+    <script src="../_static/documentation_options.js?v=6799126d"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.58" />
+  <meta name="docsearch:version" content="0.0.59" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -415,6 +415,15 @@ files exist, which directories dispatch may use), so it is tested without a shel
 <span class="go">False</span>
 </pre></div>
 </div>
+<p class="rubric">Module Attributes</p>
+<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.MCP_MODES" title="hatchway.policy.MCP_MODES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MCP_MODES</span></code></a></p></td>
+<td><p>How a class that is not <code class="docutils literal notranslate"><span class="pre">read</span></code> may be reached over MCP (<code class="docutils literal notranslate"><span class="pre">[classes.NAME]</span> <span class="pre">mcp</span> <span class="pre">=</span> <span class="pre">...</span></code>): <code class="docutils literal notranslate"><span class="pre">flag</span></code> (the default: only while the file <code class="docutils literal notranslate"><span class="pre">allow-mcp-NAME</span></code> exists in the config folder), <code class="docutils literal notranslate"><span class="pre">on</span></code> (the profile says the class is safe without anyone present: reversible, audited), <code class="docutils literal notranslate"><span class="pre">off</span></code> (never over MCP).</p></td>
+</tr>
+</tbody>
+</table>
+</div>
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
@@ -455,6 +464,15 @@ files exist, which directories dispatch may use), so it is tested without a shel
 <p>What the gate does with a request: run <code class="docutils literal notranslate"><span class="pre">argv</span></code>, print <code class="docutils literal notranslate"><span class="pre">path</span></code>, or refuse.</p>
 <dl class="field-list simple">
 </dl>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.policy.MCP_MODES">
+<span class="sig-prename descclassname"><span class="pre">hatchway.policy.</span></span><span class="sig-name descname"><span class="pre">MCP_MODES</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('on',</span> <span class="pre">'flag',</span> <span class="pre">'off')</span></span><a class="headerlink" href="#hatchway.policy.MCP_MODES" title="Link to this definition">#</a></dt>
+<dd><p>How a class that is not <code class="docutils literal notranslate"><span class="pre">read</span></code> may be reached over MCP (<code class="docutils literal notranslate"><span class="pre">[classes.NAME]</span> <span class="pre">mcp</span> <span class="pre">=</span> <span class="pre">...</span></code>):
+<code class="docutils literal notranslate"><span class="pre">flag</span></code> (the default: only while the file <code class="docutils literal notranslate"><span class="pre">allow-mcp-NAME</span></code> exists in the config folder),
+<code class="docutils literal notranslate"><span class="pre">on</span></code> (the profile says the class is safe without anyone present: reversible, audited),
+<code class="docutils literal notranslate"><span class="pre">off</span></code> (never over MCP). Strictest last.</p>
 </dd></dl>
 
 <dl class="py class">
@@ -660,6 +678,7 @@ The patterns are the profile’s data, so a profile adds a check without code.</
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.Decision"><code class="docutils literal notranslate"><span class="pre">Decision</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.MCP_MODES"><code class="docutils literal notranslate"><span class="pre">MCP_MODES</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.Profile"><code class="docutils literal notranslate"><span class="pre">Profile</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.Profile.rule_for"><code class="docutils literal notranslate"><span class="pre">Profile.rule_for()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.Profile.serve"><code class="docutils literal notranslate"><span class="pre">Profile.serve</span></code></a></li>

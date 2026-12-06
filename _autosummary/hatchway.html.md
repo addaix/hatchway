@@ -95,7 +95,7 @@ an argument must fullmatch every one too
 * **Type:**
   narrowings of `positional_pattern` (`[[narrow]]`)
 
-### *class* hatchway.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), snapshot_to='', config_dir=config_dir(), data_dir=data_dir())
+### *class* hatchway.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), snapshot_to='', mcp_default='on', config_dir=config_dir(), data_dir=data_dir())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -107,6 +107,11 @@ File-rule roots: `out` (the snapshot) always, plus the configured ones.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+#### mcp_default *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)* *= 'on'*
+
+how a class that does not say `mcp` is reached over MCP (`config.toml` `[mcp] default`):
+`on` (the long-standing behaviour) or `flag` (needs `allow-mcp-NAME`)
 
 ### hatchway.authorize(public_key, , agent, profile=None, from_='100.64.0.0/10,fd7a:115c:a1e0::/48', authorized_keys='~/.ssh/authorized_keys', replace=False, dry_run=False, settings=None)
 

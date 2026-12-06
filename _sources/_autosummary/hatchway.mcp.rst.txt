@@ -13,6 +13,8 @@ hatchway.mcp
       REFUSED
       BUSY
       GATE_TIMEOUT_S
+      VIA_ENV
+      CLIENT_ENV
       DFLT_FAN_OUT_DEADLINE
       DFLT_FAN_OUT_TTL
       LATE
@@ -22,8 +24,10 @@ hatchway.mcp
    .. autosummary::
    
       annotations_of
+      client_label
       fan_out
       local_runner
+      mcp_refusal
       mk_server
       mk_tool
       mk_tools

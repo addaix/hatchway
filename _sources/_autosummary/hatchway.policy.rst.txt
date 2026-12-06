@@ -4,6 +4,12 @@ hatchway.policy
 .. automodule:: hatchway.policy
 
    
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      MCP_MODES
+   
    .. rubric:: Functions
 
    .. autosummary::

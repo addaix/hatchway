@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=c3e19674"></script>
+    <script src="../../_static/documentation_options.js?v=6799126d"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.58" />
+  <meta name="docsearch:version" content="0.0.59" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -939,6 +939,16 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="n">proc</span><span class="o">.</span><span class="n">returncode</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_printable</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">160</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``text`` cut to ``limit`` characters, with anything unprintable dropped: a client's</span>
+<span class="sd">    own words in a log line, which must not forge another line or hide in it.</span>
+
+<span class="sd">    &gt;&gt;&gt; _printable("id=a" + chr(10) + "ua=b" + chr(27) + "[2J")</span>
+<span class="sd">    'id=aua=b[2J'</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">text</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">isprintable</span><span class="p">())[:</span><span class="n">limit</span><span class="p">]</span>
+
+
 <div class="viewcode-block" id="gate">
 <a class="viewcode-back" href="../../_autosummary/hatchway.html#hatchway.gate">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">gate</span><span class="p">(</span>
@@ -961,6 +971,10 @@ window.runMermaid = runMermaid;</script>
         <span class="s2">"from"</span><span class="p">:</span> <span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"SSH_CLIENT"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"local"</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">" "</span><span class="p">)[</span><span class="mi">0</span><span class="p">],</span>
         <span class="s2">"request"</span><span class="p">:</span> <span class="n">request</span><span class="p">[:</span><span class="mi">500</span><span class="p">],</span>
     <span class="p">}</span>
+    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"HATCHWAY_VIA"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"mcp"</span><span class="p">:</span>  <span class="c1"># set by hatchway.mcp.local_runner</span>
+        <span class="n">record</span><span class="p">[</span><span class="s2">"via"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"mcp"</span>
+        <span class="k">if</span> <span class="n">client</span> <span class="o">:=</span> <span class="n">_printable</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"HATCHWAY_CLIENT"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)):</span>
+            <span class="n">record</span><span class="p">[</span><span class="s2">"client"</span><span class="p">]</span> <span class="o">=</span> <span class="n">client</span>
     <span class="k">if</span> <span class="n">request</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">in</span> <span class="n">HELP_WORDS</span><span class="p">:</span>
         <span class="n">sys</span><span class="o">.</span><span class="n">stdout</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">describe</span><span class="p">(</span><span class="n">profile</span><span class="p">))</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
         <span class="n">log_call</span><span class="p">({</span><span class="o">**</span><span class="n">record</span><span class="p">,</span> <span class="s2">"decision"</span><span class="p">:</span> <span class="s2">"help"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">:</span> <span class="mi">0</span><span class="p">},</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>

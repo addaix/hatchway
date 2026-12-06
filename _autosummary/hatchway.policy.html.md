@@ -21,6 +21,11 @@ files exist, which directories dispatch may use), so it is tested without a shel
 False
 ```
 
+### Module Attributes
+
+| [`MCP_MODES`](#hatchway.policy.MCP_MODES)   | How a class that is not `read` may be reached over MCP (`[classes.NAME] mcp = ...`): `flag` (the default: only while the file `allow-mcp-NAME` exists in the config folder), `on` (the profile says the class is safe without anyone present: reversible, audited), `off` (never over MCP).   |
+|--------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+
 ### Functions
 
 | [`decide`](#hatchway.policy.decide)(request, profile, \*[, flags_present, ...])   | Decide what to do with `request` (the agent's command line, as SSH hands it).       |
@@ -41,6 +46,13 @@ False
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 What the gate does with a request: run `argv`, print `path`, or refuse.
+
+### hatchway.policy.MCP_MODES *= ('on', 'flag', 'off')*
+
+How a class that is not `read` may be reached over MCP (`[classes.NAME] mcp = ...`):
+`flag` (the default: only while the file `allow-mcp-NAME` exists in the config folder),
+`on` (the profile says the class is safe without anyone present: reversible, audited),
+`off` (never over MCP). Strictest last.
 
 ### *class* hatchway.policy.Profile(rules, classes=dict(), name='', snapshot=(), instructions='', serve=(), warnings=())
 

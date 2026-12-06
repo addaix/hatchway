@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=c3e19674"></script>
+    <script src="../../_static/documentation_options.js?v=6799126d"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.58" />
+  <meta name="docsearch:version" content="0.0.59" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -744,6 +744,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">inspect</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">keyword</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">shlex</span>
@@ -751,6 +752,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Sequence</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextvars</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContextVar</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span>
 
@@ -767,6 +769,88 @@ window.runMermaid = runMermaid;</script>
 <span class="c1">#: How long a client waits for the gate: a queued call's wait (``busy_wait``), the command's own</span>
 <span class="c1">#: timeout, and a margin. The gate queues a concurrent call, so one retry is plenty.</span>
 <span class="n">GATE_TIMEOUT_S</span> <span class="o">=</span> <span class="n">DFLT_BUSY_WAIT</span> <span class="o">+</span> <span class="n">DFLT_TIMEOUT</span> <span class="o">+</span> <span class="mi">30</span>
+
+
+<span class="n">_log</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
+<span class="c1">#: What the gate's log line learns about a call that came over MCP: set by</span>
+<span class="c1">#: :func:`local_runner` (a request over SSH carries neither: its environment is sshd's).</span>
+<span class="n">VIA_ENV</span><span class="p">,</span> <span class="n">CLIENT_ENV</span> <span class="o">=</span> <span class="s2">"HATCHWAY_VIA"</span><span class="p">,</span> <span class="s2">"HATCHWAY_CLIENT"</span>
+<span class="c1">#: The client of the call being made, for the runner (the runner's signature is only the request).</span>
+<span class="n">_CLIENT</span><span class="p">:</span> <span class="n">ContextVar</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">ContextVar</span><span class="p">(</span><span class="s2">"hatchway_mcp_client"</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">""</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="client_label">
+<a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.client_label">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">client_label</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Who the MCP client is, for the log: its authenticated OAuth client id when the</span>
+<span class="sd">    server has one (``auth=``), else what it *claims* (its request's client id) and its user</span>
+<span class="sd">    agent, as ``claimed:`` and ``ua:`` so a reader knows which is which. Unprintable</span>
+<span class="sd">    characters are dropped here (the label travels in an environment variable).</span>
+
+<span class="sd">    Best effort: outside a served request (or with a FastMCP that has no such context)</span>
+<span class="sd">    it is ``""``. The label is data the client supplied, logged to tell a chat from an</span>
+<span class="sd">    autonomous client when it identifies itself; the gate never decides by it.</span>
+<span class="sd">    """</span>
+    <span class="n">parts</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">fastmcp.server.dependencies</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+            <span class="n">get_access_token</span><span class="p">,</span>
+            <span class="n">get_context</span><span class="p">,</span>
+            <span class="n">get_http_headers</span><span class="p">,</span>
+        <span class="p">)</span>
+
+        <span class="n">token</span> <span class="o">=</span> <span class="n">get_access_token</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">token</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">token</span><span class="p">,</span> <span class="s2">"client_id"</span><span class="p">,</span> <span class="kc">None</span><span class="p">):</span>
+            <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"auth=</span><span class="si">{</span><span class="n">token</span><span class="o">.</span><span class="n">client_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">claimed</span> <span class="o">:=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">get_context</span><span class="p">(),</span> <span class="s2">"client_id"</span><span class="p">,</span> <span class="kc">None</span><span class="p">):</span>
+            <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"claimed=</span><span class="si">{</span><span class="n">claimed</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">agent</span> <span class="o">:=</span> <span class="n">get_http_headers</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"user-agent"</span><span class="p">):</span>
+            <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"ua=</span><span class="si">{</span><span class="n">agent</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - no request context, or no fastmcp: nothing to say</span>
+        <span class="n">_log</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">"no MCP client context"</span><span class="p">,</span> <span class="n">exc_info</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">return</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">isprintable</span><span class="p">())[:</span><span class="mi">160</span><span class="p">]</span></div>
+
+
+
+<div class="viewcode-block" id="mcp_refusal">
+<a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.mcp_refusal">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">mcp_refusal</span><span class="p">(</span>
+    <span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">flags_present</span><span class="p">,</span> <span class="n">default</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"on"</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Why ``rule`` may not be called over MCP now, or ``None`` when it may.</span>
+
+<span class="sd">    A connector call can come from an autonomous client (a proactive agent app, a scheduled</span>
+<span class="sd">    task) with nobody watching, so a class that is not ``read`` is reachable over MCP only</span>
+<span class="sd">    as its ``[classes.NAME] mcp`` says (``default``, the machine's ``[mcp] default``, when it</span>
+<span class="sd">    says nothing; ``on`` until an operator sets ``flag``): ``flag`` while the file</span>
+<span class="sd">    ``allow-mcp-NAME`` exists in the config folder, ``on`` always, ``off`` never. This is</span>
+<span class="sd">    on top of the gate's own ``requires_flag``, and it is read at each call, so removing</span>
+<span class="sd">    the file switches the class off without restarting the server. A flag file is a</span>
+<span class="sd">    standing switch an operator sets, not a confirmation of each call.</span>
+
+<span class="sd">    &gt;&gt;&gt; from hatchway.policy import Profile</span>
+<span class="sd">    &gt;&gt;&gt; p = Profile.from_dict({"rule": [{"match": ["x"], "argv": ["x"], "class": "w"}]})</span>
+<span class="sd">    &gt;&gt;&gt; mcp_refusal(p.rules[0], p, flags_present=frozenset())</span>
+<span class="sd">    &gt;&gt;&gt; mcp_refusal(p.rules[0], p, flags_present=frozenset(), default="flag")[:25]</span>
+<span class="sd">    "class 'w' is not served o"</span>
+<span class="sd">    &gt;&gt;&gt; mcp_refusal(p.rules[0], p, flags_present=frozenset({"allow-mcp-w"}), default="flag")</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">klass</span> <span class="o">==</span> <span class="s2">"read"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">mode</span> <span class="o">=</span> <span class="n">profile</span><span class="o">.</span><span class="n">classes</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"mcp"</span><span class="p">,</span> <span class="n">default</span><span class="p">)</span>
+    <span class="n">flag</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"allow-mcp-</span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">if</span> <span class="n">mode</span> <span class="o">==</span> <span class="s2">"on"</span> <span class="ow">or</span> <span class="p">(</span><span class="n">mode</span> <span class="o">==</span> <span class="s2">"flag"</span> <span class="ow">and</span> <span class="n">flag</span> <span class="ow">in</span> <span class="n">flags_present</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">how</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="s2">"its profile says never (mcp = off)"</span>
+        <span class="k">if</span> <span class="n">mode</span> <span class="o">==</span> <span class="s2">"off"</span>
+        <span class="k">else</span> <span class="sa">f</span><span class="s2">"it is off until the flag file </span><span class="si">{</span><span class="n">flag</span><span class="si">!r}</span><span class="s2"> exists in the config folder"</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"class </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="si">!r}</span><span class="s2"> is not served over MCP: a connector call may come from an "</span>
+        <span class="sa">f</span><span class="s2">"autonomous client, so </span><span class="si">{</span><span class="n">how</span><span class="si">}</span><span class="s2">"</span>
+    <span class="p">)</span></div>
+
 
 
 <div class="viewcode-block" id="Result">
@@ -822,7 +906,13 @@ window.runMermaid = runMermaid;</script>
         <span class="n">argv</span> <span class="o">+=</span> <span class="p">[</span><span class="s2">"--profile"</span><span class="p">,</span> <span class="n">profile</span><span class="p">]</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Result</span><span class="p">:</span>
-        <span class="n">env</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">,</span> <span class="s2">"SSH_ORIGINAL_COMMAND"</span><span class="p">:</span> <span class="n">request</span><span class="p">}</span>
+        <span class="n">env</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="o">**</span><span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">k</span> <span class="o">!=</span> <span class="n">CLIENT_ENV</span><span class="p">},</span>
+            <span class="s2">"SSH_ORIGINAL_COMMAND"</span><span class="p">:</span> <span class="n">request</span><span class="p">,</span>
+            <span class="n">VIA_ENV</span><span class="p">:</span> <span class="s2">"mcp"</span><span class="p">,</span>
+        <span class="p">}</span>
+        <span class="k">if</span> <span class="n">client</span> <span class="o">:=</span> <span class="n">_CLIENT</span><span class="o">.</span><span class="n">get</span><span class="p">():</span>
+            <span class="n">env</span><span class="p">[</span><span class="n">CLIENT_ENV</span><span class="p">]</span> <span class="o">=</span> <span class="n">client</span>
         <span class="k">return</span> <span class="n">_run_gate</span><span class="p">(</span><span class="n">argv</span><span class="p">,</span> <span class="n">env</span><span class="o">=</span><span class="n">env</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">timeout</span><span class="p">,</span> <span class="n">busy_retries</span><span class="o">=</span><span class="n">busy_retries</span><span class="p">)</span>
 
     <span class="k">return</span> <span class="n">run</span></div>
@@ -1119,12 +1209,20 @@ window.runMermaid = runMermaid;</script>
 <div class="viewcode-block" id="mk_tool">
 <a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.mk_tool">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">mk_tool</span><span class="p">(</span>
-    <span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">runner</span><span class="p">:</span> <span class="n">Runner</span><span class="p">,</span> <span class="n">max_chars</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_MAX_CHARS</span><span class="p">,</span> <span class="n">tz</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">runner</span><span class="p">:</span> <span class="n">Runner</span><span class="p">,</span>
+    <span class="n">max_chars</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_MAX_CHARS</span><span class="p">,</span>
+    <span class="n">tz</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">refuse</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Rule</span><span class="p">],</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""One callable for ``rule``, with a real signature, so any MCP host can type it.</span>
 
 <span class="sd">    ``tz`` (an IANA name): UTC-marked times in its answers are shown in that zone, named</span>
 <span class="sd">    (:func:`hatchway.clock.localize`), so a reader does not compare UTC with their clock.</span>
+
+<span class="sd">    ``refuse(rule)`` is asked at every call: a reason (the tool answers ``refused: ...``,</span>
+<span class="sd">    nothing runs) or ``None``. :func:`mk_tools` fills it with :func:`mcp_refusal`.</span>
 <span class="sd">    """</span>
     <span class="n">flags</span> <span class="o">=</span> <span class="p">{</span><span class="n">_param_name</span><span class="p">(</span><span class="n">f</span><span class="p">):</span> <span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">_bool_flags</span><span class="p">(</span><span class="n">rule</span><span class="p">)}</span>
     <span class="n">value_flags</span> <span class="o">=</span> <span class="p">{}</span>
@@ -1165,6 +1263,8 @@ window.runMermaid = runMermaid;</script>
         <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">tool</span><span class="p">(</span><span class="o">**</span><span class="n">kw</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">refuse</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="n">why</span> <span class="o">:=</span> <span class="n">refuse</span><span class="p">(</span><span class="n">rule</span><span class="p">)):</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s2">"refused: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">"</span>
         <span class="n">words</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">)</span>
         <span class="n">words</span> <span class="o">+=</span> <span class="p">[</span><span class="n">flag</span> <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">flag</span> <span class="ow">in</span> <span class="n">flags</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">kw</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">p</span><span class="p">)]</span>
         <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">flag</span> <span class="ow">in</span> <span class="n">value_flags</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
@@ -1173,7 +1273,11 @@ window.runMermaid = runMermaid;</script>
         <span class="n">names</span> <span class="o">=</span> <span class="n">kw</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">positional</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">names</span><span class="p">:</span>
             <span class="n">words</span> <span class="o">+=</span> <span class="nb">list</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="k">if</span> <span class="n">many</span> <span class="k">else</span> <span class="p">[</span><span class="n">names</span><span class="p">]</span>
-        <span class="n">result</span> <span class="o">=</span> <span class="n">runner</span><span class="p">(</span><span class="n">shlex</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">words</span><span class="p">))</span>
+        <span class="n">token</span> <span class="o">=</span> <span class="n">_CLIENT</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">client_label</span><span class="p">())</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">result</span> <span class="o">=</span> <span class="n">runner</span><span class="p">(</span><span class="n">shlex</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">words</span><span class="p">))</span>
+        <span class="k">finally</span><span class="p">:</span>
+            <span class="n">_CLIENT</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">token</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">reply</span> <span class="ow">and</span> <span class="n">result</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
             <span class="n">result</span> <span class="o">=</span> <span class="n">Result</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">rule</span><span class="o">.</span><span class="n">reply</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">out</span><span class="o">=</span><span class="n">result</span><span class="o">.</span><span class="n">out</span><span class="o">.</span><span class="n">strip</span><span class="p">()),</span> <span class="n">result</span><span class="o">.</span><span class="n">err</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">tz</span><span class="p">:</span>
@@ -1209,6 +1313,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">classes</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">max_chars</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_MAX_CHARS</span><span class="p">,</span>
     <span class="n">tz</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">flags_present</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">default_mode</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Callable</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""The tools for every rule of ``profile`` in one of ``classes``, in profile order.</span>
 
@@ -1216,9 +1322,23 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    A class left out is not offered at all; one offered is still decided by the gate,</span>
 <span class="sd">    so a gated class whose flag is absent answers "refused" rather than running.</span>
+
+<span class="sd">    A class that is not ``read`` is also refused here when its profile table says</span>
+<span class="sd">    ``mcp = "flag"`` (or the machine's ``[mcp] default`` does) and no file ``allow-mcp-NAME``</span>
+<span class="sd">    exists (:func:`mcp_refusal`). ``flags_present`` (``() -&gt; set of flag file names``, called</span>
+<span class="sd">    per call) and ``default_mode`` default to this machine's settings. :func:`mk_tool` alone</span>
+<span class="sd">    is the unguarded primitive: build tools with this function.</span>
 <span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">flags_present</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">default_mode</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">settings</span> <span class="o">=</span> <span class="n">load_settings</span><span class="p">()</span>
+        <span class="n">flags_present</span> <span class="o">=</span> <span class="n">flags_present</span> <span class="ow">or</span> <span class="n">settings</span><span class="o">.</span><span class="n">flags_present</span>
+        <span class="n">default_mode</span> <span class="o">=</span> <span class="n">default_mode</span> <span class="ow">or</span> <span class="n">settings</span><span class="o">.</span><span class="n">mcp_default</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">refuse</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">mcp_refusal</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="n">flags_present</span><span class="p">(),</span> <span class="n">default</span><span class="o">=</span><span class="n">default_mode</span><span class="p">)</span>
+
     <span class="n">tools</span> <span class="o">=</span> <span class="p">[</span>
-        <span class="n">mk_tool</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">runner</span><span class="o">=</span><span class="n">runner</span><span class="p">,</span> <span class="n">max_chars</span><span class="o">=</span><span class="n">max_chars</span><span class="p">,</span> <span class="n">tz</span><span class="o">=</span><span class="n">tz</span><span class="p">)</span>
+        <span class="n">mk_tool</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">runner</span><span class="o">=</span><span class="n">runner</span><span class="p">,</span> <span class="n">max_chars</span><span class="o">=</span><span class="n">max_chars</span><span class="p">,</span> <span class="n">tz</span><span class="o">=</span><span class="n">tz</span><span class="p">,</span> <span class="n">refuse</span><span class="o">=</span><span class="n">refuse</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">_served</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">classes</span><span class="p">)</span>
     <span class="p">]</span>
     <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">t</span><span class="o">.</span><span class="vm">__name__</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">tools</span><span class="p">]</span>
@@ -1279,7 +1399,13 @@ window.runMermaid = runMermaid;</script>
 
         <span class="n">zone</span><span class="p">(</span><span class="n">timezone</span><span class="p">)</span>  <span class="c1"># an unknown name fails at start, not on the first answer</span>
     <span class="n">tools</span> <span class="o">=</span> <span class="n">mk_tools</span><span class="p">(</span>
-        <span class="n">profile</span><span class="p">,</span> <span class="n">runner</span><span class="o">=</span><span class="n">runner</span><span class="p">,</span> <span class="n">classes</span><span class="o">=</span><span class="n">classes</span><span class="p">,</span> <span class="n">max_chars</span><span class="o">=</span><span class="n">max_chars</span><span class="p">,</span> <span class="n">tz</span><span class="o">=</span><span class="n">timezone</span> <span class="ow">or</span> <span class="kc">None</span>
+        <span class="n">profile</span><span class="p">,</span>
+        <span class="n">runner</span><span class="o">=</span><span class="n">runner</span><span class="p">,</span>
+        <span class="n">classes</span><span class="o">=</span><span class="n">classes</span><span class="p">,</span>
+        <span class="n">max_chars</span><span class="o">=</span><span class="n">max_chars</span><span class="p">,</span>
+        <span class="n">tz</span><span class="o">=</span><span class="n">timezone</span> <span class="ow">or</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">flags_present</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">flags_present</span><span class="p">,</span>
+        <span class="n">default_mode</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">mcp_default</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="k">if</span> <span class="n">tag</span><span class="p">:</span>
         <span class="n">instructions</span><span class="p">,</span> <span class="n">tools</span> <span class="o">=</span> <span class="n">tagged</span><span class="p">(</span><span class="n">tag</span><span class="p">,</span> <span class="n">instructions</span><span class="p">,</span> <span class="n">tools</span><span class="p">)</span>

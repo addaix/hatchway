@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=c3e19674"></script>
+    <script src="../_static/documentation_options.js?v=6799126d"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.58" />
+  <meta name="docsearch:version" content="0.0.59" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -440,6 +440,12 @@ holding any of their credentials. Building the server needs <code class="docutil
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.GATE_TIMEOUT_S" title="hatchway.mcp.GATE_TIMEOUT_S"><code class="xref py py-obj docutils literal notranslate"><span class="pre">GATE_TIMEOUT_S</span></code></a></p></td>
 <td><p>a queued call's wait (<code class="docutils literal notranslate"><span class="pre">busy_wait</span></code>), the command's own timeout, and a margin.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.VIA_ENV" title="hatchway.mcp.VIA_ENV"><code class="xref py py-obj docutils literal notranslate"><span class="pre">VIA_ENV</span></code></a></p></td>
+<td><p>set by <a class="reference internal" href="#hatchway.mcp.local_runner" title="hatchway.mcp.local_runner"><code class="xref py py-func docutils literal notranslate"><span class="pre">local_runner()</span></code></a> (a request over SSH carries neither: its environment is sshd's).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.CLIENT_ENV" title="hatchway.mcp.CLIENT_ENV"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CLIENT_ENV</span></code></a></p></td>
+<td><p>set by <a class="reference internal" href="#hatchway.mcp.local_runner" title="hatchway.mcp.local_runner"><code class="xref py py-func docutils literal notranslate"><span class="pre">local_runner()</span></code></a> (a request over SSH carries neither: its environment is sshd's).</p></td>
+</tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.DFLT_FAN_OUT_DEADLINE" title="hatchway.mcp.DFLT_FAN_OUT_DEADLINE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_FAN_OUT_DEADLINE</span></code></a></p></td>
 <td><p>how long one machine of a <a class="reference internal" href="#hatchway.mcp.fan_out" title="hatchway.mcp.fan_out"><code class="xref py py-func docutils literal notranslate"><span class="pre">fan_out()</span></code></a> may take before it is named as not answering</p></td>
 </tr>
@@ -458,16 +464,22 @@ holding any of their credentials. Building the server needs <code class="docutil
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.annotations_of" title="hatchway.mcp.annotations_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">annotations_of</span></code></a>(tool, profile)</p></td>
 <td><p>The MCP annotations a client sees for <code class="docutils literal notranslate"><span class="pre">tool</span></code>: <code class="docutils literal notranslate"><span class="pre">readOnlyHint</span></code> for a rule of class <code class="docutils literal notranslate"><span class="pre">read</span></code>, and for any other class <code class="docutils literal notranslate"><span class="pre">destructiveHint</span></code> from that class's <code class="docutils literal notranslate"><span class="pre">destructive</span></code> key (default true, as MCP assumes for a tool that is not read-only).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.fan_out" title="hatchway.mcp.fan_out"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fan_out</span></code></a>(runners, *[, label, is_down, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.client_label" title="hatchway.mcp.client_label"><code class="xref py py-obj docutils literal notranslate"><span class="pre">client_label</span></code></a>()</p></td>
+<td><p>Who the MCP client is, for the log: its authenticated OAuth client id when the server has one (<code class="docutils literal notranslate"><span class="pre">auth=</span></code>), else what it <em>claims</em> (its request's client id) and its user agent, as <code class="docutils literal notranslate"><span class="pre">claimed:</span></code> and <code class="docutils literal notranslate"><span class="pre">ua:</span></code> so a reader knows which is which.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.fan_out" title="hatchway.mcp.fan_out"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fan_out</span></code></a>(runners, *[, label, is_down, ...])</p></td>
 <td><p>Ask every runner at once and merge their answers, each part labelled with its name.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.local_runner" title="hatchway.mcp.local_runner"><code class="xref py py-obj docutils literal notranslate"><span class="pre">local_runner</span></code></a>(*[, agent, profile, timeout, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.local_runner" title="hatchway.mcp.local_runner"><code class="xref py py-obj docutils literal notranslate"><span class="pre">local_runner</span></code></a>(*[, agent, profile, timeout, ...])</p></td>
 <td><p>Run each request through <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">gate</span></code> on this machine, as this user.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.mcp_refusal" title="hatchway.mcp.mcp_refusal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mcp_refusal</span></code></a>(rule, profile, *, flags_present)</p></td>
+<td><p>Why <code class="docutils literal notranslate"><span class="pre">rule</span></code> may not be called over MCP now, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when it may.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.mk_server" title="hatchway.mcp.mk_server"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mk_server</span></code></a>([profile, runner, settings, ...])</p></td>
 <td><p>A <code class="docutils literal notranslate"><span class="pre">FastMCP</span></code> server over <code class="docutils literal notranslate"><span class="pre">profile</span></code>'s rules.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.mk_tool" title="hatchway.mcp.mk_tool"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mk_tool</span></code></a>(rule, *, runner[, max_chars, tz])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.mk_tool" title="hatchway.mcp.mk_tool"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mk_tool</span></code></a>(rule, *, runner[, max_chars, tz, refuse])</p></td>
 <td><p>One callable for <code class="docutils literal notranslate"><span class="pre">rule</span></code>, with a real signature, so any MCP host can type it.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.mk_tools" title="hatchway.mcp.mk_tools"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mk_tools</span></code></a>(profile, *, runner[, classes, ...])</p></td>
@@ -510,6 +522,18 @@ holding any of their credentials. Building the server needs <code class="docutil
 <dt class="sig sig-object py" id="hatchway.mcp.BUSY">
 <span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">BUSY</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">75</span></span><a class="headerlink" href="#hatchway.mcp.BUSY" title="Link to this definition">#</a></dt>
 <dd><p>the gate’s exit statuses a runner may see</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.mcp.CLIENT_ENV">
+<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">CLIENT_ENV</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'HATCHWAY_CLIENT'</span></span><a class="headerlink" href="#hatchway.mcp.CLIENT_ENV" title="Link to this definition">#</a></dt>
+<dd><p>set by
+<a class="reference internal" href="#hatchway.mcp.local_runner" title="hatchway.mcp.local_runner"><code class="xref py py-func docutils literal notranslate"><span class="pre">local_runner()</span></code></a> (a request over SSH carries neither: its environment is sshd’s).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>What the gate’s log line learns about a call that came over MCP</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py data">
@@ -574,6 +598,18 @@ timeout, and a margin. The gate queues a concurrent call, so one retry is plenty
 </dl>
 </dd></dl>
 
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.mcp.VIA_ENV">
+<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">VIA_ENV</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'HATCHWAY_VIA'</span></span><a class="headerlink" href="#hatchway.mcp.VIA_ENV" title="Link to this definition">#</a></dt>
+<dd><p>set by
+<a class="reference internal" href="#hatchway.mcp.local_runner" title="hatchway.mcp.local_runner"><code class="xref py py-func docutils literal notranslate"><span class="pre">local_runner()</span></code></a> (a request over SSH carries neither: its environment is sshd’s).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>What the gate’s log line learns about a call that came over MCP</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="hatchway.mcp.annotations_of">
 <span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">annotations_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tool</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">profile</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/mcp.html#annotations_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.mcp.annotations_of" title="Link to this definition">#</a></dt>
@@ -586,6 +622,23 @@ says <code class="docutils literal notranslate"><span class="pre">destructive</s
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.mcp.client_label">
+<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">client_label</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/mcp.html#client_label"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.mcp.client_label" title="Link to this definition">#</a></dt>
+<dd><p>Who the MCP client is, for the log: its authenticated OAuth client id when the
+server has one (<code class="docutils literal notranslate"><span class="pre">auth=</span></code>), else what it <em>claims</em> (its request’s client id) and its user
+agent, as <code class="docutils literal notranslate"><span class="pre">claimed:</span></code> and <code class="docutils literal notranslate"><span class="pre">ua:</span></code> so a reader knows which is which. Unprintable
+characters are dropped here (the label travels in an environment variable).</p>
+<p>Best effort: outside a served request (or with a FastMCP that has no such context)
+it is <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>. The label is data the client supplied, logged to tell a chat from an
+autonomous client when it identifies itself; the gate never decides by it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -634,6 +687,33 @@ exactly as they do behind sshd.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="hatchway.mcp.mcp_refusal">
+<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">mcp_refusal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rule</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">profile</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">flags_present</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'on'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/mcp.html#mcp_refusal"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.mcp.mcp_refusal" title="Link to this definition">#</a></dt>
+<dd><p>Why <code class="docutils literal notranslate"><span class="pre">rule</span></code> may not be called over MCP now, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when it may.</p>
+<p>A connector call can come from an autonomous client (a proactive agent app, a scheduled
+task) with nobody watching, so a class that is not <code class="docutils literal notranslate"><span class="pre">read</span></code> is reachable over MCP only
+as its <code class="docutils literal notranslate"><span class="pre">[classes.NAME]</span> <span class="pre">mcp</span></code> says (<code class="docutils literal notranslate"><span class="pre">default</span></code>, the machine’s <code class="docutils literal notranslate"><span class="pre">[mcp]</span> <span class="pre">default</span></code>, when it
+says nothing; <code class="docutils literal notranslate"><span class="pre">on</span></code> until an operator sets <code class="docutils literal notranslate"><span class="pre">flag</span></code>): <code class="docutils literal notranslate"><span class="pre">flag</span></code> while the file
+<code class="docutils literal notranslate"><span class="pre">allow-mcp-NAME</span></code> exists in the config folder, <code class="docutils literal notranslate"><span class="pre">on</span></code> always, <code class="docutils literal notranslate"><span class="pre">off</span></code> never. This is
+on top of the gate’s own <code class="docutils literal notranslate"><span class="pre">requires_flag</span></code>, and it is read at each call, so removing
+the file switches the class off without restarting the server. A flag file is a
+standing switch an operator sets, not a confirmation of each call.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">Profile</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">p</span> <span class="o">=</span> <span class="n">Profile</span><span class="o">.</span><span class="n">from_dict</span><span class="p">({</span><span class="s2">"rule"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"match"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"x"</span><span class="p">],</span> <span class="s2">"argv"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"x"</span><span class="p">],</span> <span class="s2">"class"</span><span class="p">:</span> <span class="s2">"w"</span><span class="p">}]})</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">mcp_refusal</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">rules</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">p</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">())</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">mcp_refusal</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">rules</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">p</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">(),</span> <span class="n">default</span><span class="o">=</span><span class="s2">"flag"</span><span class="p">)[:</span><span class="mi">25</span><span class="p">]</span>
+<span class="go">"class 'w' is not served o"</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">mcp_refusal</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">rules</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">p</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">({</span><span class="s2">"allow-mcp-w"</span><span class="p">}),</span> <span class="n">default</span><span class="o">=</span><span class="s2">"flag"</span><span class="p">)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> | <span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="hatchway.mcp.mk_server">
 <span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">mk_server</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">profile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">runner</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">settings</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">classes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_chars</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">instructions</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tag</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timezone</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">server_kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/mcp.html#mk_server"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.mcp.mk_server" title="Link to this definition">#</a></dt>
 <dd><p>A <code class="docutils literal notranslate"><span class="pre">FastMCP</span></code> server over <code class="docutils literal notranslate"><span class="pre">profile</span></code>’s rules.</p>
@@ -652,10 +732,12 @@ search, which then finds all of these by one word.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="hatchway.mcp.mk_tool">
-<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">mk_tool</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rule</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">runner</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_chars</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tz</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/mcp.html#mk_tool"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.mcp.mk_tool" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">mk_tool</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rule</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">runner</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_chars</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tz</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">refuse</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/mcp.html#mk_tool"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.mcp.mk_tool" title="Link to this definition">#</a></dt>
 <dd><p>One callable for <code class="docutils literal notranslate"><span class="pre">rule</span></code>, with a real signature, so any MCP host can type it.</p>
 <p><code class="docutils literal notranslate"><span class="pre">tz</span></code> (an IANA name): UTC-marked times in its answers are shown in that zone, named
 (<a class="reference internal" href="hatchway.clock.html#hatchway.clock.localize" title="hatchway.clock.localize"><code class="xref py py-func docutils literal notranslate"><span class="pre">hatchway.clock.localize()</span></code></a>), so a reader does not compare UTC with their clock.</p>
+<p><code class="docutils literal notranslate"><span class="pre">refuse(rule)</span></code> is asked at every call: a reason (the tool answers <code class="docutils literal notranslate"><span class="pre">refused:</span> <span class="pre">...</span></code>,
+nothing runs) or <code class="docutils literal notranslate"><span class="pre">None</span></code>. <a class="reference internal" href="#hatchway.mcp.mk_tools" title="hatchway.mcp.mk_tools"><code class="xref py py-func docutils literal notranslate"><span class="pre">mk_tools()</span></code></a> fills it with <a class="reference internal" href="#hatchway.mcp.mcp_refusal" title="hatchway.mcp.mcp_refusal"><code class="xref py py-func docutils literal notranslate"><span class="pre">mcp_refusal()</span></code></a>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Callable</span></code></a></span></p>
@@ -665,11 +747,16 @@ search, which then finds all of these by one word.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="hatchway.mcp.mk_tools">
-<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">mk_tools</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">profile</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">runner</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">classes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_chars</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tz</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/mcp.html#mk_tools"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.mcp.mk_tools" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">mk_tools</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">profile</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">runner</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">classes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_chars</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tz</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">flags_present</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default_mode</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/mcp.html#mk_tools"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.mcp.mk_tools" title="Link to this definition">#</a></dt>
 <dd><p>The tools for every rule of <code class="docutils literal notranslate"><span class="pre">profile</span></code> in one of <code class="docutils literal notranslate"><span class="pre">classes</span></code>, in profile order.</p>
 <p><code class="docutils literal notranslate"><span class="pre">classes</span></code> left out: the profile’s own <code class="docutils literal notranslate"><span class="pre">serve</span></code> classes, else reading only.</p>
 <p>A class left out is not offered at all; one offered is still decided by the gate,
 so a gated class whose flag is absent answers “refused” rather than running.</p>
+<p>A class that is not <code class="docutils literal notranslate"><span class="pre">read</span></code> is also refused here when its profile table says
+<code class="docutils literal notranslate"><span class="pre">mcp</span> <span class="pre">=</span> <span class="pre">&quot;flag&quot;</span></code> (or the machine’s <code class="docutils literal notranslate"><span class="pre">[mcp]</span> <span class="pre">default</span></code> does) and no file <code class="docutils literal notranslate"><span class="pre">allow-mcp-NAME</span></code>
+exists (<a class="reference internal" href="#hatchway.mcp.mcp_refusal" title="hatchway.mcp.mcp_refusal"><code class="xref py py-func docutils literal notranslate"><span class="pre">mcp_refusal()</span></code></a>). <code class="docutils literal notranslate"><span class="pre">flags_present</span></code> (<code class="docutils literal notranslate"><span class="pre">()</span> <span class="pre">-&gt;</span> <span class="pre">set</span> <span class="pre">of</span> <span class="pre">flag</span> <span class="pre">file</span> <span class="pre">names</span></code>, called
+per call) and <code class="docutils literal notranslate"><span class="pre">default_mode</span></code> default to this machine’s settings. <a class="reference internal" href="#hatchway.mcp.mk_tool" title="hatchway.mcp.mk_tool"><code class="xref py py-func docutils literal notranslate"><span class="pre">mk_tool()</span></code></a> alone
+is the unguarded primitive: build tools with this function.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Callable</span></code></a>]</span></p>
@@ -834,6 +921,7 @@ remote command that happened to exit 255.</p>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.BUSY"><code class="docutils literal notranslate"><span class="pre">BUSY</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.CLIENT_ENV"><code class="docutils literal notranslate"><span class="pre">CLIENT_ENV</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.DFLT_CLASSES"><code class="docutils literal notranslate"><span class="pre">DFLT_CLASSES</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.DFLT_FAN_OUT_DEADLINE"><code class="docutils literal notranslate"><span class="pre">DFLT_FAN_OUT_DEADLINE</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.DFLT_FAN_OUT_TTL"><code class="docutils literal notranslate"><span class="pre">DFLT_FAN_OUT_TTL</span></code></a></li>
@@ -842,9 +930,12 @@ remote command that happened to exit 255.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.LATE"><code class="docutils literal notranslate"><span class="pre">LATE</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.REFUSED"><code class="docutils literal notranslate"><span class="pre">REFUSED</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.Result"><code class="docutils literal notranslate"><span class="pre">Result</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.VIA_ENV"><code class="docutils literal notranslate"><span class="pre">VIA_ENV</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.annotations_of"><code class="docutils literal notranslate"><span class="pre">annotations_of()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.client_label"><code class="docutils literal notranslate"><span class="pre">client_label()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.fan_out"><code class="docutils literal notranslate"><span class="pre">fan_out()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.local_runner"><code class="docutils literal notranslate"><span class="pre">local_runner()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.mcp_refusal"><code class="docutils literal notranslate"><span class="pre">mcp_refusal()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.mk_server"><code class="docutils literal notranslate"><span class="pre">mk_server()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.mk_tool"><code class="docutils literal notranslate"><span class="pre">mk_tool()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.mk_tools"><code class="docutils literal notranslate"><span class="pre">mk_tools()</span></code></a></li>
