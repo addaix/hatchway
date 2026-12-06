@@ -365,9 +365,9 @@ def _refuse_renamed_gate(base: dict, d: dict) -> None:
     """
     base_classes = base.get("classes", {})
     for klass, table in d.get("classes", {}).items():
-        if not isinstance(table, dict) or "requires_flag" not in table:
+        if "requires_flag" not in table:
             continue
-        before = (base_classes.get(klass) or {}).get("requires_flag")
+        before = base_classes.get(klass, {}).get("requires_flag")
         if before and table["requires_flag"] != before:
             raise ValueError(
                 f"class {klass!r}: requires_flag = {table['requires_flag']!r} renames the gate "

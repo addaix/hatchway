@@ -251,6 +251,14 @@ def test_a_patch_cannot_drop_a_gate(tmp_path, settings):
         apply_patch(patch, expect_refused=["tool one delta"], settings=settings)
 
 
+def test_a_patch_cannot_rename_a_gate(tmp_path, settings):
+    target = settings.config_dir / "profiles" / "mine.toml"
+    target.write_text(BASE + '\n[classes.write]\nrequires_flag = "allow-write"\n')
+    patch = _write(tmp_path, "p.toml", '[classes.write]\nrequires_flag = "other"\n')
+    with pytest.raises(PatchError, match=r"'other'.*'allow-write'"):
+        apply_patch(patch, expect_refused=["tool one delta"], settings=settings)
+
+
 def test_a_change_nobody_checks_is_not_applied(tmp_path, settings):
     with pytest.raises(PatchError, match="at least one"):
         apply_patch(_write(tmp_path, "p.toml", WIDEN), apply=True, settings=settings)
