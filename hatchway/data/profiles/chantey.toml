@@ -12,6 +12,7 @@ name = "chantey"
 # Every step is undone by another (pause/resume, seek back); nothing is published, sent
 # or deleted, and no answer carries a link to the audio. So no flag, and no confirmation.
 destructive = false
+mcp = "on"           # reversible and local: safe for a client with nobody watching
 
 # --- listening: the owner's media player (chantey) --------------------------------------
 # chantey edits a desired player state on this machine; the owner's media player page

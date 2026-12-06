@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import inspect
 import keyword
+import logging
 import os
 import re
 import shlex
@@ -37,6 +38,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -53,6 +55,67 @@ REFUSED, BUSY = 126, 75
 #: How long a client waits for the gate: a queued call's wait (``busy_wait``), the command's own
 #: timeout, and a margin. The gate queues a concurrent call, so one retry is plenty.
 GATE_TIMEOUT_S = DFLT_BUSY_WAIT + DFLT_TIMEOUT + 30
+
+
+_log = logging.getLogger(__name__)
+#: What the gate's log line learns about a call that came over MCP: set by
+#: :func:`local_runner` (a request over SSH carries neither: its environment is sshd's).
+VIA_ENV, CLIENT_ENV = "HATCHWAY_VIA", "HATCHWAY_CLIENT"
+#: The client of the call being made, for the runner (the runner's signature is only the request).
+_CLIENT: ContextVar[str] = ContextVar("hatchway_mcp_client", default="")
+
+
+def client_label() -> str:
+    """Who the MCP client says it is, for the log: its id and user agent, never a credential.
+
+    Best effort: outside a served request (or with a FastMCP that has no such context)
+    it is ``""``. It is *data the client supplied*, logged to tell a chat from an
+    autonomous client when the client identifies itself; the gate never decides by it.
+    """
+    parts = []
+    try:
+        from fastmcp.server.dependencies import get_context, get_http_headers
+
+        if client_id := getattr(get_context(), "client_id", None):
+            parts.append(f"id={client_id}")
+        if agent := get_http_headers().get("user-agent"):
+            parts.append(f"ua={agent}")
+    except Exception:  # noqa: BLE001 - no request context, or no fastmcp: nothing to say
+        _log.debug("no MCP client context", exc_info=True)
+    return " ".join(parts)
+
+
+def mcp_refusal(rule: Rule, profile: Profile, *, flags_present) -> str | None:
+    """Why ``rule`` may not be called over MCP now, or ``None`` when it may.
+
+    A connector call can come from an autonomous client (a proactive agent app, a scheduled
+    task) with nobody watching, so a class that is not ``read`` is reachable over MCP only
+    as its ``[classes.NAME] mcp`` says: ``flag`` (the default) while the file
+    ``allow-mcp-NAME`` exists in the config folder, ``on`` always, ``off`` never. This is
+    on top of the gate's own ``requires_flag``, and it is read at each call, so removing
+    the file switches the class off without restarting the server.
+
+    >>> from hatchway.policy import Profile
+    >>> p = Profile.from_dict({"rule": [{"match": ["x"], "argv": ["x"], "class": "w"}]})
+    >>> mcp_refusal(p.rules[0], p, flags_present=frozenset())[:25]
+    "class 'w' is not served o"
+    >>> mcp_refusal(p.rules[0], p, flags_present=frozenset({"allow-mcp-w"}))
+    """
+    if rule.klass == "read":
+        return None
+    mode = profile.classes.get(rule.klass, {}).get("mcp", "flag")
+    flag = f"allow-mcp-{rule.klass}"
+    if mode == "on" or (mode == "flag" and flag in flags_present):
+        return None
+    how = (
+        "its profile says never (mcp = off)"
+        if mode == "off"
+        else f"it is off until the flag file {flag!r} exists in the config folder"
+    )
+    return (
+        f"class {rule.klass!r} is not served over MCP: a connector call may come from an "
+        f"autonomous client, so {how}"
+    )
 
 
 @dataclass(frozen=True)
@@ -103,7 +166,9 @@ def local_runner(
         argv += ["--profile", profile]
 
     def run(request: str) -> Result:
-        env = {**os.environ, "SSH_ORIGINAL_COMMAND": request}
+        env = {**os.environ, "SSH_ORIGINAL_COMMAND": request, VIA_ENV: "mcp"}
+        if client := _CLIENT.get():
+            env[CLIENT_ENV] = client
         return _run_gate(argv, env=env, timeout=timeout, busy_retries=busy_retries)
 
     return run
@@ -376,12 +441,20 @@ def _described(tp, text: str):
 
 
 def mk_tool(
-    rule: Rule, *, runner: Runner, max_chars: int = DFLT_MAX_CHARS, tz: str | None = None
+    rule: Rule,
+    *,
+    runner: Runner,
+    max_chars: int = DFLT_MAX_CHARS,
+    tz: str | None = None,
+    refuse: Callable[[Rule], str | None] | None = None,
 ) -> Callable:
     """One callable for ``rule``, with a real signature, so any MCP host can type it.
 
     ``tz`` (an IANA name): UTC-marked times in its answers are shown in that zone, named
     (:func:`hatchway.clock.localize`), so a reader does not compare UTC with their clock.
+
+    ``refuse(rule)`` is asked at every call: a reason (the tool answers ``refused: ...``,
+    nothing runs) or ``None``. :func:`mk_tools` fills it with :func:`mcp_refusal`.
     """
     flags = {_param_name(f): f for f in _bool_flags(rule)}
     value_flags = {}
@@ -422,6 +495,8 @@ def mk_tool(
         )
 
     def tool(**kw) -> str:
+        if refuse is not None and (why := refuse(rule)):
+            return f"refused: {why}"
         words = list(rule.match)
         words += [flag for p, flag in flags.items() if kw.get(p)]
         for p, flag in value_flags.items():
@@ -430,7 +505,11 @@ def mk_tool(
         names = kw.get(positional)
         if names:
             words += list(names) if many else [names]
-        result = runner(shlex.join(words))
+        token = _CLIENT.set(client_label())
+        try:
+            result = runner(shlex.join(words))
+        finally:
+            _CLIENT.reset(token)
         if rule.reply and result.status == 0:
             result = Result(0, rule.reply.format(out=result.out.strip()), result.err)
         if tz:
@@ -463,6 +542,7 @@ def mk_tools(
     classes: Iterable[str] | None = None,
     max_chars: int = DFLT_MAX_CHARS,
     tz: str | None = None,
+    flags_present: Callable[[], frozenset[str]] | None = None,
 ) -> list[Callable]:
     """The tools for every rule of ``profile`` in one of ``classes``, in profile order.
 
@@ -470,9 +550,19 @@ def mk_tools(
 
     A class left out is not offered at all; one offered is still decided by the gate,
     so a gated class whose flag is absent answers "refused" rather than running.
+
+    A class that is not ``read`` is also refused here unless the profile lets it be
+    reached over MCP (:func:`mcp_refusal`: a flag file ``allow-mcp-NAME`` by default).
+    ``flags_present`` (``() -> set of flag file names``, called per call) defaults to this
+    machine's config folder.
     """
+    flags_present = flags_present or (lambda: load_settings().flags_present())
+
+    def refuse(rule: Rule) -> str | None:
+        return mcp_refusal(rule, profile, flags_present=flags_present())
+
     tools = [
-        mk_tool(r, runner=runner, max_chars=max_chars, tz=tz)
+        mk_tool(r, runner=runner, max_chars=max_chars, tz=tz, refuse=refuse)
         for r in _served(profile, classes)
     ]
     names = [t.__name__ for t in tools]
@@ -530,7 +620,12 @@ def mk_server(
 
         zone(timezone)  # an unknown name fails at start, not on the first answer
     tools = mk_tools(
-        profile, runner=runner, classes=classes, max_chars=max_chars, tz=timezone or None
+        profile,
+        runner=runner,
+        classes=classes,
+        max_chars=max_chars,
+        tz=timezone or None,
+        flags_present=settings.flags_present,
     )
     if tag:
         instructions, tools = tagged(tag, instructions, tools)

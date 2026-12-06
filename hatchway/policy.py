@@ -114,6 +114,13 @@ def _reject_pair(names: tuple[str, ...], r: Mapping) -> tuple[str, str]:
     return pattern, reason
 
 
+#: How a class that is not ``read`` may be reached over MCP (``[classes.NAME] mcp = ...``):
+#: ``flag`` (the default: only while the file ``allow-mcp-NAME`` exists in the config folder),
+#: ``on`` (the profile says the class is safe without anyone present: reversible, audited),
+#: ``off`` (never over MCP). Strictest last.
+MCP_MODES = ("on", "flag", "off")
+
+
 def _checked_classes(classes: Mapping) -> dict:
     """The ``[classes]`` tables, each with a ``requires_flag`` that is a non-empty string or absent.
 
@@ -132,6 +139,10 @@ def _checked_classes(classes: Mapping) -> dict:
                     f"class {klass!r}: requires_flag must be a non-empty string, got {flag!r} "
                     "(a blank value would drop the gate)"
                 )
+        if "mcp" in table and table["mcp"] not in MCP_MODES:
+            raise ValueError(
+                f"class {klass!r}: mcp must be one of {', '.join(MCP_MODES)}, got {table['mcp']!r}"
+            )
     return dict(classes)
 
 

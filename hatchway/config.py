@@ -36,7 +36,7 @@ from functools import lru_cache
 from importlib import metadata, util
 from pathlib import Path
 
-from hatchway.policy import Profile, Rule
+from hatchway.policy import MCP_MODES, Profile, Rule
 
 DFLT_PROFILE = "claude-fleet"
 DFLT_TIMEOUT = 120
@@ -375,6 +375,23 @@ def _refuse_renamed_gate(base: dict, d: dict) -> None:
             )
 
 
+def _refuse_loosened_mcp(base: dict, d: dict) -> None:
+    """Refuse a child that gives a base class a looser ``mcp`` mode than the base stated.
+
+    The base says how far a class may be reached over MCP (``off`` > ``flag`` > ``on``);
+    extending it may add a restriction, never lift one the base wrote.
+    """
+    order = {mode: i for i, mode in enumerate(MCP_MODES)}  # on, flag, off: stricter later
+    for klass, table in d.get("classes", {}).items():
+        before = base.get("classes", {}).get(klass, {}).get("mcp")
+        after = table.get("mcp")
+        if before in order and after in order and order[after] < order[before]:
+            raise ValueError(
+                f"class {klass!r}: mcp = {after!r} loosens {before!r} of the profile it "
+                "extends; a child can only tighten how a class is reached over MCP"
+            )
+
+
 def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
     """``d`` over ``base``: its rules replace a base rule with the same ``match``; its ``[[narrow]]`` tables then narrow rules by ``tool``."""
     own = {tuple(r["match"]) for r in d.get("rule", ())}
@@ -384,6 +401,7 @@ def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
         for k, v in {**base.get("classes", {}), **d.get("classes", {})}.items()
     }
     _refuse_renamed_gate(base, d)
+    _refuse_loosened_mcp(base, d)
     _refuse_leaving_a_gated_class(base, d, classes)
     rules = [
         r

@@ -33,6 +33,7 @@ name = "taskdone"
 # (a comment, possibly a close), so it is off until the flag file exists.
 requires_flag = "allow-task-report"
 destructive = false   # a close is undone by reopening the issue
+mcp = "on"            # its own flag above is the lock; no second one over MCP
 
 [[rule]]
 match = ["ol", "done"]
