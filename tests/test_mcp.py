@@ -526,3 +526,137 @@ def test_the_client_label_has_nothing_unprintable_and_an_inherited_value_is_not_
     m.local_runner()("crowsnest triage")
     assert "HATCHWAY_CLIENT" not in seen
     assert m.client_label() == ""  # no request context here
+
+
+# --- mcp = "confirm": a person is asked at each call ----------------------------------------
+
+
+def _confirm_tools(confirmer, **kw):
+    calls, run = _calls()
+    tools = mk_tools(
+        _write_profile("confirm"),
+        runner=run,
+        classes=("w",),
+        flags_present=lambda: {"allow-mcp-w"},  # a flag file does not stand in for a person
+        confirmer=confirmer,
+        **kw,
+    )
+    return calls, tools[0]
+
+
+def test_confirm_runs_only_when_the_confirmer_says_yes_and_shows_it_the_call():
+    asked = []
+    calls, do_it = _confirm_tools(lambda q: asked.append(q) or True)
+    assert do_it() == "done" and calls == ["do it"]
+    assert len(asked) == 1 and "'do it'" in asked[0] and "class 'w'" in asked[0]
+
+
+def test_confirm_refuses_on_no_and_nothing_reaches_the_gate():
+    calls, do_it = _confirm_tools(lambda q: False)
+    assert do_it().startswith("refused:") and "no" in do_it() and calls == []
+
+
+def test_confirm_refuses_when_the_confirmer_raises():
+    def boom(q):
+        raise RuntimeError("client has no elicitation")
+
+    calls, do_it = _confirm_tools(boom)
+    assert do_it().startswith("refused:") and "asking failed" in do_it() and calls == []
+
+
+def test_confirm_refuses_when_no_confirmer_is_wired():
+    calls, do_it = _confirm_tools(None)
+    assert "no confirmer is wired" in do_it() and calls == []
+
+
+@pytest.mark.parametrize("answer", [None, "yes", 1, "True"])
+def test_confirm_takes_only_true_as_a_yes(answer):
+    calls, do_it = _confirm_tools(lambda q: answer)
+    assert do_it().startswith("refused:") and calls == []
+
+
+def test_the_question_has_a_sanitised_bounded_summary_of_the_arguments():
+    from hatchway.mcp import CONFIRM_QUESTION_CHARS, confirm_question
+    from hatchway.policy import Profile
+
+    p = Profile.from_dict({"rule": [{"match": ["ol", "done"], "argv": ["ol"]}]})
+    q = confirm_question(p.rules[0], ["ol", "done", "--note", "x" * 500 + "\n\x1b[2J", "a/1"])
+    assert "\n" not in q and "\x1b" not in q and "..." in q
+    assert len(q) <= CONFIRM_QUESTION_CHARS
+
+
+def test_confirm_is_tighter_than_on_and_looser_than_flag(tmp_path):
+    base = tmp_path / "base.toml"
+    base.write_text('name = "base"\n[classes.w]\nmcp = "confirm"\n')
+    child = tmp_path / "child.toml"
+    child.write_text(f'extends = "{base}"\n[classes.w]\nmcp = "on"\n')
+    with pytest.raises(ValueError, match="only tighten"):
+        load_profile(str(child))
+    for tighter in ("flag", "off", "confirm"):
+        child.write_text(f'extends = "{base}"\n[classes.w]\nmcp = "{tighter}"\n')
+        assert load_profile(str(child)).classes["w"]["mcp"] == tighter
+
+
+def test_a_child_cannot_move_a_rule_out_of_a_confirm_class(tmp_path):
+    base = tmp_path / "base.toml"
+    base.write_text(
+        'name = "base"\n[classes.w]\nmcp = "confirm"\n'
+        '[[rule]]\nmatch = ["do"]\nargv = ["do"]\nclass = "w"\n'
+    )
+    child = tmp_path / "child.toml"
+    child.write_text(
+        f'extends = "{base}"\n[[rule]]\nmatch = ["do"]\nargv = ["do"]\nclass = "read"\n'
+    )
+    with pytest.raises(ValueError, match="only tighten"):
+        load_profile(str(child))
+
+
+def test_the_machine_default_may_be_confirm(tmp_path):
+    calls, run = _calls()
+    (do_it,) = mk_tools(
+        _write_profile(),  # the class says nothing: the machine's default applies
+        runner=run,
+        classes=("w",),
+        flags_present=lambda: set(),
+        default_mode="confirm",
+    )
+    assert "no confirmer is wired" in do_it() and calls == []
+    assert Settings.from_mapping({"mcp": {"default": "confirm"}}).mcp_default == "confirm"
+
+
+# --- ssh_runner carries the via/client marker to the far gate -------------------------------
+
+
+def test_ssh_marker_round_trip_reaches_the_far_gates_log(tmp_path, monkeypatch):
+    import json
+
+    import hatchway.mcp as m
+    from hatchway.gate import gate
+
+    sent = []
+    monkeypatch.setattr(m, "_run_gate", lambda argv, **kw: sent.append(argv) or Result(0, "", ""))
+    token = m._CLIENT.set("auth=duet claimed=a b\nforged\x1b[2J")
+    try:
+        m.ssh_runner("far", mark=True)("do it")
+        m.ssh_runner("far")("do it")  # off by default: the old wire format
+    finally:
+        m._CLIENT.reset(token)
+    marked, plain = sent[0][-1], sent[1][-1]
+    assert plain == "do it" and marked.startswith("HATCHWAY-MARK:")
+    assert "\n" not in marked and "\x1b" not in marked and " " in marked  # one word, then the request
+    settings = Settings(config_dir=tmp_path / "c", data_dir=tmp_path / "d")
+    profile = _write_profile()
+    d = decide(marked.partition(" ")[2], profile)
+    assert d.allowed  # the request the gate decides is the unmarked one
+    gate(marked, agent="ssh", profile=profile, settings=settings)
+    record = json.loads((tmp_path / "d" / "calls.jsonl").read_text().splitlines()[-1])
+    assert record["via"] == "mcp" and record["client"].startswith("auth=duet claimed=a b")
+    assert record["request"] == "do it" and "\n" not in record["client"]
+
+
+def test_a_marker_never_changes_what_the_gate_decides(tmp_path):
+    from hatchway.gate import mark_request, split_mark
+
+    assert split_mark(mark_request("crowsnest --brief", "x")) == ("crowsnest --brief", "mcp", "x")
+    for odd in ("HATCHWAY-MARK:mcp:x", "HATCHWAY-MARK:other ol", "do it"):
+        assert split_mark(odd)[1] == ""  # no marker word, or nothing after it: left as it is

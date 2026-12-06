@@ -225,14 +225,52 @@ def run_decision(
     return proc.returncode
 
 
-def _printable(text: str, *, limit: int = 160) -> str:
+def printable(text: str, *, limit: int = 160) -> str:
     """``text`` cut to ``limit`` characters, with anything unprintable dropped: a client's
     own words in a log line, which must not forge another line or hide in it.
 
-    >>> _printable("id=a" + chr(10) + "ua=b" + chr(27) + "[2J")
+    >>> printable("id=a" + chr(10) + "ua=b" + chr(27) + "[2J")
     'id=aua=b[2J'
     """
     return "".join(c for c in text if c.isprintable())[:limit]
+
+
+#: The first word of a request an MCP server sent over SSH with :func:`mark_request`.
+MARK_PREFIX = "HATCHWAY-MARK:"
+
+
+def mark_request(request: str, client: str = "") -> str:
+    """``request`` led by a marker word saying it came over MCP (and from which ``client``),
+    for the far gate (:func:`split_mark`) to log: a request over SSH carries no environment.
+
+    The word has no shell metacharacter (the client text is percent-encoded), and the far
+    gate removes it before it decides anything: it is log data, never a decision input.
+
+    >>> mark_request("ol", "auth=a b")
+    'HATCHWAY-MARK:mcp:auth%3Da%20b ol'
+    >>> split_mark(mark_request("ol", "auth=a b"))
+    ('ol', 'mcp', 'auth=a b')
+    """
+    from urllib.parse import quote
+
+    return f"{MARK_PREFIX}mcp:{quote(client, safe='')} {request}"
+
+
+def split_mark(request: str) -> tuple[str, str, str]:
+    """``(request, via, client)``: the marker word taken off the front of ``request``, if any.
+
+    >>> split_mark("crowsnest --brief")
+    ('crowsnest --brief', '', '')
+    >>> split_mark("HATCHWAY-MARK:bogus ol")  # not a marker this gate knows: left to be refused
+    ('HATCHWAY-MARK:bogus ol', '', '')
+    """
+    from urllib.parse import unquote
+
+    word, _, rest = request.partition(" ")
+    if word.startswith(MARK_PREFIX + "mcp:") and rest:
+        client = unquote(word[len(MARK_PREFIX) + 4 :])
+        return rest.lstrip(), "mcp", printable(client)
+    return request, "", ""
 
 
 def gate(
@@ -248,6 +286,7 @@ def gate(
         request = os.environ.get("SSH_ORIGINAL_COMMAND", "")
     if not isinstance(profile, Profile):
         profile = load_profile(profile or settings.profile, settings=settings)
+    request, marked_via, marked_client = split_mark(request)
     started = time.time()
     record = {
         "ts": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -257,8 +296,12 @@ def gate(
     }
     if os.environ.get("HATCHWAY_VIA") == "mcp":  # set by hatchway.mcp.local_runner
         record["via"] = "mcp"
-        if client := _printable(os.environ.get("HATCHWAY_CLIENT", "")):
+        if client := printable(os.environ.get("HATCHWAY_CLIENT", "")):
             record["client"] = client
+    elif marked_via:  # sent by hatchway.mcp.ssh_runner(mark=True): data, never a decision input
+        record["via"] = marked_via
+        if marked_client:
+            record["client"] = marked_client
     if request.strip() in HELP_WORDS:
         sys.stdout.write("\n".join(describe(profile)) + "\n")
         log_call({**record, "decision": "help", "status": 0}, settings=settings)

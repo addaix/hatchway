@@ -139,8 +139,8 @@ class Settings:
 
 
 def _mcp_default(value) -> str:
-    if value not in ("on", "flag"):
-        raise ValueError(f"[mcp] default must be 'on' or 'flag', got {value!r}")
+    if value not in ("on", "confirm", "flag"):
+        raise ValueError(f"[mcp] default must be 'on', 'confirm' or 'flag', got {value!r}")
     return value
 
 
@@ -393,7 +393,7 @@ def _refuse_loosened_mcp(base: dict, d: dict, classes: dict) -> None:
     ``on``; a rule is held only to a mode its class states). Extending may add a restriction, never lift one the base wrote:
     neither by restating the class table nor by restating a rule under another class.
     """
-    order = {mode: i for i, mode in enumerate(MCP_MODES)}  # on, flag, off: stricter later
+    order = {mode: i for i, mode in enumerate(MCP_MODES)}  # on, confirm, flag, off: stricter later
 
     def rank(klass: str) -> int:
         return -1 if klass == "read" else order.get(classes.get(klass, {}).get("mcp", "on"), 0)
