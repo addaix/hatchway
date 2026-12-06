@@ -277,3 +277,20 @@ def test_reject_entry_without_reason_or_with_bad_regex_fails_at_load():
         ValueFlag.from_dict({"names": ["--text"], "reject": [{"pattern": "x"}]})
     with pytest.raises(re.error):
         ValueFlag.from_dict({"names": ["--text"], "reject": [{"pattern": "(", "reason": "r"}]})
+
+
+@pytest.mark.parametrize(
+    "req",
+    [
+        "crowsnest turns x -l 1 --last 2",  # a flag and its alias count as the same flag
+        "crowsnest turns x --last=1 -l 2",
+        "crowsnest turns x --last 1 --last 2",
+    ],
+)
+def test_a_value_flag_and_its_alias_given_twice_are_refused(req):
+    assert "given twice" in no(req).reason
+
+
+def test_a_boolean_flag_may_repeat():
+    """A boolean flag carries no value; repeating it cannot smuggle one in."""
+    ok("crowsnest triage -q -q")

@@ -381,6 +381,8 @@ def decide(
             vf = rule.value_flag(name)
             if vf is None:
                 return _refuse(request, f"flag {name[:40]!r} is not allowed here", rule)
+            if vf.names[0] in given:
+                return _refuse(request, f"flag {name[:40]!r} given twice", rule)
             if eq:
                 value = inline
             elif rest:
