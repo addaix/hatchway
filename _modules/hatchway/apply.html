@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=8f83b1af"></script>
+    <script src="../../_static/documentation_options.js?v=2bfb35b6"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.56" />
+  <meta name="docsearch:version" content="0.0.57" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -864,7 +864,10 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    """</span>
     <span class="n">base</span><span class="p">,</span> <span class="n">patch_d</span><span class="p">,</span> <span class="n">got</span> <span class="o">=</span> <span class="p">(</span><span class="n">tomllib</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="p">(</span><span class="n">current</span><span class="p">,</span> <span class="n">patch</span><span class="p">,</span> <span class="n">merged_text</span><span class="p">))</span>
     <span class="n">patch_d</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">patch_d</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="s2">"classes"</span><span class="p">)}</span>
-    <span class="n">want</span> <span class="o">=</span> <span class="n">_merge_profiles</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">patch_d</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">want</span> <span class="o">=</span> <span class="n">_merge_profiles</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">patch_d</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># e.g. the patch renames a gate: what `extends` refuses</span>
+        <span class="k">raise</span> <span class="n">PatchError</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
     <span class="k">if</span> <span class="n">_canonical</span><span class="p">(</span><span class="n">want</span><span class="p">)</span> <span class="o">!=</span> <span class="n">_canonical</span><span class="p">(</span><span class="n">got</span><span class="p">):</span>
         <span class="k">raise</span> <span class="n">PatchError</span><span class="p">(</span>
             <span class="s2">"the merged text does not equal what `extends` would produce (a class table "</span>

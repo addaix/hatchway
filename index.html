@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="_static/documentation_options.js?v=8f83b1af"></script>
+    <script src="_static/documentation_options.js?v=2bfb35b6"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.56" />
+  <meta name="docsearch:version" content="0.0.57" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -436,6 +436,10 @@ hatchway<span class="w"> </span>mcp<span class="w"> </span>--profile<span class=
 </pre></div>
 </div>
 </section>
+<section id="gates-and-extends">
+<h2>Gates and <code class="docutils literal notranslate"><span class="pre">extends</span></code><a class="headerlink" href="#gates-and-extends" title="Link to this heading">#</a></h2>
+<p>A profile that extends another can add a gate (<code class="docutils literal notranslate"><span class="pre">requires_flag</span></code>) to an ungated class, never drop one, and never rename one: a gate’s name is fixed by the base, so the base’s flag file keeps unlocking the class. Restating the same name is fine; a different one is refused at load.</p>
+</section>
 <section id="narrowing-a-rule">
 <h2>Narrowing a rule<a class="headerlink" href="#narrowing-a-rule" title="Link to this heading">#</a></h2>
 <p>A private profile that extends another can narrow one of its rules by <code class="docutils literal notranslate"><span class="pre">tool</span></code> without copying it, so a fix to the bundled rule still reaches the machine:</p>
@@ -493,7 +497,7 @@ hatchway<span class="w"> </span>connector<span class="w"> </span>...<span class=
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 16:21 UTC from <a href="https://github.com/addaix/hatchway/commit/b08da0bc5c64ad95037f2f632dc12695c26136f8">b08da0b</a> (main) · hatchway 0.0.56 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 18:13 UTC from <a href="https://github.com/addaix/hatchway/commit/5b6bdaacb18c26c4a3edf9094bb170e8e4e788da">5b6bdaa</a> (main) · hatchway 0.0.57 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               
@@ -536,6 +540,7 @@ hatchway<span class="w"> </span>connector<span class="w"> </span>...<span class=
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-bundled-profile-claude-fleet">The bundled profile: <code class="docutils literal notranslate"><span class="pre">claude-fleet</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-second-transport-mcp">The second transport: MCP</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#configuration">Configuration</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#gates-and-extends">Gates and <code class="docutils literal notranslate"><span class="pre">extends</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#narrowing-a-rule">Narrowing a rule</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#a-reverse-tunnel-for-a-machine-nobody-can-reach">A reverse tunnel for a machine nobody can reach</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#changing-a-private-profile">Changing a private profile</a></li>

@@ -92,6 +92,10 @@ roots = ["~/projects"]            # where a gated spawn may start a session
 to = ""                           # optional private copy: a local dir or host:path
 ```
 
+## Gates and `extends`
+
+A profile that extends another can add a gate (`requires_flag`) to an ungated class, never drop one, and never rename one: a gate’s name is fixed by the base, so the base’s flag file keeps unlocking the class. Restating the same name is fine; a different one is refused at load.
+
 ## Narrowing a rule
 
 A private profile that extends another can narrow one of its rules by `tool` without copying it, so a fix to the bundled rule still reaches the machine:
