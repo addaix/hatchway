@@ -35,7 +35,9 @@ __all__ = ["install_tunnel", "remove_tunnel", "tunnel_argv", "tunnel_status", "t
 LABEL_PREFIX = "io.github.hatchway.tunnel"
 DFLT_LOCAL_PORT = 22
 #: A server is a host name or ``user@host`` (or an ssh alias): never something ssh would read as an option.
-_SERVER_RE = re.compile(r"(?:[A-Za-z0-9_][A-Za-z0-9._-]{0,63}@)?[A-Za-z0-9_][A-Za-z0-9._-]{0,254}")
+_SERVER_RE = re.compile(
+    r"(?:[A-Za-z0-9_][A-Za-z0-9._-]{0,63}@)?[A-Za-z0-9_][A-Za-z0-9._-]{0,254}"
+)
 SSH_OPTIONS = (
     "-N",
     "-o", "BatchMode=yes",
@@ -48,7 +50,9 @@ THROTTLE_S = 30
 
 def _check(server: str, port: int, local_port: int) -> None:
     if not _SERVER_RE.fullmatch(server or ""):
-        raise ValueError(f"{server!r} is not a server name or user@host (it may not start with '-')")
+        raise ValueError(
+            f"{server!r} is not a server name or user@host (it may not start with '-')"
+        )
     for what, value in (("port", port), ("local port", local_port)):
         if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= 65535:
             raise ValueError(f"{what} {value!r} is not 1-65535")
@@ -132,7 +136,9 @@ def _quote_systemd(arg: str) -> str:
 def _platform(platform: str | None) -> str:
     plat = platform or sys.platform
     if plat != "darwin" and not plat.startswith("linux"):
-        raise ValueError(f"no launchd or systemd on {plat!r}: run the ssh command (see --dry-run) from a supervisor")
+        raise ValueError(
+            f"no launchd or systemd on {plat!r}: run the ssh command (see --dry-run) from a supervisor"
+        )
     return plat
 
 
@@ -155,7 +161,12 @@ def install_tunnel(
     """Write the job and load it. ``dry_run`` returns the files and their text and touches nothing."""
     plat = _platform(platform)
     units = tunnel_units(
-        server, port, local_port=local_port, home=home, platform=plat, ssh=ssh or which("ssh") or "/usr/bin/ssh"
+        server,
+        port,
+        local_port=local_port,
+        home=home,
+        platform=plat,
+        ssh=ssh or which("ssh") or "/usr/bin/ssh",
     )
     if dry_run:
         return {"dry_run": True, "files": units}
@@ -172,7 +183,9 @@ def install_tunnel(
     elif which("systemctl"):
         run(["systemctl", "--user", "daemon-reload"], check=True)
         run(["systemctl", "--user", "enable", f"{name}.service"], check=True)
-        run(["systemctl", "--user", "restart", f"{name}.service"], check=True)  # --now would not restart a running one
+        run(
+            ["systemctl", "--user", "restart", f"{name}.service"], check=True
+        )  # --now would not restart a running one
         loaded = f"systemd --user {name}.service (runs while you are logged in; `loginctl enable-linger` keeps it after logout)"
     else:
         loaded = "no launchd or systemd: run the ssh command yourself or from a supervisor"
@@ -198,7 +211,11 @@ def remove_tunnel(
     if plat == "darwin":
         run(["launchctl", "bootout", f"gui/{_uid()}/{name}"], capture_output=True, check=False)
     else:
-        run(["systemctl", "--user", "disable", "--now", f"{name}.service"], capture_output=True, check=False)
+        run(
+            ["systemctl", "--user", "disable", "--now", f"{name}.service"],
+            capture_output=True,
+            check=False,
+        )
     for path in present:
         Path(path).unlink()
     if plat != "darwin" and present:
@@ -222,12 +239,28 @@ def tunnel_status(
     """
     _check(server, port, DFLT_LOCAL_PORT)
     plat = _platform(platform)
-    installed = [p for p in tunnel_units(server, port, home=home, platform=plat) if Path(p).exists()]
-    probe = ["ssh", "-o", "BatchMode=yes", "-o", f"ConnectTimeout={timeout}", server, f"nc -z 127.0.0.1 {port}"]
+    installed = [
+        p for p in tunnel_units(server, port, home=home, platform=plat) if Path(p).exists()
+    ]
+    probe = [
+        "ssh",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        f"ConnectTimeout={timeout}",
+        server,
+        f"nc -z 127.0.0.1 {port}",
+    ]
     try:
         code = run(probe, capture_output=True, timeout=timeout + 10, check=False).returncode
     except (OSError, subprocess.SubprocessError):
         code = 255
     # 127: no `nc` on the server; 255: ssh itself failed: the answer is unknown, not "no"
     listening = True if code == 0 else (None if code in (127, 255) else False)
-    return {"installed": bool(installed), "files": installed, "listening": listening, "server": server, "port": port}
+    return {
+        "installed": bool(installed),
+        "files": installed,
+        "listening": listening,
+        "server": server,
+        "port": port,
+    }

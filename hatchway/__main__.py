@@ -210,14 +210,28 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     tn = sub.add_parser(
-        "tunnel", help="keep a reverse ssh tunnel to a server up (launchd / systemd), so it reaches this gate"
+        "tunnel",
+        help="keep a reverse ssh tunnel to a server up (launchd / systemd), so it reaches this gate",
     )
-    tn.add_argument("--to", required=True, metavar="SERVER", help="the server (host, ssh alias or user@host)")
-    tn.add_argument("--port", type=int, default=2222, help="loopback port on the server (default 2222)")
-    tn.add_argument("--local-port", type=int, default=22, help="this machine's sshd port (default 22)")
+    tn.add_argument(
+        "--to",
+        required=True,
+        metavar="SERVER",
+        help="the server (host, ssh alias or user@host)",
+    )
+    tn.add_argument(
+        "--port", type=int, default=2222, help="loopback port on the server (default 2222)"
+    )
+    tn.add_argument(
+        "--local-port", type=int, default=22, help="this machine's sshd port (default 22)"
+    )
     tn_mode = tn.add_mutually_exclusive_group()
-    tn_mode.add_argument("--remove", action="store_true", help="stop the job and delete its files")
-    tn_mode.add_argument("--status", action="store_true", help="is the job installed, is the far end listening")
+    tn_mode.add_argument(
+        "--remove", action="store_true", help="stop the job and delete its files"
+    )
+    tn_mode.add_argument(
+        "--status", action="store_true", help="is the job installed, is the far end listening"
+    )
     tn.add_argument("--dry-run", action="store_true", help="print the files; change nothing")
 
     k = sub.add_parser("install-skills", help="link the bundled skills into Claude homes")
@@ -468,12 +482,17 @@ def main(argv: list[str] | None = None) -> int:
             elif args.remove:
                 res = tunnel.remove_tunnel(args.to, args.port, dry_run=args.dry_run)
             else:
-                res = tunnel.install_tunnel(args.to, args.port, local_port=args.local_port, dry_run=args.dry_run)
+                res = tunnel.install_tunnel(
+                    args.to, args.port, local_port=args.local_port, dry_run=args.dry_run
+                )
         except ValueError as error:
             print(f"hatchway: {error}", file=sys.stderr)
             return 2
         except subprocess.CalledProcessError as error:
-            print(f"hatchway: {' '.join(map(str, error.cmd))} failed ({error.returncode})", file=sys.stderr)
+            print(
+                f"hatchway: {' '.join(map(str, error.cmd))} failed ({error.returncode})",
+                file=sys.stderr,
+            )
             return 1
         _print(res)
         return 0 if not args.status or res["listening"] else 1
