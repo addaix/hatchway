@@ -253,7 +253,7 @@ def _intersect(old: str, new: str) -> str:
     [True, False, False]
     """
     if not isinstance(new, str):
-        raise ValueError(f"[[narrow]] pattern {new!r} is not a string")
+        raise ValueError(f"[[narrow]] pattern {new!r} is not a string")  # noqa: TRY004
     composed = f"(?=(?:{old})\\Z)(?:{new})"
     try:
         re.compile(composed)  # the composed pattern: a global flag or a clashing group name fails here
@@ -283,7 +283,7 @@ def _narrow_rule(rule: dict, narrow: dict) -> dict:
         if not hit:
             raise ValueError(f"[[narrow]] {rule.get('tool')!r}: no value flag {want.get('names')!r}")
         if not isinstance(want, dict):
-            raise ValueError(f"[[narrow]] {rule.get('tool')!r}: value_flags are tables")
+            raise ValueError(f"[[narrow]] {rule.get('tool')!r}: value_flags are tables")  # noqa: TRY004
         extra = set(want) - {"names", "pattern"}
         if extra or "pattern" not in want or hit[0].get("free") or hit[0].get("path_under_roots"):
             raise ValueError(
