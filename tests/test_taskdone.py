@@ -24,10 +24,19 @@ def _decide(p, request, flags=FLAGS):
 
 @pytest.mark.parametrize("outcome", ["blocked", "needs-owner"])
 def test_a_blocked_report_runs_ol_done_by_browser(profile, outcome):
-    d = _decide(profile, f"ol done --outcome {outcome} --note 'the page asked for a login' {TASK}")
+    d = _decide(
+        profile, f"ol done --outcome {outcome} --note 'the page asked for a login' {TASK}"
+    )
     assert d.allowed, d.reason
     assert d.argv[:4] == ("ol", "done", *BY)
-    assert d.argv[4:] == ("--outcome", outcome, "--note", "the page asked for a login", "--", TASK)
+    assert d.argv[4:] == (
+        "--outcome",
+        outcome,
+        "--note",
+        "the page asked for a login",
+        "--",
+        TASK,
+    )
 
 
 def test_a_done_report_needs_no_note(profile):
