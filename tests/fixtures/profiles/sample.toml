@@ -11,12 +11,10 @@ A sample connector. Start with session_triage, then read_issue. post_handoff lea
 
 [classes.handoff]
 requires_flag = "allow-handoff"
-mcp = "on"
 destructive = false
 
 [classes.issue_write]
 requires_flag = "allow-issue-write"
-mcp = "on"
 destructive = false
 
 [[rule]]

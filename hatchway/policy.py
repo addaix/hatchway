@@ -139,6 +139,11 @@ def _checked_classes(classes: Mapping) -> dict:
                     f"class {klass!r}: requires_flag must be a non-empty string, got {flag!r} "
                     "(a blank value would drop the gate)"
                 )
+        if str(table.get("requires_flag", "")).startswith("allow-mcp-"):
+            raise ValueError(
+                f"class {klass!r}: requires_flag may not start with 'allow-mcp-': those "
+                "flag files are the MCP switch of a class"
+            )
         if "mcp" in table and table["mcp"] not in MCP_MODES:
             raise ValueError(
                 f"class {klass!r}: mcp must be one of {', '.join(MCP_MODES)}, got {table['mcp']!r}"

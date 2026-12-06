@@ -95,6 +95,9 @@ class Settings:
     roots: dict[str, str] = field(default_factory=dict)
     dispatch_roots: list[str] = field(default_factory=list)
     snapshot_to: str = ""
+    #: how a class that does not say ``mcp`` is reached over MCP (``config.toml`` ``[mcp] default``):
+    #: ``on`` (the long-standing behaviour) or ``flag`` (needs ``allow-mcp-NAME``)
+    mcp_default: str = "on"
     config_dir: Path = field(default_factory=config_dir)
     data_dir: Path = field(default_factory=data_dir)
 
@@ -111,6 +114,7 @@ class Settings:
             roots=dict(d.get("roots", {})),
             dispatch_roots=list(d.get("dispatch", {}).get("roots", [])),
             snapshot_to=d.get("snapshot", {}).get("to", ""),
+            mcp_default=_mcp_default(d.get("mcp", {}).get("default", "on")),
         )
         for k, v in overrides.items():
             if v is not None:
@@ -132,6 +136,12 @@ class Settings:
         return frozenset(
             p.name for p in d.iterdir() if p.is_file() and p.name.startswith("allow-")
         )
+
+
+def _mcp_default(value) -> str:
+    if value not in ("on", "flag"):
+        raise ValueError(f"[mcp] default must be 'on' or 'flag', got {value!r}")
+    return value
 
 
 def load_settings(*, config_file: str | Path | None = None, **overrides) -> Settings:
@@ -375,13 +385,19 @@ def _refuse_renamed_gate(base: dict, d: dict) -> None:
             )
 
 
-def _refuse_loosened_mcp(base: dict, d: dict) -> None:
-    """Refuse a child that gives a base class a looser ``mcp`` mode than the base stated.
+def _refuse_loosened_mcp(base: dict, d: dict, classes: dict) -> None:
+    """Refuse a child that gives a base class a looser ``mcp`` mode than the base stated, or
+    moves a base rule into a class that is looser than the one it was in.
 
-    The base says how far a class may be reached over MCP (``off`` > ``flag`` > ``on``);
-    extending it may add a restriction, never lift one the base wrote.
+    The order is ``off`` > ``flag`` > ``on`` > ``read`` (a class that says nothing counts as
+    ``on``; a rule is held only to a mode its class states). Extending may add a restriction, never lift one the base wrote:
+    neither by restating the class table nor by restating a rule under another class.
     """
     order = {mode: i for i, mode in enumerate(MCP_MODES)}  # on, flag, off: stricter later
+
+    def rank(klass: str) -> int:
+        return -1 if klass == "read" else order.get(classes.get(klass, {}).get("mcp", "on"), 0)
+
     for klass, table in d.get("classes", {}).items():
         before = base.get("classes", {}).get(klass, {}).get("mcp")
         after = table.get("mcp")
@@ -389,6 +405,16 @@ def _refuse_loosened_mcp(base: dict, d: dict) -> None:
             raise ValueError(
                 f"class {klass!r}: mcp = {after!r} loosens {before!r} of the profile it "
                 "extends; a child can only tighten how a class is reached over MCP"
+            )
+    base_class = {tuple(r["match"]): r.get("class", "read") for r in base.get("rule", ())}
+    for r in d.get("rule", ()):
+        before = base_class.get(tuple(r["match"]))
+        stated = classes.get(before, {}).get("mcp") if before is not None else None
+        if stated in order and rank(r.get("class", "read")) < order[stated]:
+            raise ValueError(
+                f"rule {list(r['match'])!r} moves from class {before!r} (mcp = {stated!r}) to "
+                f"{r.get('class', 'read')!r}, which is reached over MCP more freely; a child "
+                "can only tighten how a rule is reached over MCP"
             )
 
 
@@ -401,8 +427,8 @@ def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
         for k, v in {**base.get("classes", {}), **d.get("classes", {})}.items()
     }
     _refuse_renamed_gate(base, d)
-    _refuse_loosened_mcp(base, d)
     _refuse_leaving_a_gated_class(base, d, classes)
+    _refuse_loosened_mcp(base, d, classes)
     rules = [
         r
         for r in base.get("rule", ())

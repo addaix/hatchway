@@ -66,44 +66,59 @@ _CLIENT: ContextVar[str] = ContextVar("hatchway_mcp_client", default="")
 
 
 def client_label() -> str:
-    """Who the MCP client says it is, for the log: its id and user agent, never a credential.
+    """Who the MCP client is, for the log: its authenticated OAuth client id when the
+    server has one (``auth=``), else what it *claims* (its request's client id) and its user
+    agent, as ``claimed:`` and ``ua:`` so a reader knows which is which. Unprintable
+    characters are dropped here (the label travels in an environment variable).
 
     Best effort: outside a served request (or with a FastMCP that has no such context)
-    it is ``""``. It is *data the client supplied*, logged to tell a chat from an
-    autonomous client when the client identifies itself; the gate never decides by it.
+    it is ``""``. The label is data the client supplied, logged to tell a chat from an
+    autonomous client when it identifies itself; the gate never decides by it.
     """
     parts = []
     try:
-        from fastmcp.server.dependencies import get_context, get_http_headers
+        from fastmcp.server.dependencies import (
+            get_access_token,
+            get_context,
+            get_http_headers,
+        )
 
-        if client_id := getattr(get_context(), "client_id", None):
-            parts.append(f"id={client_id}")
+        token = get_access_token()
+        if token is not None and getattr(token, "client_id", None):
+            parts.append(f"auth={token.client_id}")
+        if claimed := getattr(get_context(), "client_id", None):
+            parts.append(f"claimed={claimed}")
         if agent := get_http_headers().get("user-agent"):
             parts.append(f"ua={agent}")
     except Exception:  # noqa: BLE001 - no request context, or no fastmcp: nothing to say
         _log.debug("no MCP client context", exc_info=True)
-    return " ".join(parts)
+    return "".join(c for c in " ".join(parts) if c.isprintable())[:160]
 
 
-def mcp_refusal(rule: Rule, profile: Profile, *, flags_present) -> str | None:
+def mcp_refusal(
+    rule: Rule, profile: Profile, *, flags_present, default: str = "on"
+) -> str | None:
     """Why ``rule`` may not be called over MCP now, or ``None`` when it may.
 
     A connector call can come from an autonomous client (a proactive agent app, a scheduled
     task) with nobody watching, so a class that is not ``read`` is reachable over MCP only
-    as its ``[classes.NAME] mcp`` says: ``flag`` (the default) while the file
+    as its ``[classes.NAME] mcp`` says (``default``, the machine's ``[mcp] default``, when it
+    says nothing; ``on`` until an operator sets ``flag``): ``flag`` while the file
     ``allow-mcp-NAME`` exists in the config folder, ``on`` always, ``off`` never. This is
     on top of the gate's own ``requires_flag``, and it is read at each call, so removing
-    the file switches the class off without restarting the server.
+    the file switches the class off without restarting the server. A flag file is a
+    standing switch an operator sets, not a confirmation of each call.
 
     >>> from hatchway.policy import Profile
     >>> p = Profile.from_dict({"rule": [{"match": ["x"], "argv": ["x"], "class": "w"}]})
-    >>> mcp_refusal(p.rules[0], p, flags_present=frozenset())[:25]
+    >>> mcp_refusal(p.rules[0], p, flags_present=frozenset())
+    >>> mcp_refusal(p.rules[0], p, flags_present=frozenset(), default="flag")[:25]
     "class 'w' is not served o"
-    >>> mcp_refusal(p.rules[0], p, flags_present=frozenset({"allow-mcp-w"}))
+    >>> mcp_refusal(p.rules[0], p, flags_present=frozenset({"allow-mcp-w"}), default="flag")
     """
     if rule.klass == "read":
         return None
-    mode = profile.classes.get(rule.klass, {}).get("mcp", "flag")
+    mode = profile.classes.get(rule.klass, {}).get("mcp", default)
     flag = f"allow-mcp-{rule.klass}"
     if mode == "on" or (mode == "flag" and flag in flags_present):
         return None
@@ -166,7 +181,11 @@ def local_runner(
         argv += ["--profile", profile]
 
     def run(request: str) -> Result:
-        env = {**os.environ, "SSH_ORIGINAL_COMMAND": request, VIA_ENV: "mcp"}
+        env = {
+            **{k: v for k, v in os.environ.items() if k != CLIENT_ENV},
+            "SSH_ORIGINAL_COMMAND": request,
+            VIA_ENV: "mcp",
+        }
         if client := _CLIENT.get():
             env[CLIENT_ENV] = client
         return _run_gate(argv, env=env, timeout=timeout, busy_retries=busy_retries)
@@ -543,6 +562,7 @@ def mk_tools(
     max_chars: int = DFLT_MAX_CHARS,
     tz: str | None = None,
     flags_present: Callable[[], frozenset[str]] | None = None,
+    default_mode: str | None = None,
 ) -> list[Callable]:
     """The tools for every rule of ``profile`` in one of ``classes``, in profile order.
 
@@ -551,15 +571,19 @@ def mk_tools(
     A class left out is not offered at all; one offered is still decided by the gate,
     so a gated class whose flag is absent answers "refused" rather than running.
 
-    A class that is not ``read`` is also refused here unless the profile lets it be
-    reached over MCP (:func:`mcp_refusal`: a flag file ``allow-mcp-NAME`` by default).
-    ``flags_present`` (``() -> set of flag file names``, called per call) defaults to this
-    machine's config folder.
+    A class that is not ``read`` is also refused here when its profile table says
+    ``mcp = "flag"`` (or the machine's ``[mcp] default`` does) and no file ``allow-mcp-NAME``
+    exists (:func:`mcp_refusal`). ``flags_present`` (``() -> set of flag file names``, called
+    per call) and ``default_mode`` default to this machine's settings. :func:`mk_tool` alone
+    is the unguarded primitive: build tools with this function.
     """
-    flags_present = flags_present or (lambda: load_settings().flags_present())
+    if flags_present is None or default_mode is None:
+        settings = load_settings()
+        flags_present = flags_present or settings.flags_present
+        default_mode = default_mode or settings.mcp_default
 
     def refuse(rule: Rule) -> str | None:
-        return mcp_refusal(rule, profile, flags_present=flags_present())
+        return mcp_refusal(rule, profile, flags_present=flags_present(), default=default_mode)
 
     tools = [
         mk_tool(r, runner=runner, max_chars=max_chars, tz=tz, refuse=refuse)
@@ -626,6 +650,7 @@ def mk_server(
         max_chars=max_chars,
         tz=timezone or None,
         flags_present=settings.flags_present,
+        default_mode=settings.mcp_default,
     )
     if tag:
         instructions, tools = tagged(tag, instructions, tools)
