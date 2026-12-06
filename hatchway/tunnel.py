@@ -30,6 +30,8 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from hatchway.jobs import load_user_job
+
 __all__ = ["install_tunnel", "remove_tunnel", "tunnel_argv", "tunnel_status", "tunnel_units"]
 
 LABEL_PREFIX = "io.github.hatchway.tunnel"
@@ -170,25 +172,14 @@ def install_tunnel(
     )
     if dry_run:
         return {"dry_run": True, "files": units}
-    for path, text in units.items():
-        p = Path(path)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text)
     name = label(server, port)
-    if plat == "darwin":
-        path = next(iter(units))
-        run(["launchctl", "bootout", f"gui/{_uid()}/{name}"], capture_output=True, check=False)
-        run(["launchctl", "bootstrap", f"gui/{_uid()}", path], check=True)
-        loaded = f"launchd gui/{_uid()}/{name}"
-    elif which("systemctl"):
-        run(["systemctl", "--user", "daemon-reload"], check=True)
-        run(["systemctl", "--user", "enable", f"{name}.service"], check=True)
-        run(
-            ["systemctl", "--user", "restart", f"{name}.service"], check=True
-        )  # --now would not restart a running one
-        loaded = f"systemd --user {name}.service (runs while you are logged in; `loginctl enable-linger` keeps it after logout)"
-    else:
+    loaded = load_user_job(
+        name, units, unit=f"{name}.service", restart=True, platform=plat, run=run, which=which
+    )
+    if loaded is None:
         loaded = "no launchd or systemd: run the ssh command yourself or from a supervisor"
+    elif loaded.startswith("systemd"):
+        loaded += " (runs while you are logged in; `loginctl enable-linger` keeps it after logout)"
     return {"files": list(units), "loaded": loaded}
 
 

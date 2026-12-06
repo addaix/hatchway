@@ -14,10 +14,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
 from hatchway.config import Settings, load_profile, load_settings
+from hatchway.jobs import load_user_job
 
 # Tailscale's address ranges (CGNAT IPv4 and its ULA IPv6): with `from=` set to these,
 # the key is refused from anywhere but the tailnet, even if sshd is reachable otherwise.
@@ -249,11 +251,18 @@ def revoke(
 LAUNCHD_LABEL = "io.github.hatchway.snapshot"
 
 
-def schedule_units(*, every: int = 300, binary: str | None = None) -> dict[str, str]:
-    """The files that run ``hatchway snapshot`` every ``every`` seconds, for this OS."""
+def schedule_units(
+    *,
+    every: int = 300,
+    binary: str | None = None,
+    platform: str | None = None,
+    home: str | Path | None = None,
+) -> dict[str, str]:
+    """The files that run ``hatchway snapshot`` every ``every`` seconds, for this OS (``platform``) under ``home``."""
     binary = binary or hatchway_bin()
     log = load_settings().data_dir / "snapshot.log"
-    if sys.platform == "darwin":
+    home = Path(home).expanduser() if home else Path.home()
+    if (platform or sys.platform) == "darwin":
         plist = f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -265,8 +274,8 @@ def schedule_units(*, every: int = 300, binary: str | None = None) -> dict[str, 
   <key>StandardErrorPath</key><string>{log}</string>
 </dict></plist>
 """
-        return {str(Path(f"~/Library/LaunchAgents/{LAUNCHD_LABEL}.plist").expanduser()): plist}
-    unit_dir = Path("~/.config/systemd/user").expanduser()
+        return {str(home / "Library" / "LaunchAgents" / f"{LAUNCHD_LABEL}.plist"): plist}
+    unit_dir = home / ".config" / "systemd" / "user"
     service = f"""[Unit]
 Description=hatchway snapshot (what an outside agent may read without waiting)
 
@@ -435,40 +444,34 @@ def install_schedule(
     use_whenthen: bool | None = None,
     source: str = "hatchway schedule",
     quote: str = "",
+    home: str | Path | None = None,
+    platform: str | None = None,
+    run: Callable = subprocess.run,
+    which: Callable = shutil.which,
 ) -> dict:
     """Run the snapshot every ``every`` seconds.
 
     Through whenthen when it is there (``use_whenthen=None`` decides; an interval under a
     minute cannot be a whenthen job), else with launchd (macOS) or a systemd user timer.
+    ``home``, ``platform``, ``run`` and ``which`` are the seams a test replaces (see
+    :func:`hatchway.jobs.load_user_job`).
     """
     if use_whenthen is None:
         use_whenthen = every >= 60 and whenthen_available()
     if use_whenthen:
         return schedule_via_whenthen(every=every, source=source, quote=quote, dry_run=dry_run)
-    units = schedule_units(every=every)
+    units = schedule_units(every=every, platform=platform, home=home)
     if dry_run:
         return {"dry_run": True, "files": list(units)}
-    for path, text in units.items():
-        p = Path(path)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text)
-    if sys.platform == "darwin":
-        plist = next(iter(units))
-        uid = os.getuid()
-        subprocess.run(
-            ["launchctl", "bootout", f"gui/{uid}/{LAUNCHD_LABEL}"],
-            capture_output=True,
-            check=False,
-        )
-        subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", plist], check=True)
-        loaded = f"launchd gui/{uid}/{LAUNCHD_LABEL}"
-    elif shutil.which("systemctl"):
-        subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
-        subprocess.run(
-            ["systemctl", "--user", "enable", "--now", "hatchway-snapshot.timer"], check=True
-        )
-        loaded = "systemd --user hatchway-snapshot.timer"
-    else:
+    loaded = load_user_job(
+        LAUNCHD_LABEL if (platform or sys.platform) == "darwin" else "hatchway-snapshot",
+        units,
+        unit="hatchway-snapshot.timer",
+        platform=platform,
+        run=run,
+        which=which,
+    )
+    if loaded is None:
         loaded = f"no launchd or systemd: add to cron: */{max(every // 60, 1)} * * * * {hatchway_bin()} snapshot"
     return {"files": list(units), "loaded": loaded}
 
