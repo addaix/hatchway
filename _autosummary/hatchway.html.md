@@ -208,8 +208,9 @@ Run every snapshot request once; return the index that was written.
 
 ### Modules
 
-| [`check`](hatchway.check.html.md#module-hatchway.check)         | Check a private profile against the rules it shadows.                                                |
+| [`apply`](hatchway.apply.html.md#module-hatchway.apply)         | Change a machine's private profile and prove the change, or put it back.                             |
 |--------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
+| [`check`](hatchway.check.html.md#module-hatchway.check)         | Check a private profile against the rules it shadows.                                                |
 | [`clock`](hatchway.clock.html.md#module-hatchway.clock)         | Times in an answer, in the reader's own zone, with the zone named.                                   |
 | [`config`](hatchway.config.html.md#module-hatchway.config)       | Where hatchway keeps its configuration and its records, and how a profile is found.                  |
 | [`connector`](hatchway.connector.html.md#module-hatchway.connector) | Serve a profile to claude.ai from your own machine: OAuth for exactly one identity, behind a tunnel. |

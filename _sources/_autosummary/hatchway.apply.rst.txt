@@ -1,0 +1,20 @@
+hatchway.apply
+==============
+
+.. automodule:: hatchway.apply
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      apply_patch
+      merge_text
+      read_requests
+   
+   .. rubric:: Exceptions
+
+   .. autosummary::
+   
+      PatchError
+   

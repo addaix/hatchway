@@ -1,4 +1,4 @@
-> built 2026-12-06 07:12 UTC from 29a7a1f (main) · hatchway 0.0.44. Details: build_info.json
+> built 2026-12-06 07:27 UTC from 407c000 (main) · hatchway 0.0.45. Details: build_info.json
 
 # index.html.md
 
@@ -92,6 +92,10 @@ roots = ["~/projects"]            # where a gated spawn may start a session
 to = ""                           # optional private copy: a local dir or host:path
 ```
 
+## Changing a private profile
+
+`hatchway profile apply PATCH.toml --expect-allowed allowed.txt --expect-refused refused.txt [--flag NAME]` merges a file of `[[rule]]` (and `[classes.NAME]`) tables into this machine’s private profile, replacing a rule by its `match` exactly as `extends` does, then decides every request in the two files (one per line) and compares. It is a dry run, computed in a scratch copy of the config folder, unless you add `--apply`; an apply backs the profile up first and puts it back, and removes a flag it created, when any answer is wrong. `--flag NAME` creates the flag file `allow-NAME` that a gated class needs. The exit status is 0 when every expectation held, 1 when one did not, 2 when the patch cannot be merged. A reviewer reads the patch and the two request files, not a script.
+
 ## The security model, in one paragraph
 
 What the key can do is the profile, so read it before you authorise a key. Read commands still send what they read to wherever the agent runs: `crowsnest show` quotes your sessions’ transcripts, so authorise only an agent you would show them to. Keep the `from=` restriction. If the agent joins your Tailscale tailnet, give it a policy that allows **only TCP port 22** to the machines it serves and **no Tailscale SSH rule**: Tailscale SSH authenticates by tailnet identity and never reads `authorized_keys`, so it would bypass the gate entirely. `100.64.0.0/10` is also ordinary carrier-grade NAT space, so once you know the agent’s own tailnet address, narrow `--from` to it (`--from 100.x.y.z/32`). Leave dispatch off until you have watched the log for a while: a session it starts runs code as you. The bundled rule pins `--model sonnet` and `--permission-mode default` (the session asks before acting), refuses a prompt that starts with `-`, and starts sessions only under the directories you list.
@@ -122,6 +126,83 @@ hatchway connector ... --install                           # keep it running (la
 It needs the `connector` extra (FastMCP 3 and `cryptography`). FastMCP’s OAuth proxy (GitHub or Google; client registration, consent screen, tokens in an encrypted store) does the protocol; hatchway adds an allowlist of **exactly one identity**, checked on every request. Anyone else who signs in is refused and the refusal is written to `calls.jsonl`. The tunnel stays outside hatchway. The OAuth app is created once by hand (GitHub: Settings, Developer settings, OAuth Apps; callback URL `<public-url>/auth/callback`). `claude-ai-summaries` (also from bosun-fleet) is `claude-ai` without `session_turns` and `session_ledger`, the tools that quote a session’s own words; a profile can take tools away from the one it extends with `drop = [...]`.
 
 <p class="epythet-aggregates">This documentation as a single file: <a href="hatchway.md">hatchway.md</a> (Markdown, for agents).</p>
+
+
+# _autosummary/hatchway.apply.html.md
+
+# hatchway.apply
+
+Change a machine’s private profile and prove the change, or put it back.
+
+`hatchway profile apply PATCH.toml --expect-allowed FILE --expect-refused FILE` does what
+the owner’s two one-off scripts did, once: read the machine’s private profile, replace the
+rules the patch names (by `match`, exactly as `extends` merges them), create a flag file
+if asked, then decide every expected request and compare. It is a dry run unless told to
+apply: the dry run builds the result in a scratch copy of the config folder, so nothing real
+changes. An apply backs the profile up first and restores it (and removes a flag it created)
+when any expectation fails, then says which.
+
+`--flag NAME` creates the flag file `allow-NAME` (a gated class’s `requires_flag`) when applying.
+
+A patch is a profile fragment: `[[rule]]` tables, and `[classes.NAME]` tables, nothing
+else. Its text is kept as written, so a reviewer reads the file that is applied.
+
+### Functions
+
+| [`apply_patch`](_autosummary/hatchway.apply.html.md#hatchway.apply.apply_patch)(patch, \*[, expect_allowed, ...])   | Merge `patch` into the private profile `profile` (default: the configured one) and check the expectations.                |
+|--------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------|
+| [`merge_text`](_autosummary/hatchway.apply.html.md#hatchway.apply.merge_text)(current, patch)                      | `current` with the patch's tables in: a rule replaces the rule with the same `match`, a class table the same class table. |
+| [`read_requests`](_autosummary/hatchway.apply.html.md#hatchway.apply.read_requests)(path)                             | One request per line of `path`; blank lines and lines starting with `#` are skipped.                                      |
+
+### Exceptions
+
+| [`PatchError`](_autosummary/hatchway.apply.html.md#hatchway.apply.PatchError)   | The patch or the profile it is applied to is not something this command can merge.   |
+|---------------------------------------------------------------|--------------------------------------------------------------------------------------|
+
+### *exception* hatchway.apply.PatchError
+
+Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
+
+The patch or the profile it is applied to is not something this command can merge.
+
+### hatchway.apply.apply_patch(patch, , expect_allowed=(), expect_refused=(), flag=None, profile=None, apply=False, settings)
+
+Merge `patch` into the private profile `profile` (default: the configured one) and check the expectations.
+
+Without `apply` the result is computed in a scratch copy of the config folder and
+nothing real changes. With it, the profile is backed up, written, checked as the gate
+will see it, and restored (a flag this call created removed too) when any expectation
+fails. `mode` in the result is `dry-run`, `applied` or `restored`; `ok` says
+whether every expectation held.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+### hatchway.apply.merge_text(current, patch)
+
+`current` with the patch’s tables in: a rule replaces the rule with the same `match`, a class table the same class table.
+
+Returns the new text and `{"replaced": [...], "added": [...]}` (rule matches and
+class names). Everything else in `current` is kept as written.
+
+```pycon
+>>> new, report = merge_text(
+...     '[[rule]]\nmatch = ["a"]\nargv = ["a"]\n',
+...     '[[rule]]\nmatch = ["a"]\nargv = ["a", "-q"]\n',
+... )
+>>> report, new.count("[[rule]]"), '"-q"' in new
+({'replaced': ['a'], 'added': []}, 1, True)
+```
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
+
+### hatchway.apply.read_requests(path)
+
+One request per line of `path`; blank lines and lines starting with `#` are skipped.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
 
 # _autosummary/hatchway.check.html.md
@@ -780,8 +861,9 @@ Run every snapshot request once; return the index that was written.
 
 ### Modules
 
-| [`check`](_autosummary/hatchway.check.html.md#module-hatchway.check)         | Check a private profile against the rules it shadows.                                                |
+| [`apply`](_autosummary/hatchway.apply.html.md#module-hatchway.apply)         | Change a machine's private profile and prove the change, or put it back.                             |
 |--------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
+| [`check`](_autosummary/hatchway.check.html.md#module-hatchway.check)         | Check a private profile against the rules it shadows.                                                |
 | [`clock`](_autosummary/hatchway.clock.html.md#module-hatchway.clock)         | Times in an answer, in the reader's own zone, with the zone named.                                   |
 | [`config`](_autosummary/hatchway.config.html.md#module-hatchway.config)       | Where hatchway keeps its configuration and its records, and how a profile is found.                  |
 | [`connector`](_autosummary/hatchway.connector.html.md#module-hatchway.connector) | Serve a profile to claude.ai from your own machine: OAuth for exactly one identity, behind a tunnel. |
@@ -1370,18 +1452,16 @@ One line per rule, for the `help` answer an agent gets.
 
 # About this build
 
-This documentation was built on **2026-12-06 07:12 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/29a7a1f2bc4a89af8c089c7e0ba91b11d550e930"><code>29a7a1f</code></a> on branch <code>main</code>, for **hatchway 0.0.44** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 07:27 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/407c00026cf37d50ed97a730393e5dc1dbebe270"><code>407c000</code></a> on branch <code>main</code>, for **hatchway 0.0.45** (from <code>pyproject.toml</code>).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.44) is behind the latest release on PyPI (0.0.45): `pip install hatchway` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/29a7a1f2bc4a89af8c089c7e0ba91b11d550e930"><code>29a7a1f2bc4a89af8c089c7e0ba91b11d550e930</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/407c00026cf37d50ed97a730393e5dc1dbebe270"><code>407c00026cf37d50ed97a730393e5dc1dbebe270</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1392,9 +1472,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47621569427">47621569427</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47622883044">47622883044</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>29a7a1f2bc4a89af8c089c7e0ba91b11d550e930</code> (in the history of the built commit) |
+| Event commit | <code>407c00026cf37d50ed97a730393e5dc1dbebe270</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1419,13 +1499,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.45/">0.0.45</a>, newer than the documented version (0.0.44).
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.45/">0.0.45</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 29a7a1f2bc4a89af8c089c7e0ba91b11d550e930
+git checkout 407c00026cf37d50ed97a730393e5dc1dbebe270
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
