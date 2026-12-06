@@ -1,4 +1,4 @@
-> built 2026-12-06 21:25 UTC from 6b0f51a (main) · hatchway 0.0.59. Details: build_info.json
+> built 2026-12-06 22:26 UTC from 787a038 (main) · hatchway 0.0.60. Details: build_info.json
 
 # index.html.md
 
@@ -20,7 +20,7 @@ It is the “reach in” half of connecting an outside agent to the tools on you
 
 ## What you get
 
-- **An allowlist as data.** A rule names the words the agent sends, the command that actually runs (with fixed arguments the agent cannot remove, such as `--no-verify`), and exactly which flags and names it may add. Names are checked against a pattern and passed after `--`, so they can never be read as options. Shell characters are refused outright.
+- **An allowlist as data.** A rule names the words the agent sends, the command that actually runs (with fixed arguments the agent cannot remove, such as `--no-verify`), and exactly which flags and names it may add. Names are checked against a pattern and passed after `--`, so they can never be read as options. Shell characters are refused outright. A value flag given twice (`--note a --note b`) is refused: the target command might keep the first value, the last, or both, and the profile’s author checked only one. A flag without a value (`-q`) may repeat.
 - **A confined key.** `hatchway authorize` writes one `authorized_keys` line with `command="hatchway gate --agent NAME"`, `restrict` (no shell, no port, agent or X11 forwarding, no pty), and `from=` set to what you pass as `--from`: the agent’s own address (what `tailscale ip -4` prints on its machine), so the key works from that one machine even if sshd is reachable elsewhere. `--from tailnet` admits every node of the tailnet (shared-in devices too) and `--anywhere` removes the restriction; both are warned about, and the command refuses to run without one of the three. `hatchway check-keys` lists the gate’s lines in `authorized_keys` that admit more than one machine. It keeps every other line, backs the file up first, and is idempotent. `hatchway revoke --agent NAME` takes it out.
 - **A log of every call** in `~/.local/share/hatchway/calls.jsonl`: when, which agent, from where, what was asked, allowed or refused, exit status. Never the output. `hatchway log` shows the tail.
 - **Gated classes.** A rule can belong to a class that stays off until a flag file exists. The bundled profile’s `dispatch` class (starting a Claude Code session) needs both `~/.config/hatchway/allow-dispatch` and a list of directories it may start sessions in.
@@ -1815,18 +1815,18 @@ tunnel being up and something accepting on its loopback port are one fact.
 
 # About this build
 
-This documentation was built on **2026-12-06 21:25 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/6b0f51ab3d1b9c60435a4b3d21398e8db6f1909b"><code>6b0f51a</code></a> on branch <code>main</code>, for **hatchway 0.0.59** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 22:26 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/787a0387804f566ebe7581efe28e4628d6a6f7fb"><code>787a038</code></a> on branch <code>main</code>, for **hatchway 0.0.60** (from <code>pyproject.toml</code>).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.59) is behind the latest release on PyPI (0.0.60): `pip install hatchway` gives newer code than these docs describe.
+- The documented version (0.0.60) is behind the latest release on PyPI (0.0.61): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/6b0f51ab3d1b9c60435a4b3d21398e8db6f1909b"><code>6b0f51ab3d1b9c60435a4b3d21398e8db6f1909b</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/787a0387804f566ebe7581efe28e4628d6a6f7fb"><code>787a0387804f566ebe7581efe28e4628d6a6f7fb</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1837,9 +1837,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47703524829">47703524829</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47709908625">47709908625</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>6b0f51ab3d1b9c60435a4b3d21398e8db6f1909b</code> (in the history of the built commit) |
+| Event commit | <code>787a0387804f566ebe7581efe28e4628d6a6f7fb</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1864,13 +1864,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.60/">0.0.60</a>, newer than the documented version (0.0.59).
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.61/">0.0.61</a>, newer than the documented version (0.0.60).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 6b0f51ab3d1b9c60435a4b3d21398e8db6f1909b
+git checkout 787a0387804f566ebe7581efe28e4628d6a6f7fb
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
