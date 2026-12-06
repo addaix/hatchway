@@ -36,7 +36,7 @@ from functools import lru_cache
 from importlib import metadata, util
 from pathlib import Path
 
-from hatchway.policy import DFLT_POSITIONAL_PATTERN, Profile, Rule
+from hatchway.policy import Profile, Rule
 
 DFLT_PROFILE = "claude-fleet"
 DFLT_TIMEOUT = 120
@@ -241,33 +241,27 @@ def _shadowed_by(name: str, path: Path, *, settings) -> Path | None:
 _NARROW_KEYS = frozenset({"tool", "positional_pattern", "value_flags"})
 
 
-def _intersect(old: str, new: str) -> str:
-    """A pattern matching only what both ``old`` and ``new`` match (under ``re.fullmatch``).
+def _narrowed(also: tuple[str, ...] | list[str], new: str) -> list[str]:
+    """``also`` with the narrowing pattern ``new`` added: a value must fullmatch each.
 
-    A narrowing can only ever remove what a rule allowed, whatever ``new`` says: that is
-    what makes "never widens" a property of the construction, not of a check.
+    A narrowing is one more pattern to fullmatch, never spliced into the rule's own, so it
+    can only ever remove what a rule allowed, whatever ``new`` says: "never widens" is a
+    property of the construction, not of a check. Each stays readable on its own.
 
-    >>> import re
-    >>> p = _intersect("[a-z]+", "[a-c]+|9")
-    >>> [bool(re.fullmatch(p, x)) for x in ("abc", "xyz", "9")]
-    [True, False, False]
+    >>> _narrowed(["[a-c]+"], "ab+")
+    ['[a-c]+', 'ab+']
     """
     if not isinstance(new, str):
         raise ValueError(f"[[narrow]] pattern {new!r} is not a string")  # noqa: TRY004
-    composed = f"(?=(?:{old})\\Z)(?:{new})"
     try:
-        re.compile(
-            composed
-        )  # the composed pattern: a global flag or a clashing group name fails here
+        re.compile(new)
     except re.error as error:
-        raise ValueError(
-            f"[[narrow]] pattern {new!r} cannot be combined with the rule's: {error}"
-        ) from None
-    return composed
+        raise ValueError(f"[[narrow]] pattern {new!r} is not a regular expression: {error}") from None
+    return [*also, new]
 
 
 def _narrow_rule(rule: dict, narrow: dict) -> dict:
-    """``rule`` with the patterns of ``narrow`` intersected into its own."""
+    """``rule`` with the patterns of ``narrow`` added as narrowings of its own."""
     extra = set(narrow) - _NARROW_KEYS
     if extra:
         raise ValueError(
@@ -282,8 +276,8 @@ def _narrow_rule(rule: dict, narrow: dict) -> dict:
             raise ValueError(
                 f"[[narrow]] {rule.get('tool')!r}: the rule takes no positional argument"
             )
-        out["positional_pattern"] = _intersect(
-            effective.positional_pattern, narrow["positional_pattern"]
+        out["positional_also"] = _narrowed(
+            effective.positional_also, narrow["positional_pattern"]
         )
     flags = [dict(vf) for vf in rule.get("value_flags", ())]
     for want in narrow.get("value_flags", ()):
@@ -309,9 +303,7 @@ def _narrow_rule(rule: dict, narrow: dict) -> dict:
                 f"[[narrow]] {rule.get('tool')!r}: a value flag is narrowed by `names` and "
                 "`pattern` only, and not a free or path flag"
             )
-        hit[0]["pattern"] = _intersect(
-            hit[0].get("pattern", DFLT_POSITIONAL_PATTERN), want["pattern"]
-        )
+        hit[0]["also"] = _narrowed(hit[0].get("also", ()), want["pattern"])
     out["value_flags"] = flags
     return out
 
@@ -423,7 +415,11 @@ def load_profile(
         from hatchway.check import check_profile
 
         try:
-            found = tuple(f.line() for f in check_profile(name_or_path, settings=settings))
+            found = tuple(
+                f.line()
+                for f in check_profile(name_or_path, settings=settings)
+                if not f.informational
+            )
         except (
             OSError,
             ValueError,

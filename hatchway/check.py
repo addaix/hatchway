@@ -31,7 +31,11 @@ from hatchway.config import (
 from hatchway.policy import Rule
 
 #: ``rule`` fields a private profile may narrow without losing the bundled behaviour.
-NARROWABLE = frozenset({"positional_pattern"})
+NARROWABLE = frozenset({"positional_pattern", "positional_also"})
+
+
+#: Finding kinds that report what a profile does without calling it a problem.
+INFORMATIONAL = frozenset({"narrows"})
 
 
 @dataclass(frozen=True)
@@ -40,8 +44,13 @@ class Finding:
 
     profile: str
     rule: str
-    kind: str  # "shadows" or "drops-class"
+    kind: str  # "shadows", "drops-class", or "narrows" (informational)
     message: str
+
+    @property
+    def informational(self) -> bool:
+        """Said for the reader's benefit; neither ``--strict`` nor a load warning counts it."""
+        return self.kind in INFORMATIONAL
 
     def line(self) -> str:
         return f"{self.profile}: {self.rule}: {self.kind}: {self.message}"
@@ -91,7 +100,8 @@ def _differences(own: Rule, reference: Rule) -> list[str]:
     narrowed += [
         "value_flags[pattern]"
         for n in own_flags
-        if n in ref_flags and own_flags[n].pattern != ref_flags[n].pattern
+        if n in ref_flags
+        and (own_flags[n].pattern, own_flags[n].also) != (ref_flags[n].pattern, ref_flags[n].also)
     ]
     return [("class" if n == "klass" else n) for n in names] + [
         f"{n} (narrowing)" for n in narrowed
@@ -110,7 +120,8 @@ def check_profile(
     )
     if path.parent in _reference_dirs():
         return []
-    raw = tomllib.loads(path.read_text()).get("rule", ())
+    parsed = tomllib.loads(path.read_text())
+    raw = parsed.get("rule", ())
     references = _reference_rules(skip=path)
     found: list[Finding] = []
     for own_d in raw:
@@ -139,4 +150,27 @@ def check_profile(
                     )
                 )
             break  # one reference is enough: the first found is what it shadows
+    found += _narrow_findings(path.stem, parsed.get("narrow", ()))
+    return found
+
+
+def _narrow_findings(profile: str, narrows) -> list[Finding]:
+    """One informational finding per ``[[narrow]]``: which rule it narrows, and what."""
+    found = []
+    for n in narrows if isinstance(narrows, list) else ():
+        if not isinstance(n, dict):
+            continue
+        what = (["positional_pattern"] if "positional_pattern" in n else []) + [
+            f"{'/'.join(v.get('names', ()))} pattern"
+            for v in n.get("value_flags", ())
+            if isinstance(v, dict)
+        ]
+        found.append(
+            Finding(
+                profile,
+                str(n.get("tool", "?")),
+                "narrows",
+                "narrows the rule it extends (" + (", ".join(what) or "nothing") + "): a value must still fit the original pattern too",
+            )
+        )
     return found
