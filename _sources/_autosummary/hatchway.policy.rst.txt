@@ -10,6 +10,7 @@ hatchway.policy
    
       decide
       describe
+      fullmatches
    
    .. rubric:: Classes
 

@@ -68,7 +68,7 @@ reading only). A profile made for one purpose (`listening`) says so here.
 what [`hatchway.check.check_profile()`](hatchway.check.html.md#hatchway.check.check_profile) found when the profile was loaded with
 `check=True` (one line each); empty otherwise. Never consulted by a decision.
 
-### *class* hatchway.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=())
+### *class* hatchway.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=(), positional_also=())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -87,6 +87,13 @@ successful answer for those transports: a template whose only field is `{out}`, 
 command’s output stripped (a published link turned into a line to paste elsewhere).
 `tail` is fixed words placed after the request’s arguments (`-`, for a command
 that reads its text from standard input only in that position).
+
+#### positional_also *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), ...]* *= ()*
+
+an argument must fullmatch every one too
+
+* **Type:**
+  narrowings of `positional_pattern` (`[[narrow]]`)
 
 ### *class* hatchway.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), snapshot_to='', config_dir=config_dir(), data_dir=data_dir())
 

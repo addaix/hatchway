@@ -9,6 +9,7 @@ hatchway.check
    .. autosummary::
    
       NARROWABLE
+      INFORMATIONAL
    
    .. rubric:: Functions
 

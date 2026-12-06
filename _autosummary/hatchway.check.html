@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=73f2ab08"></script>
+    <script src="../_static/documentation_options.js?v=d78a2f11"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.52" />
+  <meta name="docsearch:version" content="0.0.53" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -416,6 +416,9 @@ patterns a private profile is allowed to narrow (<code class="docutils literal n
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.check.NARROWABLE" title="hatchway.check.NARROWABLE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NARROWABLE</span></code></a></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">rule</span></code> fields a private profile may narrow without losing the bundled behaviour.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.check.INFORMATIONAL" title="hatchway.check.INFORMATIONAL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">INFORMATIONAL</span></code></a></p></td>
+<td><p>Finding kinds that report what a profile does without calling it a problem.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -444,11 +447,23 @@ patterns a private profile is allowed to narrow (<code class="docutils literal n
 <p>One thing a profile file does that its reader should know about.</p>
 <dl class="field-list simple">
 </dl>
+<dl class="py property">
+<dt class="sig sig-object py" id="hatchway.check.Finding.informational">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">informational</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#hatchway.check.Finding.informational" title="Link to this definition">#</a></dt>
+<dd><p>Said for the reader’s benefit; neither <code class="docutils literal notranslate"><span class="pre">--strict</span></code> nor a load warning counts it.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.check.INFORMATIONAL">
+<span class="sig-prename descclassname"><span class="pre">hatchway.check.</span></span><span class="sig-name descname"><span class="pre">INFORMATIONAL</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">frozenset({'narrows'})</span></span><a class="headerlink" href="#hatchway.check.INFORMATIONAL" title="Link to this definition">#</a></dt>
+<dd><p>Finding kinds that report what a profile does without calling it a problem.</p>
 </dd></dl>
 
 <dl class="py data">
 <dt class="sig sig-object py" id="hatchway.check.NARROWABLE">
-<span class="sig-prename descclassname"><span class="pre">hatchway.check.</span></span><span class="sig-name descname"><span class="pre">NARROWABLE</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">frozenset({'positional_pattern'})</span></span><a class="headerlink" href="#hatchway.check.NARROWABLE" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">hatchway.check.</span></span><span class="sig-name descname"><span class="pre">NARROWABLE</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">frozenset({'positional_also',</span> <span class="pre">'positional_pattern'})</span></span><a class="headerlink" href="#hatchway.check.NARROWABLE" title="Link to this definition">#</a></dt>
 <dd><p><code class="docutils literal notranslate"><span class="pre">rule</span></code> fields a private profile may narrow without losing the bundled behaviour.</p>
 </dd></dl>
 
@@ -513,7 +528,11 @@ patterns a private profile is allowed to narrow (<code class="docutils literal n
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.check.Finding"><code class="docutils literal notranslate"><span class="pre">Finding</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.check.Finding"><code class="docutils literal notranslate"><span class="pre">Finding</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.check.Finding.informational"><code class="docutils literal notranslate"><span class="pre">Finding.informational</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.check.INFORMATIONAL"><code class="docutils literal notranslate"><span class="pre">INFORMATIONAL</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.check.NARROWABLE"><code class="docutils literal notranslate"><span class="pre">NARROWABLE</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.check.check_profile"><code class="docutils literal notranslate"><span class="pre">check_profile()</span></code></a></li>
 </ul>

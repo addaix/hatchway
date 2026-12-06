@@ -1,4 +1,4 @@
-> built 2026-12-06 14:00 UTC from 523b708 (main) · hatchway 0.0.52. Details: build_info.json
+> built 2026-12-06 14:07 UTC from 1aee4ed (main) · hatchway 0.0.53. Details: build_info.json
 
 # index.html.md
 
@@ -108,7 +108,7 @@ names = ["--state"]
 pattern = "open"
 ```
 
-Only patterns may be narrowed (a rule’s positional pattern and its value flags’ patterns); `argv`, flags and class are inherited. A narrowing is the intersection of the old and the new pattern, so it can only remove what the rule allowed, whatever the new pattern says. A `[[narrow]]` that names no rule, carries anything but patterns, or holds a pattern that cannot be combined with the rule’s (an invalid expression, a global flag such as `(?i)`) is refused when the profile loads. Narrowing keeps a fix to the bundled rule reaching the machine; it does not stop the same profile from replacing a rule with `[[rule]]`.
+Only patterns may be narrowed (a rule’s positional pattern and its value flags’ patterns); `argv`, flags and class are inherited. A narrowing is kept as one more pattern beside the rule’s own (a value must fullmatch every one), so it can only remove what the rule allowed, whatever the new pattern says, and the “did you mean” hint still reads the rule’s names. A `[[narrow]]` that names no rule, carries anything but patterns, or holds a pattern that is not a valid expression is refused when the profile loads. Narrowing keeps a fix to the bundled rule reaching the machine; it does not stop the same profile from replacing a rule with `[[rule]]`. `hatchway check-profile` lists each `[[narrow]]` as an informational finding.
 
 ## A reverse tunnel for a machine nobody can reach
 
@@ -255,8 +255,9 @@ patterns a private profile is allowed to narrow (`positional_pattern`, a value f
 
 ### Module Attributes
 
-| [`NARROWABLE`](_autosummary/hatchway.check.html.md#hatchway.check.NARROWABLE)   | `rule` fields a private profile may narrow without losing the bundled behaviour.   |
-|---------------------------------------------------------------|------------------------------------------------------------------------------------|
+| [`NARROWABLE`](_autosummary/hatchway.check.html.md#hatchway.check.NARROWABLE)    | `rule` fields a private profile may narrow without losing the bundled behaviour.   |
+|----------------------------------------------------------------|------------------------------------------------------------------------------------|
+| [`INFORMATIONAL`](_autosummary/hatchway.check.html.md#hatchway.check.INFORMATIONAL) | Finding kinds that report what a profile does without calling it a problem.        |
 
 ### Functions
 
@@ -274,7 +275,15 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 One thing a profile file does that its reader should know about.
 
-### hatchway.check.NARROWABLE *= frozenset({'positional_pattern'})*
+#### *property* informational *: [bool](https://docs.python.org/3/builtins/functions.html#bool)*
+
+Said for the reader’s benefit; neither `--strict` nor a load warning counts it.
+
+### hatchway.check.INFORMATIONAL *= frozenset({'narrows'})*
+
+Finding kinds that report what a profile does without calling it a problem.
+
+### hatchway.check.NARROWABLE *= frozenset({'positional_also', 'positional_pattern'})*
 
 `rule` fields a private profile may narrow without losing the bundled behaviour.
 
@@ -747,7 +756,7 @@ reading only). A profile made for one purpose (`listening`) says so here.
 what [`hatchway.check.check_profile()`](_autosummary/hatchway.check.html.md#hatchway.check.check_profile) found when the profile was loaded with
 `check=True` (one line each); empty otherwise. Never consulted by a decision.
 
-### *class* hatchway.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=())
+### *class* hatchway.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=(), positional_also=())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -766,6 +775,13 @@ successful answer for those transports: a template whose only field is `{out}`, 
 command’s output stripped (a published link turned into a line to paste elsewhere).
 `tail` is fixed words placed after the request’s arguments (`-`, for a command
 that reads its text from standard input only in that position).
+
+#### positional_also *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), ...]* *= ()*
+
+an argument must fullmatch every one too
+
+* **Type:**
+  narrowings of `positional_pattern` (`[[narrow]]`)
 
 ### *class* hatchway.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), snapshot_to='', config_dir=config_dir(), data_dir=data_dir())
 
@@ -1426,9 +1442,10 @@ False
 
 ### Functions
 
-| [`decide`](_autosummary/hatchway.policy.html.md#hatchway.policy.decide)(request, profile, \*[, flags_present, ...])   | Decide what to do with `request` (the agent's command line, as SSH hands it).   |
-|-------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
-| [`describe`](_autosummary/hatchway.policy.html.md#hatchway.policy.describe)(profile)                                    | One line per rule, for the `help` answer an agent gets.                         |
+| [`decide`](_autosummary/hatchway.policy.html.md#hatchway.policy.decide)(request, profile, \*[, flags_present, ...])   | Decide what to do with `request` (the agent's command line, as SSH hands it).       |
+|-------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------|
+| [`describe`](_autosummary/hatchway.policy.html.md#hatchway.policy.describe)(profile)                                    | One line per rule, for the `help` answer an agent gets.                             |
+| [`fullmatches`](_autosummary/hatchway.policy.html.md#hatchway.policy.fullmatches)(pattern, value[, also])                  | Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowings). |
 
 ### Classes
 
@@ -1467,7 +1484,7 @@ reading only). A profile made for one purpose (`listening`) says so here.
 what [`hatchway.check.check_profile()`](_autosummary/hatchway.check.html.md#hatchway.check.check_profile) found when the profile was loaded with
 `check=True` (one line each); empty otherwise. Never consulted by a decision.
 
-### *class* hatchway.policy.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=())
+### *class* hatchway.policy.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=(), positional_also=())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -1487,7 +1504,14 @@ command’s output stripped (a published link turned into a line to paste elsewh
 `tail` is fixed words placed after the request’s arguments (`-`, for a command
 that reads its text from standard input only in that position).
 
-### *class* hatchway.policy.ValueFlag(names, pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', free=False, path_under_roots=False, required=False, reject=())
+#### positional_also *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), ...]* *= ()*
+
+an argument must fullmatch every one too
+
+* **Type:**
+  narrowings of `positional_pattern` (`[[narrow]]`)
+
+### *class* hatchway.policy.ValueFlag(names, pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', free=False, path_under_roots=False, required=False, reject=(), also=())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -1497,6 +1521,13 @@ refused (a close that must carry its comment, say). `reject`: pairs of (regex,
 reason); a value any regex finds (`re.search`) is refused with that reason, which
 says what to send instead (a handoff body that carries a note to the person, say).
 The patterns are the profile’s data, so a profile adds a check without code.
+
+#### also *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), ...]* *= ()*
+
+a value must fullmatch every one as well
+
+* **Type:**
+  narrowings of `pattern` (`[[narrow]]`)
 
 #### rejection(value)
 
@@ -1535,6 +1566,18 @@ One line per rule, for the `help` answer an agent gets.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### hatchway.policy.fullmatches(pattern, value, also=())
+
+Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowings).
+
+```pycon
+>>> fullmatches("[a-z]+", "abc", ("[a-c]+",)), fullmatches("[a-z]+", "xyz", ("[a-c]+",))
+(True, False)
+```
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
 
 # _autosummary/hatchway.tunnel.html.md
@@ -1618,18 +1661,16 @@ tunnel being up and something accepting on its loopback port are one fact.
 
 # About this build
 
-This documentation was built on **2026-12-06 14:00 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/523b708cbaedcc4180a24858acb0fd0ccfc97345"><code>523b708</code></a> on branch <code>main</code>, for **hatchway 0.0.52** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 14:07 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/1aee4edc3b8fa6a09a0fe39bc45305e7f0961ef7"><code>1aee4ed</code></a> on branch <code>main</code>, for **hatchway 0.0.53** (from <code>pyproject.toml</code>).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.52) is ahead of the latest release on PyPI (0.0.51): these docs describe unreleased code.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/523b708cbaedcc4180a24858acb0fd0ccfc97345"><code>523b708cbaedcc4180a24858acb0fd0ccfc97345</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/1aee4edc3b8fa6a09a0fe39bc45305e7f0961ef7"><code>1aee4edc3b8fa6a09a0fe39bc45305e7f0961ef7</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1640,9 +1681,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47658033669">47658033669</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47658791704">47658791704</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>523b708cbaedcc4180a24858acb0fd0ccfc97345</code> (in the history of the built commit) |
+| Event commit | <code>1aee4edc3b8fa6a09a0fe39bc45305e7f0961ef7</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1667,13 +1708,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.51/">0.0.51</a>, older than the documented version (0.0.52).
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.53/">0.0.53</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 523b708cbaedcc4180a24858acb0fd0ccfc97345
+git checkout 1aee4edc3b8fa6a09a0fe39bc45305e7f0961ef7
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

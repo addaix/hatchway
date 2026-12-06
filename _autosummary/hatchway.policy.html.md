@@ -23,9 +23,10 @@ False
 
 ### Functions
 
-| [`decide`](#hatchway.policy.decide)(request, profile, \*[, flags_present, ...])   | Decide what to do with `request` (the agent's command line, as SSH hands it).   |
-|-------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
-| [`describe`](#hatchway.policy.describe)(profile)                                    | One line per rule, for the `help` answer an agent gets.                         |
+| [`decide`](#hatchway.policy.decide)(request, profile, \*[, flags_present, ...])   | Decide what to do with `request` (the agent's command line, as SSH hands it).       |
+|-------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------|
+| [`describe`](#hatchway.policy.describe)(profile)                                    | One line per rule, for the `help` answer an agent gets.                             |
+| [`fullmatches`](#hatchway.policy.fullmatches)(pattern, value[, also])                  | Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowings). |
 
 ### Classes
 
@@ -64,7 +65,7 @@ reading only). A profile made for one purpose (`listening`) says so here.
 what [`hatchway.check.check_profile()`](hatchway.check.html.md#hatchway.check.check_profile) found when the profile was loaded with
 `check=True` (one line each); empty otherwise. Never consulted by a decision.
 
-### *class* hatchway.policy.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=())
+### *class* hatchway.policy.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=(), positional_also=())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -84,7 +85,14 @@ command’s output stripped (a published link turned into a line to paste elsewh
 `tail` is fixed words placed after the request’s arguments (`-`, for a command
 that reads its text from standard input only in that position).
 
-### *class* hatchway.policy.ValueFlag(names, pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', free=False, path_under_roots=False, required=False, reject=())
+#### positional_also *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), ...]* *= ()*
+
+an argument must fullmatch every one too
+
+* **Type:**
+  narrowings of `positional_pattern` (`[[narrow]]`)
+
+### *class* hatchway.policy.ValueFlag(names, pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', free=False, path_under_roots=False, required=False, reject=(), also=())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -94,6 +102,13 @@ refused (a close that must carry its comment, say). `reject`: pairs of (regex,
 reason); a value any regex finds (`re.search`) is refused with that reason, which
 says what to send instead (a handoff body that carries a note to the person, say).
 The patterns are the profile’s data, so a profile adds a check without code.
+
+#### also *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), ...]* *= ()*
+
+a value must fullmatch every one as well
+
+* **Type:**
+  narrowings of `pattern` (`[[narrow]]`)
 
 #### rejection(value)
 
@@ -132,3 +147,15 @@ One line per rule, for the `help` answer an agent gets.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### hatchway.policy.fullmatches(pattern, value, also=())
+
+Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowings).
+
+```pycon
+>>> fullmatches("[a-z]+", "abc", ("[a-c]+",)), fullmatches("[a-z]+", "xyz", ("[a-c]+",))
+(True, False)
+```
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)

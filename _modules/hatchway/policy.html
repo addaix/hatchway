@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=73f2ab08"></script>
+    <script src="../../_static/documentation_options.js?v=d78a2f11"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.52" />
+  <meta name="docsearch:version" content="0.0.53" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -751,6 +751,30 @@ window.runMermaid = runMermaid;</script>
 <span class="n">_SHELL_META</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="s2">";&amp;|`$&lt;&gt;</span><span class="se">\\\n\r\x00</span><span class="s2">"</span><span class="p">)</span>
 
 
+<div class="viewcode-block" id="fullmatches">
+<a class="viewcode-back" href="../../_autosummary/hatchway.policy.html#hatchway.fullmatches">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">fullmatches</span><span class="p">(</span><span class="n">pattern</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">also</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">())</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether ``value`` fullmatches ``pattern`` and every pattern of ``also`` (the narrowings).</span>
+
+<span class="sd">    &gt;&gt;&gt; fullmatches("[a-z]+", "abc", ("[a-c]+",)), fullmatches("[a-z]+", "xyz", ("[a-c]+",))</span>
+<span class="sd">    (True, False)</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">pattern</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span>
+        <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">also</span>
+    <span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_also</span><span class="p">(</span><span class="n">d</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The narrowing patterns of a rule or value flag (``key``), each checked to compile."""</span>
+    <span class="n">also</span> <span class="o">=</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="p">())</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">also</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">))</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">also</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2"> must be a list of patterns, got </span><span class="si">{</span><span class="n">also</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">also</span><span class="p">:</span>
+        <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="n">a</span><span class="p">)</span>  <span class="c1"># a bad pattern fails when the profile loads, not on a request</span>
+    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">also</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="ValueFlag">
 <a class="viewcode-back" href="../../_autosummary/hatchway.policy.html#hatchway.ValueFlag">[docs]</a>
 <span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -768,18 +792,27 @@ window.runMermaid = runMermaid;</script>
     <span class="n">path_under_roots</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">required</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">reject</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
+    <span class="c1">#: narrowings of ``pattern`` (``[[narrow]]``): a value must fullmatch every one as well</span>
+    <span class="n">also</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
 
     <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">d</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ValueFlag</span><span class="p">:</span>
         <span class="n">names</span> <span class="o">=</span> <span class="n">d</span><span class="p">[</span><span class="s2">"names"</span><span class="p">]</span>
         <span class="n">names</span> <span class="o">=</span> <span class="p">(</span><span class="n">names</span><span class="p">,)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">names</span><span class="p">)</span>
+        <span class="n">free</span><span class="p">,</span> <span class="n">under_roots</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"free"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)),</span> <span class="nb">bool</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path_under_roots"</span><span class="p">,</span> <span class="kc">False</span><span class="p">))</span>
+        <span class="n">also</span> <span class="o">=</span> <span class="n">_also</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="s2">"also"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">also</span> <span class="ow">and</span> <span class="p">(</span><span class="n">free</span> <span class="ow">or</span> <span class="n">under_roots</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"value flag </span><span class="si">{</span><span class="n">names</span><span class="si">!r}</span><span class="s2">: `also` narrows a pattern, which a free or path flag has none of"</span>
+            <span class="p">)</span>
         <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span>
             <span class="n">names</span><span class="o">=</span><span class="n">names</span><span class="p">,</span>
             <span class="n">pattern</span><span class="o">=</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pattern"</span><span class="p">,</span> <span class="n">DFLT_POSITIONAL_PATTERN</span><span class="p">),</span>
-            <span class="n">free</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"free"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)),</span>
-            <span class="n">path_under_roots</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path_under_roots"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)),</span>
+            <span class="n">free</span><span class="o">=</span><span class="n">free</span><span class="p">,</span>
+            <span class="n">path_under_roots</span><span class="o">=</span><span class="n">under_roots</span><span class="p">,</span>
             <span class="n">required</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"required"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)),</span>
             <span class="n">reject</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">_reject_pair</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"reject"</span><span class="p">,</span> <span class="p">())),</span>
+            <span class="n">also</span><span class="o">=</span><span class="n">also</span><span class="p">,</span>
         <span class="p">)</span>
 
 <div class="viewcode-block" id="ValueFlag.rejection">
@@ -863,6 +896,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">stdin</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="n">reply</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="n">tail</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
+    <span class="c1">#: narrowings of ``positional_pattern`` (``[[narrow]]``): an argument must fullmatch every one too</span>
+    <span class="n">positional_also</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
 
     <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">d</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Rule</span><span class="p">:</span>
@@ -896,6 +931,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="s2">"positional_pattern"</span><span class="p">,</span>
                 <span class="n">DFLT_FILE_PATTERN</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"file"</span> <span class="k">else</span> <span class="n">DFLT_POSITIONAL_PATTERN</span><span class="p">,</span>
             <span class="p">),</span>
+            <span class="n">positional_also</span><span class="o">=</span><span class="n">_also</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="s2">"positional_also"</span><span class="p">),</span>
             <span class="n">root</span><span class="o">=</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"root"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
             <span class="n">help</span><span class="o">=</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"help"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
             <span class="n">tool</span><span class="o">=</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tool"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
@@ -981,7 +1017,7 @@ window.runMermaid = runMermaid;</script>
 <span class="n">_LITERALS</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\(\?:([A-Za-z0-9_.\-|]+)\)|([A-Za-z0-9_.\-|]+)"</span><span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_did_you_mean</span><span class="p">(</span><span class="n">tok</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">pattern</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_did_you_mean</span><span class="p">(</span><span class="n">tok</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">pattern</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">also</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">())</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""When ``pattern`` is a plain list of names (``(?:a|b|c)``), the one ``tok`` most</span>
 <span class="sd">    likely meant, matched without case and hyphens, else the names themselves; else ``""``.</span>
 
@@ -994,11 +1030,15 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    '; allowed: thorwhalen, i2mint'</span>
 <span class="sd">    &gt;&gt;&gt; _did_you_mean("x", "[a-z]{1,3}/[0-9]+")</span>
 <span class="sd">    ''</span>
+<span class="sd">    &gt;&gt;&gt; _did_you_mean("acme", "(?:thorwhalen|i2mint)", ("i2.*",))  # a narrowing hides what it removed</span>
+<span class="sd">    '; allowed: i2mint'</span>
 <span class="sd">    """</span>
     <span class="n">m</span> <span class="o">=</span> <span class="n">_LITERALS</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">pattern</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">m</span><span class="p">:</span>
         <span class="k">return</span> <span class="s2">""</span>
-    <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="ow">or</span> <span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"|"</span><span class="p">)</span> <span class="k">if</span> <span class="n">n</span><span class="p">]</span>
+    <span class="n">names</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="ow">or</span> <span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"|"</span><span class="p">)</span> <span class="k">if</span> <span class="n">n</span> <span class="ow">and</span> <span class="n">fullmatches</span><span class="p">(</span><span class="n">pattern</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">also</span><span class="p">)</span>
+    <span class="p">]</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">names</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">20</span><span class="p">:</span>
         <span class="k">return</span> <span class="s2">""</span>
 
@@ -1092,12 +1132,12 @@ window.runMermaid = runMermaid;</script>
             <span class="k">continue</span>
         <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">c</span> <span class="ow">in</span> <span class="n">_SHELL_META</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">tok</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"argument </span><span class="si">{</span><span class="n">tok</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> carries shell characters"</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">positional_pattern</span><span class="p">,</span> <span class="n">tok</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">fullmatches</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">positional_pattern</span><span class="p">,</span> <span class="n">tok</span><span class="p">,</span> <span class="n">rule</span><span class="o">.</span><span class="n">positional_also</span><span class="p">):</span>
             <span class="n">expected</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">" (expected </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">arg</span><span class="si">}</span><span class="s2">, one this profile allows)"</span> <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">arg</span> <span class="k">else</span> <span class="s2">""</span>
             <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span>
                 <span class="n">request</span><span class="p">,</span>
                 <span class="sa">f</span><span class="s2">"argument </span><span class="si">{</span><span class="n">tok</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> is not an allowed name</span><span class="si">{</span><span class="n">expected</span><span class="si">}</span><span class="s2">"</span>
-                <span class="o">+</span> <span class="n">_did_you_mean</span><span class="p">(</span><span class="n">tok</span><span class="p">,</span> <span class="n">rule</span><span class="o">.</span><span class="n">positional_pattern</span><span class="p">),</span>
+                <span class="o">+</span> <span class="n">_did_you_mean</span><span class="p">(</span><span class="n">tok</span><span class="p">,</span> <span class="n">rule</span><span class="o">.</span><span class="n">positional_pattern</span><span class="p">,</span> <span class="n">rule</span><span class="o">.</span><span class="n">positional_also</span><span class="p">),</span>
                 <span class="n">rule</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="n">positional</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">tok</span><span class="p">)</span>
@@ -1136,7 +1176,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">resolved</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
         <span class="n">roots</span> <span class="o">=</span> <span class="p">[</span><span class="n">Path</span><span class="p">(</span><span class="n">r</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">dispatch_roots</span><span class="p">]</span>
         <span class="k">return</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">_under</span><span class="p">(</span><span class="n">resolved</span><span class="p">,</span> <span class="n">roots</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"directory is outside the dispatch roots"</span>
-    <span class="k">return</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">vf</span><span class="o">.</span><span class="n">pattern</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"value is not allowed"</span>
+    <span class="k">return</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">fullmatches</span><span class="p">(</span><span class="n">vf</span><span class="o">.</span><span class="n">pattern</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">vf</span><span class="o">.</span><span class="n">also</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"value is not allowed"</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_decide_file</span><span class="p">(</span>
