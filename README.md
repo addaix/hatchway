@@ -102,7 +102,7 @@ names = ["--state"]
 pattern = "open"
 ```
 
-Only patterns may be narrowed (a rule's positional pattern and its value flags' patterns); `argv`, flags and class are inherited. A narrowing is the intersection of the old and the new pattern, so it can only remove what the rule allowed, whatever the new pattern says. A `[[narrow]]` that names no rule, carries anything but patterns, or holds a pattern that cannot be combined with the rule's (an invalid expression, a global flag such as `(?i)`) is refused when the profile loads. Narrowing keeps a fix to the bundled rule reaching the machine; it does not stop the same profile from replacing a rule with `[[rule]]`.
+Only patterns may be narrowed (a rule's positional pattern and its value flags' patterns); `argv`, flags and class are inherited. A narrowing is kept as one more pattern beside the rule's own (a value must fullmatch every one), so it can only remove what the rule allowed, whatever the new pattern says, and the "did you mean" hint still reads the rule's names. A `[[narrow]]` that names no rule, carries anything but patterns, or holds a pattern that is not a valid expression is refused when the profile loads. Narrowing keeps a fix to the bundled rule reaching the machine; it does not stop the same profile from replacing a rule with `[[rule]]`. `hatchway check-profile` lists each `[[narrow]]` as an informational finding.
 
 ## A reverse tunnel for a machine nobody can reach
 
