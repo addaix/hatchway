@@ -256,9 +256,13 @@ def _intersect(old: str, new: str) -> str:
         raise ValueError(f"[[narrow]] pattern {new!r} is not a string")  # noqa: TRY004
     composed = f"(?=(?:{old})\\Z)(?:{new})"
     try:
-        re.compile(composed)  # the composed pattern: a global flag or a clashing group name fails here
+        re.compile(
+            composed
+        )  # the composed pattern: a global flag or a clashing group name fails here
     except re.error as error:
-        raise ValueError(f"[[narrow]] pattern {new!r} cannot be combined with the rule's: {error}") from None
+        raise ValueError(
+            f"[[narrow]] pattern {new!r} cannot be combined with the rule's: {error}"
+        ) from None
     return composed
 
 
@@ -270,27 +274,44 @@ def _narrow_rule(rule: dict, narrow: dict) -> dict:
             f"[[narrow]] {narrow.get('tool')!r}: only patterns may be narrowed, not {sorted(extra)}"
         )
     out = dict(rule)
-    effective = Rule.from_dict(rule)  # the defaults the gate really applies (a file rule's differ)
+    effective = Rule.from_dict(
+        rule
+    )  # the defaults the gate really applies (a file rule's differ)
     if "positional_pattern" in narrow:
         if not effective.max_positional:
-            raise ValueError(f"[[narrow]] {rule.get('tool')!r}: the rule takes no positional argument")
-        out["positional_pattern"] = _intersect(effective.positional_pattern, narrow["positional_pattern"])
+            raise ValueError(
+                f"[[narrow]] {rule.get('tool')!r}: the rule takes no positional argument"
+            )
+        out["positional_pattern"] = _intersect(
+            effective.positional_pattern, narrow["positional_pattern"]
+        )
     flags = [dict(vf) for vf in rule.get("value_flags", ())]
     for want in narrow.get("value_flags", ()):
         hit = [vf for vf in flags if set(vf["names"]) & set(want.get("names", ()))]
         if len(hit) > 1:
-            raise ValueError(f"[[narrow]] {rule.get('tool')!r}: {want.get('names')!r} names more than one value flag")
+            raise ValueError(
+                f"[[narrow]] {rule.get('tool')!r}: {want.get('names')!r} names more than one value flag"
+            )
         if not hit:
-            raise ValueError(f"[[narrow]] {rule.get('tool')!r}: no value flag {want.get('names')!r}")
+            raise ValueError(
+                f"[[narrow]] {rule.get('tool')!r}: no value flag {want.get('names')!r}"
+            )
         if not isinstance(want, dict):
             raise ValueError(f"[[narrow]] {rule.get('tool')!r}: value_flags are tables")  # noqa: TRY004
         extra = set(want) - {"names", "pattern"}
-        if extra or "pattern" not in want or hit[0].get("free") or hit[0].get("path_under_roots"):
+        if (
+            extra
+            or "pattern" not in want
+            or hit[0].get("free")
+            or hit[0].get("path_under_roots")
+        ):
             raise ValueError(
                 f"[[narrow]] {rule.get('tool')!r}: a value flag is narrowed by `names` and "
                 "`pattern` only, and not a free or path flag"
             )
-        hit[0]["pattern"] = _intersect(hit[0].get("pattern", DFLT_POSITIONAL_PATTERN), want["pattern"])
+        hit[0]["pattern"] = _intersect(
+            hit[0].get("pattern", DFLT_POSITIONAL_PATTERN), want["pattern"]
+        )
     out["value_flags"] = flags
     return out
 
@@ -298,7 +319,9 @@ def _narrow_rule(rule: dict, narrow: dict) -> dict:
 def _apply_narrows(rules: list[dict], narrows) -> list[dict]:
     """``rules`` with each ``[[narrow]]`` applied to the rule whose ``tool`` it names."""
     rules = list(rules)
-    if narrows and not (isinstance(narrows, list) and all(isinstance(n, dict) for n in narrows)):
+    if narrows and not (
+        isinstance(narrows, list) and all(isinstance(n, dict) for n in narrows)
+    ):
         raise ValueError("`narrow` must be written as [[narrow]] tables")
     for narrow in narrows or ():
         name = narrow.get("tool")
@@ -306,7 +329,11 @@ def _apply_narrows(rules: list[dict], narrows) -> list[dict]:
         if len(at) != 1:
             raise ValueError(
                 f"[[narrow]] tool = {name!r}: "
-                + ("names no rule of the profile it extends" if not at else "names more than one rule")
+                + (
+                    "names no rule of the profile it extends"
+                    if not at
+                    else "names more than one rule"
+                )
             )
         rules[at[0]] = _narrow_rule(rules[at[0]], narrow)
     return rules
@@ -360,7 +387,9 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
     if not base_names:
         d.pop("drop", None)
         if d.pop("narrow", None):
-            raise ValueError(f"profile {path.stem!r}: [[narrow]] needs `extends`: there is nothing to narrow")
+            raise ValueError(
+                f"profile {path.stem!r}: [[narrow]] needs `extends`: there is nothing to narrow"
+            )
         return d
     if isinstance(base_names, str):
         base_names = [base_names]

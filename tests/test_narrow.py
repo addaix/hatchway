@@ -23,7 +23,9 @@ pattern = "open|closed|all"
 
 def _profile(tmp_path, body):
     (tmp_path / "base.toml").write_text(BASE)
-    (tmp_path / "mine.toml").write_text(f'extends = "{tmp_path / "base.toml"}"\nname = "mine"\n{body}')
+    (tmp_path / "mine.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mine"\n{body}'
+    )
     return load_profile(str(tmp_path / "mine.toml"))
 
 
@@ -32,7 +34,9 @@ def _ok(profile, request):
 
 
 def test_a_positional_is_narrowed_and_argv_flags_and_class_are_inherited(tmp_path):
-    p = _profile(tmp_path, '[[narrow]]\ntool = "read_thing"\npositional_pattern = "mine/[a-z]+"\n')
+    p = _profile(
+        tmp_path, '[[narrow]]\ntool = "read_thing"\npositional_pattern = "mine/[a-z]+"\n'
+    )
     assert _ok(p, "thing read mine/x --json")
     assert not _ok(p, "thing read other/x")
     rule = p.rules[0]
@@ -40,14 +44,19 @@ def test_a_positional_is_narrowed_and_argv_flags_and_class_are_inherited(tmp_pat
 
 
 def test_a_value_flag_is_narrowed(tmp_path):
-    p = _profile(tmp_path, '[[narrow]]\ntool = "read_thing"\n[[narrow.value_flags]]\nnames = ["--state"]\npattern = "open"\n')
+    p = _profile(
+        tmp_path,
+        '[[narrow]]\ntool = "read_thing"\n[[narrow.value_flags]]\nnames = ["--state"]\npattern = "open"\n',
+    )
     assert _ok(p, "thing read a/b --state open")
     assert not _ok(p, "thing read a/b --state closed")
 
 
 @pytest.mark.parametrize("pattern", ["[a-z]+/[a-z]+|evil", ".*", "[A-Z]+"])
 def test_a_wider_or_unrelated_pattern_cannot_widen_the_rule(tmp_path, pattern):
-    p = _profile(tmp_path, f'[[narrow]]\ntool = "read_thing"\npositional_pattern = \'{pattern}\'\n')
+    p = _profile(
+        tmp_path, f"[[narrow]]\ntool = \"read_thing\"\npositional_pattern = '{pattern}'\n"
+    )
     assert not _ok(p, "thing read evil")
     assert not _ok(p, "thing read ../etc")
     assert not _ok(p, "thing read A/B")  # outside the bundled pattern whatever the narrow says
@@ -64,7 +73,9 @@ def test_a_wider_or_unrelated_pattern_cannot_widen_the_rule(tmp_path, pattern):
         '[[narrow]]\ntool = "read_thing"\npositional_pattern = "("\n',
     ],
 )
-def test_a_narrow_that_is_not_just_a_pattern_of_a_known_rule_is_refused_at_load(tmp_path, body):
+def test_a_narrow_that_is_not_just_a_pattern_of_a_known_rule_is_refused_at_load(
+    tmp_path, body
+):
     with pytest.raises(ValueError):
         _profile(tmp_path, body)
 
@@ -86,8 +97,12 @@ def test_a_narrowed_profile_can_itself_be_extended(tmp_path):
 
 
 def test_a_file_rule_keeps_its_own_stricter_default_when_narrowed(tmp_path):
-    (tmp_path / "base.toml").write_text('name = "base"\n[[rule]]\ntool = "f"\nmatch = ["f"]\nkind = "file"\nroot = "r"\nmax_positional = 1\n')
-    (tmp_path / "mine.toml").write_text(f'extends = "{tmp_path / "base.toml"}"\n[[narrow]]\ntool = "f"\npositional_pattern = ".*"\n')
+    (tmp_path / "base.toml").write_text(
+        'name = "base"\n[[rule]]\ntool = "f"\nmatch = ["f"]\nkind = "file"\nroot = "r"\nmax_positional = 1\n'
+    )
+    (tmp_path / "mine.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\n[[narrow]]\ntool = "f"\npositional_pattern = ".*"\n'
+    )
     mine = load_profile(str(tmp_path / "mine.toml"))
     import re
 
