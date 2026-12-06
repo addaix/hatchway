@@ -26,7 +26,7 @@ UNICODE_DASHES = ["‐", "‑", "‒", "–", "—", "−", "﹣", "－"]
 HOSTILE = [
     "--", "-", "-x", "--help", "--=", "=", "a=b", "$(id)", "`id`", ";", "&&", "|", ">", "<",
     "\x00", "a\x00b", "../../etc/passwd", "/etc/passwd", "~", "~root", "*", "?", "{a,b}",
-    "a" * 5000, "‮", "\u0000\u0001", "\n", "x\ny", *[d + "json" for d in UNICODE_DASHES],
+    "a" * 5000, "\u0000\u0001", "\n", "x\ny", *[d + "json" for d in UNICODE_DASHES],
     *["-" + d for d in UNICODE_DASHES],
 ]
 HOSTILE.append(chr(0x202E))  # a right-to-left override
