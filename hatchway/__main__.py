@@ -4,13 +4,13 @@
     hatchway check "crowsnest triage"   # what the gate would do, without running it
     hatchway help                       # every allowed request, one per line
     hatchway snapshot                   # run the snapshot requests now
-    hatchway authorize KEY --agent muse # add the confined authorized_keys line
+    hatchway authorize KEY --agent muse --from 100.x.y.z # add the confined authorized_keys line
     hatchway revoke --agent muse        # remove it
     hatchway check-keys                 # warn about lines any tailnet node may use
     hatchway schedule --every 300       # run the snapshot on a timer (launchd / systemd)
     hatchway install-skills             # link the bundled skills into Claude homes
-    hatchway setup KEY --agent muse     # all of the above, in order, on a new machine
     hatchway profile apply PATCH.toml   # change the private profile, check it, restore on a mismatch
+    hatchway setup KEY --agent muse --from 100.x.y.z # all of the above, in order, on a new machine
     hatchway log                        # the last calls an agent made
     hatchway mcp --profile claude-ai    # the profile as MCP tools (needs hatchway[mcp])
 
@@ -181,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
         help="where the agent connects from: its address (what `tailscale ip -4` prints on its machine), "
         "a comma-separated list, or the word `tailnet` for the whole Tailscale range. Required unless --anywhere",
     )
-    a.add_argument("--anywhere", action="store_true", help="no from= restriction")
+    a.add_argument("--anywhere", action="store_true", help="no from= restriction (not with --from)")
     a.add_argument("--authorized-keys", default="~/.ssh/authorized_keys")
     a.add_argument("--replace", action="store_true")
     a.add_argument("--dry-run", action="store_true")
@@ -395,6 +395,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "authorize":
         from hatchway.install import authorize, resolve_from
 
+        if args.anywhere and args.from_:
+            print("hatchway: --from and --anywhere exclude each other", file=sys.stderr)
+            return 2
         if not (args.anywhere or args.from_):
             print(_FROM_REQUIRED, file=sys.stderr)
             return 2
@@ -448,6 +451,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "setup":
         from hatchway.install import resolve_from, setup
 
+        if args.anywhere and args.from_:
+            print("hatchway: --from and --anywhere exclude each other", file=sys.stderr)
+            return 2
         if not (args.anywhere or args.from_):
             print(_FROM_REQUIRED, file=sys.stderr)
             return 2

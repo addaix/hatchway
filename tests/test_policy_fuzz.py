@@ -70,7 +70,7 @@ def _request(rule, tokens, quoted):
     return " ".join(shlex.quote(w) for w in words) if quoted else " ".join(words)
 
 
-def _check_exec(rule, d):
+def _check_exec(rule, d, root):
     argv = list(d.argv)
     assert argv[: len(rule.argv)] == list(rule.argv), "the rule's fixed argv comes first"
     if rule.tail:
@@ -96,7 +96,9 @@ def _check_exec(rule, d):
         value = extras[i + 1]
         if vf.free:
             assert not value.lstrip().startswith("-"), "a free value is never an option"
-        elif not vf.path_under_roots:
+        elif vf.path_under_roots:
+            assert Path(value).expanduser().resolve().is_relative_to(root), "a directory stays under the roots"
+        else:
             assert re.fullmatch(vf.pattern, value), "a value matches its flag's pattern"
             assert not (set(value) & SHELL_META)
         i += 2
@@ -137,7 +139,7 @@ def test_an_allowed_decision_stays_inside_its_rule(name, index, data, tmp_path_f
         resolved = Path(d.path).resolve()
         assert resolved == root.resolve() or resolved.parent == root.resolve(), "a file rule stays in its root"
         return
-    _check_exec(rule, d)
+    _check_exec(rule, d, root.resolve())
 
 
 def test_the_strategy_reaches_allowed_decisions():
@@ -153,3 +155,38 @@ def test_the_strategy_reaches_allowed_decisions():
 
     run()
     assert any(seen) and not all(seen)
+
+
+def _positive_request(rule):
+    """A request this rule should allow, built from the rule's own patterns."""
+    words = list(rule.match)
+    if rule.min_positional:
+        words += [st_example(_pattern_strategy(rule.positional_pattern))] * rule.min_positional
+    for vf in rule.value_flags:
+        if vf.required and not vf.path_under_roots:
+            words += [vf.names[0], st_example(_pattern_strategy(vf.pattern) if not vf.free else st.just("note"))]
+    return " ".join(shlex.quote(w) for w in words)
+
+
+def st_example(strategy):
+    from hypothesis import find
+
+    return find(strategy, lambda _: True, settings=settings(database=None, derandomize=True, max_examples=50))
+
+
+@pytest.mark.parametrize(("name", "index"), list(_rules()))
+def test_every_rule_allows_a_plain_request_of_its_own_shape(name, index, tmp_path):
+    """Without this, a rule the fuzz never gets past would pass every invariant vacuously."""
+    profile = load_profile(name)
+    rule = profile.rules[index]
+    if rule.kind == "file":
+        (tmp_path / "a.txt").write_text("x")
+    flags = frozenset(c["requires_flag"] for c in profile.classes.values() if c.get("requires_flag"))
+    d = decide(
+        _positive_request(rule),
+        profile,
+        flags_present=flags,
+        dispatch_roots=[str(tmp_path)],
+        roots={rule.root: str(tmp_path)} if rule.root else {},
+    )
+    assert d.allowed, d.reason
