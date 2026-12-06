@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=dcb4eb81"></script>
+    <script src="../_static/documentation_options.js?v=eb4c61eb"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.45" />
+  <meta name="docsearch:version" content="0.0.46" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -550,8 +550,11 @@ that reads its text from standard input only in that position).</p>
 <dt class="sig sig-object py" id="hatchway.authorize">
 <span class="sig-prename descclassname"><span class="pre">hatchway.</span></span><span class="sig-name descname"><span class="pre">authorize</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">public_key</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">agent</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">profile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">from_</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'100.64.0.0/10,fd7a:115c:a1e0::/48'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">authorized_keys</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'~/.ssh/authorized_keys'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">replace</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dry_run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">settings</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#authorize"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.authorize" title="Link to this definition">#</a></dt>
 <dd><p>Add (or confirm) the gate’s line for <code class="docutils literal notranslate"><span class="pre">public_key</span></code>, keeping every other line.</p>
-<p>Returns <code class="docutils literal notranslate"><span class="pre">{&quot;action&quot;:</span> <span class="pre">&quot;added&quot;</span> <span class="pre">|</span> <span class="pre">&quot;ok&quot;</span> <span class="pre">|</span> <span class="pre">&quot;replaced&quot;</span> <span class="pre">|</span> <span class="pre">&quot;conflict&quot;,</span> <span class="pre">...}</span></code>. A line for the
-same key with different options is a <code class="docutils literal notranslate"><span class="pre">conflict</span></code> unless <code class="docutils literal notranslate"><span class="pre">replace</span></code>.</p>
+<p>Returns <code class="docutils literal notranslate"><span class="pre">{&quot;action&quot;:</span> <span class="pre">&quot;added&quot;</span> <span class="pre">|</span> <span class="pre">&quot;ok&quot;</span> <span class="pre">|</span> <span class="pre">&quot;replaced&quot;</span> <span class="pre">|</span> <span class="pre">&quot;conflict&quot;,</span> <span class="pre">...}</span></code>, plus
+<code class="docutils literal notranslate"><span class="pre">&quot;warnings&quot;</span></code> when <code class="docutils literal notranslate"><span class="pre">from_</span></code> admits more than one machine (see <code class="xref py py-func docutils literal notranslate"><span class="pre">from_warning()</span></code>).
+A line for the same key with different options is a <code class="docutils literal notranslate"><span class="pre">conflict</span></code> unless <code class="docutils literal notranslate"><span class="pre">replace</span></code>.
+The command line asks for <code class="docutils literal notranslate"><span class="pre">--from</span></code> (an address, or <code class="docutils literal notranslate"><span class="pre">tailnet</span></code>) or <code class="docutils literal notranslate"><span class="pre">--anywhere</span></code>
+rather than defaulting; this function keeps the tailnet range as its default.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a></span></p>

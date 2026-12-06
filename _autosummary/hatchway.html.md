@@ -105,8 +105,11 @@ File-rule roots: `out` (the snapshot) always, plus the configured ones.
 
 Add (or confirm) the gate’s line for `public_key`, keeping every other line.
 
-Returns `{"action": "added" | "ok" | "replaced" | "conflict", ...}`. A line for the
-same key with different options is a `conflict` unless `replace`.
+Returns `{"action": "added" | "ok" | "replaced" | "conflict", ...}`, plus
+`"warnings"` when `from_` admits more than one machine (see `from_warning()`).
+A line for the same key with different options is a `conflict` unless `replace`.
+The command line asks for `--from` (an address, or `tailnet`) or `--anywhere`
+rather than defaulting; this function keeps the tailnet range as its default.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)

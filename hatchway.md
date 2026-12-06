@@ -1,4 +1,4 @@
-> built 2026-12-06 07:27 UTC from 407c000 (main) · hatchway 0.0.45. Details: build_info.json
+> built 2026-12-06 07:33 UTC from a2e70c0 (main) · hatchway 0.0.46. Details: build_info.json
 
 # index.html.md
 
@@ -10,7 +10,7 @@ A narrow, logged opening through which an outside agent reaches your tools.
 
 ```bash
 pip install hatchway
-hatchway authorize "ssh-ed25519 AAAA... my-agent" --agent assistant   # one confined key
+hatchway authorize "ssh-ed25519 AAAA... my-agent" --agent assistant --from 100.101.102.103   # one confined key
 hatchway check "crowsnest triage"                                     # what the gate would do
 ```
 
@@ -21,7 +21,7 @@ It is the “reach in” half of connecting an outside agent to the tools on you
 ## What you get
 
 - **An allowlist as data.** A rule names the words the agent sends, the command that actually runs (with fixed arguments the agent cannot remove, such as `--no-verify`), and exactly which flags and names it may add. Names are checked against a pattern and passed after `--`, so they can never be read as options. Shell characters are refused outright.
-- **A confined key.** `hatchway authorize` writes one `authorized_keys` line with `command="hatchway gate --agent NAME"`, `restrict` (no shell, no port, agent or X11 forwarding, no pty), and by default `from="100.64.0.0/10,fd7a:115c:a1e0::/48"`, so the key works only from a Tailscale tailnet even if sshd is reachable elsewhere. It keeps every other line, backs the file up first, and is idempotent. `hatchway revoke --agent NAME` takes it out.
+- **A confined key.** `hatchway authorize` writes one `authorized_keys` line with `command="hatchway gate --agent NAME"`, `restrict` (no shell, no port, agent or X11 forwarding, no pty), and `from=` set to what you pass as `--from`: the agent’s own address (what `tailscale ip -4` prints on its machine), so the key works from that one machine even if sshd is reachable elsewhere. `--from tailnet` admits every node of the tailnet (shared-in devices too) and `--anywhere` removes the restriction; both are warned about, and the command refuses to run without one of the three. `hatchway check-keys` lists the gate’s lines in `authorized_keys` that admit more than one machine. It keeps every other line, backs the file up first, and is idempotent. `hatchway revoke --agent NAME` takes it out.
 - **A log of every call** in `~/.local/share/hatchway/calls.jsonl`: when, which agent, from where, what was asked, allowed or refused, exit status. Never the output. `hatchway log` shows the tail.
 - **Gated classes.** A rule can belong to a class that stays off until a flag file exists. The bundled profile’s `dispatch` class (starting a Claude Code session) needs both `~/.config/hatchway/allow-dispatch` and a list of directories it may start sessions in.
 - **A snapshot for pulling instead of waiting.** `hatchway snapshot` runs the profile’s snapshot requests (through the same allowlist) and writes the answers atomically to `~/.local/share/hatchway/out/`, with an `index.json`. The agent reads them through the gate (`snapshot triage.md`) without waiting for anything to run. `hatchway schedule --every 300` keeps them fresh: as a [whenthen](https://github.com/thorwhalen/whenthen) job when whenthen is installed, else with launchd (macOS) or a systemd user timer (Linux). `hatchway schedule --status` says which, and its state.
@@ -98,9 +98,11 @@ to = ""                           # optional private copy: a local dir or host:p
 
 ## The security model, in one paragraph
 
-What the key can do is the profile, so read it before you authorise a key. Read commands still send what they read to wherever the agent runs: `crowsnest show` quotes your sessions’ transcripts, so authorise only an agent you would show them to. Keep the `from=` restriction. If the agent joins your Tailscale tailnet, give it a policy that allows **only TCP port 22** to the machines it serves and **no Tailscale SSH rule**: Tailscale SSH authenticates by tailnet identity and never reads `authorized_keys`, so it would bypass the gate entirely. `100.64.0.0/10` is also ordinary carrier-grade NAT space, so once you know the agent’s own tailnet address, narrow `--from` to it (`--from 100.x.y.z/32`). Leave dispatch off until you have watched the log for a while: a session it starts runs code as you. The bundled rule pins `--model sonnet` and `--permission-mode default` (the session asks before acting), refuses a prompt that starts with `-`, and starts sessions only under the directories you list.
+What the key can do is the profile, so read it before you authorise a key. Read commands still send what they read to wherever the agent runs: `crowsnest show` quotes your sessions’ transcripts, so authorise only an agent you would show them to. Keep the `from=` restriction. If the agent joins your Tailscale tailnet, give it a policy that allows **only TCP port 22** to the machines it serves and **no Tailscale SSH rule**: Tailscale SSH authenticates by tailnet identity and never reads `authorized_keys`, so it would bypass the gate entirely. `100.64.0.0/10` is also ordinary carrier-grade NAT space, so pass the agent’s own tailnet address as `--from` (`--from 100.x.y.z`; `--from tailnet` is the whole range and `check-keys` warns about it). Leave dispatch off until you have watched the log for a while: a session it starts runs code as you. The bundled rule pins `--model sonnet` and `--permission-mode default` (the session asks before acting), refuses a prompt that starts with `-`, and starts sessions only under the directories you list.
 
 Also built in: the commands run with an allowlisted environment (nothing the connecting client can set reaches them beyond `LANG`), in their own process group so a timeout stops their children too, one call at a time per agent (a concurrent call queues for up to `busy_wait` seconds, 30 by default, up to 300, and is then refused with exit 75; at most `busy_queue` calls per agent wait at once, 4 by default, and one more is refused at once; the wait is logged as `waited`, and an allowed call’s `seconds` includes it), and every allowed call is logged before it runs, so a dropped connection still leaves its line.
+
+A rule that publishes text through `correspond send` (an issue, a comment) belongs with `--require-check` in its `argv`: without it `correspond send` falls back to a no-op publication check when the host’s config names none. The flag needs correspond 0.0.57 or later; an older correspond rejects the unknown flag, so the rule fails closed rather than skipping the check. (The `claude-ai` profile’s `create_issue` and `comment_issue` rules already carry it.)
 
 ## Friction from a conversation
 
@@ -758,8 +760,11 @@ File-rule roots: `out` (the snapshot) always, plus the configured ones.
 
 Add (or confirm) the gate’s line for `public_key`, keeping every other line.
 
-Returns `{"action": "added" | "ok" | "replaced" | "conflict", ...}`. A line for the
-same key with different options is a `conflict` unless `replace`.
+Returns `{"action": "added" | "ok" | "replaced" | "conflict", ...}`, plus
+`"warnings"` when `from_` admits more than one machine (see `from_warning()`).
+A line for the same key with different options is a `conflict` unless `replace`.
+The command line asks for `--from` (an address, or `tailnet`) or `--anywhere`
+rather than defaulting; this function keeps the tailnet range as its default.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
@@ -881,16 +886,24 @@ Putting a hatch on a machine: the `authorized_keys` line, the snapshot timer, th
 Every function here is idempotent, backs a file up before changing it (into
 `<data>/backups/`), and has a `dry_run` that says what it would do.
 
+### Module Attributes
+
+| [`TAILNET_WORD`](_autosummary/hatchway.install.html.md#hatchway.install.TAILNET_WORD)   | the whole tailnet range, on purpose.   |
+|-----------------------------------------------------------------|----------------------------------------|
+
 ### Functions
 
 | [`authorize`](_autosummary/hatchway.install.html.md#hatchway.install.authorize)(public_key, \*, agent[, profile, ...])   | Add (or confirm) the gate's line for `public_key`, keeping every other line.                                                                   |
 |-----------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
 | `backup`(path, \*, settings)                                                                        |                                                                                                                                                |
+| [`check_keys`](_autosummary/hatchway.install.html.md#hatchway.install.check_keys)([authorized_keys])                      | The gate's lines in `authorized_keys` whose `from=` admits more than one machine.                                                              |
 | [`claude_homes`](_autosummary/hatchway.install.html.md#hatchway.install.claude_homes)()                                     | Every Claude Code home here: `~/.claude` and `~/.claude-*` with a skills folder.                                                               |
+| [`from_warning`](_autosummary/hatchway.install.html.md#hatchway.install.from_warning)(from_)                                | Why a `from=` value is wider than one machine, or `""` when it is not.                                                                         |
 | [`hatchway_bin`](_autosummary/hatchway.install.html.md#hatchway.install.hatchway_bin)()                                     | The absolute path of this install's `hatchway` script, for the forced command.                                                                 |
 | [`install_schedule`](_autosummary/hatchway.install.html.md#hatchway.install.install_schedule)(\*[, every, dry_run, ...])        | Run the snapshot every `every` seconds.                                                                                                        |
 | [`install_skills`](_autosummary/hatchway.install.html.md#hatchway.install.install_skills)(\*[, homes, force, dry_run])        | Link the bundled skills (and agents, if any) into each Claude home.                                                                            |
 | [`key_line`](_autosummary/hatchway.install.html.md#hatchway.install.key_line)(public_key, \*, agent[, profile, ...])    | The `authorized_keys` line that confines `public_key` to the gate.                                                                             |
+| [`resolve_from`](_autosummary/hatchway.install.html.md#hatchway.install.resolve_from)(spec)                                 | The `from=` value a `--from` argument means: `tailnet` is the whole Tailscale range, anything else is used as given.                           |
 | [`revoke`](_autosummary/hatchway.install.html.md#hatchway.install.revoke)(agent, \*[, authorized_keys, dry_run, ...]) | Remove every line whose forced command is the gate for `agent`.                                                                                |
 | [`schedule_status`](_autosummary/hatchway.install.html.md#hatchway.install.schedule_status)()                                  | Who schedules the snapshot, and its state: the whenthen job when there is one.                                                                 |
 | [`schedule_units`](_autosummary/hatchway.install.html.md#hatchway.install.schedule_units)(\*[, every, binary])                | The files that run `hatchway snapshot` every `every` seconds, for this OS.                                                                     |
@@ -900,15 +913,35 @@ Every function here is idempotent, backs a file up before changing it (into
 | [`whenthen_available`](_autosummary/hatchway.install.html.md#hatchway.install.whenthen_available)(\*[, python])                   | True when `python -m whenthen --help` works under the interpreter this package runs in.                                                        |
 | [`write_config`](_autosummary/hatchway.install.html.md#hatchway.install.write_config)(\*[, tools, profile, settings])       | Write `config.toml` with `path` set to where `tools` live, unless one exists.                                                                  |
 
+### hatchway.install.TAILNET_WORD *= 'tailnet'*
+
+the whole tailnet range, on purpose.
+
+* **Type:**
+  What `--from` may say instead of an address list
+
 ### hatchway.install.authorize(public_key, , agent, profile=None, from_='100.64.0.0/10,fd7a:115c:a1e0::/48', authorized_keys='~/.ssh/authorized_keys', replace=False, dry_run=False, settings=None)
 
 Add (or confirm) the gate’s line for `public_key`, keeping every other line.
 
-Returns `{"action": "added" | "ok" | "replaced" | "conflict", ...}`. A line for the
-same key with different options is a `conflict` unless `replace`.
+Returns `{"action": "added" | "ok" | "replaced" | "conflict", ...}`, plus
+`"warnings"` when `from_` admits more than one machine (see [`from_warning()`](_autosummary/hatchway.install.html.md#hatchway.install.from_warning)).
+A line for the same key with different options is a `conflict` unless `replace`.
+The command line asks for `--from` (an address, or `tailnet`) or `--anywhere`
+rather than defaulting; this function keeps the tailnet range as its default.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+### hatchway.install.check_keys(authorized_keys='~/.ssh/authorized_keys')
+
+The gate’s lines in `authorized_keys` whose `from=` admits more than one machine.
+
+Each finding is `{"line": <1-based number>, "agent": ..., "warning": ...}`; nothing is
+changed. Lines that are not the gate’s are ignored.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
 ### hatchway.install.claude_homes()
 
@@ -916,6 +949,25 @@ Every Claude Code home here: `~/.claude` and `~/.claude-*` with a skills folder.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
+
+### hatchway.install.from_warning(from_)
+
+Why a `from=` value is wider than one machine, or `""` when it is not.
+
+Each entry is read as an address or network: a prefix shorter than a single host, or a
+`*`/`?` wildcard, admits more than one machine. A `!` entry only narrows.
+
+```pycon
+>>> from_warning("100.101.102.103")
+''
+>>> "whole" in from_warning(TAILNET_FROM)
+True
+>>> bool(from_warning("100.64.0.0/11")), bool(from_warning("100.*")), bool(from_warning("::/0"))
+(True, True, True)
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 ### hatchway.install.hatchway_bin()
 
@@ -953,6 +1005,20 @@ The `authorized_keys` line that confines `public_key` to the gate.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### hatchway.install.resolve_from(spec)
+
+The `from=` value a `--from` argument means: `tailnet` is the whole Tailscale range, anything else is used as given.
+
+```pycon
+>>> resolve_from("tailnet") == TAILNET_FROM
+True
+>>> resolve_from("100.101.102.103")
+'100.101.102.103'
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
 ### hatchway.install.revoke(agent, , authorized_keys='~/.ssh/authorized_keys', dry_run=False, settings=None)
 
@@ -993,7 +1059,7 @@ request. `ok` is false if the forbidden one was allowed or the allowed one refus
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.install.setup(public_key, , agent, every=300, skills=True, settings=None)
+### hatchway.install.setup(public_key, , agent, every=300, skills=True, from_='100.64.0.0/10,fd7a:115c:a1e0::/48', settings=None)
 
 Everything a machine needs, in order, stopping before the key if the gate fails:
 config, self-test, authorize, snapshot and its timer, skills. Idempotent.
@@ -1452,16 +1518,18 @@ One line per rule, for the `help` answer an agent gets.
 
 # About this build
 
-This documentation was built on **2026-12-06 07:27 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/407c00026cf37d50ed97a730393e5dc1dbebe270"><code>407c000</code></a> on branch <code>main</code>, for **hatchway 0.0.45** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 07:33 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/a2e70c0edd78988f4ca9aff4e0656924f2a946ef"><code>a2e70c0</code></a> on branch <code>main</code>, for **hatchway 0.0.46** (from <code>pyproject.toml</code>).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.46) is behind the latest release on PyPI (0.0.47): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/407c00026cf37d50ed97a730393e5dc1dbebe270"><code>407c00026cf37d50ed97a730393e5dc1dbebe270</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/a2e70c0edd78988f4ca9aff4e0656924f2a946ef"><code>a2e70c0edd78988f4ca9aff4e0656924f2a946ef</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1472,9 +1540,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47622883044">47622883044</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47623331804">47623331804</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>407c00026cf37d50ed97a730393e5dc1dbebe270</code> (in the history of the built commit) |
+| Event commit | <code>a2e70c0edd78988f4ca9aff4e0656924f2a946ef</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1499,13 +1567,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.45/">0.0.45</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.47/">0.0.47</a>, newer than the documented version (0.0.46).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 407c00026cf37d50ed97a730393e5dc1dbebe270
+git checkout a2e70c0edd78988f4ca9aff4e0656924f2a946ef
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

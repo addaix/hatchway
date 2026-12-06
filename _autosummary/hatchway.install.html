@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=dcb4eb81"></script>
+    <script src="../_static/documentation_options.js?v=eb4c61eb"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.45" />
+  <meta name="docsearch:version" content="0.0.46" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -398,6 +398,15 @@
 <p>Putting a hatch on a machine: the <code class="docutils literal notranslate"><span class="pre">authorized_keys</span></code> line, the snapshot timer, the skills.</p>
 <p>Every function here is idempotent, backs a file up before changing it (into
 <code class="docutils literal notranslate"><span class="pre">&lt;data&gt;/backups/</span></code>), and has a <code class="docutils literal notranslate"><span class="pre">dry_run</span></code> that says what it would do.</p>
+<p class="rubric">Module Attributes</p>
+<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.TAILNET_WORD" title="hatchway.install.TAILNET_WORD"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TAILNET_WORD</span></code></a></p></td>
+<td><p>the whole tailnet range, on purpose.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
@@ -407,8 +416,14 @@
 <tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">backup</span></code>(path, *, settings)</p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.claude_homes" title="hatchway.install.claude_homes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">claude_homes</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.check_keys" title="hatchway.install.check_keys"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check_keys</span></code></a>([authorized_keys])</p></td>
+<td><p>The gate's lines in <code class="docutils literal notranslate"><span class="pre">authorized_keys</span></code> whose <code class="docutils literal notranslate"><span class="pre">from=</span></code> admits more than one machine.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.claude_homes" title="hatchway.install.claude_homes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">claude_homes</span></code></a>()</p></td>
 <td><p>Every Claude Code home here: <code class="docutils literal notranslate"><span class="pre">~/.claude</span></code> and <code class="docutils literal notranslate"><span class="pre">~/.claude-*</span></code> with a skills folder.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.from_warning" title="hatchway.install.from_warning"><code class="xref py py-obj docutils literal notranslate"><span class="pre">from_warning</span></code></a>(from_)</p></td>
+<td><p>Why a <code class="docutils literal notranslate"><span class="pre">from=</span></code> value is wider than one machine, or <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> when it is not.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.hatchway_bin" title="hatchway.install.hatchway_bin"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hatchway_bin</span></code></a>()</p></td>
 <td><p>The absolute path of this install's <code class="docutils literal notranslate"><span class="pre">hatchway</span></code> script, for the forced command.</p></td>
@@ -422,42 +437,72 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.key_line" title="hatchway.install.key_line"><code class="xref py py-obj docutils literal notranslate"><span class="pre">key_line</span></code></a>(public_key, *, agent[, profile, ...])</p></td>
 <td><p>The <code class="docutils literal notranslate"><span class="pre">authorized_keys</span></code> line that confines <code class="docutils literal notranslate"><span class="pre">public_key</span></code> to the gate.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.revoke" title="hatchway.install.revoke"><code class="xref py py-obj docutils literal notranslate"><span class="pre">revoke</span></code></a>(agent, *[, authorized_keys, dry_run, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.resolve_from" title="hatchway.install.resolve_from"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_from</span></code></a>(spec)</p></td>
+<td><p>The <code class="docutils literal notranslate"><span class="pre">from=</span></code> value a <code class="docutils literal notranslate"><span class="pre">--from</span></code> argument means: <code class="docutils literal notranslate"><span class="pre">tailnet</span></code> is the whole Tailscale range, anything else is used as given.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.revoke" title="hatchway.install.revoke"><code class="xref py py-obj docutils literal notranslate"><span class="pre">revoke</span></code></a>(agent, *[, authorized_keys, dry_run, ...])</p></td>
 <td><p>Remove every line whose forced command is the gate for <code class="docutils literal notranslate"><span class="pre">agent</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.schedule_status" title="hatchway.install.schedule_status"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_status</span></code></a>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.schedule_status" title="hatchway.install.schedule_status"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_status</span></code></a>()</p></td>
 <td><p>Who schedules the snapshot, and its state: the whenthen job when there is one.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.schedule_units" title="hatchway.install.schedule_units"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_units</span></code></a>(*[, every, binary])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.schedule_units" title="hatchway.install.schedule_units"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_units</span></code></a>(*[, every, binary])</p></td>
 <td><p>The files that run <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">snapshot</span></code> every <code class="docutils literal notranslate"><span class="pre">every</span></code> seconds, for this OS.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.schedule_via_whenthen" title="hatchway.install.schedule_via_whenthen"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_via_whenthen</span></code></a>(*[, every, source, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.schedule_via_whenthen" title="hatchway.install.schedule_via_whenthen"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_via_whenthen</span></code></a>(*[, every, source, ...])</p></td>
 <td><p>Register the snapshot as a whenthen job; take over from this package's own OS timer.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.self_test" title="hatchway.install.self_test"><code class="xref py py-obj docutils literal notranslate"><span class="pre">self_test</span></code></a>(*[, settings])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.self_test" title="hatchway.install.self_test"><code class="xref py py-obj docutils literal notranslate"><span class="pre">self_test</span></code></a>(*[, settings])</p></td>
 <td><p>Run the gate as sshd would (empty environment) on one allowed and one forbidden request.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.setup" title="hatchway.install.setup"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setup</span></code></a>(public_key, *, agent[, every, skills, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.setup" title="hatchway.install.setup"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setup</span></code></a>(public_key, *, agent[, every, skills, ...])</p></td>
 <td><p>Everything a machine needs, in order, stopping before the key if the gate fails: config, self-test, authorize, snapshot and its timer, skills.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.whenthen_available" title="hatchway.install.whenthen_available"><code class="xref py py-obj docutils literal notranslate"><span class="pre">whenthen_available</span></code></a>(*[, python])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.whenthen_available" title="hatchway.install.whenthen_available"><code class="xref py py-obj docutils literal notranslate"><span class="pre">whenthen_available</span></code></a>(*[, python])</p></td>
 <td><p>True when <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">whenthen</span> <span class="pre">--help</span></code> works under the interpreter this package runs in.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.write_config" title="hatchway.install.write_config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">write_config</span></code></a>(*[, tools, profile, settings])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.write_config" title="hatchway.install.write_config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">write_config</span></code></a>(*[, tools, profile, settings])</p></td>
 <td><p>Write <code class="docutils literal notranslate"><span class="pre">config.toml</span></code> with <code class="docutils literal notranslate"><span class="pre">path</span></code> set to where <code class="docutils literal notranslate"><span class="pre">tools</span></code> live, unless one exists.</p></td>
 </tr>
 </tbody>
 </table>
 </div>
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.install.TAILNET_WORD">
+<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">TAILNET_WORD</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'tailnet'</span></span><a class="headerlink" href="#hatchway.install.TAILNET_WORD" title="Link to this definition">#</a></dt>
+<dd><p>the whole tailnet range, on purpose.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>What <code class="docutils literal notranslate"><span class="pre">--from</span></code> may say instead of an address list</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="hatchway.install.authorize">
 <span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">authorize</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">public_key</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">agent</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">profile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">from_</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'100.64.0.0/10,fd7a:115c:a1e0::/48'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">authorized_keys</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'~/.ssh/authorized_keys'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">replace</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dry_run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">settings</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#authorize"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.authorize" title="Link to this definition">#</a></dt>
 <dd><p>Add (or confirm) the gate’s line for <code class="docutils literal notranslate"><span class="pre">public_key</span></code>, keeping every other line.</p>
-<p>Returns <code class="docutils literal notranslate"><span class="pre">{&quot;action&quot;:</span> <span class="pre">&quot;added&quot;</span> <span class="pre">|</span> <span class="pre">&quot;ok&quot;</span> <span class="pre">|</span> <span class="pre">&quot;replaced&quot;</span> <span class="pre">|</span> <span class="pre">&quot;conflict&quot;,</span> <span class="pre">...}</span></code>. A line for the
-same key with different options is a <code class="docutils literal notranslate"><span class="pre">conflict</span></code> unless <code class="docutils literal notranslate"><span class="pre">replace</span></code>.</p>
+<p>Returns <code class="docutils literal notranslate"><span class="pre">{&quot;action&quot;:</span> <span class="pre">&quot;added&quot;</span> <span class="pre">|</span> <span class="pre">&quot;ok&quot;</span> <span class="pre">|</span> <span class="pre">&quot;replaced&quot;</span> <span class="pre">|</span> <span class="pre">&quot;conflict&quot;,</span> <span class="pre">...}</span></code>, plus
+<code class="docutils literal notranslate"><span class="pre">&quot;warnings&quot;</span></code> when <code class="docutils literal notranslate"><span class="pre">from_</span></code> admits more than one machine (see <a class="reference internal" href="#hatchway.install.from_warning" title="hatchway.install.from_warning"><code class="xref py py-func docutils literal notranslate"><span class="pre">from_warning()</span></code></a>).
+A line for the same key with different options is a <code class="docutils literal notranslate"><span class="pre">conflict</span></code> unless <code class="docutils literal notranslate"><span class="pre">replace</span></code>.
+The command line asks for <code class="docutils literal notranslate"><span class="pre">--from</span></code> (an address, or <code class="docutils literal notranslate"><span class="pre">tailnet</span></code>) or <code class="docutils literal notranslate"><span class="pre">--anywhere</span></code>
+rather than defaulting; this function keeps the tailnet range as its default.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.install.check_keys">
+<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">check_keys</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">authorized_keys</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'~/.ssh/authorized_keys'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#check_keys"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.check_keys" title="Link to this definition">#</a></dt>
+<dd><p>The gate’s lines in <code class="docutils literal notranslate"><span class="pre">authorized_keys</span></code> whose <code class="docutils literal notranslate"><span class="pre">from=</span></code> admits more than one machine.</p>
+<p>Each finding is <code class="docutils literal notranslate"><span class="pre">{&quot;line&quot;:</span> <span class="pre">&lt;1-based</span> <span class="pre">number&gt;,</span> <span class="pre">&quot;agent&quot;:</span> <span class="pre">...,</span> <span class="pre">&quot;warning&quot;:</span> <span class="pre">...}</span></code>; nothing is
+changed. Lines that are not the gate’s are ignored.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>]</span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -469,6 +514,27 @@ same key with different options is a <code class="docutils literal notranslate">
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Path</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.install.from_warning">
+<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">from_warning</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">from_</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#from_warning"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.from_warning" title="Link to this definition">#</a></dt>
+<dd><p>Why a <code class="docutils literal notranslate"><span class="pre">from=</span></code> value is wider than one machine, or <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> when it is not.</p>
+<p>Each entry is read as an address or network: a prefix shorter than a single host, or a
+<code class="docutils literal notranslate"><span class="pre">*</span></code>/<code class="docutils literal notranslate"><span class="pre">?</span></code> wildcard, admits more than one machine. A <code class="docutils literal notranslate"><span class="pre">!</span></code> entry only narrows.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">from_warning</span><span class="p">(</span><span class="s2">"100.101.102.103"</span><span class="p">)</span>
+<span class="go">''</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="s2">"whole"</span> <span class="ow">in</span> <span class="n">from_warning</span><span class="p">(</span><span class="n">TAILNET_FROM</span><span class="p">)</span>
+<span class="go">True</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">bool</span><span class="p">(</span><span class="n">from_warning</span><span class="p">(</span><span class="s2">"100.64.0.0/11"</span><span class="p">)),</span> <span class="nb">bool</span><span class="p">(</span><span class="n">from_warning</span><span class="p">(</span><span class="s2">"100.*"</span><span class="p">)),</span> <span class="nb">bool</span><span class="p">(</span><span class="n">from_warning</span><span class="p">(</span><span class="s2">"::/0"</span><span class="p">))</span>
+<span class="go">(True, True, True)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -520,6 +586,23 @@ something else already at a name is reported as <code class="docutils literal no
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.install.resolve_from">
+<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">resolve_from</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">spec</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#resolve_from"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.resolve_from" title="Link to this definition">#</a></dt>
+<dd><p>The <code class="docutils literal notranslate"><span class="pre">from=</span></code> value a <code class="docutils literal notranslate"><span class="pre">--from</span></code> argument means: <code class="docutils literal notranslate"><span class="pre">tailnet</span></code> is the whole Tailscale range, anything else is used as given.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">resolve_from</span><span class="p">(</span><span class="s2">"tailnet"</span><span class="p">)</span> <span class="o">==</span> <span class="n">TAILNET_FROM</span>
+<span class="go">True</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">resolve_from</span><span class="p">(</span><span class="s2">"100.101.102.103"</span><span class="p">)</span>
+<span class="go">'100.101.102.103'</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> | <span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -584,7 +667,7 @@ request. <code class="docutils literal notranslate"><span class="pre">ok</span><
 
 <dl class="py function">
 <dt class="sig sig-object py" id="hatchway.install.setup">
-<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">setup</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">public_key</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">agent</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">300</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">skills</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">settings</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#setup"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.setup" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">setup</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">public_key</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">agent</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">300</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">skills</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">from_</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'100.64.0.0/10,fd7a:115c:a1e0::/48'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">settings</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#setup"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.setup" title="Link to this definition">#</a></dt>
 <dd><p>Everything a machine needs, in order, stopping before the key if the gate fails:
 config, self-test, authorize, snapshot and its timer, skills. Idempotent.</p>
 <dl class="field-list simple">
@@ -666,12 +749,16 @@ config, self-test, authorize, snapshot and its timer, skills. Idempotent.</p>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.TAILNET_WORD"><code class="docutils literal notranslate"><span class="pre">TAILNET_WORD</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.authorize"><code class="docutils literal notranslate"><span class="pre">authorize()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.check_keys"><code class="docutils literal notranslate"><span class="pre">check_keys()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.claude_homes"><code class="docutils literal notranslate"><span class="pre">claude_homes()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.from_warning"><code class="docutils literal notranslate"><span class="pre">from_warning()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.hatchway_bin"><code class="docutils literal notranslate"><span class="pre">hatchway_bin()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.install_schedule"><code class="docutils literal notranslate"><span class="pre">install_schedule()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.install_skills"><code class="docutils literal notranslate"><span class="pre">install_skills()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.key_line"><code class="docutils literal notranslate"><span class="pre">key_line()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.resolve_from"><code class="docutils literal notranslate"><span class="pre">resolve_from()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.revoke"><code class="docutils literal notranslate"><span class="pre">revoke()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.schedule_status"><code class="docutils literal notranslate"><span class="pre">schedule_status()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.schedule_units"><code class="docutils literal notranslate"><span class="pre">schedule_units()</span></code></a></li>

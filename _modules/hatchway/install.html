@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=dcb4eb81"></script>
+    <script src="../../_static/documentation_options.js?v=eb4c61eb"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.45" />
+  <meta name="docsearch:version" content="0.0.46" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -720,6 +720,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">ipaddress</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
@@ -735,6 +736,8 @@ window.runMermaid = runMermaid;</script>
 <span class="c1"># Tailscale's address ranges (CGNAT IPv4 and its ULA IPv6): with `from=` set to these,</span>
 <span class="c1"># the key is refused from anywhere but the tailnet, even if sshd is reachable otherwise.</span>
 <span class="n">TAILNET_FROM</span> <span class="o">=</span> <span class="s2">"100.64.0.0/10,fd7a:115c:a1e0::/48"</span>
+<span class="c1">#: What ``--from`` may say instead of an address list: the whole tailnet range, on purpose.</span>
+<span class="n">TAILNET_WORD</span> <span class="o">=</span> <span class="s2">"tailnet"</span>
 <span class="n">_KEY_RE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
     <span class="sa">r</span><span class="s2">"(ssh-ed25519|sk-ssh-ed25519@openssh\.com|ecdsa-sha2-nistp(256|384|521)"</span>
     <span class="sa">r</span><span class="s2">"|sk-ecdsa-sha2-nistp256@openssh\.com|ssh-rsa) [A-Za-z0-9+/]+={0,3}( [\w.@+-]{0,80})?"</span>
@@ -743,6 +746,59 @@ window.runMermaid = runMermaid;</script>
 <span class="n">_FROM_RE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[0-9a-fA-F.:/,*?!]{1,512}"</span><span class="p">)</span>
 <span class="n">SKILLS_DIR</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span> <span class="o">/</span> <span class="s2">"data"</span> <span class="o">/</span> <span class="s2">"skills"</span>
 <span class="n">AGENTS_DIR</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span> <span class="o">/</span> <span class="s2">"data"</span> <span class="o">/</span> <span class="s2">"agents"</span>
+
+
+<div class="viewcode-block" id="resolve_from">
+<a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.resolve_from">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">resolve_from</span><span class="p">(</span><span class="n">spec</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The ``from=`` value a ``--from`` argument means: ``tailnet`` is the whole Tailscale range, anything else is used as given.</span>
+
+<span class="sd">    &gt;&gt;&gt; resolve_from("tailnet") == TAILNET_FROM</span>
+<span class="sd">    True</span>
+<span class="sd">    &gt;&gt;&gt; resolve_from("100.101.102.103")</span>
+<span class="sd">    '100.101.102.103'</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">TAILNET_FROM</span> <span class="k">if</span> <span class="n">spec</span> <span class="o">==</span> <span class="n">TAILNET_WORD</span> <span class="k">else</span> <span class="n">spec</span></div>
+
+
+
+<div class="viewcode-block" id="from_warning">
+<a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.from_warning">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">from_warning</span><span class="p">(</span><span class="n">from_</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Why a ``from=`` value is wider than one machine, or ``""`` when it is not.</span>
+
+<span class="sd">    Each entry is read as an address or network: a prefix shorter than a single host, or a</span>
+<span class="sd">    ``*``/``?`` wildcard, admits more than one machine. A ``!`` entry only narrows.</span>
+
+<span class="sd">    &gt;&gt;&gt; from_warning("100.101.102.103")</span>
+<span class="sd">    ''</span>
+<span class="sd">    &gt;&gt;&gt; "whole" in from_warning(TAILNET_FROM)</span>
+<span class="sd">    True</span>
+<span class="sd">    &gt;&gt;&gt; bool(from_warning("100.64.0.0/11")), bool(from_warning("100.*")), bool(from_warning("::/0"))</span>
+<span class="sd">    (True, True, True)</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">from_</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"no from= restriction: the key is accepted from any address"</span>
+    <span class="k">for</span> <span class="n">raw</span> <span class="ow">in</span> <span class="n">from_</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">):</span>
+        <span class="n">entry</span> <span class="o">=</span> <span class="n">raw</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"!"</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="p">{</span><span class="n">p</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">TAILNET_FROM</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">)}:</span>
+            <span class="k">return</span> <span class="p">(</span>
+                <span class="s2">"from= is the whole tailnet range, so every node of the tailnet (shared-in "</span>
+                <span class="s2">"devices included) may present the key; narrow it to the agent's own address "</span>
+                <span class="s2">"(`--from &lt;ip&gt;`)"</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="s2">"*"</span> <span class="ow">in</span> <span class="n">entry</span> <span class="ow">or</span> <span class="s2">"?"</span> <span class="ow">in</span> <span class="n">entry</span><span class="p">:</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s2">"from= has a wildcard (</span><span class="si">{</span><span class="n">entry</span><span class="si">!r}</span><span class="s2">): it admits more than one machine"</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">net</span> <span class="o">=</span> <span class="n">ipaddress</span><span class="o">.</span><span class="n">ip_network</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">net</span><span class="o">.</span><span class="n">num_addresses</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s2">"from= </span><span class="si">{</span><span class="n">entry</span><span class="si">!r}</span><span class="s2"> admits </span><span class="si">{</span><span class="n">net</span><span class="o">.</span><span class="n">num_addresses</span><span class="si">}</span><span class="s2"> addresses, more than one machine"</span>
+    <span class="k">return</span> <span class="s2">""</span></div>
+
 
 
 <div class="viewcode-block" id="hatchway_bin">
@@ -829,27 +885,32 @@ window.runMermaid = runMermaid;</script>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Add (or confirm) the gate's line for ``public_key``, keeping every other line.</span>
 
-<span class="sd">    Returns ``{"action": "added" | "ok" | "replaced" | "conflict", ...}``. A line for the</span>
-<span class="sd">    same key with different options is a ``conflict`` unless ``replace``.</span>
+<span class="sd">    Returns ``{"action": "added" | "ok" | "replaced" | "conflict", ...}``, plus</span>
+<span class="sd">    ``"warnings"`` when ``from_`` admits more than one machine (see :func:`from_warning`).</span>
+<span class="sd">    A line for the same key with different options is a ``conflict`` unless ``replace``.</span>
+<span class="sd">    The command line asks for ``--from`` (an address, or ``tailnet``) or ``--anywhere``</span>
+<span class="sd">    rather than defaulting; this function keeps the tailnet range as its default.</span>
 <span class="sd">    """</span>
     <span class="n">settings</span> <span class="o">=</span> <span class="n">settings</span> <span class="ow">or</span> <span class="n">load_settings</span><span class="p">()</span>
     <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">authorized_keys</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span>
     <span class="n">line</span> <span class="o">=</span> <span class="n">key_line</span><span class="p">(</span><span class="n">public_key</span><span class="p">,</span> <span class="n">agent</span><span class="o">=</span><span class="n">agent</span><span class="p">,</span> <span class="n">profile</span><span class="o">=</span><span class="n">profile</span><span class="p">,</span> <span class="n">from_</span><span class="o">=</span><span class="n">from_</span><span class="p">)</span>
+    <span class="n">warned</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"warnings"</span><span class="p">:</span> <span class="p">[</span><span class="n">w</span><span class="p">]}</span> <span class="k">if</span> <span class="p">(</span><span class="n">w</span> <span class="o">:=</span> <span class="n">from_warning</span><span class="p">(</span><span class="n">from_</span><span class="p">))</span> <span class="k">else</span> <span class="p">{}</span>
     <span class="n">blob</span> <span class="o">=</span> <span class="n">_blob</span><span class="p">(</span><span class="n">line</span><span class="p">)</span>
     <span class="n">lines</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">()</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span> <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span> <span class="k">else</span> <span class="p">[]</span>
     <span class="n">same</span> <span class="o">=</span> <span class="p">[</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">ln</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">lines</span><span class="p">)</span> <span class="k">if</span> <span class="n">_blob</span><span class="p">(</span><span class="n">ln</span><span class="p">)</span> <span class="o">==</span> <span class="n">blob</span><span class="p">]</span>
     <span class="k">if</span> <span class="n">same</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="n">lines</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">==</span> <span class="n">line</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">same</span><span class="p">):</span>
-        <span class="k">return</span> <span class="p">{</span><span class="s2">"action"</span><span class="p">:</span> <span class="s2">"ok"</span><span class="p">,</span> <span class="s2">"path"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="s2">"line"</span><span class="p">:</span> <span class="n">line</span><span class="p">}</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"action"</span><span class="p">:</span> <span class="s2">"ok"</span><span class="p">,</span> <span class="s2">"path"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="s2">"line"</span><span class="p">:</span> <span class="n">line</span><span class="p">,</span> <span class="o">**</span><span class="n">warned</span><span class="p">}</span>
     <span class="k">if</span> <span class="n">same</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">replace</span><span class="p">:</span>
         <span class="k">return</span> <span class="p">{</span>
             <span class="s2">"action"</span><span class="p">:</span> <span class="s2">"conflict"</span><span class="p">,</span>
             <span class="s2">"path"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">),</span>
             <span class="s2">"line"</span><span class="p">:</span> <span class="n">line</span><span class="p">,</span>
             <span class="s2">"existing"</span><span class="p">:</span> <span class="p">[</span><span class="n">lines</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">same</span><span class="p">],</span>
+            <span class="o">**</span><span class="n">warned</span><span class="p">,</span>
         <span class="p">}</span>
     <span class="n">action</span> <span class="o">=</span> <span class="s2">"replaced"</span> <span class="k">if</span> <span class="n">same</span> <span class="k">else</span> <span class="s2">"added"</span>
     <span class="n">kept</span> <span class="o">=</span> <span class="p">[</span><span class="n">ln</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">ln</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">lines</span><span class="p">)</span> <span class="k">if</span> <span class="n">i</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">same</span><span class="p">]</span>
-    <span class="n">result</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"action"</span><span class="p">:</span> <span class="n">action</span><span class="p">,</span> <span class="s2">"path"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="s2">"line"</span><span class="p">:</span> <span class="n">line</span><span class="p">}</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"action"</span><span class="p">:</span> <span class="n">action</span><span class="p">,</span> <span class="s2">"path"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="s2">"line"</span><span class="p">:</span> <span class="n">line</span><span class="p">,</span> <span class="o">**</span><span class="n">warned</span><span class="p">}</span>
     <span class="k">if</span> <span class="n">dry_run</span><span class="p">:</span>
         <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">result</span><span class="p">,</span> <span class="s2">"dry_run"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}</span>
     <span class="n">result</span><span class="p">[</span><span class="s2">"backup"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">backup</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span>
@@ -867,6 +928,30 @@ window.runMermaid = runMermaid;</script>
     <span class="k">with</span> <span class="n">os</span><span class="o">.</span><span class="n">fdopen</span><span class="p">(</span><span class="n">fd</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
         <span class="n">f</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
     <span class="n">os</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">tmp</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="check_keys">
+<a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.check_keys">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">check_keys</span><span class="p">(</span><span class="n">authorized_keys</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span> <span class="o">=</span> <span class="s2">"~/.ssh/authorized_keys"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The gate's lines in ``authorized_keys`` whose ``from=`` admits more than one machine.</span>
+
+<span class="sd">    Each finding is ``{"line": &lt;1-based number&gt;, "agent": ..., "warning": ...}``; nothing is</span>
+<span class="sd">    changed. Lines that are not the gate's are ignored.</span>
+<span class="sd">    """</span>
+    <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">authorized_keys</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">number</span><span class="p">,</span> <span class="n">text</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">()</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span> <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span> <span class="k">else</span> <span class="p">[],</span> <span class="mi">1</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">text</span><span class="o">.</span><span class="n">lstrip</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"#"</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="n">agent</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s1">'command="[^"]*hatchway gate --agent ([a-z][a-z0-9_-]{0,31})'</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">agent</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">pattern</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s1">'(?:^|,)from="([^"]*)"'</span><span class="p">,</span> <span class="n">text</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">)</span>
+        <span class="n">warning</span> <span class="o">=</span> <span class="n">from_warning</span><span class="p">(</span><span class="n">pattern</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="k">if</span> <span class="n">pattern</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">warning</span><span class="p">:</span>
+            <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"line"</span><span class="p">:</span> <span class="n">number</span><span class="p">,</span> <span class="s2">"agent"</span><span class="p">:</span> <span class="n">agent</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span> <span class="s2">"warning"</span><span class="p">:</span> <span class="n">warning</span><span class="p">})</span>
+    <span class="k">return</span> <span class="n">found</span></div>
+
 
 
 <div class="viewcode-block" id="revoke">
@@ -1255,6 +1340,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">agent</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">every</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">300</span><span class="p">,</span>
     <span class="n">skills</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+    <span class="n">from_</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">TAILNET_FROM</span><span class="p">,</span>
     <span class="n">settings</span><span class="p">:</span> <span class="n">Settings</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Everything a machine needs, in order, stopping before the key if the gate fails:</span>
@@ -1271,7 +1357,7 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">report</span><span class="p">[</span><span class="s2">"self_test"</span><span class="p">][</span><span class="s2">"ok"</span><span class="p">]:</span>
         <span class="n">report</span><span class="p">[</span><span class="s2">"stopped"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"the gate self-test failed: no key was installed"</span>
         <span class="k">return</span> <span class="n">report</span>
-    <span class="n">report</span><span class="p">[</span><span class="s2">"authorize"</span><span class="p">]</span> <span class="o">=</span> <span class="n">authorize</span><span class="p">(</span><span class="n">public_key</span><span class="p">,</span> <span class="n">agent</span><span class="o">=</span><span class="n">agent</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
+    <span class="n">report</span><span class="p">[</span><span class="s2">"authorize"</span><span class="p">]</span> <span class="o">=</span> <span class="n">authorize</span><span class="p">(</span><span class="n">public_key</span><span class="p">,</span> <span class="n">agent</span><span class="o">=</span><span class="n">agent</span><span class="p">,</span> <span class="n">from_</span><span class="o">=</span><span class="n">from_</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">every</span><span class="p">:</span>
         <span class="n">index</span> <span class="o">=</span> <span class="n">snapshot</span><span class="p">(</span><span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
         <span class="n">report</span><span class="p">[</span><span class="s2">"snapshot"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"status"</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">index</span><span class="p">[</span><span class="s2">"files"</span><span class="p">]</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>

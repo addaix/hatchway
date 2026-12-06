@@ -4,17 +4,26 @@ hatchway.install
 .. automodule:: hatchway.install
 
    
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      TAILNET_WORD
+   
    .. rubric:: Functions
 
    .. autosummary::
    
       authorize
       backup
+      check_keys
       claude_homes
+      from_warning
       hatchway_bin
       install_schedule
       install_skills
       key_line
+      resolve_from
       revoke
       schedule_status
       schedule_units
