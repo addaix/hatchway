@@ -83,3 +83,21 @@ def test_a_narrowed_profile_can_itself_be_extended(tmp_path):
     )
     p = load_profile(str(tmp_path / "grand.toml"))
     assert _ok(p, "thing read mine/abc") and not _ok(p, "thing read mine/xyz")
+
+
+def test_a_file_rule_keeps_its_own_stricter_default_when_narrowed(tmp_path):
+    (tmp_path / "base.toml").write_text('name = "base"\n[[rule]]\ntool = "f"\nmatch = ["f"]\nkind = "file"\nroot = "r"\nmax_positional = 1\n')
+    (tmp_path / "mine.toml").write_text(f'extends = "{tmp_path / "base.toml"}"\n[[narrow]]\ntool = "f"\npositional_pattern = ".*"\n')
+    mine = load_profile(str(tmp_path / "mine.toml"))
+    import re
+
+    for token in ("a@b", "a:b", "a+b"):
+        assert not re.fullmatch(mine.rules[0].positional_pattern, token), token
+    assert re.fullmatch(mine.rules[0].positional_pattern, "ok.txt")
+
+
+@pytest.mark.parametrize("new", ["(?i)abc", "(?P<x>a)(?P<x>b)", 5])
+def test_a_pattern_that_cannot_be_composed_is_refused_at_load(tmp_path, new):
+    value = new if isinstance(new, int) else f"'{new}'"
+    with pytest.raises(ValueError):
+        _profile(tmp_path, f'[[narrow]]\ntool = "read_thing"\npositional_pattern = {value}\n')

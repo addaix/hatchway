@@ -36,7 +36,7 @@ from functools import lru_cache
 from importlib import metadata, util
 from pathlib import Path
 
-from hatchway.policy import DFLT_POSITIONAL_PATTERN, Profile
+from hatchway.policy import DFLT_POSITIONAL_PATTERN, Profile, Rule
 
 DFLT_PROFILE = "claude-fleet"
 DFLT_TIMEOUT = 120
@@ -252,12 +252,14 @@ def _intersect(old: str, new: str) -> str:
     >>> [bool(re.fullmatch(p, x)) for x in ("abc", "xyz", "9")]
     [True, False, False]
     """
-    for pattern in (old, new):
-        try:
-            re.compile(pattern)
-        except re.error as error:
-            raise ValueError(f"[[narrow]] pattern {pattern!r} is not a regular expression: {error}") from None
-    return f"(?=(?:{old})\\Z)(?:{new})"
+    if not isinstance(new, str):
+        raise ValueError(f"[[narrow]] pattern {new!r} is not a string")
+    composed = f"(?=(?:{old})\\Z)(?:{new})"
+    try:
+        re.compile(composed)  # the composed pattern: a global flag or a clashing group name fails here
+    except re.error as error:
+        raise ValueError(f"[[narrow]] pattern {new!r} cannot be combined with the rule's: {error}") from None
+    return composed
 
 
 def _narrow_rule(rule: dict, narrow: dict) -> dict:
@@ -268,17 +270,20 @@ def _narrow_rule(rule: dict, narrow: dict) -> dict:
             f"[[narrow]] {narrow.get('tool')!r}: only patterns may be narrowed, not {sorted(extra)}"
         )
     out = dict(rule)
+    effective = Rule.from_dict(rule)  # the defaults the gate really applies (a file rule's differ)
     if "positional_pattern" in narrow:
-        if not rule.get("max_positional"):
+        if not effective.max_positional:
             raise ValueError(f"[[narrow]] {rule.get('tool')!r}: the rule takes no positional argument")
-        out["positional_pattern"] = _intersect(
-            rule.get("positional_pattern", DFLT_POSITIONAL_PATTERN), narrow["positional_pattern"]
-        )
+        out["positional_pattern"] = _intersect(effective.positional_pattern, narrow["positional_pattern"])
     flags = [dict(vf) for vf in rule.get("value_flags", ())]
     for want in narrow.get("value_flags", ()):
         hit = [vf for vf in flags if set(vf["names"]) & set(want.get("names", ()))]
+        if len(hit) > 1:
+            raise ValueError(f"[[narrow]] {rule.get('tool')!r}: {want.get('names')!r} names more than one value flag")
         if not hit:
             raise ValueError(f"[[narrow]] {rule.get('tool')!r}: no value flag {want.get('names')!r}")
+        if not isinstance(want, dict):
+            raise ValueError(f"[[narrow]] {rule.get('tool')!r}: value_flags are tables")
         extra = set(want) - {"names", "pattern"}
         if extra or "pattern" not in want or hit[0].get("free") or hit[0].get("path_under_roots"):
             raise ValueError(
@@ -293,6 +298,8 @@ def _narrow_rule(rule: dict, narrow: dict) -> dict:
 def _apply_narrows(rules: list[dict], narrows) -> list[dict]:
     """``rules`` with each ``[[narrow]]`` applied to the rule whose ``tool`` it names."""
     rules = list(rules)
+    if narrows and not (isinstance(narrows, list) and all(isinstance(n, dict) for n in narrows)):
+        raise ValueError("`narrow` must be written as [[narrow]] tables")
     for narrow in narrows or ():
         name = narrow.get("tool")
         at = [i for i, r in enumerate(rules) if r.get("tool") == name] if name else []
