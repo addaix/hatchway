@@ -7,7 +7,9 @@
 # closes the issue only when the check passes, leaves it open (marked attempted) when it
 # fails, and never closes a task that has no check on a report made on the person's behalf
 # (openloops ADR-015, sections 1 and 2). Nothing here runs a check, closes or writes.
-# Reporting twice is harmless: `ol done` is idempotent per task.
+# A repeated `done` report re-runs the check and leaves the same state; a repeated blocked or
+# needs-owner report may add a second comment (openloops decides: this fragment only passes
+# the words on).
 #
 # The task id is `owner/repo/number`. This fragment cannot know which repositories a
 # machine accepts, so it admits the shape only; a private profile narrows it:
@@ -19,8 +21,10 @@
 #
 # and `ol done` refuses a repository outside its own trusted owners besides (ADR-015, section 4).
 # The note is written by a browser agent that has read web pages: untrusted text. It is capped,
-# starts with a letter or digit (so it can never be taken for a flag) and is passed as one argv
-# element, never through a shell. Nothing personal here.
+# starts with a letter or digit (so it can never be taken for a flag), has no `:` (so no link
+# can be planted in a comment on the owner's issue) and is passed as one argv element, never
+# through a shell. `ol done` takes a note only with blocked or needs-owner (it says why
+# the task could not be finished) and refuses one on a `done`, whose comment is the check's. Nothing personal here.
 
 name = "taskdone"
 
@@ -42,6 +46,6 @@ positional_pattern = "[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9][A-Za-z0-9._-]{0,
 arg = "the manual task as owner/repo/number (a slash before the number, never #)"
 value_flags = [
   { names = ["--outcome"], required = true, pattern = "done|blocked|needs-owner" },
-  { names = ["--note"], required = true, pattern = "[A-Za-z0-9À-ſ][A-Za-z0-9À-ſ ,.'?!&()/:-]{0,199}" },
+  { names = ["--note"], pattern = "[A-Za-z0-9À-ſ][A-Za-z0-9À-ſ ,.'?!()/-]{0,199}" },
 ]
-help = "Report the outcome of a manual task you just carried out: outcome is done, blocked or needs-owner; note is one sentence (at most 200 characters). This reports and closes nothing by itself: on done, the task's own check runs on the owner's machine, and the issue closes only if it passes; a task with no check is never closed by this tool. The answer names the issue's title, so confirm it is the task you meant. Safe to repeat."
+help = "Report the outcome of a manual task you just carried out: outcome is done, blocked or needs-owner; for blocked or needs-owner, note says why in one sentence (at most 200 characters, no links), and a done report takes no note. This reports and closes nothing by itself: on done, the task's own check runs on the owner's machine, and the issue closes only if it passes; a task with no check is never closed by this tool. The answer says what happened to the task; check that it names the task you meant."

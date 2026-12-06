@@ -22,16 +22,23 @@ def _decide(p, request, flags=FLAGS):
     return decide(request, p, flags_present=flags)
 
 
-@pytest.mark.parametrize("outcome", ["done", "blocked", "needs-owner"])
-def test_a_report_runs_ol_done_by_browser(profile, outcome):
-    d = _decide(profile, f"ol done --outcome {outcome} --note 'ran the command' {TASK}")
+@pytest.mark.parametrize("outcome", ["blocked", "needs-owner"])
+def test_a_blocked_report_runs_ol_done_by_browser(profile, outcome):
+    d = _decide(profile, f"ol done --outcome {outcome} --note 'the page asked for a login' {TASK}")
     assert d.allowed, d.reason
     assert d.argv[:4] == ("ol", "done", *BY)
-    assert d.argv[4:] == ("--outcome", outcome, "--note", "ran the command", "--", TASK)
+    assert d.argv[4:] == ("--outcome", outcome, "--note", "the page asked for a login", "--", TASK)
+
+
+def test_a_done_report_needs_no_note(profile):
+    """`ol done` refuses a note on a done report (its comment is the check's), so none is required."""
+    d = _decide(profile, f"ol done --outcome done {TASK}")
+    assert d.allowed, d.reason
+    assert d.argv == ("ol", "done", *BY, "--outcome", "done", "--", TASK)
 
 
 def test_without_the_flag_file_the_tool_is_refused(profile):
-    d = _decide(profile, f"ol done --outcome done --note ok {TASK}", flags=frozenset())
+    d = _decide(profile, f"ol done --outcome done {TASK}", flags=frozenset())
     assert not d.allowed and "allow-task-report" in d.reason
 
 
@@ -41,7 +48,7 @@ def test_without_the_flag_file_the_tool_is_refused(profile):
         f"ol done --outcome closed --note ok {TASK}",  # an outcome not in the list
         f"ol done --outcome DONE --note ok {TASK}",
         f"ol done --note ok {TASK}",  # no outcome
-        f"ol done --outcome done {TASK}",  # no note
+        f"ol done --outcome blocked --note 'see https://example.org/x' {TASK}",  # no link in a note
         f"ol done --outcome done --note '--force' {TASK}",  # a note that is a flag
         f"ol done --outcome done --note '-x' {TASK}",
         f"ol done --outcome done --note 'ok' --force {TASK}",  # a flag of its own
@@ -68,7 +75,7 @@ def test_abuse_is_refused(profile, bad):
 
 def test_the_note_at_the_cap_passes(profile):
     note = "x" * 200
-    assert _decide(profile, f"ol done --outcome done --note {note} {TASK}").allowed
+    assert _decide(profile, f"ol done --outcome blocked --note {note} {TASK}").allowed
 
 
 def test_a_machine_narrows_the_task_to_its_own_repositories(tmp_path):
@@ -77,8 +84,8 @@ def test_a_machine_narrows_the_task_to_its_own_repositories(tmp_path):
         'positional_pattern = "myorg/[a-z-]+/[0-9]+"\n'
     )
     mine = load_profile(str(tmp_path / "mine.toml"))
-    assert _decide(mine, "ol done --outcome done --note ok myorg/tasks/7").allowed
-    outside = _decide(mine, "ol done --outcome done --note ok other/tasks/7")
+    assert _decide(mine, "ol done --outcome blocked --note ok myorg/tasks/7").allowed
+    outside = _decide(mine, "ol done --outcome blocked --note ok other/tasks/7")
     assert not outside.allowed
 
 
