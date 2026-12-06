@@ -90,7 +90,9 @@ def _checked_classes(classes: Mapping) -> dict:
     A blank or non-string flag would read as "no gate" in :func:`decide`, so it is refused
     when the profile loads, however the profile was built (standalone, extended, in code).
     """
-    if not isinstance(classes, Mapping) or not all(isinstance(t, Mapping) for t in classes.values()):
+    if not isinstance(classes, Mapping) or not all(
+        isinstance(t, Mapping) for t in classes.values()
+    ):
         raise ValueError("[classes] must be a table of tables")
     for klass, table in classes.items():
         if "requires_flag" in table:
