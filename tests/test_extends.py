@@ -140,3 +140,45 @@ def test_malformed_classes_is_a_value_error(tmp_path):
     bad = _write(tmp_path, "m", 'name = "m"\n[classes]\nk = "requires_flag"\n')
     with pytest.raises(ValueError, match="classes"):
         load_profile(bad)
+
+
+_GATED_BASE = (
+    'name = "b"\n[classes.write]\nrequires_flag = "w"\n'
+    '[[rule]]\nmatch = ["tool", "go"]\nargv = ["true"]\nclass = "write"\n'
+)
+
+
+@pytest.mark.parametrize("restated", ['', 'class = "read"\n', 'class = "other"\n'])
+def test_extending_cannot_restate_a_gated_rule_out_of_its_class(tmp_path, restated):
+    """A child restating a gated base rule with no class, or another, is refused: the rule would be allowed without the flag."""
+    base = _write(tmp_path, "b", _GATED_BASE)
+    child = _write(
+        tmp_path, "c", f'extends = "{base}"\n[[rule]]\nmatch = ["tool", "go"]\nargv = ["true"]\n{restated}'
+    )
+    with pytest.raises(ValueError, match="leave the gate"):
+        load_profile(child)
+
+
+def test_a_restated_gated_rule_keeping_its_class_still_needs_the_flag(tmp_path):
+    from hatchway.policy import decide
+
+    base = _write(tmp_path, "b", _GATED_BASE)
+    child = _write(
+        tmp_path, "c",
+        f'extends = "{base}"\n[[rule]]\nmatch = ["tool", "go"]\nargv = ["true"]\nclass = "write"\n',
+    )
+    profile = load_profile(child)
+    assert not decide("tool go", profile).allowed
+    assert decide("tool go", profile, flags_present=frozenset({"w"})).allowed
+
+
+def test_a_child_class_table_without_a_flag_does_not_hide_the_gate_from_the_check(tmp_path):
+    """The child's [classes.write] table merges over the base's, so the rule is still in a gated class."""
+    base = _write(tmp_path, "b", _GATED_BASE)
+    child = _write(
+        tmp_path, "c",
+        f'extends = "{base}"\n[classes.write]\nhelp = "x"\n'
+        '[[rule]]\nmatch = ["tool", "go"]\nargv = ["true"]\n',
+    )
+    with pytest.raises(ValueError, match="leave the gate"):
+        load_profile(child)
