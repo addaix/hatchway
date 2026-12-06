@@ -280,7 +280,10 @@ def test_from_is_one_address_unless_the_range_is_asked_for():
     assert "whole tailnet" in from_warning(TAILNET_FROM)
     assert "whole tailnet" in from_warning("100.101.102.103,100.64.0.0/10")
     assert "any address" in from_warning(None)
-    assert "whole tailnet" in from_warning("*")
+    assert "wildcard" in from_warning("*")
+    assert from_warning("100.101.102.103,!100.101.102.9") == ""
+    for wide in ("0.0.0.0/0", "::/0", "100.0.0.0/8", "100.64.0.0/11", "100.*", "FD7A:115C:A1E0::/48"):
+        assert from_warning(wide), wide
 
 
 def test_authorize_warns_when_from_is_wider_than_a_machine(tmp_path, settings, monkeypatch):

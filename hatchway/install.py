@@ -6,6 +6,7 @@ Every function here is idempotent, backs a file up before changing it (into
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
@@ -23,8 +24,6 @@ from hatchway.config import Settings, load_profile, load_settings
 TAILNET_FROM = "100.64.0.0/10,fd7a:115c:a1e0::/48"
 #: What ``--from`` may say instead of an address list: the whole tailnet range, on purpose.
 TAILNET_WORD = "tailnet"
-#: ``from=`` patterns that admit a whole network, not one machine.
-_BROAD_FROM = frozenset(TAILNET_FROM.split(",")) | {"*"}
 _KEY_RE = re.compile(
     r"(ssh-ed25519|sk-ssh-ed25519@openssh\.com|ecdsa-sha2-nistp(256|384|521)"
     r"|sk-ecdsa-sha2-nistp256@openssh\.com|ssh-rsa) [A-Za-z0-9+/]+={0,3}( [\w.@+-]{0,80})?"
@@ -49,18 +48,36 @@ def resolve_from(spec: str | None) -> str | None:
 def from_warning(from_: str | None) -> str:
     """Why a ``from=`` value is wider than one machine, or ``""`` when it is not.
 
+    Each entry is read as an address or network: a prefix shorter than a single host, or a
+    ``*``/``?`` wildcard, admits more than one machine. A ``!`` entry only narrows.
+
     >>> from_warning("100.101.102.103")
     ''
     >>> "whole" in from_warning(TAILNET_FROM)
     True
+    >>> bool(from_warning("100.64.0.0/11")), bool(from_warning("100.*")), bool(from_warning("::/0"))
+    (True, True, True)
     """
     if not from_:
         return "no from= restriction: the key is accepted from any address"
-    if _BROAD_FROM & {part.strip() for part in from_.split(",")}:
-        return (
-            "from= is the whole tailnet range, so every node of the tailnet (shared-in devices "
-            "included) may present the key; narrow it to the agent's own address (`--from <ip>`)"
-        )
+    for raw in from_.split(","):
+        entry = raw.strip()
+        if entry.startswith("!"):
+            continue
+        if entry.lower() in {p.lower() for p in TAILNET_FROM.split(",")}:
+            return (
+                "from= is the whole tailnet range, so every node of the tailnet (shared-in "
+                "devices included) may present the key; narrow it to the agent's own address "
+                "(`--from <ip>`)"
+            )
+        if "*" in entry or "?" in entry:
+            return f"from= has a wildcard ({entry!r}): it admits more than one machine"
+        try:
+            net = ipaddress.ip_network(entry, strict=False)
+        except ValueError:
+            continue
+        if net.num_addresses > 1:
+            return f"from= {entry!r} admits {net.num_addresses} addresses, more than one machine"
     return ""
 
 
@@ -193,10 +210,12 @@ def check_keys(authorized_keys: str | Path = "~/.ssh/authorized_keys") -> list[d
     path = Path(authorized_keys).expanduser()
     found = []
     for number, text in enumerate(path.read_text().splitlines() if path.exists() else [], 1):
+        if text.lstrip().startswith("#"):
+            continue
         agent = re.search(r'command="[^"]*hatchway gate --agent ([a-z][a-z0-9_-]{0,31})', text)
         if not agent:
             continue
-        pattern = re.search(r'(?:^|,)from="([^"]*)"', text)
+        pattern = re.search(r'(?:^|,)from="([^"]*)"', text, re.IGNORECASE)
         warning = from_warning(pattern.group(1) if pattern else None)
         if warning:
             found.append({"line": number, "agent": agent.group(1), "warning": warning})
