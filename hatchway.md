@@ -1,4 +1,4 @@
-> built 2026-12-06 08:57 UTC from 2adba43 (main) · hatchway 0.0.48. Details: build_info.json
+> built 2026-12-06 09:12 UTC from 8fb83d5 (main) · hatchway 0.0.49. Details: build_info.json
 
 # index.html.md
 
@@ -48,6 +48,8 @@ To change it for one machine, copy `hatchway/data/profiles/claude-fleet.toml` to
 ## The second transport: MCP
 
 The same profile can be served as MCP tools, for an agent that speaks MCP but cannot open SSH (a claude.ai custom connector, so also the Claude app’s voice mode; Claude Desktop; another machine’s MCP client). One tool per rule: its `tool` name, its flags and names as typed parameters, its `help` as the description. Every call is turned back into the request words and goes through the gate, so it is decided, logged and locked exactly as an SSH call is.
+
+**The caller may not be present.** A connector call can come from an autonomous client (a proactive agent app, a scheduled task) that runs with nobody watching, after reading mail and web pages anyone can write. So a call over MCP is not the same as “the account’s owner is asking”: a rule that writes (a `write` class, anything with a side effect) must not rely on the caller being present to notice or confirm, and should be reachable over MCP only when the profile’s own checks (a value pattern, a flag file, a lock) are enough on their own. Whether a given client honours a per-tool approval setting is that client’s business, not a lock this gate can count on.
 
 ```bash
 pip install 'hatchway[mcp]'
@@ -1616,18 +1618,16 @@ tunnel being up and something accepting on its loopback port are one fact.
 
 # About this build
 
-This documentation was built on **2026-12-06 08:57 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/2adba43f44acbe1487291c19592a6e738a30348d"><code>2adba43</code></a> on branch <code>main</code>, for **hatchway 0.0.48** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 09:12 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/8fb83d5ab64415994e8b13faf0a8ebe262ed7b11"><code>8fb83d5</code></a> on branch <code>main</code>, for **hatchway 0.0.49** (from <code>pyproject.toml</code>).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.48) is behind the latest release on PyPI (0.0.49): `pip install hatchway` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/2adba43f44acbe1487291c19592a6e738a30348d"><code>2adba43f44acbe1487291c19592a6e738a30348d</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/8fb83d5ab64415994e8b13faf0a8ebe262ed7b11"><code>8fb83d5ab64415994e8b13faf0a8ebe262ed7b11</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1638,9 +1638,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47630362723">47630362723</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47631720901">47631720901</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>2adba43f44acbe1487291c19592a6e738a30348d</code> (in the history of the built commit) |
+| Event commit | <code>dff6b5b23e530d0ac84e99e120184fd6bd9755bb</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1665,13 +1665,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.49/">0.0.49</a>, newer than the documented version (0.0.48).
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.49/">0.0.49</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 2adba43f44acbe1487291c19592a6e738a30348d
+git checkout 8fb83d5ab64415994e8b13faf0a8ebe262ed7b11
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
