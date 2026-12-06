@@ -291,7 +291,7 @@ def test_reply_template_shapes_a_successful_answer():
         "stdin": "--text",
         "reply": "Paste: read {out}",
     }
-    p = Profile.from_dict({"rule": [rule]})
+    p = Profile.from_dict({"classes": {"handoff": {"mcp": "on"}}, "rule": [rule]})
     ok = mk_tools(p, runner=lambda r: Result(0, "https://x/d/1\n", ""), classes=("handoff",))
     assert ok[0](text="hi") == "Paste: read https://x/d/1"
     failed = mk_tools(p, runner=lambda r: Result(1, "", "boom"), classes=("handoff",))
@@ -342,3 +342,172 @@ def test_listening_refuses_everything_that_is_not_listening():
     assert decide("chantey audio-pause", p, flags_present=set()).allowed
     for request in ("crowsnest roster", "gh issue list", "annals post --title x"):
         assert not decide(request, p, flags_present=set()).allowed
+
+
+# --- a write class over MCP: the caller may be an autonomous client -------------------------
+
+
+def _write_profile(mode=None):
+    from hatchway.policy import Profile
+
+    table = {} if mode is None else {"mcp": mode}
+    return Profile.from_dict(
+        {
+            "classes": {"w": table},
+            "rule": [{"match": ["do", "it"], "argv": ["do", "it"], "class": "w"}],
+        }
+    )
+
+
+def _calls():
+    calls = []
+    return calls, lambda req: calls.append(req) or Result(0, "done", "")
+
+
+def test_a_write_class_is_off_over_mcp_until_its_mcp_flag_exists():
+    calls, run = _calls()
+    flags = set()
+    (do_it,) = mk_tools(
+        _write_profile("flag"), runner=run, classes=("w",), flags_present=lambda: flags
+    )
+    assert "allow-mcp-w" in do_it() and do_it().startswith("refused:")
+    assert calls == []  # nothing reached the gate
+    flags.add("allow-mcp-w")  # read at each call: no restart
+    assert do_it() == "done" and calls == ["do it"]
+    flags.clear()
+    assert do_it().startswith("refused:") and calls == ["do it"]
+
+
+def test_mcp_on_serves_without_a_flag_and_off_never():
+    calls, run = _calls()
+    (on,) = mk_tools(
+        _write_profile("on"), runner=run, classes=("w",), flags_present=lambda: set(), default_mode="flag"
+    )
+    assert on() == "done"
+    (off,) = mk_tools(
+        _write_profile("off"), runner=run, classes=("w",), flags_present=lambda: {"allow-mcp-w"}
+    )
+    assert "mcp = off" in off() and calls == ["do it"]
+
+
+def test_reading_needs_no_mcp_flag():
+    from hatchway.policy import Profile
+
+    p = Profile.from_dict({"rule": [{"match": ["x"], "argv": ["x"]}]})
+    calls, run = _calls()
+    (x,) = mk_tools(p, runner=run, flags_present=lambda: set())
+    assert x() == "done"
+
+
+def test_an_unknown_mcp_mode_is_refused_when_the_profile_loads():
+    with pytest.raises(ValueError, match="mcp must be one of"):
+        _write_profile("sometimes")
+
+
+def test_a_child_cannot_loosen_the_mcp_mode_of_its_base(tmp_path):
+    base = tmp_path / "base.toml"
+    base.write_text('name = "base"\n[classes.w]\nmcp = "off"\n')
+    child = tmp_path / "child.toml"
+    child.write_text(f'extends = "{base}"\n[classes.w]\nmcp = "on"\n')
+    with pytest.raises(ValueError, match="only tighten"):
+        load_profile(str(child))
+    child.write_text(f'extends = "{base}"\n[classes.w]\nmcp = "off"\n')
+    assert load_profile(str(child)).classes["w"]["mcp"] == "off"
+    base.write_text('name = "base"\n[classes.w]\nmcp = "flag"\n')
+    child.write_text(f'extends = "{base}"\n[classes.w]\nmcp = "off"\n')  # tightening is fine
+    assert load_profile(str(child)).classes["w"]["mcp"] == "off"
+
+
+def test_the_bundled_dispatch_class_needs_the_mcp_flag_and_the_listening_one_does_not():
+    fleet = load_profile("claude-fleet")
+    assert fleet.classes["dispatch"]["mcp"] == "flag"
+    assert load_profile("chantey").classes["listen"]["mcp"] == "on"
+    assert load_profile("beaconry").classes["alerts_write"]["mcp"] == "on"
+
+
+def test_the_gate_logs_that_a_call_came_over_mcp_and_who_said_it_was(tmp_path, monkeypatch):
+    import json
+
+    from hatchway.gate import gate
+
+    monkeypatch.setenv("HATCHWAY_VIA", "mcp")
+    monkeypatch.setenv("HATCHWAY_CLIENT", "id=duet ua=Agent/1\nforged line\x1b[2J")
+    settings = Settings(config_dir=tmp_path / "c", data_dir=tmp_path / "d")
+    gate("nonsense request", agent="mcp", profile=_write_profile(), settings=settings)
+    (line,) = (tmp_path / "d" / "calls.jsonl").read_text().splitlines()
+    record = json.loads(line)
+    assert record["via"] == "mcp" and record["client"].startswith("id=duet ua=Agent/1")
+    assert "\n" not in record["client"] and "\x1b" not in record["client"]
+    monkeypatch.delenv("HATCHWAY_VIA")
+    gate("nonsense request", agent="ssh", profile=_write_profile(), settings=settings)
+    last = json.loads((tmp_path / "d" / "calls.jsonl").read_text().splitlines()[-1])
+    assert "via" not in last and "client" not in last
+
+
+def test_local_runner_tells_the_gate_it_is_mcp(monkeypatch):
+    import hatchway.mcp as m
+
+    seen = {}
+    monkeypatch.setattr(
+        m, "_run_gate", lambda argv, *, env, timeout, busy_retries: seen.update(env) or Result(0, "", "")
+    )
+    token = m._CLIENT.set("id=x")
+    try:
+        m.local_runner()("crowsnest triage")
+    finally:
+        m._CLIENT.reset(token)
+    assert seen["HATCHWAY_VIA"] == "mcp" and seen["HATCHWAY_CLIENT"] == "id=x"
+
+
+def test_a_class_that_says_nothing_follows_the_machines_default():
+    calls, run = _calls()
+    kw = dict(runner=run, classes=("w",), flags_present=lambda: set())
+    (legacy,) = mk_tools(_write_profile(), **kw)  # default_mode "on" in the settings
+    assert legacy() == "done"
+    (strict,) = mk_tools(_write_profile(), default_mode="flag", **kw)
+    assert strict().startswith("refused:")
+
+
+def test_settings_read_the_mcp_default_and_refuse_a_bad_one():
+    assert Settings.from_mapping({}).mcp_default == "on"
+    assert Settings.from_mapping({"mcp": {"default": "flag"}}).mcp_default == "flag"
+    with pytest.raises(ValueError, match="default must be"):
+        Settings.from_mapping({"mcp": {"default": "off"}})
+
+
+def test_a_child_cannot_move_a_rule_out_of_a_restricted_class(tmp_path):
+    base = tmp_path / "base.toml"
+    base.write_text(
+        'name = "base"\n[classes.w]\nmcp = "off"\n'
+        '[[rule]]\nmatch = ["do"]\nargv = ["do"]\nclass = "w"\n'
+    )
+    child = tmp_path / "child.toml"
+    child.write_text(f'extends = "{base}"\n[[rule]]\nmatch = ["do"]\nargv = ["do"]\nclass = "read"\n')
+    with pytest.raises(ValueError, match="only tighten"):
+        load_profile(str(child))
+    child.write_text(
+        f'extends = "{base}"\n[classes.free]\nmcp = "on"\n'
+        '[[rule]]\nmatch = ["do"]\nargv = ["do"]\nclass = "free"\n'
+    )
+    with pytest.raises(ValueError, match="only tighten"):
+        load_profile(str(child))
+
+
+def test_a_requires_flag_may_not_take_an_mcp_flags_name():
+    from hatchway.policy import Profile
+
+    with pytest.raises(ValueError, match="allow-mcp-"):
+        Profile.from_dict({"classes": {"w": {"requires_flag": "allow-mcp-w"}}, "rule": []})
+
+
+def test_the_client_label_has_nothing_unprintable_and_an_inherited_value_is_not_logged(monkeypatch):
+    import hatchway.mcp as m
+
+    seen = {}
+    monkeypatch.setattr(
+        m, "_run_gate", lambda argv, *, env, timeout, busy_retries: seen.update(env) or Result(0, "", "")
+    )
+    monkeypatch.setenv("HATCHWAY_CLIENT", "inherited")
+    m.local_runner()("crowsnest triage")
+    assert "HATCHWAY_CLIENT" not in seen
+    assert m.client_label() == ""  # no request context here

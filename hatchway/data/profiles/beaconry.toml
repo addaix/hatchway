@@ -20,6 +20,7 @@ name = "beaconry"
 # beacon_unsilence, an ack by the check clearing or turning critical again), and is
 # recorded in beaconry's audit with who (`bosun`) and why.
 destructive = false   # reversible and audited: claude.ai need not ask each time
+mcp = "on"            # so safe for an autonomous client too (see hatchway.mcp.mcp_refusal)
 
 [[rule]]
 match = ["beaconry", "latest"]

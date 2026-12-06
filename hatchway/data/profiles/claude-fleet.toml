@@ -14,6 +14,9 @@ name = "claude-fleet"
 # starting a session runs an agent with your permissions: off until you create
 # ~/.config/hatchway/allow-dispatch AND list [dispatch] roots in config.toml
 requires_flag = "allow-dispatch"
+# over MCP it also needs allow-mcp-dispatch (the default for a write class): a connector
+# caller may be an autonomous client, and this starts an agent with your permissions
+mcp = "flag"
 
 # --- crowsnest: live sessions ---------------------------------------------------------
 

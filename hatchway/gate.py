@@ -225,6 +225,16 @@ def run_decision(
     return proc.returncode
 
 
+def _printable(text: str, *, limit: int = 160) -> str:
+    """``text`` cut to ``limit`` characters, with anything unprintable dropped: a client's
+    own words in a log line, which must not forge another line or hide in it.
+
+    >>> _printable("id=a" + chr(10) + "ua=b" + chr(27) + "[2J")
+    'id=aua=b[2J'
+    """
+    return "".join(c for c in text if c.isprintable())[:limit]
+
+
 def gate(
     request: str | None = None,
     *,
@@ -245,6 +255,10 @@ def gate(
         "from": (os.environ.get("SSH_CLIENT") or "local").split(" ")[0],
         "request": request[:500],
     }
+    if os.environ.get("HATCHWAY_VIA") == "mcp":  # set by hatchway.mcp.local_runner
+        record["via"] = "mcp"
+        if client := _printable(os.environ.get("HATCHWAY_CLIENT", "")):
+            record["client"] = client
     if request.strip() in HELP_WORDS:
         sys.stdout.write("\n".join(describe(profile)) + "\n")
         log_call({**record, "decision": "help", "status": 0}, settings=settings)
