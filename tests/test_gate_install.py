@@ -371,7 +371,11 @@ def test_a_waiter_whose_client_hung_up_does_not_run(settings):
 
     with pytest.raises(ClientGone):
         _one_at_a_time(
-            "muse", settings, wait=10, clock=clock, sleep=sleep,
+            "muse",
+            settings,
+            wait=10,
+            clock=clock,
+            sleep=sleep,
             gone=lambda: len(clock.slept) >= 2,
         )
     got = _one_at_a_time("muse", settings, wait=0)
@@ -379,7 +383,9 @@ def test_a_waiter_whose_client_hung_up_does_not_run(settings):
     os.close(got)
 
 
-def test_gate_drops_a_call_whose_client_is_gone_without_running_it(settings, monkeypatch, capfd):
+def test_gate_drops_a_call_whose_client_is_gone_without_running_it(
+    settings, monkeypatch, capfd
+):
     import importlib
 
     g = importlib.import_module("hatchway.gate")
@@ -394,7 +400,9 @@ def test_gate_drops_a_call_whose_client_is_gone_without_running_it(settings, mon
         assert gate("fake -q", profile=PROFILE, settings=settings, agent="muse") == 75
     finally:
         os.close(held)
-    assert ran == [] and capfd.readouterr().err == ""  # nothing run, nothing written to a dead pipe
+    assert (
+        ran == [] and capfd.readouterr().err == ""
+    )  # nothing run, nothing written to a dead pipe
     last = json.loads((settings.data_dir / "calls.jsonl").read_text().splitlines()[-1])
     assert last["decision"] == "dropped"
 
