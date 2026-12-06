@@ -1,0 +1,47 @@
+# taskdone: a browser agent that has just carried out a manual task reports the outcome with
+# one call, so the task is checked and closed without the person going back to the tracker.
+# A shared fragment, never served alone: a product profile such as `claude-ai` extends it.
+#
+# The tool REPORTS. It runs `ol done <task> --by browser --outcome ... --note ...` and nothing
+# else: `ol done` itself runs the task's own check on the machine where checks already run,
+# closes the issue only when the check passes, leaves it open (marked attempted) when it
+# fails, and never closes a task that has no check on a report made on the person's behalf
+# (openloops ADR-015, sections 1 and 2). Nothing here runs a check, closes or writes.
+# Reporting twice is harmless: `ol done` is idempotent per task.
+#
+# The task id is `owner/repo/number`. This fragment cannot know which repositories a
+# machine accepts, so it admits the shape only; a private profile narrows it:
+#
+#   extends = "claude-ai"
+#   [[narrow]]
+#   tool = "task_done"
+#   positional_pattern = "myorg/[a-z-]+/[0-9]+"
+#
+# and `ol done` refuses a repository outside its own trusted owners besides (ADR-015, section 4).
+# The note is written by a browser agent that has read web pages: untrusted text. It is capped,
+# starts with a letter or digit (so it can never be taken for a flag) and is passed as one argv
+# element, never through a shell. Nothing personal here.
+
+name = "taskdone"
+
+[classes.task_report]
+# a report is a hint, not a close: the person's check decides. Still a write to the tracker
+# (a comment, possibly a close), so it is off until the flag file exists.
+requires_flag = "allow-task-report"
+destructive = false   # a close is undone by reopening the issue
+
+[[rule]]
+match = ["ol", "done"]
+tool = "task_done"
+class = "task_report"
+param = "task"
+argv = ["ol", "done", "--by", "browser"]
+min_positional = 1
+max_positional = 1
+positional_pattern = "[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[1-9][0-9]{0,6}"
+arg = "the manual task as owner/repo/number (a slash before the number, never #)"
+value_flags = [
+  { names = ["--outcome"], required = true, pattern = "done|blocked|needs-owner" },
+  { names = ["--note"], required = true, pattern = "[A-Za-z0-9À-ſ][A-Za-z0-9À-ſ ,.'?!&()/:-]{0,199}" },
+]
+help = "Report the outcome of a manual task you just carried out: outcome is done, blocked or needs-owner; note is one sentence (at most 200 characters). This reports and closes nothing by itself: on done, the task's own check runs on the owner's machine, and the issue closes only if it passes; a task with no check is never closed by this tool. The answer names the issue's title, so confirm it is the task you meant. Safe to repeat."

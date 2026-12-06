@@ -71,6 +71,14 @@ The *runner* is the seam: `local_runner` runs the gate on this machine; `ssh_run
 
 **The `claude-ai` profile** is no longer bundled: it ships in the product package `bosun-fleet`, which registers its profile directory through the `hatchway.profiles` entry point, so `--profile claude-ai` resolves by name once that package is installed. It is shaped for a conversation, typed or spoken, and extends the bundled `chantey` and `beaconry` fragments. A machine adds what only it has in a private profile that starts with `extends = "claude-ai"`; any package can contribute profiles the same way.
 
+**Bundled fragments** (extended by a product profile, never served alone) and the classes they add:
+
+| Fragment | Class | What it offers |
+|---|---|---|
+| `beaconry` | `read`, `alerts_write` | the monitoring notice history; acknowledge and silence (reversible, audited) |
+| `chantey` | `listen` | steer the media player |
+| `taskdone` | `task_report` (gated: flag file `allow-task-report`) | `task_done`: report a manual task's outcome (`done`, `blocked`, `needs-owner`, plus a capped note) through `ol done --by browser`. It reports and closes nothing itself: the task's own check decides, on the machine that runs checks. A machine narrows the task id to its own repositories with `[[narrow]]` |
+
 **The bundled `listening` profile** is a connector for steering a media player and nothing else: the nine `audio_` tools (`audio_list`, `audio_play`, `audio_pause`, `audio_resume`, `audio_next`, `audio_previous`, `audio_seek`, `audio_set_speed`, `audio_status`), through the machine's `chantey` command. Its rules live in the shared `chantey` fragment, which a product profile such as `claude-ai` can extend too, so they are said once. A profile may name the classes a bare connector offers (`serve = ["read", "listen"]`); `hatchway mcp --profile listening` therefore offers all nine, and `--classes` still overrides. It serves one account: the player's data is that account's.
 
 ## Configuration
