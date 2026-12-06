@@ -356,6 +356,25 @@ def _refuse_leaving_a_gated_class(base: dict, d: dict, classes: dict) -> None:
             )
 
 
+def _refuse_renamed_gate(base: dict, d: dict) -> None:
+    """Refuse a child that gives a gated base class another ``requires_flag``.
+
+    A gate's name is fixed by the base: the base's flag file must keep unlocking the class,
+    and a flag the child's author names is one the operator never agreed to create.
+    Restating the same value is fine, and so is adding a gate to an ungated base class.
+    """
+    base_classes = base.get("classes", {})
+    for klass, table in d.get("classes", {}).items():
+        if not isinstance(table, dict) or "requires_flag" not in table:
+            continue
+        before = (base_classes.get(klass) or {}).get("requires_flag")
+        if before and table["requires_flag"] != before:
+            raise ValueError(
+                f"class {klass!r}: requires_flag = {table['requires_flag']!r} renames the gate "
+                f"{before!r} of the profile it extends; a gate's name is fixed by the base"
+            )
+
+
 def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
     """``d`` over ``base``: its rules replace a base rule with the same ``match``; its ``[[narrow]]`` tables then narrow rules by ``tool``."""
     own = {tuple(r["match"]) for r in d.get("rule", ())}
@@ -364,6 +383,7 @@ def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
         k: {**base.get("classes", {}).get(k, {}), **v}
         for k, v in {**base.get("classes", {}), **d.get("classes", {})}.items()
     }
+    _refuse_renamed_gate(base, d)
     _refuse_leaving_a_gated_class(base, d, classes)
     rules = [
         r
@@ -386,7 +406,7 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
     instructions first; this file's rules come after them and replace a rule with the
     same ``match``. So a machine's private profile adds what only it has without copying
     the bundled one. A class table is merged key by key, and a ``requires_flag`` of the
-    base is kept, so extending never removes a gate. ``drop = ["tool_name", ...]`` removes
+    base is kept and cannot be renamed, so extending never removes a gate. ``drop = ["tool_name", ...]`` removes
     those tools of the base (a narrower profile: the one thing extending cannot otherwise do).
 
     ``extends`` may also be a list of names: each is resolved as a single one would be,

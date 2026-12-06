@@ -123,6 +123,35 @@ def test_extending_cannot_blank_a_gate(tmp_path, bad):
     assert _profile_dict(base, settings=None)["classes"]["k"] == {"requires_flag": "fa"}
 
 
+def test_extending_cannot_rename_a_gate(tmp_path):
+    """The base's flag file must keep unlocking the class: a changed flag name is refused at load."""
+    base = _write(tmp_path, "b", 'name = "b"\n[classes.k]\nrequires_flag = "fa"\n')
+    child = _write(tmp_path, "c", f'extends = "{base}"\n[classes.k]\nrequires_flag = "other"\n')
+    with pytest.raises(ValueError, match=r"'other'.*'fa'"):
+        load_profile(child)
+
+
+def test_extending_may_restate_the_same_gate(tmp_path):
+    base = _write(tmp_path, "b", 'name = "b"\n[classes.k]\nrequires_flag = "fa"\n')
+    child = _write(tmp_path, "c", f'extends = "{base}"\n[classes.k]\nrequires_flag = "fa"\n')
+    assert load_profile(child).classes["k"]["requires_flag"] == "fa"
+
+
+def test_extending_may_add_a_gate_to_an_ungated_class(tmp_path):
+    base = _write(tmp_path, "b", 'name = "b"\n[classes.k]\nnote = 1\n[classes.j]\nnote = 2\n')
+    child = _write(tmp_path, "c", f'extends = "{base}"\n[classes.k]\nrequires_flag = "new"\n')
+    cl = load_profile(child).classes
+    assert cl["k"]["requires_flag"] == "new" and "requires_flag" not in cl["j"]
+
+
+def test_a_later_base_cannot_rename_an_earlier_bases_gate(tmp_path):
+    a = _write(tmp_path, "a", 'name = "a"\n[classes.k]\nrequires_flag = "fa"\n')
+    b = _write(tmp_path, "b", 'name = "b"\n[classes.k]\nrequires_flag = "fb"\n')
+    child = _write(tmp_path, "c", f'extends = ["{a}", "{b}"]\n')
+    with pytest.raises(ValueError, match="renames"):
+        load_profile(child)
+
+
 def test_extending_keeps_base_gate_when_unset(tmp_path):
     base = _write(tmp_path, "b", 'name = "b"\n[classes.k]\nrequires_flag = "fa"\n')
     child = _write(tmp_path, "c", f'extends = "{base}"\n[classes.k]\nnote = 1\n')
