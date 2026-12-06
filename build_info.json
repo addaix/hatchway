@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-06T13:55:41Z",
+  "built_at": "2026-12-06T14:00:08Z",
   "package": {
     "name": "hatchway",
-    "version": "0.0.51",
+    "version": "0.0.52",
     "display_name": "hatchway",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "ba64702b28b928829a7b774582dc310a58bb240c",
-    "short_commit": "ba64702",
+    "commit": "523b708cbaedcc4180a24858acb0fd0ccfc97345",
+    "short_commit": "523b708",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/addaix/hatchway",
-    "commit_url": "https://github.com/addaix/hatchway/commit/ba64702b28b928829a7b774582dc310a58bb240c",
+    "commit_url": "https://github.com/addaix/hatchway/commit/523b708cbaedcc4180a24858acb0fd0ccfc97345",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/hatchway",
-    "sha": "ba64702b28b928829a7b774582dc310a58bb240c",
+    "sha": "523b708cbaedcc4180a24858acb0fd0ccfc97345",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "47657608831",
-    "run_url": "https://github.com/addaix/hatchway/actions/runs/47657608831",
+    "run_id": "47658033669",
+    "run_url": "https://github.com/addaix/hatchway/actions/runs/47658033669",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -61,13 +61,15 @@
   "pypi": {
     "checked": true,
     "latest": "0.0.51",
-    "relation": "same",
+    "relation": "ahead",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/hatchway && cd hatchway\ngit checkout ba64702b28b928829a7b774582dc310a58bb240c\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/hatchway && cd hatchway\ngit checkout 523b708cbaedcc4180a24858acb0fd0ccfc97345\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
-    "aligned": true,
-    "notes": []
+    "aligned": false,
+    "notes": [
+      "The documented version (0.0.52) is ahead of the latest release on PyPI (0.0.51): these docs describe unreleased code."
+    ]
   }
 }

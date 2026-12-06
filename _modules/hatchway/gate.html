@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=440a2162"></script>
+    <script src="../../_static/documentation_options.js?v=73f2ab08"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.51" />
+  <meta name="docsearch:version" content="0.0.52" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -789,6 +789,31 @@ window.runMermaid = runMermaid;</script>
 <span class="n">LOCK_POLL_S</span> <span class="o">=</span> <span class="mf">0.1</span>
 
 
+<span class="k">class</span><span class="w"> </span><span class="nc">ClientGone</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The caller hung up while its call was queued: the call is dropped, never run."""</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">client_gone</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">fds</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">))</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether the other end of the call's output pipes has closed.</span>
+
+<span class="sd">    sshd closes them when the client disconnects (or its timeout fires), and a pipe whose</span>
+<span class="sd">    reader is gone polls ``POLLERR``. A closed or regular-file descriptor never counts, so</span>
+<span class="sd">    a call run by hand or under test is never taken for a gone client.</span>
+<span class="sd">    """</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">select</span>
+
+    <span class="k">for</span> <span class="n">fd</span> <span class="ow">in</span> <span class="n">fds</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">poller</span> <span class="o">=</span> <span class="n">select</span><span class="o">.</span><span class="n">poll</span><span class="p">()</span>
+            <span class="n">poller</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">fd</span><span class="p">,</span> <span class="n">select</span><span class="o">.</span><span class="n">POLLOUT</span><span class="p">)</span>
+            <span class="n">events</span> <span class="o">=</span> <span class="n">poller</span><span class="o">.</span><span class="n">poll</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">e</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">select</span><span class="o">.</span><span class="n">POLLERR</span> <span class="o">|</span> <span class="n">select</span><span class="o">.</span><span class="n">POLLHUP</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">events</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">True</span>
+    <span class="k">return</span> <span class="kc">False</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_waiting_place</span><span class="p">(</span><span class="n">agent</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">settings</span><span class="p">:</span> <span class="n">Settings</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""One of ``settings.busy_queue`` places to wait in, or ``None`` when all are taken.</span>
 
@@ -817,16 +842,19 @@ window.runMermaid = runMermaid;</script>
     <span class="n">wait</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">clock</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">,</span>
     <span class="n">sleep</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">float</span><span class="p">],</span> <span class="nb">object</span><span class="p">]</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">,</span>
+    <span class="n">gone</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The per-agent lock, queueing for up to ``wait`` seconds (default ``settings.busy_wait``).</span>
 
 <span class="sd">    Calls that arrive together (a connector issues its tool calls in parallel) take turns</span>
 <span class="sd">    instead of being refused. At most ``settings.busy_queue`` calls wait at once; the next</span>
 <span class="sd">    is refused at once, as is any call when ``wait`` is 0. ``None`` when the lock is still</span>
-<span class="sd">    held after the wait: the caller answers ``busy``. The queue is by polling, so order</span>
+<span class="sd">    held after the wait: the caller answers ``busy``. :class:`ClientGone` is raised when</span>
+<span class="sd">    ``gone()`` says the caller hung up while waiting: it must not run once it is its turn (only a call that waited is checked; a client that hangs up behind a shared ssh ControlMaster connection, or before sshd notices, is not seen). The queue is by polling, so order</span>
 <span class="sd">    is not strictly first come, first served.</span>
 <span class="sd">    """</span>
     <span class="n">wait</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">busy_wait</span> <span class="k">if</span> <span class="n">wait</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">wait</span>
+    <span class="n">gone</span> <span class="o">=</span> <span class="n">gone</span> <span class="ow">or</span> <span class="n">client_gone</span>
     <span class="n">path</span> <span class="o">=</span> <span class="n">_private_dir</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">data_dir</span><span class="p">)</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">".lock-</span><span class="si">{</span><span class="n">agent</span><span class="si">}</span><span class="s2">"</span>
     <span class="n">fd</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">O_RDWR</span> <span class="o">|</span> <span class="n">os</span><span class="o">.</span><span class="n">O_CREAT</span><span class="p">,</span> <span class="mo">0o600</span><span class="p">)</span>
 
@@ -847,6 +875,9 @@ window.runMermaid = runMermaid;</script>
         <span class="n">deadline</span> <span class="o">=</span> <span class="n">clock</span><span class="p">()</span> <span class="o">+</span> <span class="n">wait</span>
         <span class="k">while</span> <span class="n">clock</span><span class="p">()</span> <span class="o">&lt;</span> <span class="n">deadline</span><span class="p">:</span>
             <span class="n">sleep</span><span class="p">(</span><span class="n">LOCK_POLL_S</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">gone</span><span class="p">():</span>
+                <span class="n">os</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fd</span><span class="p">)</span>
+                <span class="k">raise</span> <span class="n">ClientGone</span>
             <span class="k">if</span> <span class="n">take</span><span class="p">():</span>
                 <span class="k">return</span> <span class="n">fd</span>
     <span class="k">finally</span><span class="p">:</span>
@@ -967,7 +998,14 @@ window.runMermaid = runMermaid;</script>
         <span class="s2">"argv"</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="n">decision</span><span class="o">.</span><span class="n">argv</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[</span><span class="n">decision</span><span class="o">.</span><span class="n">path</span><span class="p">],</span>
     <span class="p">}</span>
     <span class="n">queued_at</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span>
-    <span class="n">lock</span> <span class="o">=</span> <span class="n">_one_at_a_time</span><span class="p">(</span><span class="n">agent</span><span class="p">,</span> <span class="n">settings</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">lock</span> <span class="o">=</span> <span class="n">_one_at_a_time</span><span class="p">(</span><span class="n">agent</span><span class="p">,</span> <span class="n">settings</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">ClientGone</span><span class="p">:</span>  <span class="c1"># nobody to answer: log it, run nothing</span>
+        <span class="n">log_call</span><span class="p">(</span>
+            <span class="p">{</span><span class="o">**</span><span class="n">allowed</span><span class="p">,</span> <span class="s2">"decision"</span><span class="p">:</span> <span class="s2">"dropped"</span><span class="p">,</span> <span class="s2">"reason"</span><span class="p">:</span> <span class="s2">"client gone"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">:</span> <span class="n">BUSY</span><span class="p">},</span>
+            <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">BUSY</span>
     <span class="n">waited</span> <span class="o">=</span> <span class="nb">round</span><span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span> <span class="o">-</span> <span class="n">queued_at</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">waited</span> <span class="o">&gt;=</span> <span class="n">LOCK_POLL_S</span><span class="p">:</span>
         <span class="n">allowed</span><span class="p">[</span><span class="s2">"waited"</span><span class="p">]</span> <span class="o">=</span> <span class="n">waited</span>
