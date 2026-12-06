@@ -73,7 +73,11 @@ def _bounded(key: str, value, ceiling: float) -> float:
     ...
     ValueError: busy_wait must be a number from 0 to 300, not inf
     """
-    if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= ceiling:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int | float)
+        or not 0 <= value <= ceiling
+    ):
         raise ValueError(f"{key} must be a number from 0 to {ceiling:g}, not {value}")
     return float(value)
 
@@ -100,7 +104,9 @@ class Settings:
             path=list(d.get("path", [])),
             timeout=int(d.get("timeout", DFLT_TIMEOUT)),
             busy_wait=_bounded("busy_wait", d.get("busy_wait", DFLT_BUSY_WAIT), MAX_BUSY_WAIT),
-            busy_queue=int(_bounded("busy_queue", d.get("busy_queue", DFLT_BUSY_QUEUE), MAX_BUSY_QUEUE)),
+            busy_queue=int(
+                _bounded("busy_queue", d.get("busy_queue", DFLT_BUSY_QUEUE), MAX_BUSY_QUEUE)
+            ),
             roots=dict(d.get("roots", {})),
             dispatch_roots=list(d.get("dispatch", {}).get("roots", [])),
             snapshot_to=d.get("snapshot", {}).get("to", ""),

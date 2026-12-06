@@ -172,7 +172,9 @@ def test_only_busy_queue_calls_wait_and_the_next_is_refused_at_once(settings):
     clock = _Clock()
     try:
         assert None not in places and _waiting_place("muse", settings) is None
-        assert _one_at_a_time("muse", settings, wait=30, clock=clock, sleep=clock.sleep) is None
+        assert (
+            _one_at_a_time("muse", settings, wait=30, clock=clock, sleep=clock.sleep) is None
+        )
         assert clock.slept == []  # no place to wait in: refused without waiting
         os.close(places.pop())
         assert _waiting_place("muse", settings) is not None  # a place was freed
@@ -222,7 +224,9 @@ def test_concurrent_calls_take_turns_instead_of_being_refused(settings):
     for t in threads:
         t.join(timeout=30)
     assert results == [0, 0]
-    ends = [json.loads(x) for x in (settings.data_dir / "calls.jsonl").read_text().splitlines()]
+    ends = [
+        json.loads(x) for x in (settings.data_dir / "calls.jsonl").read_text().splitlines()
+    ]
     assert [x["status"] for x in ends if x.get("phase") == "end"] == [0, 0]
     assert any(x.get("waited", 0) > 0 for x in ends if x.get("phase") == "start")
 

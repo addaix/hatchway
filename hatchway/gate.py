@@ -83,7 +83,11 @@ def _waiting_place(agent: str, settings: Settings) -> int | None:
     processes) one agent's key can keep waiting.
     """
     for n in range(settings.busy_queue):
-        fd = os.open(_private_dir(settings.data_dir) / f".wait-{agent}-{n}", os.O_RDWR | os.O_CREAT, 0o600)
+        fd = os.open(
+            _private_dir(settings.data_dir) / f".wait-{agent}-{n}",
+            os.O_RDWR | os.O_CREAT,
+            0o600,
+        )
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             return fd
