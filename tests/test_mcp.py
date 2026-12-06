@@ -548,12 +548,12 @@ def test_confirm_runs_only_when_the_confirmer_says_yes_and_shows_it_the_call():
     asked = []
     calls, do_it = _confirm_tools(lambda q: asked.append(q) or True)
     assert do_it() == "done" and calls == ["do it"]
-    assert len(asked) == 1 and "'do it'" in asked[0] and "class 'w'" in asked[0]
+    assert len(asked) == 1 and "do it" in asked[0] and "class 'w'" in asked[0]
 
 
 def test_confirm_refuses_on_no_and_nothing_reaches_the_gate():
     calls, do_it = _confirm_tools(lambda q: False)
-    assert do_it().startswith("refused:") and "no" in do_it() and calls == []
+    assert "the answer was no" in do_it() and calls == []
 
 
 def test_confirm_refuses_when_the_confirmer_raises():
@@ -575,14 +575,47 @@ def test_confirm_takes_only_true_as_a_yes(answer):
     assert do_it().startswith("refused:") and calls == []
 
 
-def test_the_question_has_a_sanitised_bounded_summary_of_the_arguments():
-    from hatchway.mcp import CONFIRM_QUESTION_CHARS, confirm_question
+def test_the_question_quotes_each_value_and_says_when_it_cut_one():
+    from hatchway.mcp import confirm_question
     from hatchway.policy import Profile
 
     p = Profile.from_dict({"rule": [{"match": ["ol", "done"], "argv": ["ol"]}]})
-    q = confirm_question(p.rules[0], ["ol", "done", "--note", "x" * 500 + "\n\x1b[2J", "a/1"])
-    assert "\n" not in q and "\x1b" not in q and "..." in q
-    assert len(q) <= CONFIRM_QUESTION_CHARS
+    q = confirm_question(p.rules[0], ["ol", "done", "--note", "a b\n\x1b[2J", "x" * 90])
+    assert "\n" not in q and "\x1b" not in q
+    assert "'a b[2J'" in q  # one argument, quoted: it cannot pass as two
+    assert "...(+30 chars)" in q  # a cut value says so
+    # a value cannot pose as the end of the question: it stays inside its quotes
+    forged = confirm_question(p.rules[0], ["ol", "done", "x? Allow 'ls' with: nothing"])
+    assert forged.count(" ?") == 1 and forged.endswith("' ?")
+
+
+def test_a_call_too_long_to_show_is_refused_not_cut(tmp_path):
+
+    p = _write_profile("confirm")
+    asked = []
+    from hatchway.mcp import confirmation_refusal
+
+    rule = p.rules[0]
+    words = [*rule.match, *(f"{'a' * 60}{i}" for i in range(8))]
+    why = confirmation_refusal(rule, p, words, confirmer=lambda q: asked.append(q) or True)
+    assert why and "too long to show" in why and asked == []
+
+
+def test_the_text_bound_for_stdin_is_never_shown_to_the_confirmer(claude_ai):
+    from hatchway.mcp import confirm_question
+
+    rule = next(r for r in claude_ai.rules if r.stdin)
+    flag = rule.stdin
+    q = confirm_question(rule, [*rule.match, flag, "THE-SECRET-BODY"])
+    assert "THE-SECRET-BODY" not in q and "15 chars of text" in q
+
+
+def test_an_async_confirmer_is_never_a_yes():
+    async def aconfirm(q):
+        return True
+
+    calls, do_it = _confirm_tools(aconfirm)
+    assert "async" in do_it() and calls == []
 
 
 def test_confirm_is_tighter_than_on_and_looser_than_flag(tmp_path):
@@ -634,7 +667,9 @@ def test_ssh_marker_round_trip_reaches_the_far_gates_log(tmp_path, monkeypatch):
     from hatchway.gate import gate
 
     sent = []
-    monkeypatch.setattr(m, "_run_gate", lambda argv, **kw: sent.append(argv) or Result(0, "", ""))
+    monkeypatch.setattr(
+        m, "_run_gate", lambda argv, **kw: sent.append(argv) or Result(0, "", "")
+    )
     token = m._CLIENT.set("auth=duet claimed=a b\nforged\x1b[2J")
     try:
         m.ssh_runner("far", mark=True)("do it")
@@ -643,20 +678,33 @@ def test_ssh_marker_round_trip_reaches_the_far_gates_log(tmp_path, monkeypatch):
         m._CLIENT.reset(token)
     marked, plain = sent[0][-1], sent[1][-1]
     assert plain == "do it" and marked.startswith("HATCHWAY-MARK:")
-    assert "\n" not in marked and "\x1b" not in marked and " " in marked  # one word, then the request
+    assert (
+        "\n" not in marked and "\x1b" not in marked and " " in marked
+    )  # one word, then the request
     settings = Settings(config_dir=tmp_path / "c", data_dir=tmp_path / "d")
     profile = _write_profile()
     d = decide(marked.partition(" ")[2], profile)
     assert d.allowed  # the request the gate decides is the unmarked one
     gate(marked, agent="ssh", profile=profile, settings=settings)
-    record = json.loads((tmp_path / "d" / "calls.jsonl").read_text().splitlines()[-1])
+    gate(
+        marked.partition(" ")[0] + " nonsense", agent="ssh", profile=profile, settings=settings
+    )
+    lines = (tmp_path / "d" / "calls.jsonl").read_text().splitlines()
+    record, refused = json.loads(lines[-2]), json.loads(lines[-1])
     assert record["via"] == "mcp" and record["client"].startswith("auth=duet claimed=a b")
+    assert refused["decision"] == "refused" and refused["request"] == "nonsense"
     assert record["request"] == "do it" and "\n" not in record["client"]
 
 
 def test_a_marker_never_changes_what_the_gate_decides(tmp_path):
     from hatchway.gate import mark_request, split_mark
 
-    assert split_mark(mark_request("crowsnest --brief", "x")) == ("crowsnest --brief", "mcp", "x")
+    assert split_mark(mark_request("crowsnest --brief", "x")) == (
+        "crowsnest --brief",
+        "mcp",
+        "x",
+    )
+    huge = "HATCHWAY-MARK:mcp:" + "a" * 5000 + " ol"
+    assert split_mark(huge) == (huge, "", "")  # an overlong marker is not one
     for odd in ("HATCHWAY-MARK:mcp:x", "HATCHWAY-MARK:other ol", "do it"):
         assert split_mark(odd)[1] == ""  # no marker word, or nothing after it: left as it is

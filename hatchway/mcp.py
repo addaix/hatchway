@@ -93,7 +93,7 @@ def client_label() -> str:
             parts.append(f"ua={agent}")
     except Exception:  # noqa: BLE001 - no request context, or no fastmcp: nothing to say
         _log.debug("no MCP client context", exc_info=True)
-    return "".join(c for c in " ".join(parts) if c.isprintable())[:160]
+    return printable(" ".join(parts))
 
 
 def mcp_mode(rule: Rule, profile: Profile, *, default: str = "on") -> str:
@@ -116,23 +116,42 @@ CONFIRM_VALUE_CHARS, CONFIRM_QUESTION_CHARS = 60, 400
 
 
 def confirm_question(rule: Rule, words: Sequence[str]) -> str:
-    """What a person is asked to approve: the rule's command words and a sanitised summary of
-    the arguments (each value printable only and cut short), built from ``words`` as the tool
-    is about to send them.
+    """What a person is asked to approve: the rule's class and the whole call, each word
+    shell-quoted (so ``"a b"`` is one argument and a value cannot pose as the end of the
+    question), printable only and cut to :data:`CONFIRM_VALUE_CHARS` with the cut said. The
+    text bound for stdin is never shown, only its length. Raises ``ValueError`` when the
+    call does not fit in :data:`CONFIRM_QUESTION_CHARS`: a call is never approved unseen.
 
     >>> from hatchway.policy import Profile
     >>> p = Profile.from_dict({"rule": [{"match": ["ol", "done"], "argv": ["ol"]}]})
-    >>> confirm_question(p.rules[0], ["ol", "done", "--note", "ok" + chr(27), "x/1"])
-    "Allow 'ol done' (class 'read') with: --note ok x/1?"
+    >>> confirm_question(p.rules[0], ["ol", "done", "--note", "a b" + chr(27), "x/1"])
+    "Allow (class 'read'): ol done --note 'a b' x/1 ?"
+    >>> confirm_question(p.rules[0], ["ol", "done", "x" * 70])[-16:]
+    '...(+10 chars) ?'
     """
-    args = [
-        printable(w, limit=CONFIRM_VALUE_CHARS) + ("..." if len(w) > CONFIRM_VALUE_CHARS else "")
-        for w in words[len(rule.match) :]
-    ]
-    shown = " ".join(args) if args else "no arguments"
-    return f"Allow '{' '.join(rule.match)}' (class {rule.klass!r}) with: {shown}?"[
-        :CONFIRM_QUESTION_CHARS
-    ]
+    hidden = {rule.stdin} if rule.stdin else set()
+    shown, prev = [], ""
+    for i, w in enumerate(words):
+        if i < len(rule.match):
+            shown.append(shlex.quote(w))
+        elif prev in hidden:
+            shown.append(f"<{len(w)} chars of text, not shown>")
+        else:
+            w = printable(w, limit=len(w))
+            cut = shlex.quote(w[:CONFIRM_VALUE_CHARS])
+            shown.append(
+                cut
+                + (
+                    f"...(+{len(w) - CONFIRM_VALUE_CHARS} chars)"
+                    if len(w) > CONFIRM_VALUE_CHARS
+                    else ""
+                )
+            )
+        prev = w
+    question = f"Allow (class {rule.klass!r}): {' '.join(shown)} ?"
+    if len(question) > CONFIRM_QUESTION_CHARS:
+        raise ValueError(f"the call is too long to show a person ({len(question)} chars)")
+    return question
 
 
 Confirmer = Callable[[str], bool]
@@ -163,10 +182,19 @@ def confirmation_refusal(
     if confirmer is None:
         return f"{asks}, and this server has no way to ask (no confirmer is wired)"
     try:
-        answer = confirmer(confirm_question(rule, words))
+        question = confirm_question(rule, words)
+    except ValueError as e:
+        return f"{asks}, and {e}"
+    try:
+        answer = confirmer(question)
     except Exception:  # noqa: BLE001 - a confirmer that fails is a "no"
         _log.warning("MCP confirmer failed", exc_info=True)
         return f"{asks}, and asking failed"
+    if inspect.isawaitable(answer):  # an async confirmer was wired: never a yes
+        getattr(answer, "close", lambda: None)()
+        return (
+            f"{asks}, and the confirmer is async (it must be a plain function returning True)"
+        )
     return None if answer is True else f"{asks}, and the answer was no"
 
 

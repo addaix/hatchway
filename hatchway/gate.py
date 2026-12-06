@@ -237,6 +237,8 @@ def printable(text: str, *, limit: int = 160) -> str:
 
 #: The first word of a request an MCP server sent over SSH with :func:`mark_request`.
 MARK_PREFIX = "HATCHWAY-MARK:"
+#: A longer marker word is not one (it is left in the request, which is then refused).
+MARK_MAX_CHARS = 1024
 
 
 def mark_request(request: str, client: str = "") -> str:
@@ -267,7 +269,7 @@ def split_mark(request: str) -> tuple[str, str, str]:
     from urllib.parse import unquote
 
     word, _, rest = request.partition(" ")
-    if word.startswith(MARK_PREFIX + "mcp:") and rest:
+    if word.startswith(MARK_PREFIX + "mcp:") and rest and len(word) <= MARK_MAX_CHARS:
         client = unquote(word[len(MARK_PREFIX) + 4 :])
         return rest.lstrip(), "mcp", printable(client)
     return request, "", ""
@@ -298,7 +300,9 @@ def gate(
         record["via"] = "mcp"
         if client := printable(os.environ.get("HATCHWAY_CLIENT", "")):
             record["client"] = client
-    elif marked_via:  # sent by hatchway.mcp.ssh_runner(mark=True): data, never a decision input
+    elif (
+        marked_via
+    ):  # sent by hatchway.mcp.ssh_runner(mark=True): data, never a decision input
         record["via"] = marked_via
         if marked_client:
             record["client"] = marked_client
