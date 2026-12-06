@@ -36,7 +36,7 @@ from functools import lru_cache
 from importlib import metadata, util
 from pathlib import Path
 
-from hatchway.policy import DFLT_POSITIONAL_PATTERN, Profile, Rule
+from hatchway.policy import Profile, Rule
 
 DFLT_PROFILE = "claude-fleet"
 DFLT_TIMEOUT = 120
