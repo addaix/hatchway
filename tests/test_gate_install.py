@@ -4,6 +4,8 @@ authorize keeps every other authorized_keys line and is idempotent."""
 import json
 import os
 import stat
+import threading
+import time
 
 import pytest
 
@@ -106,15 +108,138 @@ def test_log_cannot_be_forged(settings):
     assert raw.isascii() and raw.count(b"\n") == 1
 
 
-def test_one_call_at_a_time(settings):
+class _Clock:
+    """A clock that only moves when the code sleeps: no test waits for real."""
+
+    def __init__(self):
+        self.now, self.slept = 0.0, []
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.slept.append(seconds)
+        self.now += seconds
+
+
+def test_a_held_lock_is_waited_for_up_to_the_bound_then_busy(settings):
     from hatchway.gate import _one_at_a_time
 
+    held = _one_at_a_time("muse", settings)
+    clock = _Clock()
+    try:
+        assert _one_at_a_time("muse", settings, wait=2, clock=clock, sleep=clock.sleep) is None
+        assert 1.9 <= sum(clock.slept) <= 2.2  # it queued for the bound
+        assert _one_at_a_time("other", settings) is not None  # other agents are not held up
+    finally:
+        os.close(held)
+
+
+def test_a_lock_freed_during_the_wait_is_taken(settings):
+    from hatchway.gate import _one_at_a_time
+
+    held = _one_at_a_time("muse", settings)
+    clock = _Clock()
+
+    def sleep(seconds):
+        clock.sleep(seconds)
+        if len(clock.slept) == 3:
+            os.close(held)  # the call ahead ends
+
+    got = _one_at_a_time("muse", settings, wait=10, clock=clock, sleep=sleep)
+    assert got is not None and len(clock.slept) == 3
+    os.close(got)
+
+
+def test_a_zero_wait_refuses_without_sleeping(settings):
+    from hatchway.gate import _one_at_a_time
+
+    held = _one_at_a_time("muse", settings)
+    clock = _Clock()
+    try:
+        assert _one_at_a_time("muse", settings, wait=0, clock=clock, sleep=clock.sleep) is None
+        assert clock.slept == []
+    finally:
+        os.close(held)
+
+
+def test_only_busy_queue_calls_wait_and_the_next_is_refused_at_once(settings):
+    from hatchway.gate import _one_at_a_time, _waiting_place
+
+    settings.busy_queue = 2
+    held = _one_at_a_time("muse", settings)
+    places = [_waiting_place("muse", settings) for _ in range(2)]
+    clock = _Clock()
+    try:
+        assert None not in places and _waiting_place("muse", settings) is None
+        assert _one_at_a_time("muse", settings, wait=30, clock=clock, sleep=clock.sleep) is None
+        assert clock.slept == []  # no place to wait in: refused without waiting
+        os.close(places.pop())
+        assert _waiting_place("muse", settings) is not None  # a place was freed
+    finally:
+        for fd in [held, *places]:
+            os.close(fd)
+
+
+def test_gate_answers_busy_when_the_lock_is_held_past_the_bound(settings, capfd):
+    from hatchway.gate import _one_at_a_time
+
+    settings.busy_wait = 0
     held = _one_at_a_time("muse", settings)
     try:
         assert gate("fake -q", profile=PROFILE, settings=settings, agent="muse") == 75
         assert gate("fake -q", profile=PROFILE, settings=settings, agent="other") == 0
+        assert "busy" in capfd.readouterr().err
+        record = json.loads((settings.data_dir / "calls.jsonl").read_text().splitlines()[0])
+        assert record["decision"] == "busy" and record["status"] == 75
     finally:
         os.close(held)
+
+
+def test_concurrent_calls_take_turns_instead_of_being_refused(settings):
+    """Two calls arrive while a third holds the lock: both queue behind it and both run."""
+    from hatchway.gate import _one_at_a_time
+
+    settings.busy_wait = 20
+    held = _one_at_a_time("muse", settings)
+    results = []
+    threads = [
+        threading.Thread(
+            target=lambda: results.append(
+                gate("fake -q", profile=PROFILE, settings=settings, agent="muse")
+            )
+        )
+        for _ in range(2)
+    ]
+    for t in threads:
+        t.start()
+    deadline = time.monotonic() + 15
+    waiting = lambda: len(list(settings.data_dir.glob(".wait-muse-*")))
+    while waiting() < 2 and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert results == [] and waiting() == 2  # both are queued, none refused
+    os.close(held)
+    for t in threads:
+        t.join(timeout=30)
+    assert results == [0, 0]
+    ends = [json.loads(x) for x in (settings.data_dir / "calls.jsonl").read_text().splitlines()]
+    assert [x["status"] for x in ends if x.get("phase") == "end"] == [0, 0]
+    assert any(x.get("waited", 0) > 0 for x in ends if x.get("phase") == "start")
+
+
+@pytest.mark.parametrize("bad", [float("inf"), float("nan"), -1, 301, "30", True, None])
+def test_a_bad_busy_wait_is_refused_with_its_name(bad):
+    with pytest.raises(ValueError, match="busy_wait"):
+        Settings.from_mapping({"busy_wait": bad})
+
+
+def test_the_wait_and_queue_are_settings():
+    s = Settings.from_mapping({"busy_wait": 5, "busy_queue": 2})
+    assert (s.busy_wait, s.busy_queue) == (5, 2)
+    d = Settings.from_mapping({})
+    assert (d.busy_wait, d.busy_queue) == (30, 4)
+    with pytest.raises(ValueError, match="busy_queue"):
+        Settings.from_mapping({"busy_queue": 65})
 
 
 def test_child_env_is_an_allowlist(settings, monkeypatch):
