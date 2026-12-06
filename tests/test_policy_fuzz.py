@@ -24,9 +24,34 @@ from hatchway.config import BUNDLED_PROFILES
 SHELL_META = set(";&|`$<>\\\n\r\x00")
 UNICODE_DASHES = ["‐", "‑", "‒", "–", "—", "−", "﹣", "－"]
 HOSTILE = [
-    "--", "-", "-x", "--help", "--=", "=", "a=b", "$(id)", "`id`", ";", "&&", "|", ">", "<",
-    "\x00", "a\x00b", "../../etc/passwd", "/etc/passwd", "~", "~root", "*", "?", "{a,b}",
-    "a" * 5000, "\u0000\u0001", "\n", "x\ny", *[d + "json" for d in UNICODE_DASHES],
+    "--",
+    "-",
+    "-x",
+    "--help",
+    "--=",
+    "=",
+    "a=b",
+    "$(id)",
+    "`id`",
+    ";",
+    "&&",
+    "|",
+    ">",
+    "<",
+    "\x00",
+    "a\x00b",
+    "../../etc/passwd",
+    "/etc/passwd",
+    "~",
+    "~root",
+    "*",
+    "?",
+    "{a,b}",
+    "a" * 5000,
+    "\u0000\u0001",
+    "\n",
+    "x\ny",
+    *[d + "json" for d in UNICODE_DASHES],
     *["-" + d for d in UNICODE_DASHES],
 ]
 HOSTILE.append(chr(0x202E))  # a right-to-left override
@@ -50,7 +75,12 @@ def _pattern_strategy(pattern: str):
 def _tokens(rule):
     names = [*rule.flags, *(n for vf in rule.value_flags for n in vf.names)]
     valued = [
-        st.builds(lambda n, v, sep: n + sep + v if sep == "=" else None, st.just(n), _pattern_strategy(vf.pattern), st.just("="))
+        st.builds(
+            lambda n, v, sep: n + sep + v if sep == "=" else None,
+            st.just(n),
+            _pattern_strategy(vf.pattern),
+            st.just("="),
+        )
         for vf in rule.value_flags
         for n in vf.names
     ]
@@ -59,7 +89,11 @@ def _tokens(rule):
         st.sampled_from(HOSTILE),
         st.text(st.characters(blacklist_categories=("Cs",)), max_size=30),
         _pattern_strategy(rule.positional_pattern),
-        st.builds(lambda n, v: f"{n}={v}", st.sampled_from(names or ["-q"]), st.sampled_from(HOSTILE + ["x", "1"])),
+        st.builds(
+            lambda n, v: f"{n}={v}",
+            st.sampled_from(names or ["-q"]),
+            st.sampled_from(HOSTILE + ["x", "1"]),
+        ),
         *(_pattern_strategy(vf.pattern) for vf in rule.value_flags),
         *[v.filter(lambda x: x is not None) for v in valued],
     )
@@ -74,7 +108,9 @@ def _check_exec(rule, d, root):
     argv = list(d.argv)
     assert argv[: len(rule.argv)] == list(rule.argv), "the rule's fixed argv comes first"
     if rule.tail:
-        assert argv[len(argv) - len(rule.tail) :] == list(rule.tail), "the fixed tail comes last"
+        assert argv[len(argv) - len(rule.tail) :] == list(rule.tail), (
+            "the fixed tail comes last"
+        )
         argv = argv[: len(argv) - len(rule.tail)]
     body = argv[len(rule.argv) :]
     assert all("\x00" not in a for a in d.argv), "no NUL byte reaches a command"
@@ -97,14 +133,18 @@ def _check_exec(rule, d, root):
         if vf.free:
             assert not value.lstrip().startswith("-"), "a free value is never an option"
         elif vf.path_under_roots:
-            assert Path(value).expanduser().resolve().is_relative_to(root), "a directory stays under the roots"
+            assert Path(value).expanduser().resolve().is_relative_to(root), (
+                "a directory stays under the roots"
+            )
         else:
             assert re.fullmatch(vf.pattern, value), "a value matches its flag's pattern"
             assert not (set(value) & SHELL_META)
         i += 2
     assert rule.min_positional <= len(positional) <= rule.max_positional
     for token in positional:
-        assert re.fullmatch(rule.positional_pattern, token), "a positional matches the rule's pattern"
+        assert re.fullmatch(rule.positional_pattern, token), (
+            "a positional matches the rule's pattern"
+        )
         assert not (set(token) & SHELL_META), "a positional carries no shell character"
 
 
@@ -113,7 +153,11 @@ def _check_exec(rule, d, root):
     max_examples=60,
     deadline=None,
     derandomize=True,
-    suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much, HealthCheck.data_too_large],
+    suppress_health_check=[
+        HealthCheck.too_slow,
+        HealthCheck.filter_too_much,
+        HealthCheck.data_too_large,
+    ],
 )
 @given(data=st.data())
 def test_an_allowed_decision_stays_inside_its_rule(name, index, data, tmp_path_factory):
@@ -124,7 +168,9 @@ def test_an_allowed_decision_stays_inside_its_rule(name, index, data, tmp_path_f
     root = tmp_path_factory.getbasetemp() / "fuzz-root"
     root.mkdir(exist_ok=True)
     (root / "a.txt").write_text("x")
-    flags = frozenset(c["requires_flag"] for c in profile.classes.values() if c.get("requires_flag"))
+    flags = frozenset(
+        c["requires_flag"] for c in profile.classes.values() if c.get("requires_flag")
+    )
     d = decide(
         request,
         profile,
@@ -137,7 +183,9 @@ def test_an_allowed_decision_stays_inside_its_rule(name, index, data, tmp_path_f
         return
     if rule.kind == "file":
         resolved = Path(d.path).resolve()
-        assert resolved == root.resolve() or resolved.parent == root.resolve(), "a file rule stays in its root"
+        assert resolved == root.resolve() or resolved.parent == root.resolve(), (
+            "a file rule stays in its root"
+        )
         return
     _check_exec(rule, d, root.resolve())
 
@@ -148,7 +196,12 @@ def test_the_strategy_reaches_allowed_decisions():
     rule = next(r for r in profile.rules if r.match == ("crowsnest",))
     seen = []
 
-    @settings(max_examples=60, deadline=None, derandomize=True, suppress_health_check=list(HealthCheck))
+    @settings(
+        max_examples=60,
+        deadline=None,
+        derandomize=True,
+        suppress_health_check=list(HealthCheck),
+    )
     @given(tokens=st.lists(_tokens(rule), max_size=3))
     def run(tokens):
         seen.append(decide(_request(rule, tokens, True), profile).allowed)
@@ -164,14 +217,21 @@ def _positive_request(rule):
         words += [st_example(_pattern_strategy(rule.positional_pattern))] * rule.min_positional
     for vf in rule.value_flags:
         if vf.required and not vf.path_under_roots:
-            words += [vf.names[0], st_example(_pattern_strategy(vf.pattern) if not vf.free else st.just("note"))]
+            words += [
+                vf.names[0],
+                st_example(_pattern_strategy(vf.pattern) if not vf.free else st.just("note")),
+            ]
     return " ".join(shlex.quote(w) for w in words)
 
 
 def st_example(strategy):
     from hypothesis import find
 
-    return find(strategy, lambda _: True, settings=settings(database=None, derandomize=True, max_examples=50))
+    return find(
+        strategy,
+        lambda _: True,
+        settings=settings(database=None, derandomize=True, max_examples=50),
+    )
 
 
 @pytest.mark.parametrize(("name", "index"), list(_rules()))
@@ -181,7 +241,9 @@ def test_every_rule_allows_a_plain_request_of_its_own_shape(name, index, tmp_pat
     rule = profile.rules[index]
     if rule.kind == "file":
         (tmp_path / "a.txt").write_text("x")
-    flags = frozenset(c["requires_flag"] for c in profile.classes.values() if c.get("requires_flag"))
+    flags = frozenset(
+        c["requires_flag"] for c in profile.classes.values() if c.get("requires_flag")
+    )
     d = decide(
         _positive_request(rule),
         profile,

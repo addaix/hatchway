@@ -77,7 +77,9 @@ def from_warning(from_: str | None) -> str:
         except ValueError:
             continue
         if net.num_addresses > 1:
-            return f"from= {entry!r} admits {net.num_addresses} addresses, more than one machine"
+            return (
+                f"from= {entry!r} admits {net.num_addresses} addresses, more than one machine"
+            )
     return ""
 
 

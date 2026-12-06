@@ -181,7 +181,9 @@ def main(argv: list[str] | None = None) -> int:
         help="where the agent connects from: its address (what `tailscale ip -4` prints on its machine), "
         "a comma-separated list, or the word `tailnet` for the whole Tailscale range. Required unless --anywhere",
     )
-    a.add_argument("--anywhere", action="store_true", help="no from= restriction (not with --from)")
+    a.add_argument(
+        "--anywhere", action="store_true", help="no from= restriction (not with --from)"
+    )
     a.add_argument("--authorized-keys", default="~/.ssh/authorized_keys")
     a.add_argument("--replace", action="store_true")
     a.add_argument("--dry-run", action="store_true")
@@ -213,7 +215,9 @@ def main(argv: list[str] | None = None) -> int:
     su = sub.add_parser("setup", help="config, self-test, authorize, snapshot timer, skills")
     su.add_argument("public_key")
     su.add_argument("--agent", required=True)
-    su.add_argument("--from", dest="from_", help="as for authorize: an address, a list, or `tailnet`")
+    su.add_argument(
+        "--from", dest="from_", help="as for authorize: an address, a list, or `tailnet`"
+    )
     su.add_argument("--anywhere", action="store_true", help="no from= restriction")
     su.add_argument("--every", type=int, default=300, help="snapshot seconds; 0 for none")
     su.add_argument("--no-skills", action="store_true")
