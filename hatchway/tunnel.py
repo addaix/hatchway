@@ -179,7 +179,9 @@ def install_tunnel(
     if loaded is None:
         loaded = "no launchd or systemd: run the ssh command yourself or from a supervisor"
     elif loaded.startswith("systemd"):
-        loaded += " (runs while you are logged in; `loginctl enable-linger` keeps it after logout)"
+        loaded += (
+            " (runs while you are logged in; `loginctl enable-linger` keeps it after logout)"
+        )
     return {"files": list(units), "loaded": loaded}
 
 

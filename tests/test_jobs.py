@@ -46,7 +46,12 @@ def test_systemd_enables_and_starts_the_named_unit(tmp_path):
 def test_restart_replaces_enable_now_so_a_changed_unit_takes_effect(tmp_path):
     run = FakeRun()
     load_user_job(
-        "x", {str(tmp_path / "x.service"): "s"}, restart=True, platform="linux", run=run, which=_which()
+        "x",
+        {str(tmp_path / "x.service"): "s"},
+        restart=True,
+        platform="linux",
+        run=run,
+        which=_which(),
     )
     assert [c[0][2:] for c in run.calls] == [
         ["daemon-reload"],
@@ -58,7 +63,10 @@ def test_restart_replaces_enable_now_so_a_changed_unit_takes_effect(tmp_path):
 def test_without_systemctl_the_files_are_written_and_nothing_runs(tmp_path):
     run = FakeRun()
     path = tmp_path / "x.service"
-    assert load_user_job("x", {str(path): "s"}, platform="linux", run=run, which=_which(False)) is None
+    assert (
+        load_user_job("x", {str(path): "s"}, platform="linux", run=run, which=_which(False))
+        is None
+    )
     assert path.is_file() and not run.calls
 
 
@@ -66,12 +74,19 @@ def test_without_systemctl_the_files_are_written_and_nothing_runs(tmp_path):
 def test_install_schedule_uses_the_seams(tmp_path, platform):
     run = FakeRun()
     res = install.install_schedule(
-        every=300, use_whenthen=False, home=tmp_path, platform=platform, run=run, which=_which()
+        every=300,
+        use_whenthen=False,
+        home=tmp_path,
+        platform=platform,
+        run=run,
+        which=_which(),
     )
     assert all(Path(f).is_file() and str(tmp_path) in f for f in res["files"])
     verbs = [c[0][0:3] for c in run.calls]
     if platform == "darwin":
-        assert res["loaded"].startswith("launchd gui/") and res["loaded"].endswith(install.LAUNCHD_LABEL)
+        assert res["loaded"].startswith("launchd gui/") and res["loaded"].endswith(
+            install.LAUNCHD_LABEL
+        )
         assert verbs[0][1] == "bootout" and verbs[1][1] == "bootstrap"
     else:
         assert res["loaded"] == "systemd --user hatchway-snapshot.timer"
@@ -80,6 +95,11 @@ def test_install_schedule_uses_the_seams(tmp_path, platform):
 
 def test_install_schedule_without_a_supervisor_says_cron(tmp_path):
     res = install.install_schedule(
-        every=300, use_whenthen=False, home=tmp_path, platform="linux", run=FakeRun(), which=_which(False)
+        every=300,
+        use_whenthen=False,
+        home=tmp_path,
+        platform="linux",
+        run=FakeRun(),
+        which=_which(False),
     )
     assert res["loaded"].startswith("no launchd or systemd: add to cron")
