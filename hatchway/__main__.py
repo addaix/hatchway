@@ -6,6 +6,7 @@
     hatchway snapshot                   # run the snapshot requests now
     hatchway authorize KEY --agent muse # add the confined authorized_keys line
     hatchway revoke --agent muse        # remove it
+    hatchway check-keys                 # warn about lines any tailnet node may use
     hatchway schedule --every 300       # run the snapshot on a timer (launchd / systemd)
     hatchway install-skills             # link the bundled skills into Claude homes
     hatchway setup KEY --agent muse     # all of the above, in order, on a new machine
@@ -23,6 +24,12 @@ import os
 import sys
 
 from hatchway.config import load_profile, load_settings
+
+_FROM_REQUIRED = (
+    "hatchway: say where the agent connects from: --from <its address> "
+    "(`tailscale ip -4` on its machine; recommended), --from tailnet (every node of the tailnet), "
+    "or --anywhere (no restriction)"
+)
 
 
 def _print(obj) -> None:
@@ -170,7 +177,8 @@ def main(argv: list[str] | None = None) -> int:
         "--from",
         dest="from_",
         default=None,
-        help="allowed source addresses (default: Tailscale's ranges)",
+        help="where the agent connects from: its address (what `tailscale ip -4` prints on its machine), "
+        "a comma-separated list, or the word `tailnet` for the whole Tailscale range. Required unless --anywhere",
     )
     a.add_argument("--anywhere", action="store_true", help="no from= restriction")
     a.add_argument("--authorized-keys", default="~/.ssh/authorized_keys")
@@ -204,6 +212,8 @@ def main(argv: list[str] | None = None) -> int:
     su = sub.add_parser("setup", help="config, self-test, authorize, snapshot timer, skills")
     su.add_argument("public_key")
     su.add_argument("--agent", required=True)
+    su.add_argument("--from", dest="from_", help="as for authorize: an address, a list, or `tailnet`")
+    su.add_argument("--anywhere", action="store_true", help="no from= restriction")
     su.add_argument("--every", type=int, default=300, help="snapshot seconds; 0 for none")
     su.add_argument("--no-skills", action="store_true")
 
@@ -219,6 +229,12 @@ def main(argv: list[str] | None = None) -> int:
         "name", nargs="?", help="a profile name or path (default: the configured one)"
     )
     cp.add_argument("--strict", action="store_true", help="exit 1 when there is any finding")
+    ck = sub.add_parser(
+        "check-keys",
+        help="warn about gate lines in authorized_keys that any tailnet node (or any address) may use",
+    )
+    ck.add_argument("--authorized-keys", default="~/.ssh/authorized_keys")
+    ck.add_argument("--strict", action="store_true", help="exit 1 when there is any finding")
     lg = sub.add_parser("log", help="the last calls made through the gate")
     lg.add_argument("-n", type=int, default=20)
 
@@ -345,9 +361,12 @@ def main(argv: list[str] | None = None) -> int:
         _print(snapshot(profile=args.profile, settings=settings))
         return 0
     if args.cmd == "authorize":
-        from hatchway.install import TAILNET_FROM, authorize
+        from hatchway.install import authorize, resolve_from
 
-        from_ = None if args.anywhere else (args.from_ or TAILNET_FROM)
+        if not (args.anywhere or args.from_):
+            print(_FROM_REQUIRED, file=sys.stderr)
+            return 2
+        from_ = None if args.anywhere else resolve_from(args.from_)
         res = authorize(
             args.public_key,
             agent=args.agent,
@@ -395,17 +414,30 @@ def main(argv: list[str] | None = None) -> int:
         _print(rows)
         return 1 if any(r["action"] == "conflict" for r in rows) else 0
     if args.cmd == "setup":
-        from hatchway.install import setup
+        from hatchway.install import resolve_from, setup
 
+        if not (args.anywhere or args.from_):
+            print(_FROM_REQUIRED, file=sys.stderr)
+            return 2
         res = setup(
             args.public_key,
             agent=args.agent,
+            from_=None if args.anywhere else resolve_from(args.from_),
             every=args.every or None,
             skills=not args.no_skills,
             settings=settings,
         )
         _print(res)
         return 0 if "stopped" not in res and res["authorize"]["action"] != "conflict" else 1
+    if args.cmd == "check-keys":
+        from hatchway.install import check_keys
+
+        findings = check_keys(args.authorized_keys)
+        _print(
+            "\n".join(f"line {f['line']} ({f['agent']}): {f['warning']}" for f in findings)
+            or "no findings"
+        )
+        return 1 if findings and args.strict else 0
     if args.cmd == "profiles":
         return _print_profiles(args.name)
     if args.cmd == "check-profile":
