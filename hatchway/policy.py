@@ -179,6 +179,9 @@ class Profile:
     #: the classes a connector over this profile offers when the caller names none (empty:
     #: reading only). A profile made for one purpose (``listening``) says so here.
     serve: tuple[str, ...] = ()
+    #: what :func:`hatchway.check.check_profile` found when the profile was loaded with
+    #: ``check=True`` (one line each); empty otherwise. Never consulted by a decision.
+    warnings: tuple[str, ...] = ()
 
     @classmethod
     def from_dict(cls, d: Mapping, *, name: str = "") -> Profile:

@@ -267,7 +267,25 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
 
 
 def load_profile(
-    name_or_path: str = DFLT_PROFILE, *, settings: Settings | None = None
+    name_or_path: str = DFLT_PROFILE, *, settings: Settings | None = None, check: bool = False
 ) -> Profile:
+    """The profile, with ``extends`` resolved.
+
+    ``check=True`` also fills :attr:`Profile.warnings` with what
+    :func:`hatchway.check.check_profile` finds (a rule redefined from a bundled one, a class
+    dropped). It is for long-lived callers that can say so (the MCP server, ``setup``), not
+    the gate, which is a new process per request and must not pay for it or print it.
+    """
     path = profile_path(name_or_path, settings=settings)
-    return Profile.from_dict(_profile_dict(name_or_path, settings=settings), name=path.stem)
+    profile = Profile.from_dict(_profile_dict(name_or_path, settings=settings), name=path.stem)
+    if check:
+        from dataclasses import replace
+
+        from hatchway.check import check_profile
+
+        try:
+            found = tuple(f.line() for f in check_profile(name_or_path, settings=settings))
+        except (OSError, ValueError, KeyError) as e:  # a check that cannot run never blocks a load
+            found = (f"{path.stem}: the profile check could not run ({type(e).__name__})",)
+        profile = replace(profile, warnings=found)
+    return profile

@@ -1,0 +1,140 @@
+"""``hatchway check-profile``: a private profile that redefines a bundled rule, or restates one without its class (addaix/hatchway#14)."""
+
+import sys
+from importlib import metadata
+
+import pytest
+
+from hatchway import config, load_profile
+from hatchway.__main__ import main
+from hatchway.check import check_profile
+from hatchway.config import PROFILES_ENTRY_POINT_GROUP
+
+BUNDLED = """
+name = "claude-ai"
+[[rule]]
+tool = "read_issue"
+match = ["gh", "issue", "view"]
+argv = ["gh", "issue", "view", "--json", "title,body"]
+class = "read"
+positional_pattern = '^[0-9]+$'
+[[rule]]
+tool = "close_issue"
+match = ["gh", "issue", "close"]
+argv = ["gh", "issue", "close"]
+class = "write"
+positional_pattern = '^[0-9]+$'
+"""
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    """A contributed ``claude-ai`` profile (the reference) and an empty config folder for private ones."""
+    pkg = tmp_path / "site" / "fakeprod"
+    (pkg / "profiles").mkdir(parents=True)
+    (pkg / "__init__.py").write_text("")
+    (pkg / "profiles" / "claude-ai.toml").write_text(BUNDLED)
+    monkeypatch.syspath_prepend(str(tmp_path / "site"))
+    eps = [
+        metadata.EntryPoint(
+            name="fakeprod", value="fakeprod.profiles", group=PROFILES_ENTRY_POINT_GROUP
+        )
+    ]
+    real = metadata.entry_points
+    monkeypatch.setattr(
+        config.metadata,
+        "entry_points",
+        lambda **kw: eps if kw.get("group") == PROFILES_ENTRY_POINT_GROUP else real(**kw),
+    )
+    config.contributed_profile_dirs.cache_clear()
+    cdir = tmp_path / "config"
+    (cdir / "profiles").mkdir(parents=True)
+    monkeypatch.setenv("HATCHWAY_CONFIG_DIR", str(cdir))
+    yield config.Settings(config_dir=cdir, data_dir=tmp_path / "data"), cdir / "profiles"
+    config.contributed_profile_dirs.cache_clear()
+    sys.modules.pop("fakeprod", None)
+
+
+def _private(folder, body, name="mine"):
+    (folder / f"{name}.toml").write_text(body)
+    return name
+
+
+def test_a_bundled_profile_has_nothing_to_shadow(world):
+    settings, _ = world
+    assert check_profile("claude-ai", settings=settings) == []
+    assert check_profile("chantey", settings=settings) == []
+
+
+def test_a_profile_that_only_extends_is_clean(world):
+    settings, folder = world
+    _private(folder, 'extends = "claude-ai"\n[[rule]]\ntool = "mine"\nmatch = ["mine"]\nargv = ["true"]\n')
+    assert check_profile("mine", settings=settings) == []
+
+
+def test_a_redefined_rule_with_an_old_argv_is_reported_with_what_differs(world):
+    settings, folder = world
+    _private(
+        folder,
+        'extends = "claude-ai"\n[[rule]]\ntool = "read_issue"\nmatch = ["gh", "issue", "view"]\n'
+        'argv = ["gh", "issue", "view", "--comments"]\nclass = "read"\n',
+    )
+    [finding] = check_profile("mine", settings=settings)
+    assert (finding.kind, finding.rule) == ("shadows", "read_issue")
+    assert "argv" in finding.message and "later fix" in finding.message
+    assert "only narrowing" not in finding.message
+
+
+def test_a_rule_that_only_narrows_a_pattern_is_still_a_copy_but_says_so(world):
+    settings, folder = world
+    _private(
+        folder,
+        'extends = "claude-ai"\n[[rule]]\ntool = "read_issue"\nmatch = ["gh", "issue", "view"]\n'
+        'argv = ["gh", "issue", "view", "--json", "title,body"]\nclass = "read"\n'
+        "positional_pattern = '^12$'\n",
+    )
+    [finding] = check_profile("mine", settings=settings)
+    assert "positional_pattern (narrowing)" in finding.message and "only narrowing" in finding.message
+
+
+def test_a_restated_rule_without_its_class_falls_back_to_read_and_is_reported(world):
+    settings, folder = world
+    _private(
+        folder,
+        'extends = "claude-ai"\n[[rule]]\ntool = "close_issue"\nmatch = ["gh", "issue", "close"]\nargv = ["gh", "issue", "close"]\n',
+    )
+    kinds = {f.kind: f for f in check_profile("mine", settings=settings)}
+    assert set(kinds) == {"shadows", "drops-class"}
+    assert "`write`" in kinds["drops-class"].message and "falls back to `read`" in kinds["drops-class"].message
+
+
+def test_a_profile_that_does_not_extend_and_copies_by_hand_is_reported_too(world):
+    settings, folder = world
+    _private(folder, BUNDLED.replace('name = "claude-ai"', 'name = "mine"'))
+    found = check_profile("mine", settings=settings)
+    assert {f.rule for f in found} == {"read_issue", "close_issue"}
+    assert all("identical copy" in f.message for f in found if f.kind == "shadows")
+
+
+def test_loading_with_check_fills_the_warnings_and_without_it_does_not(world):
+    settings, folder = world
+    _private(
+        folder,
+        'extends = "claude-ai"\n[[rule]]\ntool = "close_issue"\nmatch = ["gh", "issue", "close"]\nargv = ["gh", "issue", "close"]\n',
+    )
+    assert load_profile("mine", settings=settings).warnings == ()
+    warned = load_profile("mine", settings=settings, check=True).warnings
+    assert len(warned) == 2 and all(w.startswith("mine: close_issue: ") for w in warned)
+
+
+def test_the_command_prints_the_findings_and_strict_makes_them_an_exit_status(world, capsys):
+    _, folder = world
+    _private(
+        folder,
+        'extends = "claude-ai"\n[[rule]]\ntool = "close_issue"\nmatch = ["gh", "issue", "close"]\nargv = ["gh", "issue", "close"]\n',
+    )
+    assert main(["check-profile", "mine"]) == 0
+    assert "drops-class" in capsys.readouterr().out
+    assert main(["check-profile", "mine", "--strict"]) == 1
+    assert main(["check-profile", "claude-ai", "--strict"]) == 0
+    assert "no findings" in capsys.readouterr().out

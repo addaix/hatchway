@@ -16,7 +16,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-from hatchway.config import Settings, load_settings
+from hatchway.config import Settings, load_profile, load_settings
 
 # Tailscale's address ranges (CGNAT IPv4 and its ULA IPv6): with `from=` set to these,
 # the key is refused from anywhere but the tailnet, even if sshd is reachable otherwise.
@@ -510,6 +510,9 @@ def setup(
     report = {"config": write_config(settings=settings)}
     settings = load_settings()
     report["self_test"] = self_test()
+    report["profile_warnings"] = list(
+        load_profile(settings.profile, settings=settings, check=True).warnings
+    )
     if not report["self_test"]["ok"]:
         report["stopped"] = "the gate self-test failed: no key was installed"
         return report
