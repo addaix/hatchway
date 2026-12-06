@@ -128,7 +128,9 @@ def test_a_narrowing_is_kept_apart_from_the_pattern_it_narrows(tmp_path):
 
 
 def test_a_global_flag_in_a_narrowing_only_narrows(tmp_path):
-    _profile(tmp_path, "[[narrow]]\ntool = \"read_thing\"\npositional_pattern = '(?i)mine/.*'\n")
+    _profile(
+        tmp_path, "[[narrow]]\ntool = \"read_thing\"\npositional_pattern = '(?i)mine/.*'\n"
+    )
     p = load_profile(str(tmp_path / "mine.toml"))
     assert _ok(p, "thing read mine/abc") and not _ok(p, "thing read other/abc")
     assert not _ok(p, "thing read MINE/abc")  # the base pattern is still case-sensitive
@@ -144,7 +146,9 @@ def test_the_did_you_mean_hint_survives_a_narrowing(tmp_path):
     )
     p = load_profile(str(tmp_path / "mine.toml"))
     reason = decide("t northwind", p).reason
-    assert "allowed: thorwhalen, i2mint" in reason  # the name the narrowing removed is not suggested
+    assert (
+        "allowed: thorwhalen, i2mint" in reason
+    )  # the name the narrowing removed is not suggested
 
 
 def test_narrowings_stack_across_extends_and_on_one_flag(tmp_path):
@@ -160,7 +164,10 @@ def test_narrowings_stack_across_extends_and_on_one_flag(tmp_path):
 
 
 def test_the_same_value_flag_narrowed_twice_needs_both(tmp_path):
-    _profile(tmp_path, '[[narrow]]\ntool = "read_thing"\n[[narrow.value_flags]]\nnames = ["--state"]\npattern = "open|closed"\n')
+    _profile(
+        tmp_path,
+        '[[narrow]]\ntool = "read_thing"\n[[narrow.value_flags]]\nnames = ["--state"]\npattern = "open|closed"\n',
+    )
     (tmp_path / "grand.toml").write_text(
         f'extends = "{tmp_path / "mine.toml"}"\nname = "grand"\n'
         '[[narrow]]\ntool = "read_thing"\n[[narrow.value_flags]]\nnames = ["--state"]\npattern = "open|all"\n'

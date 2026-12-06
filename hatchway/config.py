@@ -256,7 +256,9 @@ def _narrowed(also: tuple[str, ...] | list[str], new: str) -> list[str]:
     try:
         re.compile(new)
     except re.error as error:
-        raise ValueError(f"[[narrow]] pattern {new!r} is not a regular expression: {error}") from None
+        raise ValueError(
+            f"[[narrow]] pattern {new!r} is not a regular expression: {error}"
+        ) from None
     return [*also, new]
 
 

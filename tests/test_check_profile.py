@@ -160,4 +160,6 @@ def test_each_narrow_table_is_an_informational_finding(tmp_path, monkeypatch):
     found = [f for f in check_profile(str(own)) if f.kind == "narrows"]
     assert [f.rule for f in found] == ["read_issue", "close_issue"]
     assert "positional_pattern" in found[0].message and all(f.informational for f in found)
-    assert main(["check-profile", str(own), "--strict"]) == 0  # informational: never fails --strict
+    assert (
+        main(["check-profile", str(own), "--strict"]) == 0
+    )  # informational: never fails --strict

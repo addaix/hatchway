@@ -101,7 +101,8 @@ def _differences(own: Rule, reference: Rule) -> list[str]:
         "value_flags[pattern]"
         for n in own_flags
         if n in ref_flags
-        and (own_flags[n].pattern, own_flags[n].also) != (ref_flags[n].pattern, ref_flags[n].also)
+        and (own_flags[n].pattern, own_flags[n].also)
+        != (ref_flags[n].pattern, ref_flags[n].also)
     ]
     return [("class" if n == "klass" else n) for n in names] + [
         f"{n} (narrowing)" for n in narrowed
@@ -170,7 +171,9 @@ def _narrow_findings(profile: str, narrows) -> list[Finding]:
                 profile,
                 str(n.get("tool", "?")),
                 "narrows",
-                "narrows the rule it extends (" + (", ".join(what) or "nothing") + "): a value must still fit the original pattern too",
+                "narrows the rule it extends ("
+                + (", ".join(what) or "nothing")
+                + "): a value must still fit the original pattern too",
             )
         )
     return found
