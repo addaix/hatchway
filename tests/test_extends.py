@@ -126,7 +126,9 @@ def test_extending_cannot_blank_a_gate(tmp_path, bad):
 def test_extending_cannot_rename_a_gate(tmp_path):
     """The base's flag file must keep unlocking the class: a changed flag name is refused at load."""
     base = _write(tmp_path, "b", 'name = "b"\n[classes.k]\nrequires_flag = "fa"\n')
-    child = _write(tmp_path, "c", f'extends = "{base}"\n[classes.k]\nrequires_flag = "other"\n')
+    child = _write(
+        tmp_path, "c", f'extends = "{base}"\n[classes.k]\nrequires_flag = "other"\n'
+    )
     with pytest.raises(ValueError, match=r"'other'.*'fa'"):
         load_profile(child)
 
