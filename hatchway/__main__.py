@@ -8,6 +8,7 @@
     hatchway revoke --agent muse        # remove it
     hatchway check-keys                 # warn about lines any tailnet node may use
     hatchway schedule --every 300       # run the snapshot on a timer (launchd / systemd)
+    hatchway tunnel --to SERVER          # keep a reverse ssh tunnel up (launchd / systemd)
     hatchway install-skills             # link the bundled skills into Claude homes
     hatchway profile apply PATCH.toml   # change the private profile, check it, restore on a mismatch
     hatchway setup KEY --agent muse --from 100.x.y.z # all of the above, in order, on a new machine
@@ -22,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import sys
 
 from hatchway.config import load_profile, load_settings
@@ -206,6 +208,17 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument(
         "--quote", default="", help="whenthen: the request, in the words it was made"
     )
+
+    tn = sub.add_parser(
+        "tunnel", help="keep a reverse ssh tunnel to a server up (launchd / systemd), so it reaches this gate"
+    )
+    tn.add_argument("--to", required=True, metavar="SERVER", help="the server (host, ssh alias or user@host)")
+    tn.add_argument("--port", type=int, default=2222, help="loopback port on the server (default 2222)")
+    tn.add_argument("--local-port", type=int, default=22, help="this machine's sshd port (default 22)")
+    tn_mode = tn.add_mutually_exclusive_group()
+    tn_mode.add_argument("--remove", action="store_true", help="stop the job and delete its files")
+    tn_mode.add_argument("--status", action="store_true", help="is the job installed, is the far end listening")
+    tn.add_argument("--dry-run", action="store_true", help="print the files; change nothing")
 
     k = sub.add_parser("install-skills", help="link the bundled skills into Claude homes")
     k.add_argument("--home", action="append", help="a Claude home; repeat for several")
@@ -446,6 +459,24 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
         return 0
+    if args.cmd == "tunnel":
+        from hatchway import tunnel
+
+        try:
+            if args.status:
+                res = tunnel.tunnel_status(args.to, args.port)
+            elif args.remove:
+                res = tunnel.remove_tunnel(args.to, args.port, dry_run=args.dry_run)
+            else:
+                res = tunnel.install_tunnel(args.to, args.port, local_port=args.local_port, dry_run=args.dry_run)
+        except ValueError as error:
+            print(f"hatchway: {error}", file=sys.stderr)
+            return 2
+        except subprocess.CalledProcessError as error:
+            print(f"hatchway: {' '.join(map(str, error.cmd))} failed ({error.returncode})", file=sys.stderr)
+            return 1
+        _print(res)
+        return 0 if not args.status or res["listening"] else 1
     if args.cmd == "install-skills":
         from hatchway.install import install_skills
 
