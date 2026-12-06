@@ -215,7 +215,9 @@ def main(argv: list[str] | None = None) -> int:
         "check-profile",
         help="warn when a profile redefines a bundled rule (it will miss later fixes) or drops a rule's class",
     )
-    cp.add_argument("name", nargs="?", help="a profile name or path (default: the configured one)")
+    cp.add_argument(
+        "name", nargs="?", help="a profile name or path (default: the configured one)"
+    )
     cp.add_argument("--strict", action="store_true", help="exit 1 when there is any finding")
     lg = sub.add_parser("log", help="the last calls made through the gate")
     lg.add_argument("-n", type=int, default=20)

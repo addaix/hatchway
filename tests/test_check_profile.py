@@ -68,7 +68,10 @@ def test_a_bundled_profile_has_nothing_to_shadow(world):
 
 def test_a_profile_that_only_extends_is_clean(world):
     settings, folder = world
-    _private(folder, 'extends = "claude-ai"\n[[rule]]\ntool = "mine"\nmatch = ["mine"]\nargv = ["true"]\n')
+    _private(
+        folder,
+        'extends = "claude-ai"\n[[rule]]\ntool = "mine"\nmatch = ["mine"]\nargv = ["true"]\n',
+    )
     assert check_profile("mine", settings=settings) == []
 
 
@@ -94,7 +97,10 @@ def test_a_rule_that_only_narrows_a_pattern_is_still_a_copy_but_says_so(world):
         "positional_pattern = '^12$'\n",
     )
     [finding] = check_profile("mine", settings=settings)
-    assert "positional_pattern (narrowing)" in finding.message and "only narrowing" in finding.message
+    assert (
+        "positional_pattern (narrowing)" in finding.message
+        and "only narrowing" in finding.message
+    )
 
 
 def test_a_restated_rule_without_its_class_falls_back_to_read_and_is_reported(world):
@@ -105,7 +111,10 @@ def test_a_restated_rule_without_its_class_falls_back_to_read_and_is_reported(wo
     )
     kinds = {f.kind: f for f in check_profile("mine", settings=settings)}
     assert set(kinds) == {"shadows", "drops-class"}
-    assert "`write`" in kinds["drops-class"].message and "falls back to `read`" in kinds["drops-class"].message
+    assert (
+        "`write`" in kinds["drops-class"].message
+        and "falls back to `read`" in kinds["drops-class"].message
+    )
 
 
 def test_a_profile_that_does_not_extend_and_copies_by_hand_is_reported_too(world):

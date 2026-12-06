@@ -105,7 +105,9 @@ def check_profile(
 
     A profile that is itself contributed or bundled has nothing to shadow and gives ``[]``.
     """
-    path = profile_path(name_or_path or (settings.profile if settings else DFLT_PROFILE), settings=settings)
+    path = profile_path(
+        name_or_path or (settings.profile if settings else DFLT_PROFILE), settings=settings
+    )
     if path.parent in _reference_dirs():
         return []
     raw = tomllib.loads(path.read_text()).get("rule", ())
@@ -117,11 +119,7 @@ def check_profile(
             own, ref = Rule.from_dict(own_d), Rule.from_dict(ref_d)
             diff = _differences(own, ref)
             hard = [d for d in diff if not d.endswith("(narrowing)")]
-            how = (
-                "an identical copy of"
-                if not diff
-                else f"differs from ({', '.join(diff)})"
-            )
+            how = "an identical copy of" if not diff else f"differs from ({', '.join(diff)})"
             found.append(
                 Finding(
                     path.stem,

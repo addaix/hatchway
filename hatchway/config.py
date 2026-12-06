@@ -285,7 +285,11 @@ def load_profile(
 
         try:
             found = tuple(f.line() for f in check_profile(name_or_path, settings=settings))
-        except (OSError, ValueError, KeyError) as e:  # a check that cannot run never blocks a load
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+        ) as e:  # a check that cannot run never blocks a load
             found = (f"{path.stem}: the profile check could not run ({type(e).__name__})",)
         profile = replace(profile, warnings=found)
     return profile
