@@ -75,6 +75,23 @@ def command_env(settings: Settings) -> dict[str, str]:
 LOCK_POLL_S = 0.1
 
 
+def _waiting_place(agent: str, settings: Settings) -> int | None:
+    """One of ``settings.busy_queue`` places to wait in, or ``None`` when all are taken.
+
+    A place is a lock on ``.wait-<agent>-<n>``: the kernel frees it when the process ends,
+    so a killed call never leaves one taken. It bounds how many ssh sessions (and gate
+    processes) one agent's key can keep waiting.
+    """
+    for n in range(settings.busy_queue):
+        fd = os.open(_private_dir(settings.data_dir) / f".wait-{agent}-{n}", os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except BlockingIOError:
+            os.close(fd)
+    return None
+
+
 def _one_at_a_time(
     agent: str,
     settings: Settings,
@@ -86,22 +103,38 @@ def _one_at_a_time(
     """The per-agent lock, queueing for up to ``wait`` seconds (default ``settings.busy_wait``).
 
     Calls that arrive together (a connector issues its tool calls in parallel) take turns
-    instead of being refused. ``None`` when the lock is still held after the wait: the
-    caller answers ``busy``. A wait of 0 refuses at once.
+    instead of being refused. At most ``settings.busy_queue`` calls wait at once; the next
+    is refused at once, as is any call when ``wait`` is 0. ``None`` when the lock is still
+    held after the wait: the caller answers ``busy``. The queue is by polling, so order
+    is not strictly first come, first served.
     """
     wait = settings.busy_wait if wait is None else wait
     path = _private_dir(settings.data_dir) / f".lock-{agent}"
     fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
-    deadline = clock() + wait
-    while True:
+
+    def take() -> bool:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return fd
+            return True
         except BlockingIOError:
-            if clock() >= deadline:
-                os.close(fd)
-                return None
+            return False
+
+    if take():
+        return fd
+    place = _waiting_place(agent, settings) if wait > 0 else None
+    if place is None:
+        os.close(fd)
+        return None
+    try:
+        deadline = clock() + wait
+        while clock() < deadline:
             sleep(LOCK_POLL_S)
+            if take():
+                return fd
+    finally:
+        os.close(place)
+    os.close(fd)
+    return None
 
 
 def _list_dir(path: str) -> str:
@@ -220,7 +253,7 @@ def gate(
         allowed["waited"] = waited
     if lock is None:
         sys.stderr.write(
-            f"hatchway: busy: another call held the lock for {waited:g}s; retry when the last one ends\n"
+            f"hatchway: busy: waited {waited:g}s for the call ahead; retry later\n"
         )
         log_call({**allowed, "decision": "busy", "status": BUSY}, settings=settings)
         return BUSY

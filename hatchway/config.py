@@ -41,6 +41,11 @@ DFLT_PROFILE = "claude-fleet"
 DFLT_TIMEOUT = 120
 #: Seconds a concurrent call queues on the per-agent lock before it is answered ``busy``.
 DFLT_BUSY_WAIT = 30
+#: The most seconds a ``busy_wait`` may name: a call waiting holds an sshd session open.
+MAX_BUSY_WAIT = 300
+#: How many calls per agent may wait at once; one more is answered ``busy`` straight away.
+DFLT_BUSY_QUEUE = 4
+MAX_BUSY_QUEUE = 64
 BUNDLED_PROFILES = Path(__file__).parent / "data" / "profiles"
 #: Entry-point group through which an installed package contributes a folder of profiles.
 #: Each entry point names a package (``module``) whose folder holds ``*.toml`` profiles::
@@ -58,6 +63,21 @@ def data_dir() -> Path:
     return Path(os.environ.get("HATCHWAY_DATA_DIR", "~/.local/share/hatchway")).expanduser()
 
 
+def _bounded(key: str, value, ceiling: float) -> float:
+    """``value`` as a finite number from 0 to ``ceiling``, else a ``ValueError`` naming the key.
+
+    >>> _bounded("busy_wait", 5, 300)
+    5.0
+    >>> _bounded("busy_wait", float("inf"), 300)
+    Traceback (most recent call last):
+    ...
+    ValueError: busy_wait must be a number from 0 to 300, not inf
+    """
+    if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= ceiling:
+        raise ValueError(f"{key} must be a number from 0 to {ceiling:g}, not {value}")
+    return float(value)
+
+
 @dataclass
 class Settings:
     """The resolved configuration the gate and the snapshot run with."""
@@ -66,6 +86,7 @@ class Settings:
     path: list[str] = field(default_factory=list)
     timeout: int = DFLT_TIMEOUT
     busy_wait: float = DFLT_BUSY_WAIT
+    busy_queue: int = DFLT_BUSY_QUEUE
     roots: dict[str, str] = field(default_factory=dict)
     dispatch_roots: list[str] = field(default_factory=list)
     snapshot_to: str = ""
@@ -78,7 +99,8 @@ class Settings:
             profile=d.get("profile", DFLT_PROFILE),
             path=list(d.get("path", [])),
             timeout=int(d.get("timeout", DFLT_TIMEOUT)),
-            busy_wait=float(d.get("busy_wait", DFLT_BUSY_WAIT)),
+            busy_wait=_bounded("busy_wait", d.get("busy_wait", DFLT_BUSY_WAIT), MAX_BUSY_WAIT),
+            busy_queue=int(_bounded("busy_queue", d.get("busy_queue", DFLT_BUSY_QUEUE), MAX_BUSY_QUEUE)),
             roots=dict(d.get("roots", {})),
             dispatch_roots=list(d.get("dispatch", {}).get("roots", [])),
             snapshot_to=d.get("snapshot", {}).get("to", ""),

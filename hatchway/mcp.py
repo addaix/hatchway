@@ -40,7 +40,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Annotated
 
-from hatchway.config import Settings, load_profile, load_settings
+from hatchway.config import DFLT_BUSY_WAIT, DFLT_TIMEOUT, Settings, load_profile, load_settings
 from hatchway.policy import Profile, Rule
 
 #: how many characters of a command's output one tool call returns; the rest is paged
@@ -50,6 +50,9 @@ TZ_ENV = "HATCHWAY_TZ"  # the reader's zone (IANA): UTC times in answers are sho
 DFLT_CLASSES = ("read",)
 #: the gate's exit statuses a runner may see
 REFUSED, BUSY = 126, 75
+#: How long a client waits for the gate: a queued call's wait (``busy_wait``), the command's own
+#: timeout, and a margin. The gate queues a concurrent call, so one retry is plenty.
+GATE_TIMEOUT_S = DFLT_BUSY_WAIT + DFLT_TIMEOUT + 30
 
 
 @dataclass(frozen=True)
@@ -87,8 +90,8 @@ def local_runner(
     *,
     agent: str = "mcp",
     profile: str | None = None,
-    timeout: float = 150,
-    busy_retries: int = 6,
+    timeout: float = GATE_TIMEOUT_S,
+    busy_retries: int = 1,
 ) -> Runner:
     """Run each request through ``hatchway gate`` on this machine, as this user.
 
@@ -111,8 +114,8 @@ def ssh_runner(
     *,
     identity: str | None = None,
     ssh: Sequence[str] = ("ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8"),
-    timeout: float = 150,
-    busy_retries: int = 6,
+    timeout: float = GATE_TIMEOUT_S,
+    busy_retries: int = 1,
 ) -> Runner:
     """Send each request over SSH to ``destination``, whose key's forced command is the gate.
 
