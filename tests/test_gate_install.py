@@ -214,7 +214,7 @@ def test_concurrent_calls_take_turns_instead_of_being_refused(settings):
     for t in threads:
         t.start()
     deadline = time.monotonic() + 15
-    waiting = lambda: len(list(settings.data_dir.glob(".wait-muse-*")))  # noqa: E731
+    waiting = lambda: len(list(settings.data_dir.glob(".wait-muse-*")))
     while waiting() < 2 and time.monotonic() < deadline:
         time.sleep(0.05)
     assert results == [] and waiting() == 2  # both are queued, none refused
