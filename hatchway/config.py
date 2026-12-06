@@ -333,9 +333,38 @@ def _apply_narrows(rules: list[dict], narrows) -> list[dict]:
     return rules
 
 
+def _refuse_leaving_a_gated_class(base: dict, d: dict, classes: dict) -> None:
+    """Refuse a restated base rule that names another class than the gated one it had.
+
+    ``classes`` is the merged ``[classes]`` table (so a child's class table that adds no
+    ``requires_flag`` does not hide the base's gate). A move between two gated classes is
+    refused too: conservative, and it weakens nothing.
+
+    A rule of ``d`` with the ``match`` of a base rule replaces it. If the base rule's class
+    is gated (a ``requires_flag``) and the restatement names no class, or another, the rule
+    would leave the gate and be allowed without the flag: fail closed, at load.
+    """
+    gated = {k for k, v in classes.items() if v.get("requires_flag")}
+    base_class = {tuple(r["match"]): r.get("class", "read") for r in base.get("rule", ())}
+    for r in d.get("rule", ()):
+        before = base_class.get(tuple(r["match"]))
+        if before in gated and r.get("class", "read") != before:
+            raise ValueError(
+                f"rule {list(r['match'])!r} restates a base rule of the gated class "
+                f"{before!r} with class {r.get('class', 'read')!r}: it would leave the gate. "
+                f"Name class = {before!r}, or narrow the rule with [[narrow]]"
+            )
+
+
 def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
     """``d`` over ``base``: its rules replace a base rule with the same ``match``; its ``[[narrow]]`` tables then narrow rules by ``tool``."""
     own = {tuple(r["match"]) for r in d.get("rule", ())}
+    classes = {
+        # per class, merged: a profile that extends another can add a gate, never drop one
+        k: {**base.get("classes", {}).get(k, {}), **v}
+        for k, v in {**base.get("classes", {}), **d.get("classes", {})}.items()
+    }
+    _refuse_leaving_a_gated_class(base, d, classes)
     rules = [
         r
         for r in base.get("rule", ())
@@ -345,11 +374,7 @@ def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
     return {
         **{k: v for k, v in {**base, **d}.items() if k != "narrow"},
         "rule": _apply_narrows(rules + list(d.get("rule", ())), narrows),
-        # per class, merged: a profile that extends another can add a gate, never drop one
-        "classes": {
-            k: {**base.get("classes", {}).get(k, {}), **v}
-            for k, v in {**base.get("classes", {}), **d.get("classes", {})}.items()
-        },
+        "classes": classes,
         "snapshot": list(base.get("snapshot", ())) + list(d.get("snapshot", ())),
     }
 
