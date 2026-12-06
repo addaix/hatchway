@@ -75,6 +75,31 @@ def command_env(settings: Settings) -> dict[str, str]:
 LOCK_POLL_S = 0.1
 
 
+class ClientGone(Exception):
+    """The caller hung up while its call was queued: the call is dropped, never run."""
+
+
+def client_gone(*, fds: tuple[int, ...] = (1, 2)) -> bool:
+    """Whether the other end of the call's output pipes has closed.
+
+    sshd closes them when the client disconnects (or its timeout fires), and a pipe whose
+    reader is gone polls ``POLLERR``. A closed or regular-file descriptor never counts, so
+    a call run by hand or under test is never taken for a gone client.
+    """
+    import select
+
+    for fd in fds:
+        try:
+            poller = select.poll()
+            poller.register(fd, select.POLLOUT)
+            events = poller.poll(0)
+        except (OSError, ValueError):
+            continue
+        if any(e & (select.POLLERR | select.POLLHUP) for _, e in events):
+            return True
+    return False
+
+
 def _waiting_place(agent: str, settings: Settings) -> int | None:
     """One of ``settings.busy_queue`` places to wait in, or ``None`` when all are taken.
 
@@ -103,16 +128,19 @@ def _one_at_a_time(
     wait: float | None = None,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], object] = time.sleep,
+    gone: Callable[[], bool] | None = None,
 ) -> int | None:
     """The per-agent lock, queueing for up to ``wait`` seconds (default ``settings.busy_wait``).
 
     Calls that arrive together (a connector issues its tool calls in parallel) take turns
     instead of being refused. At most ``settings.busy_queue`` calls wait at once; the next
     is refused at once, as is any call when ``wait`` is 0. ``None`` when the lock is still
-    held after the wait: the caller answers ``busy``. The queue is by polling, so order
+    held after the wait: the caller answers ``busy``. :class:`ClientGone` is raised when
+    ``gone()`` says the caller hung up while waiting: it must not run once it is its turn (only a call that waited is checked; a client that hangs up behind a shared ssh ControlMaster connection, or before sshd notices, is not seen). The queue is by polling, so order
     is not strictly first come, first served.
     """
     wait = settings.busy_wait if wait is None else wait
+    gone = gone or client_gone
     path = _private_dir(settings.data_dir) / f".lock-{agent}"
     fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
 
@@ -133,6 +161,9 @@ def _one_at_a_time(
         deadline = clock() + wait
         while clock() < deadline:
             sleep(LOCK_POLL_S)
+            if gone():
+                os.close(fd)
+                raise ClientGone
             if take():
                 return fd
     finally:
@@ -251,7 +282,14 @@ def gate(
         "argv": list(decision.argv) or [decision.path],
     }
     queued_at = time.monotonic()
-    lock = _one_at_a_time(agent, settings)
+    try:
+        lock = _one_at_a_time(agent, settings)
+    except ClientGone:  # nobody to answer: log it, run nothing
+        log_call(
+            {**allowed, "decision": "dropped", "reason": "client gone", "status": BUSY},
+            settings=settings,
+        )
+        return BUSY
     waited = round(time.monotonic() - queued_at, 2)
     if waited >= LOCK_POLL_S:
         allowed["waited"] = waited

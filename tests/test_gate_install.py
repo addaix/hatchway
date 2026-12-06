@@ -356,3 +356,57 @@ def test_the_command_line_asks_where_the_key_may_connect_from(
     assert "whole tailnet" in capsys.readouterr().out
     assert main([*base, "--anywhere"]) == 0
     assert main(["check-keys", "--authorized-keys", ak, "--strict"]) == 0
+
+
+def test_a_waiter_whose_client_hung_up_does_not_run(settings):
+    from hatchway.gate import ClientGone, _one_at_a_time
+
+    held = _one_at_a_time("muse", settings)
+    clock = _Clock()
+
+    def sleep(seconds):
+        clock.sleep(seconds)
+        if len(clock.slept) == 2:
+            os.close(held)  # the call ahead ends in the same moment the client leaves
+
+    with pytest.raises(ClientGone):
+        _one_at_a_time(
+            "muse", settings, wait=10, clock=clock, sleep=sleep,
+            gone=lambda: len(clock.slept) >= 2,
+        )
+    got = _one_at_a_time("muse", settings, wait=0)
+    assert got is not None  # the lock was not left held by the dropped waiter
+    os.close(got)
+
+
+def test_gate_drops_a_call_whose_client_is_gone_without_running_it(settings, monkeypatch, capfd):
+    import importlib
+
+    g = importlib.import_module("hatchway.gate")
+
+    ran = []
+    monkeypatch.setattr(g, "run_decision", lambda *a, **k: ran.append(1) or 0)
+    monkeypatch.setattr(g, "client_gone", lambda **k: True)
+    held = g._one_at_a_time("muse", settings)
+    settings.busy_wait = 5
+    monkeypatch.setattr(g.time, "sleep", lambda s: None)
+    try:
+        assert gate("fake -q", profile=PROFILE, settings=settings, agent="muse") == 75
+    finally:
+        os.close(held)
+    assert ran == [] and capfd.readouterr().err == ""  # nothing run, nothing written to a dead pipe
+    last = json.loads((settings.data_dir / "calls.jsonl").read_text().splitlines()[-1])
+    assert last["decision"] == "dropped"
+
+
+def test_client_gone_sees_a_closed_reader_and_ignores_files(tmp_path):
+    from hatchway.gate import client_gone
+
+    r, w = os.pipe()
+    assert client_gone(fds=(w,)) is False
+    os.close(r)
+    assert client_gone(fds=(w,)) is True
+    os.close(w)
+    with open(tmp_path / "f", "w") as f:
+        assert client_gone(fds=(f.fileno(),)) is False
+    assert client_gone(fds=(9999,)) is False
