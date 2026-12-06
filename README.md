@@ -86,6 +86,10 @@ roots = ["~/projects"]            # where a gated spawn may start a session
 to = ""                           # optional private copy: a local dir or host:path
 ```
 
+## Changing a private profile
+
+`hatchway profile apply PATCH.toml --expect-allowed allowed.txt --expect-refused refused.txt [--flag NAME]` merges a file of `[[rule]]` (and `[classes.NAME]`) tables into this machine's private profile, replacing a rule by its `match` exactly as `extends` does, then decides every request in the two files (one per line) and compares. It is a dry run, computed in a scratch copy of the config folder, unless you add `--apply`; an apply backs the profile up first and puts it back, and removes a flag it created, when any answer is wrong. `--flag NAME` creates the flag file `allow-NAME` that a gated class needs. The exit status is 0 when every expectation held, 1 when one did not, 2 when the patch cannot be merged. A reviewer reads the patch and the two request files, not a script.
+
 ## The security model, in one paragraph
 
 What the key can do is the profile, so read it before you authorise a key. Read commands still send what they read to wherever the agent runs: `crowsnest show` quotes your sessions' transcripts, so authorise only an agent you would show them to. Keep the `from=` restriction. If the agent joins your Tailscale tailnet, give it a policy that allows **only TCP port 22** to the machines it serves and **no Tailscale SSH rule**: Tailscale SSH authenticates by tailnet identity and never reads `authorized_keys`, so it would bypass the gate entirely. `100.64.0.0/10` is also ordinary carrier-grade NAT space, so once you know the agent's own tailnet address, narrow `--from` to it (`--from 100.x.y.z/32`). Leave dispatch off until you have watched the log for a while: a session it starts runs code as you. The bundled rule pins `--model sonnet` and `--permission-mode default` (the session asks before acting), refuses a prompt that starts with `-`, and starts sessions only under the directories you list.

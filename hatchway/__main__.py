@@ -9,6 +9,7 @@
     hatchway schedule --every 300       # run the snapshot on a timer (launchd / systemd)
     hatchway install-skills             # link the bundled skills into Claude homes
     hatchway setup KEY --agent muse     # all of the above, in order, on a new machine
+    hatchway profile apply PATCH.toml   # change the private profile, check it, restore on a mismatch
     hatchway log                        # the last calls an agent made
     hatchway mcp --profile claude-ai    # the profile as MCP tools (needs hatchway[mcp])
 
@@ -211,6 +212,19 @@ def main(argv: list[str] | None = None) -> int:
         "profiles", help="every profile name and the file it resolves to (and what it shadows)"
     )
     pr.add_argument("name", nargs="?", help="only this name")
+    pf = sub.add_parser("profile", help="change this machine's private profile, and prove it")
+    pfs = pf.add_subparsers(dest="profile_cmd", required=True)
+    ap_ = pfs.add_parser(
+        "apply",
+        help="merge a patch of [[rule]] tables into the private profile, check what must be allowed "
+        "and refused, and restore the profile when any answer is wrong (a dry run unless --apply)",
+    )
+    ap_.add_argument("patch", help="a TOML file of [[rule]] / [classes.NAME] tables")
+    ap_.add_argument("--expect-allowed", action="append", default=[], metavar="FILE", help="requests, one per line, that must be allowed")
+    ap_.add_argument("--expect-refused", action="append", default=[], metavar="FILE", help="requests, one per line, that must be refused")
+    ap_.add_argument("--flag", help="create the flag file allow-NAME a gated class needs")
+    ap_.add_argument("--profile", help="the private profile to change (default: the configured one)")
+    ap_.add_argument("--apply", action="store_true", help="really change the profile (the default is a dry run)")
     cp = sub.add_parser(
         "check-profile",
         help="warn when a profile redefines a bundled rule (it will miss later fixes) or drops a rule's class",
@@ -406,6 +420,24 @@ def main(argv: list[str] | None = None) -> int:
         )
         _print(res)
         return 0 if "stopped" not in res and res["authorize"]["action"] != "conflict" else 1
+    if args.cmd == "profile":
+        from hatchway.apply import PatchError, apply_patch, read_requests
+
+        try:
+            res = apply_patch(
+                args.patch,
+                expect_allowed=[r for f in args.expect_allowed for r in read_requests(f)],
+                expect_refused=[r for f in args.expect_refused for r in read_requests(f)],
+                flag=args.flag,
+                profile=args.profile,
+                apply=args.apply,
+                settings=settings,
+            )
+        except (PatchError, OSError) as error:
+            print(f"hatchway: {error}", file=sys.stderr)
+            return 2
+        _print(res)
+        return 0 if res["ok"] else 1
     if args.cmd == "profiles":
         return _print_profiles(args.name)
     if args.cmd == "check-profile":
