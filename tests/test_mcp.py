@@ -381,11 +381,18 @@ def test_a_write_class_is_off_over_mcp_until_its_mcp_flag_exists():
 def test_mcp_on_serves_without_a_flag_and_off_never():
     calls, run = _calls()
     (on,) = mk_tools(
-        _write_profile("on"), runner=run, classes=("w",), flags_present=lambda: set(), default_mode="flag"
+        _write_profile("on"),
+        runner=run,
+        classes=("w",),
+        flags_present=lambda: set(),
+        default_mode="flag",
     )
     assert on() == "done"
     (off,) = mk_tools(
-        _write_profile("off"), runner=run, classes=("w",), flags_present=lambda: {"allow-mcp-w"}
+        _write_profile("off"),
+        runner=run,
+        classes=("w",),
+        flags_present=lambda: {"allow-mcp-w"},
     )
     assert "mcp = off" in off() and calls == ["do it"]
 
@@ -449,7 +456,9 @@ def test_local_runner_tells_the_gate_it_is_mcp(monkeypatch):
 
     seen = {}
     monkeypatch.setattr(
-        m, "_run_gate", lambda argv, *, env, timeout, busy_retries: seen.update(env) or Result(0, "", "")
+        m,
+        "_run_gate",
+        lambda argv, *, env, timeout, busy_retries: seen.update(env) or Result(0, "", ""),
     )
     token = m._CLIENT.set("id=x")
     try:
@@ -482,7 +491,9 @@ def test_a_child_cannot_move_a_rule_out_of_a_restricted_class(tmp_path):
         '[[rule]]\nmatch = ["do"]\nargv = ["do"]\nclass = "w"\n'
     )
     child = tmp_path / "child.toml"
-    child.write_text(f'extends = "{base}"\n[[rule]]\nmatch = ["do"]\nargv = ["do"]\nclass = "read"\n')
+    child.write_text(
+        f'extends = "{base}"\n[[rule]]\nmatch = ["do"]\nargv = ["do"]\nclass = "read"\n'
+    )
     with pytest.raises(ValueError, match="only tighten"):
         load_profile(str(child))
     child.write_text(
@@ -500,12 +511,16 @@ def test_a_requires_flag_may_not_take_an_mcp_flags_name():
         Profile.from_dict({"classes": {"w": {"requires_flag": "allow-mcp-w"}}, "rule": []})
 
 
-def test_the_client_label_has_nothing_unprintable_and_an_inherited_value_is_not_logged(monkeypatch):
+def test_the_client_label_has_nothing_unprintable_and_an_inherited_value_is_not_logged(
+    monkeypatch,
+):
     import hatchway.mcp as m
 
     seen = {}
     monkeypatch.setattr(
-        m, "_run_gate", lambda argv, *, env, timeout, busy_retries: seen.update(env) or Result(0, "", "")
+        m,
+        "_run_gate",
+        lambda argv, *, env, timeout, busy_retries: seen.update(env) or Result(0, "", ""),
     )
     monkeypatch.setenv("HATCHWAY_CLIENT", "inherited")
     m.local_runner()("crowsnest triage")
