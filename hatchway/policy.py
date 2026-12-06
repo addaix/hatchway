@@ -117,8 +117,9 @@ def _reject_pair(names: tuple[str, ...], r: Mapping) -> tuple[str, str]:
 #: How a class that is not ``read`` may be reached over MCP (``[classes.NAME] mcp = ...``):
 #: ``flag`` (the default: only while the file ``allow-mcp-NAME`` exists in the config folder),
 #: ``on`` (the profile says the class is safe without anyone present: reversible, audited),
-#: ``off`` (never over MCP). Strictest last.
-MCP_MODES = ("on", "flag", "off")
+#: ``confirm`` (asked of a person at each call, through an injected confirmer: fails closed
+#: when none is wired), ``off`` (never over MCP). Strictest last.
+MCP_MODES = ("on", "confirm", "flag", "off")
 
 
 def _checked_classes(classes: Mapping) -> dict:

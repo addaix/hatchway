@@ -43,6 +43,7 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from hatchway.config import DFLT_BUSY_WAIT, DFLT_TIMEOUT, Settings, load_profile, load_settings
+from hatchway.gate import mark_request, printable
 from hatchway.policy import Profile, Rule
 
 #: how many characters of a command's output one tool call returns; the rest is paged
@@ -92,7 +93,109 @@ def client_label() -> str:
             parts.append(f"ua={agent}")
     except Exception:  # noqa: BLE001 - no request context, or no fastmcp: nothing to say
         _log.debug("no MCP client context", exc_info=True)
-    return "".join(c for c in " ".join(parts) if c.isprintable())[:160]
+    return printable(" ".join(parts))
+
+
+def mcp_mode(rule: Rule, profile: Profile, *, default: str = "on") -> str:
+    """How ``rule`` may be reached over MCP: ``on`` (a ``read`` rule always), ``confirm``,
+    ``flag`` or ``off``; ``default`` (the machine's ``[mcp] default``) when its class says nothing.
+
+    >>> from hatchway.policy import Profile
+    >>> p = Profile.from_dict({"classes": {"w": {"mcp": "confirm"}},
+    ...     "rule": [{"match": ["x"], "argv": ["x"], "class": "w"}]})
+    >>> mcp_mode(p.rules[0], p)
+    'confirm'
+    """
+    if rule.klass == "read":
+        return "on"
+    return profile.classes.get(rule.klass, {}).get("mcp", default)
+
+
+#: How much of each value, and of the whole question, a confirmer is shown.
+CONFIRM_VALUE_CHARS, CONFIRM_QUESTION_CHARS = 60, 400
+
+
+def confirm_question(rule: Rule, words: Sequence[str]) -> str:
+    """What a person is asked to approve: the rule's class and the whole call, each word
+    shell-quoted (so ``"a b"`` is one argument and a value cannot pose as the end of the
+    question), printable only and cut to :data:`CONFIRM_VALUE_CHARS` with the cut said. The
+    text bound for stdin is never shown, only its length. Raises ``ValueError`` when the
+    call does not fit in :data:`CONFIRM_QUESTION_CHARS`: a call is never approved unseen.
+
+    >>> from hatchway.policy import Profile
+    >>> p = Profile.from_dict({"rule": [{"match": ["ol", "done"], "argv": ["ol"]}]})
+    >>> confirm_question(p.rules[0], ["ol", "done", "--note", "a b" + chr(27), "x/1"])
+    "Allow (class 'read'): ol done --note 'a b' x/1 ?"
+    >>> confirm_question(p.rules[0], ["ol", "done", "x" * 70])[-16:]
+    '...(+10 chars) ?'
+    """
+    hidden = {rule.stdin} if rule.stdin else set()
+    shown, prev = [], ""
+    for i, w in enumerate(words):
+        if i < len(rule.match):
+            shown.append(shlex.quote(w))
+        elif prev in hidden:
+            shown.append(f"<{len(w)} chars of text, not shown>")
+        else:
+            w = printable(w, limit=len(w))
+            cut = shlex.quote(w[:CONFIRM_VALUE_CHARS])
+            shown.append(
+                cut
+                + (
+                    f"...(+{len(w) - CONFIRM_VALUE_CHARS} chars)"
+                    if len(w) > CONFIRM_VALUE_CHARS
+                    else ""
+                )
+            )
+        prev = w
+    question = f"Allow (class {rule.klass!r}): {' '.join(shown)} ?"
+    if len(question) > CONFIRM_QUESTION_CHARS:
+        raise ValueError(f"the call is too long to show a person ({len(question)} chars)")
+    return question
+
+
+Confirmer = Callable[[str], bool]
+
+
+def confirmation_refusal(
+    rule: Rule,
+    profile: Profile,
+    words: Sequence[str],
+    *,
+    default: str = "on",
+    confirmer: Confirmer | None = None,
+) -> str | None:
+    """Why a ``mcp = "confirm"`` call may not go ahead, or ``None`` (not a confirm class, or a
+    person said yes). Fails closed: no confirmer wired, a ``False`` or any answer but ``True``,
+    or a confirmer that raises, all refuse.
+
+    >>> from hatchway.policy import Profile
+    >>> p = Profile.from_dict({"classes": {"w": {"mcp": "confirm"}},
+    ...     "rule": [{"match": ["x"], "argv": ["x"], "class": "w"}]})
+    >>> confirmation_refusal(p.rules[0], p, ["x"], confirmer=lambda q: True)
+    >>> confirmation_refusal(p.rules[0], p, ["x"])[:30]
+    "class 'w' asks a person at eac"
+    """
+    if mcp_mode(rule, profile, default=default) != "confirm":
+        return None
+    asks = f"class {rule.klass!r} asks a person at each call over MCP"
+    if confirmer is None:
+        return f"{asks}, and this server has no way to ask (no confirmer is wired)"
+    try:
+        question = confirm_question(rule, words)
+    except ValueError as e:
+        return f"{asks}, and {e}"
+    try:
+        answer = confirmer(question)
+    except Exception:  # noqa: BLE001 - a confirmer that fails is a "no"
+        _log.warning("MCP confirmer failed", exc_info=True)
+        return f"{asks}, and asking failed"
+    if inspect.isawaitable(answer):  # an async confirmer was wired: never a yes
+        getattr(answer, "close", lambda: None)()
+        return (
+            f"{asks}, and the confirmer is async (it must be a plain function returning True)"
+        )
+    return None if answer is True else f"{asks}, and the answer was no"
 
 
 def mcp_refusal(
@@ -116,12 +219,10 @@ def mcp_refusal(
     "class 'w' is not served o"
     >>> mcp_refusal(p.rules[0], p, flags_present=frozenset({"allow-mcp-w"}), default="flag")
     """
-    if rule.klass == "read":
-        return None
-    mode = profile.classes.get(rule.klass, {}).get("mcp", default)
+    mode = mcp_mode(rule, profile, default=default)
     flag = f"allow-mcp-{rule.klass}"
-    if mode == "on" or (mode == "flag" and flag in flags_present):
-        return None
+    if mode in ("on", "confirm") or (mode == "flag" and flag in flags_present):
+        return None  # ``confirm`` is asked per call, by :func:`confirmation_refusal`
     how = (
         "its profile says never (mcp = off)"
         if mode == "off"
@@ -200,15 +301,24 @@ def ssh_runner(
     ssh: Sequence[str] = ("ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8"),
     timeout: float = GATE_TIMEOUT_S,
     busy_retries: int = 1,
+    mark: bool = False,
 ) -> Runner:
     """Send each request over SSH to ``destination``, whose key's forced command is the gate.
 
     The request travels as the remote command, which sshd hands to the forced command as
     ``$SSH_ORIGINAL_COMMAND``; it is never run by a remote shell.
+
+    ``mark=True`` leads the request with a marker word (:func:`hatchway.gate.mark_request`)
+    carrying ``via`` and the sanitised ``client`` of the call, so the far gate logs them as
+    :func:`local_runner` does (``auth=`` versus ``claimed=``); it is data, never a decision
+    input. Off by default: a far gate older than this release does not know the word and
+    would refuse every request, so turn it on once the far side is updated.
     """
     base = list(ssh) + (["-i", identity, "-o", "IdentitiesOnly=yes"] if identity else [])
 
     def run(request: str) -> Result:
+        if mark:
+            request = mark_request(request, printable(_CLIENT.get()))
         # `--` so neither the destination nor the request can be read as an ssh option
         return _run_gate(
             [*base, "--", destination, request], timeout=timeout, busy_retries=busy_retries
@@ -466,6 +576,7 @@ def mk_tool(
     max_chars: int = DFLT_MAX_CHARS,
     tz: str | None = None,
     refuse: Callable[[Rule], str | None] | None = None,
+    confirm: Callable[[Rule, Sequence[str]], str | None] | None = None,
 ) -> Callable:
     """One callable for ``rule``, with a real signature, so any MCP host can type it.
 
@@ -474,6 +585,9 @@ def mk_tool(
 
     ``refuse(rule)`` is asked at every call: a reason (the tool answers ``refused: ...``,
     nothing runs) or ``None``. :func:`mk_tools` fills it with :func:`mcp_refusal`.
+
+    ``confirm(rule, words)`` is asked at every call once the request words are built, and
+    answers like ``refuse`` (:func:`mk_tools` fills it with :func:`confirmation_refusal`).
     """
     flags = {_param_name(f): f for f in _bool_flags(rule)}
     value_flags = {}
@@ -524,6 +638,8 @@ def mk_tool(
         names = kw.get(positional)
         if names:
             words += list(names) if many else [names]
+        if confirm is not None and (why := confirm(rule, words)):
+            return f"refused: {why}"
         token = _CLIENT.set(client_label())
         try:
             result = runner(shlex.join(words))
@@ -563,6 +679,7 @@ def mk_tools(
     tz: str | None = None,
     flags_present: Callable[[], frozenset[str]] | None = None,
     default_mode: str | None = None,
+    confirmer: Confirmer | None = None,
 ) -> list[Callable]:
     """The tools for every rule of ``profile`` in one of ``classes``, in profile order.
 
@@ -576,6 +693,10 @@ def mk_tools(
     exists (:func:`mcp_refusal`). ``flags_present`` (``() -> set of flag file names``, called
     per call) and ``default_mode`` default to this machine's settings. :func:`mk_tool` alone
     is the unguarded primitive: build tools with this function.
+
+    A class whose mode is ``confirm`` asks ``confirmer(question) -> bool`` at each call (the
+    seam for MCP elicitation or any out-of-band approval); with none wired, or when it says
+    anything but ``True`` or raises, the call is refused (:func:`confirmation_refusal`).
     """
     if flags_present is None or default_mode is None:
         settings = load_settings()
@@ -585,8 +706,13 @@ def mk_tools(
     def refuse(rule: Rule) -> str | None:
         return mcp_refusal(rule, profile, flags_present=flags_present(), default=default_mode)
 
+    def confirm(rule: Rule, words: Sequence[str]) -> str | None:
+        return confirmation_refusal(
+            rule, profile, words, default=default_mode, confirmer=confirmer
+        )
+
     tools = [
-        mk_tool(r, runner=runner, max_chars=max_chars, tz=tz, refuse=refuse)
+        mk_tool(r, runner=runner, max_chars=max_chars, tz=tz, refuse=refuse, confirm=confirm)
         for r in _served(profile, classes)
     ]
     names = [t.__name__ for t in tools]
@@ -607,6 +733,7 @@ def mk_server(
     instructions: str | None = None,
     tag: str | None = None,
     timezone: str | None = None,
+    confirmer: Confirmer | None = None,
     **server_kwargs,
 ):
     """A ``FastMCP`` server over ``profile``'s rules.
@@ -617,6 +744,9 @@ def mk_server(
 
     ``timezone`` (else ``$HATCHWAY_TZ``): the reader's zone, an IANA name; every UTC-marked
     time in an answer is shown in it, with the zone named (:mod:`hatchway.clock`).
+
+    ``confirmer``: asked at each call of a class whose mode is ``confirm`` (see
+    :func:`mk_tools`); left out, such a class refuses every call.
 
     ``tag`` is the name the client knows this connector by. When given, every tool's
     description starts with it and the instructions say to search for it
@@ -651,6 +781,7 @@ def mk_server(
         tz=timezone or None,
         flags_present=settings.flags_present,
         default_mode=settings.mcp_default,
+        confirmer=confirmer,
     )
     if tag:
         instructions, tools = tagged(tag, instructions, tools)
