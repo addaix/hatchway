@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import sys
 
 from hatchway.config import load_profile, load_settings
@@ -465,12 +466,15 @@ def main(argv: list[str] | None = None) -> int:
             if args.status:
                 res = tunnel.tunnel_status(args.to, args.port)
             elif args.remove:
-                res = tunnel.remove_tunnel(args.port, dry_run=args.dry_run)
+                res = tunnel.remove_tunnel(args.to, args.port, dry_run=args.dry_run)
             else:
                 res = tunnel.install_tunnel(args.to, args.port, local_port=args.local_port, dry_run=args.dry_run)
         except ValueError as error:
             print(f"hatchway: {error}", file=sys.stderr)
             return 2
+        except subprocess.CalledProcessError as error:
+            print(f"hatchway: {' '.join(map(str, error.cmd))} failed ({error.returncode})", file=sys.stderr)
+            return 1
         _print(res)
         return 0 if not args.status or res["listening"] else 1
     if args.cmd == "install-skills":
