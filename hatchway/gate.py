@@ -72,16 +72,36 @@ def command_env(settings: Settings) -> dict[str, str]:
     return env
 
 
-def _one_at_a_time(agent: str, settings: Settings):
-    """A non-blocking per-agent lock: a second concurrent call is refused, not queued."""
+LOCK_POLL_S = 0.1
+
+
+def _one_at_a_time(
+    agent: str,
+    settings: Settings,
+    *,
+    wait: float | None = None,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], object] = time.sleep,
+) -> int | None:
+    """The per-agent lock, queueing for up to ``wait`` seconds (default ``settings.busy_wait``).
+
+    Calls that arrive together (a connector issues its tool calls in parallel) take turns
+    instead of being refused. ``None`` when the lock is still held after the wait: the
+    caller answers ``busy``. A wait of 0 refuses at once.
+    """
+    wait = settings.busy_wait if wait is None else wait
     path = _private_dir(settings.data_dir) / f".lock-{agent}"
     fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        os.close(fd)
-        return None
-    return fd
+    deadline = clock() + wait
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except BlockingIOError:
+            if clock() >= deadline:
+                os.close(fd)
+                return None
+            sleep(LOCK_POLL_S)
 
 
 def _list_dir(path: str) -> str:
@@ -193,9 +213,15 @@ def gate(
         "class": decision.klass,
         "argv": list(decision.argv) or [decision.path],
     }
+    queued_at = time.monotonic()
     lock = _one_at_a_time(agent, settings)
+    waited = round(time.monotonic() - queued_at, 2)
+    if waited >= LOCK_POLL_S:
+        allowed["waited"] = waited
     if lock is None:
-        sys.stderr.write("hatchway: busy: one call at a time; retry when the last one ends\n")
+        sys.stderr.write(
+            f"hatchway: busy: another call held the lock for {waited:g}s; retry when the last one ends\n"
+        )
         log_call({**allowed, "decision": "busy", "status": BUSY}, settings=settings)
         return BUSY
     try:

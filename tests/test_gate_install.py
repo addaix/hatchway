@@ -4,6 +4,8 @@ authorize keeps every other authorized_keys line and is idempotent."""
 import json
 import os
 import stat
+import threading
+import time
 
 import pytest
 
@@ -109,12 +111,63 @@ def test_log_cannot_be_forged(settings):
 def test_one_call_at_a_time(settings):
     from hatchway.gate import _one_at_a_time
 
+    settings.busy_wait = 0.3
     held = _one_at_a_time("muse", settings)
     try:
+        started = time.monotonic()
         assert gate("fake -q", profile=PROFILE, settings=settings, agent="muse") == 75
+        assert time.monotonic() - started >= 0.3  # it queued for the bound, then answered busy
         assert gate("fake -q", profile=PROFILE, settings=settings, agent="other") == 0
+        record = json.loads((settings.data_dir / "calls.jsonl").read_text().splitlines()[0])
+        assert record["decision"] == "busy" and record["waited"] >= 0.3
     finally:
         os.close(held)
+
+
+def test_a_zero_wait_refuses_at_once(settings):
+    from hatchway.gate import _one_at_a_time
+
+    settings.busy_wait = 0
+    held = _one_at_a_time("muse", settings)
+    try:
+        started = time.monotonic()
+        assert gate("fake -q", profile=PROFILE, settings=settings, agent="muse") == 75
+        assert time.monotonic() - started < 0.25
+    finally:
+        os.close(held)
+
+
+def test_concurrent_calls_take_turns_instead_of_being_refused(settings):
+    """Two calls arrive while a third holds the lock: both queue behind it and both run."""
+    from hatchway.gate import _one_at_a_time
+
+    settings.busy_wait = 10
+    held = _one_at_a_time("muse", settings)
+    results = []
+    threads = [
+        threading.Thread(
+            target=lambda: results.append(
+                gate("fake -q", profile=PROFILE, settings=settings, agent="muse")
+            )
+        )
+        for _ in range(2)
+    ]
+    for t in threads:
+        t.start()
+    time.sleep(0.4)
+    assert results == []  # both are waiting, none refused
+    os.close(held)
+    for t in threads:
+        t.join(timeout=15)
+    assert results == [0, 0]
+    lines = [json.loads(x) for x in (settings.data_dir / "calls.jsonl").read_text().splitlines()]
+    assert [x["status"] for x in lines if x.get("phase") == "end"] == [0, 0]
+    assert any(x.get("waited", 0) >= 0.3 for x in lines if x.get("phase") == "start")
+
+
+def test_the_wait_is_a_setting():
+    assert Settings.from_mapping({"busy_wait": 5}).busy_wait == 5
+    assert Settings.from_mapping({}).busy_wait == 30
 
 
 def test_child_env_is_an_allowlist(settings, monkeypatch):

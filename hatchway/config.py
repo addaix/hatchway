@@ -39,6 +39,8 @@ from hatchway.policy import Profile
 
 DFLT_PROFILE = "claude-fleet"
 DFLT_TIMEOUT = 120
+#: Seconds a concurrent call queues on the per-agent lock before it is answered ``busy``.
+DFLT_BUSY_WAIT = 30
 BUNDLED_PROFILES = Path(__file__).parent / "data" / "profiles"
 #: Entry-point group through which an installed package contributes a folder of profiles.
 #: Each entry point names a package (``module``) whose folder holds ``*.toml`` profiles::
@@ -63,6 +65,7 @@ class Settings:
     profile: str = DFLT_PROFILE
     path: list[str] = field(default_factory=list)
     timeout: int = DFLT_TIMEOUT
+    busy_wait: float = DFLT_BUSY_WAIT
     roots: dict[str, str] = field(default_factory=dict)
     dispatch_roots: list[str] = field(default_factory=list)
     snapshot_to: str = ""
@@ -75,6 +78,7 @@ class Settings:
             profile=d.get("profile", DFLT_PROFILE),
             path=list(d.get("path", [])),
             timeout=int(d.get("timeout", DFLT_TIMEOUT)),
+            busy_wait=float(d.get("busy_wait", DFLT_BUSY_WAIT)),
             roots=dict(d.get("roots", {})),
             dispatch_roots=list(d.get("dispatch", {}).get("roots", [])),
             snapshot_to=d.get("snapshot", {}).get("to", ""),

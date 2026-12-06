@@ -77,6 +77,7 @@ The *runner* is the seam: `local_runner` runs the gate on this machine; `ssh_run
 profile = "claude-fleet"
 path = ["~/.local/bin"]           # where the commands live (sshd's PATH is minimal)
 timeout = 120
+busy_wait = 30                    # seconds a concurrent call queues before it is answered busy
 [roots]                           # extra directories file rules may serve, by name
 [dispatch]
 roots = ["~/projects"]            # where a gated spawn may start a session
@@ -88,7 +89,7 @@ to = ""                           # optional private copy: a local dir or host:p
 
 What the key can do is the profile, so read it before you authorise a key. Read commands still send what they read to wherever the agent runs: `crowsnest show` quotes your sessions' transcripts, so authorise only an agent you would show them to. Keep the `from=` restriction. If the agent joins your Tailscale tailnet, give it a policy that allows **only TCP port 22** to the machines it serves and **no Tailscale SSH rule**: Tailscale SSH authenticates by tailnet identity and never reads `authorized_keys`, so it would bypass the gate entirely. `100.64.0.0/10` is also ordinary carrier-grade NAT space, so once you know the agent's own tailnet address, narrow `--from` to it (`--from 100.x.y.z/32`). Leave dispatch off until you have watched the log for a while: a session it starts runs code as you. The bundled rule pins `--model sonnet` and `--permission-mode default` (the session asks before acting), refuses a prompt that starts with `-`, and starts sessions only under the directories you list.
 
-Also built in: the commands run with an allowlisted environment (nothing the connecting client can set reaches them beyond `LANG`), in their own process group so a timeout stops their children too, one call at a time per agent (a concurrent call is refused with exit 75), and every allowed call is logged before it runs, so a dropped connection still leaves its line.
+Also built in: the commands run with an allowlisted environment (nothing the connecting client can set reaches them beyond `LANG`), in their own process group so a timeout stops their children too, one call at a time per agent (a concurrent call queues for up to `busy_wait` seconds, 30 by default, and is then refused with exit 75; the wait is logged as `waited`), and every allowed call is logged before it runs, so a dropped connection still leaves its line.
 
 ## Friction from a conversation
 
