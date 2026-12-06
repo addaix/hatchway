@@ -27,6 +27,7 @@ The config file is optional; every key has a default::
 from __future__ import annotations
 
 import os
+import re
 import sys
 import tomllib
 from collections.abc import Mapping
@@ -35,7 +36,7 @@ from functools import lru_cache
 from importlib import metadata, util
 from pathlib import Path
 
-from hatchway.policy import Profile
+from hatchway.policy import DFLT_POSITIONAL_PATTERN, Profile, Rule
 
 DFLT_PROFILE = "claude-fleet"
 DFLT_TIMEOUT = 120
@@ -236,18 +237,93 @@ def _shadowed_by(name: str, path: Path, *, settings) -> Path | None:
     return later[0] if later else None
 
 
+#: What a ``[[narrow]]`` table may carry: the rule it names and the two kinds of pattern.
+_NARROW_KEYS = frozenset({"tool", "positional_pattern", "value_flags"})
+
+
+def _intersect(old: str, new: str) -> str:
+    """A pattern matching only what both ``old`` and ``new`` match (under ``re.fullmatch``).
+
+    A narrowing can only ever remove what a rule allowed, whatever ``new`` says: that is
+    what makes "never widens" a property of the construction, not of a check.
+
+    >>> import re
+    >>> p = _intersect("[a-z]+", "[a-c]+|9")
+    >>> [bool(re.fullmatch(p, x)) for x in ("abc", "xyz", "9")]
+    [True, False, False]
+    """
+    if not isinstance(new, str):
+        raise ValueError(f"[[narrow]] pattern {new!r} is not a string")  # noqa: TRY004
+    composed = f"(?=(?:{old})\\Z)(?:{new})"
+    try:
+        re.compile(composed)  # the composed pattern: a global flag or a clashing group name fails here
+    except re.error as error:
+        raise ValueError(f"[[narrow]] pattern {new!r} cannot be combined with the rule's: {error}") from None
+    return composed
+
+
+def _narrow_rule(rule: dict, narrow: dict) -> dict:
+    """``rule`` with the patterns of ``narrow`` intersected into its own."""
+    extra = set(narrow) - _NARROW_KEYS
+    if extra:
+        raise ValueError(
+            f"[[narrow]] {narrow.get('tool')!r}: only patterns may be narrowed, not {sorted(extra)}"
+        )
+    out = dict(rule)
+    effective = Rule.from_dict(rule)  # the defaults the gate really applies (a file rule's differ)
+    if "positional_pattern" in narrow:
+        if not effective.max_positional:
+            raise ValueError(f"[[narrow]] {rule.get('tool')!r}: the rule takes no positional argument")
+        out["positional_pattern"] = _intersect(effective.positional_pattern, narrow["positional_pattern"])
+    flags = [dict(vf) for vf in rule.get("value_flags", ())]
+    for want in narrow.get("value_flags", ()):
+        hit = [vf for vf in flags if set(vf["names"]) & set(want.get("names", ()))]
+        if len(hit) > 1:
+            raise ValueError(f"[[narrow]] {rule.get('tool')!r}: {want.get('names')!r} names more than one value flag")
+        if not hit:
+            raise ValueError(f"[[narrow]] {rule.get('tool')!r}: no value flag {want.get('names')!r}")
+        if not isinstance(want, dict):
+            raise ValueError(f"[[narrow]] {rule.get('tool')!r}: value_flags are tables")  # noqa: TRY004
+        extra = set(want) - {"names", "pattern"}
+        if extra or "pattern" not in want or hit[0].get("free") or hit[0].get("path_under_roots"):
+            raise ValueError(
+                f"[[narrow]] {rule.get('tool')!r}: a value flag is narrowed by `names` and "
+                "`pattern` only, and not a free or path flag"
+            )
+        hit[0]["pattern"] = _intersect(hit[0].get("pattern", DFLT_POSITIONAL_PATTERN), want["pattern"])
+    out["value_flags"] = flags
+    return out
+
+
+def _apply_narrows(rules: list[dict], narrows) -> list[dict]:
+    """``rules`` with each ``[[narrow]]`` applied to the rule whose ``tool`` it names."""
+    rules = list(rules)
+    if narrows and not (isinstance(narrows, list) and all(isinstance(n, dict) for n in narrows)):
+        raise ValueError("`narrow` must be written as [[narrow]] tables")
+    for narrow in narrows or ():
+        name = narrow.get("tool")
+        at = [i for i, r in enumerate(rules) if r.get("tool") == name] if name else []
+        if len(at) != 1:
+            raise ValueError(
+                f"[[narrow]] tool = {name!r}: "
+                + ("names no rule of the profile it extends" if not at else "names more than one rule")
+            )
+        rules[at[0]] = _narrow_rule(rules[at[0]], narrow)
+    return rules
+
+
 def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
-    """``d`` over ``base``: its rules replace a base rule with the same ``match``."""
+    """``d`` over ``base``: its rules replace a base rule with the same ``match``; its ``[[narrow]]`` tables then narrow rules by ``tool``."""
     own = {tuple(r["match"]) for r in d.get("rule", ())}
     rules = [
         r
         for r in base.get("rule", ())
         if tuple(r["match"]) not in own and r.get("tool") not in drop
     ]
+    narrows = d.get("narrow")
     return {
-        **base,
-        **d,
-        "rule": rules + list(d.get("rule", ())),
+        **{k: v for k, v in {**base, **d}.items() if k != "narrow"},
+        "rule": _apply_narrows(rules + list(d.get("rule", ())), narrows),
         # per class, merged: a profile that extends another can add a gate, never drop one
         "classes": {
             k: {**base.get("classes", {}).get(k, {}), **v}
@@ -283,6 +359,8 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
     base_names = d.pop("extends", None)
     if not base_names:
         d.pop("drop", None)
+        if d.pop("narrow", None):
+            raise ValueError(f"profile {path.stem!r}: [[narrow]] needs `extends`: there is nothing to narrow")
         return d
     if isinstance(base_names, str):
         base_names = [base_names]
