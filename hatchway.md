@@ -1,4 +1,4 @@
-> built 2026-12-06 18:13 UTC from 5b6bdaa (main) · hatchway 0.0.57. Details: build_info.json
+> built 2026-12-06 18:19 UTC from a5fe384 (main) · hatchway 0.0.58. Details: build_info.json
 
 # index.html.md
 
@@ -76,6 +76,14 @@ The *runner* is the seam: `local_runner` runs the gate on this machine; `ssh_run
 **A gateway may sit in front, never in place of the gate.** An MCP gateway (Cloudflare MCP server portals, agentgateway, Kong AI Gateway, MetaMCP) can put identity and per-user tool sets in front of `hatchway mcp --http`, with no change here. It decides which whole tools a caller may use; the gate decides the argv (fixed arguments, a pattern on each name, no shell, a flag file for a gated class) and still has to run behind it.
 
 **The `claude-ai` profile** is no longer bundled: it ships in the product package `bosun-fleet`, which registers its profile directory through the `hatchway.profiles` entry point, so `--profile claude-ai` resolves by name once that package is installed. It is shaped for a conversation, typed or spoken, and extends the bundled `chantey` and `beaconry` fragments. A machine adds what only it has in a private profile that starts with `extends = "claude-ai"`; any package can contribute profiles the same way.
+
+**Bundled fragments** (extended by a product profile, never served alone) and the classes they add:
+
+| Fragment   | Class                                                | What it offers                                                                                                                                                                                                                                                                                                               |
+|------------|------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `beaconry` | `read`, `alerts_write`                               | the monitoring notice history; acknowledge and silence (reversible, audited)                                                                                                                                                                                                                                                 |
+| `chantey`  | `listen`                                             | steer the media player                                                                                                                                                                                                                                                                                                       |
+| `taskdone` | `task_report` (gated: flag file `allow-task-report`) | `task_done`: report a manual task’s outcome (`done`, `blocked`, `needs-owner`; a capped note with the last two) through `ol done --by browser`. It reports and closes nothing itself: the task’s own check decides, on the machine that runs checks. A machine narrows the task id to its own repositories with `[[narrow]]` |
 
 **The bundled `listening` profile** is a connector for steering a media player and nothing else: the nine `audio_` tools (`audio_list`, `audio_play`, `audio_pause`, `audio_resume`, `audio_next`, `audio_previous`, `audio_seek`, `audio_set_speed`, `audio_status`), through the machine’s `chantey` command. Its rules live in the shared `chantey` fragment, which a product profile such as `claude-ai` can extend too, so they are said once. A profile may name the classes a bare connector offers (`serve = ["read", "listen"]`); `hatchway mcp --profile listening` therefore offers all nine, and `--classes` still overrides. It serves one account: the player’s data is that account’s.
 
@@ -1715,16 +1723,18 @@ tunnel being up and something accepting on its loopback port are one fact.
 
 # About this build
 
-This documentation was built on **2026-12-06 18:13 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/5b6bdaacb18c26c4a3edf9094bb170e8e4e788da"><code>5b6bdaa</code></a> on branch <code>main</code>, for **hatchway 0.0.57** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 18:19 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/a5fe38472366d8e32f3ed42fa1e9e1e699dba6e7"><code>a5fe384</code></a> on branch <code>main</code>, for **hatchway 0.0.58** (from <code>pyproject.toml</code>).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.58) is behind the latest release on PyPI (0.0.59): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/5b6bdaacb18c26c4a3edf9094bb170e8e4e788da"><code>5b6bdaacb18c26c4a3edf9094bb170e8e4e788da</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/a5fe38472366d8e32f3ed42fa1e9e1e699dba6e7"><code>a5fe38472366d8e32f3ed42fa1e9e1e699dba6e7</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1735,9 +1745,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47683732528">47683732528</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47684325458">47684325458</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>5b6bdaacb18c26c4a3edf9094bb170e8e4e788da</code> (in the history of the built commit) |
+| Event commit | <code>a5fe38472366d8e32f3ed42fa1e9e1e699dba6e7</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1762,13 +1772,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.57/">0.0.57</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.59/">0.0.59</a>, newer than the documented version (0.0.58).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 5b6bdaacb18c26c4a3edf9094bb170e8e4e788da
+git checkout a5fe38472366d8e32f3ed42fa1e9e1e699dba6e7
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

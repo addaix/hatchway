@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-06T18:13:40Z",
+  "built_at": "2026-12-06T18:19:43Z",
   "package": {
     "name": "hatchway",
-    "version": "0.0.57",
+    "version": "0.0.58",
     "display_name": "hatchway",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "5b6bdaacb18c26c4a3edf9094bb170e8e4e788da",
-    "short_commit": "5b6bdaa",
+    "commit": "a5fe38472366d8e32f3ed42fa1e9e1e699dba6e7",
+    "short_commit": "a5fe384",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/addaix/hatchway",
-    "commit_url": "https://github.com/addaix/hatchway/commit/5b6bdaacb18c26c4a3edf9094bb170e8e4e788da",
+    "commit_url": "https://github.com/addaix/hatchway/commit/a5fe38472366d8e32f3ed42fa1e9e1e699dba6e7",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/hatchway",
-    "sha": "5b6bdaacb18c26c4a3edf9094bb170e8e4e788da",
+    "sha": "a5fe38472366d8e32f3ed42fa1e9e1e699dba6e7",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "47683732528",
-    "run_url": "https://github.com/addaix/hatchway/actions/runs/47683732528",
+    "run_id": "47684325458",
+    "run_url": "https://github.com/addaix/hatchway/actions/runs/47684325458",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -60,14 +60,16 @@
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.57",
-    "relation": "same",
+    "latest": "0.0.59",
+    "relation": "behind",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/hatchway && cd hatchway\ngit checkout 5b6bdaacb18c26c4a3edf9094bb170e8e4e788da\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/hatchway && cd hatchway\ngit checkout a5fe38472366d8e32f3ed42fa1e9e1e699dba6e7\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
-    "aligned": true,
-    "notes": []
+    "aligned": false,
+    "notes": [
+      "The documented version (0.0.58) is behind the latest release on PyPI (0.0.59): `pip install hatchway` gives newer code than these docs describe."
+    ]
   }
 }
