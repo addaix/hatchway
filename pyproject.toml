@@ -34,7 +34,7 @@ Repository = "https://github.com/addaix/hatchway"
 Issues = "https://github.com/addaix/hatchway/issues"
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0", "ruff>=0.1.0"]
+dev = ["pytest>=7.0", "ruff>=0.1.0", "hypothesis>=6.0"]
 # The MCP transport (hatchway.mcp). Optional: the gate itself never imports it.
 mcp = ["fastmcp>=2.10"]
 # `hatchway connector`: OAuth proxy, encrypted token store

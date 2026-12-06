@@ -6,6 +6,7 @@ Every function here is idempotent, backs a file up before changing it (into
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
@@ -21,6 +22,8 @@ from hatchway.config import Settings, load_profile, load_settings
 # Tailscale's address ranges (CGNAT IPv4 and its ULA IPv6): with `from=` set to these,
 # the key is refused from anywhere but the tailnet, even if sshd is reachable otherwise.
 TAILNET_FROM = "100.64.0.0/10,fd7a:115c:a1e0::/48"
+#: What ``--from`` may say instead of an address list: the whole tailnet range, on purpose.
+TAILNET_WORD = "tailnet"
 _KEY_RE = re.compile(
     r"(ssh-ed25519|sk-ssh-ed25519@openssh\.com|ecdsa-sha2-nistp(256|384|521)"
     r"|sk-ecdsa-sha2-nistp256@openssh\.com|ssh-rsa) [A-Za-z0-9+/]+={0,3}( [\w.@+-]{0,80})?"
@@ -29,6 +32,53 @@ _AGENT_RE = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 _FROM_RE = re.compile(r"[0-9a-fA-F.:/,*?!]{1,512}")
 SKILLS_DIR = Path(__file__).parent / "data" / "skills"
 AGENTS_DIR = Path(__file__).parent / "data" / "agents"
+
+
+def resolve_from(spec: str | None) -> str | None:
+    """The ``from=`` value a ``--from`` argument means: ``tailnet`` is the whole Tailscale range, anything else is used as given.
+
+    >>> resolve_from("tailnet") == TAILNET_FROM
+    True
+    >>> resolve_from("100.101.102.103")
+    '100.101.102.103'
+    """
+    return TAILNET_FROM if spec == TAILNET_WORD else spec
+
+
+def from_warning(from_: str | None) -> str:
+    """Why a ``from=`` value is wider than one machine, or ``""`` when it is not.
+
+    Each entry is read as an address or network: a prefix shorter than a single host, or a
+    ``*``/``?`` wildcard, admits more than one machine. A ``!`` entry only narrows.
+
+    >>> from_warning("100.101.102.103")
+    ''
+    >>> "whole" in from_warning(TAILNET_FROM)
+    True
+    >>> bool(from_warning("100.64.0.0/11")), bool(from_warning("100.*")), bool(from_warning("::/0"))
+    (True, True, True)
+    """
+    if not from_:
+        return "no from= restriction: the key is accepted from any address"
+    for raw in from_.split(","):
+        entry = raw.strip()
+        if entry.startswith("!"):
+            continue
+        if entry.lower() in {p.lower() for p in TAILNET_FROM.split(",")}:
+            return (
+                "from= is the whole tailnet range, so every node of the tailnet (shared-in "
+                "devices included) may present the key; narrow it to the agent's own address "
+                "(`--from <ip>`)"
+            )
+        if "*" in entry or "?" in entry:
+            return f"from= has a wildcard ({entry!r}): it admits more than one machine"
+        try:
+            net = ipaddress.ip_network(entry, strict=False)
+        except ValueError:
+            continue
+        if net.num_addresses > 1:
+            return f"from= {entry!r} admits {net.num_addresses} addresses, more than one machine"
+    return ""
 
 
 def hatchway_bin() -> str:
@@ -107,27 +157,32 @@ def authorize(
 ) -> dict:
     """Add (or confirm) the gate's line for ``public_key``, keeping every other line.
 
-    Returns ``{"action": "added" | "ok" | "replaced" | "conflict", ...}``. A line for the
-    same key with different options is a ``conflict`` unless ``replace``.
+    Returns ``{"action": "added" | "ok" | "replaced" | "conflict", ...}``, plus
+    ``"warnings"`` when ``from_`` admits more than one machine (see :func:`from_warning`).
+    A line for the same key with different options is a ``conflict`` unless ``replace``.
+    The command line asks for ``--from`` (an address, or ``tailnet``) or ``--anywhere``
+    rather than defaulting; this function keeps the tailnet range as its default.
     """
     settings = settings or load_settings()
     path = Path(authorized_keys).expanduser()
     line = key_line(public_key, agent=agent, profile=profile, from_=from_)
+    warned = {"warnings": [w]} if (w := from_warning(from_)) else {}
     blob = _blob(line)
     lines = path.read_text().splitlines() if path.exists() else []
     same = [i for i, ln in enumerate(lines) if _blob(ln) == blob]
     if same and all(lines[i].strip() == line for i in same):
-        return {"action": "ok", "path": str(path), "line": line}
+        return {"action": "ok", "path": str(path), "line": line, **warned}
     if same and not replace:
         return {
             "action": "conflict",
             "path": str(path),
             "line": line,
             "existing": [lines[i] for i in same],
+            **warned,
         }
     action = "replaced" if same else "added"
     kept = [ln for i, ln in enumerate(lines) if i not in same]
-    result = {"action": action, "path": str(path), "line": line}
+    result = {"action": action, "path": str(path), "line": line, **warned}
     if dry_run:
         return {**result, "dry_run": True}
     result["backup"] = str(backup(path, settings=settings) or "")
@@ -144,6 +199,27 @@ def _write_private(path: Path, text: str) -> None:
     with os.fdopen(fd, "w") as f:
         f.write(text)
     os.replace(tmp, target)
+
+
+def check_keys(authorized_keys: str | Path = "~/.ssh/authorized_keys") -> list[dict]:
+    """The gate's lines in ``authorized_keys`` whose ``from=`` admits more than one machine.
+
+    Each finding is ``{"line": <1-based number>, "agent": ..., "warning": ...}``; nothing is
+    changed. Lines that are not the gate's are ignored.
+    """
+    path = Path(authorized_keys).expanduser()
+    found = []
+    for number, text in enumerate(path.read_text().splitlines() if path.exists() else [], 1):
+        if text.lstrip().startswith("#"):
+            continue
+        agent = re.search(r'command="[^"]*hatchway gate --agent ([a-z][a-z0-9_-]{0,31})', text)
+        if not agent:
+            continue
+        pattern = re.search(r'(?:^|,)from="([^"]*)"', text, re.IGNORECASE)
+        warning = from_warning(pattern.group(1) if pattern else None)
+        if warning:
+            found.append({"line": number, "agent": agent.group(1), "warning": warning})
+    return found
 
 
 def revoke(
@@ -500,6 +576,7 @@ def setup(
     agent: str,
     every: int | None = 300,
     skills: bool = True,
+    from_: str | None = TAILNET_FROM,
     settings: Settings | None = None,
 ) -> dict:
     """Everything a machine needs, in order, stopping before the key if the gate fails:
@@ -516,7 +593,7 @@ def setup(
     if not report["self_test"]["ok"]:
         report["stopped"] = "the gate self-test failed: no key was installed"
         return report
-    report["authorize"] = authorize(public_key, agent=agent, settings=settings)
+    report["authorize"] = authorize(public_key, agent=agent, from_=from_, settings=settings)
     if every:
         index = snapshot(settings=settings)
         report["snapshot"] = {k: v.get("status") for k, v in index["files"].items()}
