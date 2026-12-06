@@ -220,11 +220,29 @@ def main(argv: list[str] | None = None) -> int:
         "and refused, and restore the profile when any answer is wrong (a dry run unless --apply)",
     )
     ap_.add_argument("patch", help="a TOML file of [[rule]] / [classes.NAME] tables")
-    ap_.add_argument("--expect-allowed", action="append", default=[], metavar="FILE", help="requests, one per line, that must be allowed")
-    ap_.add_argument("--expect-refused", action="append", default=[], metavar="FILE", help="requests, one per line, that must be refused")
+    ap_.add_argument(
+        "--expect-allowed",
+        action="append",
+        default=[],
+        metavar="FILE",
+        help="requests, one per line, that must be allowed",
+    )
+    ap_.add_argument(
+        "--expect-refused",
+        action="append",
+        default=[],
+        metavar="FILE",
+        help="requests, one per line, that must be refused",
+    )
     ap_.add_argument("--flag", help="create the flag file allow-NAME a gated class needs")
-    ap_.add_argument("--profile", help="the private profile to change (default: the configured one)")
-    ap_.add_argument("--apply", action="store_true", help="really change the profile (the default is a dry run)")
+    ap_.add_argument(
+        "--profile", help="the private profile to change (default: the configured one)"
+    )
+    ap_.add_argument(
+        "--apply",
+        action="store_true",
+        help="really change the profile (the default is a dry run)",
+    )
     cp = sub.add_parser(
         "check-profile",
         help="warn when a profile redefines a bundled rule (it will miss later fixes) or drops a rule's class",

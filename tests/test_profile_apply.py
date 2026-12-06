@@ -66,7 +66,9 @@ def _write(tmp_path, name, text):
 def test_a_rule_replaces_the_one_with_the_same_match_and_everything_else_is_kept():
     new, report = merge_text(BASE, WIDEN)
     assert report == {"replaced": ["tool one"], "added": []}
-    assert new.count("[[rule]]") == 3  # two kept (one's help text holds a fake header) + the replacement
+    assert (
+        new.count("[[rule]]") == 3
+    )  # two kept (one's help text holds a fake header) + the replacement
     assert "alpha|beta|gamma" in new and 'positional_pattern = "alpha|beta"\n' not in new
     assert "a help text with a line that looks like a table:\n[[rule]]\n" in new
     assert tomllib.loads(new)["rule"][-1]["positional_pattern"] == "alpha|beta|gamma"
@@ -80,7 +82,13 @@ def test_new_rules_and_class_tables_are_added():
 
 @pytest.mark.parametrize(
     "patch",
-    ["drop = ['x']\n[[rule]]\nmatch = ['a']\n", "[snapshot]\nx = 1\n", "# nothing\n", "[[rule]]\nargv = ['a']\n", "[[rule]\n"],
+    [
+        "drop = ['x']\n[[rule]]\nmatch = ['a']\n",
+        "[snapshot]\nx = 1\n",
+        "# nothing\n",
+        "[[rule]]\nargv = ['a']\n",
+        "[[rule]\n",
+    ],
 )
 def test_a_patch_holds_only_rule_and_class_tables(patch):
     with pytest.raises(PatchError):
@@ -104,7 +112,9 @@ def test_a_dry_run_proves_the_change_and_changes_nothing(tmp_path, settings):
 def test_apply_writes_the_profile_and_keeps_a_backup(tmp_path, settings):
     patch = _write(tmp_path, "p.toml", WIDEN)
     before = (settings.config_dir / "profiles" / "mine.toml").read_text()
-    report = apply_patch(patch, expect_allowed=["tool one gamma"], apply=True, settings=settings)
+    report = apply_patch(
+        patch, expect_allowed=["tool one gamma"], apply=True, settings=settings
+    )
     assert report["ok"] and report["mode"] == "applied"
     assert "gamma" in (settings.config_dir / "profiles" / "mine.toml").read_text()
     assert Path(report["backup"]).read_text() == before
@@ -132,21 +142,29 @@ def test_a_gated_class_is_allowed_only_with_its_flag(tmp_path, settings):
     patch = _write(tmp_path, "p.toml", NEW_GATED)
     without = apply_patch(patch, expect_allowed=["tool three"], settings=settings)
     assert not without["ok"] and "switched off" in without["wrong_allowed"][0]
-    with_flag = apply_patch(patch, expect_allowed=["tool three"], flag="allow-write", settings=settings)
+    with_flag = apply_patch(
+        patch, expect_allowed=["tool three"], flag="allow-write", settings=settings
+    )
     assert with_flag["ok"] and with_flag["flag"] == "allow-write"
     assert not (settings.config_dir / "allow-write").exists()  # a dry run creates nothing
-    done = apply_patch(patch, expect_allowed=["tool three"], flag="write", apply=True, settings=settings)
+    done = apply_patch(
+        patch, expect_allowed=["tool three"], flag="write", apply=True, settings=settings
+    )
     assert done["ok"] and (settings.config_dir / "allow-write").exists()
 
 
 def test_an_existing_flag_survives_a_restore(tmp_path, settings):
     (settings.config_dir / "allow-write").write_text("")
     patch = _write(tmp_path, "p.toml", NEW_GATED)
-    report = apply_patch(patch, expect_refused=["tool three"], flag="write", apply=True, settings=settings)
+    report = apply_patch(
+        patch, expect_refused=["tool three"], flag="write", apply=True, settings=settings
+    )
     assert report["mode"] == "restored" and (settings.config_dir / "allow-write").exists()
 
 
-def test_a_profile_that_is_not_private_yet_is_created_as_an_extension_and_removed_on_a_mismatch(tmp_path):
+def test_a_profile_that_is_not_private_yet_is_created_as_an_extension_and_removed_on_a_mismatch(
+    tmp_path,
+):
     cfg = tmp_path / "cfg"
     s = Settings(profile="claude-fleet", config_dir=cfg, data_dir=tmp_path / "data")
     patch = _write(
@@ -155,10 +173,22 @@ def test_a_profile_that_is_not_private_yet_is_created_as_an_extension_and_remove
         '[[rule]]\nmatch = ["crowsnest", "roster"]\nargv = ["crowsnest", "roster"]\n',
     )
     target = cfg / "profiles" / "claude-fleet.toml"
-    ok = apply_patch(patch, expect_allowed=["crowsnest roster"], expect_refused=["crowsnest roster --json"], apply=True, settings=s)
+    ok = apply_patch(
+        patch,
+        expect_allowed=["crowsnest roster"],
+        expect_refused=["crowsnest roster --json"],
+        apply=True,
+        settings=s,
+    )
     assert ok["ok"] and target.read_text().startswith('extends = "claude-fleet"')
     target.unlink()
-    bad = apply_patch(patch, expect_allowed=["crowsnest triage"], expect_refused=["crowsnest triage"], apply=True, settings=s)
+    bad = apply_patch(
+        patch,
+        expect_allowed=["crowsnest triage"],
+        expect_refused=["crowsnest triage"],
+        apply=True,
+        settings=s,
+    )
     assert bad["mode"] == "restored" and not target.exists()
 
 
@@ -167,7 +197,9 @@ def test_requests_are_read_one_per_line(tmp_path):
     assert read_requests(f) == ["tool one alpha", "tool two"]
 
 
-def test_the_command_line_dry_runs_by_default_and_exits_1_on_a_mismatch(tmp_path, settings, monkeypatch, capsys):
+def test_the_command_line_dry_runs_by_default_and_exits_1_on_a_mismatch(
+    tmp_path, settings, monkeypatch, capsys
+):
     monkeypatch.setenv("HATCHWAY_CONFIG_DIR", str(settings.config_dir))
     monkeypatch.setenv("HATCHWAY_DATA_DIR", str(settings.data_dir))
     (settings.config_dir / "config.toml").write_text('profile = "mine"\n')
@@ -179,13 +211,18 @@ def test_the_command_line_dry_runs_by_default_and_exits_1_on_a_mismatch(tmp_path
     assert main(["profile", "apply", str(patch), "--expect-refused", str(bad)]) == 1
     assert main(["profile", "apply", str(tmp_path / "missing.toml")]) == 2
     assert "gamma" not in (settings.config_dir / "profiles" / "mine.toml").read_text()
-    assert main(["profile", "apply", str(patch), "--expect-allowed", str(good), "--apply"]) == 0
+    assert (
+        main(["profile", "apply", str(patch), "--expect-allowed", str(good), "--apply"]) == 0
+    )
     assert "gamma" in (settings.config_dir / "profiles" / "mine.toml").read_text()
     assert os.access(settings.config_dir / "profiles" / "mine.toml", os.R_OK)
 
 
 def test_a_sub_table_stays_with_its_rule():
-    base = BASE + '\n[[rule]]\nmatch = ["tool", "four"]\nargv = ["tool", "four"]\n\n[[rule.value_flags]]\nnames = ["--x"]\npattern = "a"\n'
+    base = (
+        BASE
+        + '\n[[rule]]\nmatch = ["tool", "four"]\nargv = ["tool", "four"]\n\n[[rule.value_flags]]\nnames = ["--x"]\npattern = "a"\n'
+    )
     patch = '[[rule]]\nmatch = ["tool", "one"]\nargv = ["tool", "one"]\n'
     new, _ = merge_text(base, patch)
     four = next(r for r in tomllib.loads(new)["rule"] if r["match"] == ["tool", "four"])
@@ -194,7 +231,11 @@ def test_a_sub_table_stays_with_its_rule():
 
 def test_a_quote_trick_that_fools_the_scanner_is_refused_not_applied(tmp_path, settings):
     target = settings.config_dir / "profiles" / "mine.toml"
-    target.write_text(BASE.replace('argv = ["tool", "one"]', "argv = ['tool', 'one']\nhelp = 'has \"\"\"'", 1))
+    target.write_text(
+        BASE.replace(
+            'argv = ["tool", "one"]', "argv = ['tool', 'one']\nhelp = 'has \"\"\"'", 1
+        )
+    )
     before = target.read_text()
     patch = _write(tmp_path, "p.toml", WIDEN)
     with pytest.raises(PatchError):
@@ -220,5 +261,7 @@ def test_a_profile_that_cannot_load_is_never_written(tmp_path, settings):
     before = target.read_text()
     broken = _write(tmp_path, "p.toml", '[[rule]]\nmatch = ["tool", "bad"]\nkind = "exec"\n')
     with pytest.raises(ValueError):
-        apply_patch(broken, expect_allowed=["tool bad"], flag="x", apply=True, settings=settings)
+        apply_patch(
+            broken, expect_allowed=["tool bad"], flag="x", apply=True, settings=settings
+        )
     assert target.read_text() == before and not (settings.config_dir / "allow-x").exists()

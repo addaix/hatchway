@@ -90,7 +90,9 @@ def merge_text(current: str, patch: str) -> tuple[str, dict]:
     if pre.strip() and not all(
         line.strip().startswith("#") or not line.strip() for line in pre.splitlines()
     ):
-        raise PatchError("a patch holds only [[rule]] and [classes.NAME] tables, nothing before the first")
+        raise PatchError(
+            "a patch holds only [[rule]] and [classes.NAME] tables, nothing before the first"
+        )
     try:
         tomllib.loads(patch)
     except tomllib.TOMLDecodeError as error:
@@ -102,7 +104,9 @@ def merge_text(current: str, patch: str) -> tuple[str, dict]:
         elif name.startswith("[classes."):
             keys.append(("class", (name,)))
         else:
-            raise PatchError(f"a patch holds only [[rule]] and [classes.NAME] tables, not {name!r}")
+            raise PatchError(
+                f"a patch holds only [[rule]] and [classes.NAME] tables, not {name!r}"
+            )
     if not keys:
         raise PatchError("the patch holds no [[rule]] or [classes.NAME] table")
     wanted = set(keys)
@@ -164,7 +168,12 @@ def read_requests(path: str | Path) -> list[str]:
 
 
 def _verdicts(
-    requests: Sequence[str], want_allowed: bool, *, profile: str, settings: Settings, flags: frozenset
+    requests: Sequence[str],
+    want_allowed: bool,
+    *,
+    profile: str,
+    settings: Settings,
+    flags: frozenset,
 ) -> list[str]:
     """The requests whose decision is not the wanted one."""
     loaded = load_profile(profile, settings=settings)
@@ -178,7 +187,9 @@ def _verdicts(
             roots=settings.all_roots(),
         )
         if decision.allowed != want_allowed:
-            wrong.append(f"{request}  ({'refused: ' + decision.reason if not decision.allowed else 'allowed'})")
+            wrong.append(
+                f"{request}  ({'refused: ' + decision.reason if not decision.allowed else 'allowed'})"
+            )
     return wrong
 
 
@@ -217,7 +228,9 @@ def apply_patch(
         raise PatchError(f"the merged profile is not valid TOML: {error}") from None
     _check_against_the_real_merge(base, patch_text, new_text)
     if not (expect_allowed or expect_refused):
-        raise PatchError("give at least one --expect-allowed or --expect-refused request: a change nobody checks is not applied")
+        raise PatchError(
+            "give at least one --expect-allowed or --expect-refused request: a change nobody checks is not applied"
+        )
     flag = None if flag is None else (flag if flag.startswith("allow-") else f"allow-{flag}")
     flag_file = settings.config_dir / flag if flag else None
     flag_exists = bool(flag_file and flag_file.exists())
@@ -253,8 +266,13 @@ def apply_patch(
 
     # prove it in a scratch copy first: the live gate never serves a profile that failed
     dry = apply_patch(
-        patch, expect_allowed=expect_allowed, expect_refused=expect_refused, flag=flag,
-        profile=profile, apply=False, settings=settings,
+        patch,
+        expect_allowed=expect_allowed,
+        expect_refused=expect_refused,
+        flag=flag,
+        profile=profile,
+        apply=False,
+        settings=settings,
     )
     if not dry["ok"]:
         return {**dry, "mode": "restored"}  # nothing was written: "restored" = left as it was
