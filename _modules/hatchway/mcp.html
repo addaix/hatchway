@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=b345ff55"></script>
+    <script src="../../_static/documentation_options.js?v=78cc6f98"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.43" />
+  <meta name="docsearch:version" content="0.0.44" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -754,7 +754,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">Settings</span><span class="p">,</span> <span class="n">load_profile</span><span class="p">,</span> <span class="n">load_settings</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">DFLT_BUSY_WAIT</span><span class="p">,</span> <span class="n">DFLT_TIMEOUT</span><span class="p">,</span> <span class="n">Settings</span><span class="p">,</span> <span class="n">load_profile</span><span class="p">,</span> <span class="n">load_settings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">Rule</span>
 
 <span class="c1">#: how many characters of a command's output one tool call returns; the rest is paged</span>
@@ -764,6 +764,9 @@ window.runMermaid = runMermaid;</script>
 <span class="n">DFLT_CLASSES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"read"</span><span class="p">,)</span>
 <span class="c1">#: the gate's exit statuses a runner may see</span>
 <span class="n">REFUSED</span><span class="p">,</span> <span class="n">BUSY</span> <span class="o">=</span> <span class="mi">126</span><span class="p">,</span> <span class="mi">75</span>
+<span class="c1">#: How long a client waits for the gate: a queued call's wait (``busy_wait``), the command's own</span>
+<span class="c1">#: timeout, and a margin. The gate queues a concurrent call, so one retry is plenty.</span>
+<span class="n">GATE_TIMEOUT_S</span> <span class="o">=</span> <span class="n">DFLT_BUSY_WAIT</span> <span class="o">+</span> <span class="n">DFLT_TIMEOUT</span> <span class="o">+</span> <span class="mi">30</span>
 
 
 <div class="viewcode-block" id="Result">
@@ -806,8 +809,8 @@ window.runMermaid = runMermaid;</script>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">agent</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"mcp"</span><span class="p">,</span>
     <span class="n">profile</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">timeout</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">150</span><span class="p">,</span>
-    <span class="n">busy_retries</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">6</span><span class="p">,</span>
+    <span class="n">timeout</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">GATE_TIMEOUT_S</span><span class="p">,</span>
+    <span class="n">busy_retries</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Runner</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Run each request through ``hatchway gate`` on this machine, as this user.</span>
 
@@ -833,8 +836,8 @@ window.runMermaid = runMermaid;</script>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">identity</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">ssh</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"ssh"</span><span class="p">,</span> <span class="s2">"-T"</span><span class="p">,</span> <span class="s2">"-o"</span><span class="p">,</span> <span class="s2">"BatchMode=yes"</span><span class="p">,</span> <span class="s2">"-o"</span><span class="p">,</span> <span class="s2">"ConnectTimeout=8"</span><span class="p">),</span>
-    <span class="n">timeout</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">150</span><span class="p">,</span>
-    <span class="n">busy_retries</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">6</span><span class="p">,</span>
+    <span class="n">timeout</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">GATE_TIMEOUT_S</span><span class="p">,</span>
+    <span class="n">busy_retries</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Runner</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Send each request over SSH to ``destination``, whose key's forced command is the gate.</span>
 

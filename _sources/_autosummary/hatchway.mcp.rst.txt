@@ -12,6 +12,7 @@ hatchway.mcp
       DFLT_CLASSES
       REFUSED
       BUSY
+      GATE_TIMEOUT_S
       DFLT_FAN_OUT_DEADLINE
       DFLT_FAN_OUT_TTL
       LATE

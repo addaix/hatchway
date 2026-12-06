@@ -8,6 +8,9 @@ hatchway.config
 
    .. autosummary::
    
+      DFLT_BUSY_WAIT
+      MAX_BUSY_WAIT
+      DFLT_BUSY_QUEUE
       PROFILES_ENTRY_POINT_GROUP
    
    .. rubric:: Functions

@@ -29,8 +29,11 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 
 ### Module Attributes
 
-| [`PROFILES_ENTRY_POINT_GROUP`](#hatchway.config.PROFILES_ENTRY_POINT_GROUP)   | Entry-point group through which an installed package contributes a folder of profiles. Each entry point names a package (`module`) whose folder holds `*.toml` profiles::.   |
-|-------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`DFLT_BUSY_WAIT`](#hatchway.config.DFLT_BUSY_WAIT)             | Seconds a concurrent call queues on the per-agent lock before it is answered `busy`.                                                                                       |
+|-----------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`MAX_BUSY_WAIT`](#hatchway.config.MAX_BUSY_WAIT)              | a call waiting holds an sshd session open.                                                                                                                                 |
+| [`DFLT_BUSY_QUEUE`](#hatchway.config.DFLT_BUSY_QUEUE)            | How many calls per agent may wait at once; one more is answered `busy` straight away.                                                                                      |
+| [`PROFILES_ENTRY_POINT_GROUP`](#hatchway.config.PROFILES_ENTRY_POINT_GROUP) | Entry-point group through which an installed package contributes a folder of profiles. Each entry point names a package (`module`) whose folder holds `*.toml` profiles::. |
 
 ### Functions
 
@@ -46,8 +49,23 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 
 ### Classes
 
-| [`Settings`](#hatchway.config.Settings)([profile, path, timeout, roots, ...])   | The resolved configuration the gate and the snapshot run with.   |
-|---------------------------------------------------------------------------------------------------|------------------------------------------------------------------|
+| [`Settings`](#hatchway.config.Settings)([profile, path, timeout, ...])   | The resolved configuration the gate and the snapshot run with.   |
+|--------------------------------------------------------------------------------------------|------------------------------------------------------------------|
+
+### hatchway.config.DFLT_BUSY_QUEUE *= 4*
+
+How many calls per agent may wait at once; one more is answered `busy` straight away.
+
+### hatchway.config.DFLT_BUSY_WAIT *= 30*
+
+Seconds a concurrent call queues on the per-agent lock before it is answered `busy`.
+
+### hatchway.config.MAX_BUSY_WAIT *= 300*
+
+a call waiting holds an sshd session open.
+
+* **Type:**
+  The most seconds a `busy_wait` may name
 
 ### hatchway.config.PROFILES_ENTRY_POINT_GROUP *= 'hatchway.profiles'*
 
@@ -59,7 +77,7 @@ Each entry point names a package (`module`) whose folder holds `*.toml` profiles
 bosun = "bosun_fleet.data.profiles"
 ```
 
-### *class* hatchway.config.Settings(profile='claude-fleet', path=list(), timeout=120, roots=dict(), dispatch_roots=list(), snapshot_to='', config_dir=config_dir(), data_dir=data_dir())
+### *class* hatchway.config.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), snapshot_to='', config_dir=config_dir(), data_dir=data_dir())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 

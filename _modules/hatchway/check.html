@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=b345ff55"></script>
+    <script src="../../_static/documentation_options.js?v=78cc6f98"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.43" />
+  <meta name="docsearch:version" content="0.0.44" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -824,7 +824,9 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    A profile that is itself contributed or bundled has nothing to shadow and gives ``[]``.</span>
 <span class="sd">    """</span>
-    <span class="n">path</span> <span class="o">=</span> <span class="n">profile_path</span><span class="p">(</span><span class="n">name_or_path</span> <span class="ow">or</span> <span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">profile</span> <span class="k">if</span> <span class="n">settings</span> <span class="k">else</span> <span class="n">DFLT_PROFILE</span><span class="p">),</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
+    <span class="n">path</span> <span class="o">=</span> <span class="n">profile_path</span><span class="p">(</span>
+        <span class="n">name_or_path</span> <span class="ow">or</span> <span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">profile</span> <span class="k">if</span> <span class="n">settings</span> <span class="k">else</span> <span class="n">DFLT_PROFILE</span><span class="p">),</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span>
+    <span class="p">)</span>
     <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">parent</span> <span class="ow">in</span> <span class="n">_reference_dirs</span><span class="p">():</span>
         <span class="k">return</span> <span class="p">[]</span>
     <span class="n">raw</span> <span class="o">=</span> <span class="n">tomllib</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">())</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="p">())</span>
@@ -836,11 +838,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">own</span><span class="p">,</span> <span class="n">ref</span> <span class="o">=</span> <span class="n">Rule</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">own_d</span><span class="p">),</span> <span class="n">Rule</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">ref_d</span><span class="p">)</span>
             <span class="n">diff</span> <span class="o">=</span> <span class="n">_differences</span><span class="p">(</span><span class="n">own</span><span class="p">,</span> <span class="n">ref</span><span class="p">)</span>
             <span class="n">hard</span> <span class="o">=</span> <span class="p">[</span><span class="n">d</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">diff</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">d</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">"(narrowing)"</span><span class="p">)]</span>
-            <span class="n">how</span> <span class="o">=</span> <span class="p">(</span>
-                <span class="s2">"an identical copy of"</span>
-                <span class="k">if</span> <span class="ow">not</span> <span class="n">diff</span>
-                <span class="k">else</span> <span class="sa">f</span><span class="s2">"differs from (</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">diff</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span>
-            <span class="p">)</span>
+            <span class="n">how</span> <span class="o">=</span> <span class="s2">"an identical copy of"</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">diff</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"differs from (</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">diff</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span>
             <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
                 <span class="n">Finding</span><span class="p">(</span>
                     <span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span>

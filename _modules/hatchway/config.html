@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=b345ff55"></script>
+    <script src="../../_static/documentation_options.js?v=78cc6f98"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.43" />
+  <meta name="docsearch:version" content="0.0.44" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -753,6 +753,13 @@ window.runMermaid = runMermaid;</script>
 
 <span class="n">DFLT_PROFILE</span> <span class="o">=</span> <span class="s2">"claude-fleet"</span>
 <span class="n">DFLT_TIMEOUT</span> <span class="o">=</span> <span class="mi">120</span>
+<span class="c1">#: Seconds a concurrent call queues on the per-agent lock before it is answered ``busy``.</span>
+<span class="n">DFLT_BUSY_WAIT</span> <span class="o">=</span> <span class="mi">30</span>
+<span class="c1">#: The most seconds a ``busy_wait`` may name: a call waiting holds an sshd session open.</span>
+<span class="n">MAX_BUSY_WAIT</span> <span class="o">=</span> <span class="mi">300</span>
+<span class="c1">#: How many calls per agent may wait at once; one more is answered ``busy`` straight away.</span>
+<span class="n">DFLT_BUSY_QUEUE</span> <span class="o">=</span> <span class="mi">4</span>
+<span class="n">MAX_BUSY_QUEUE</span> <span class="o">=</span> <span class="mi">64</span>
 <span class="n">BUNDLED_PROFILES</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span> <span class="o">/</span> <span class="s2">"data"</span> <span class="o">/</span> <span class="s2">"profiles"</span>
 <span class="c1">#: Entry-point group through which an installed package contributes a folder of profiles.</span>
 <span class="c1">#: Each entry point names a package (``module``) whose folder holds ``*.toml`` profiles::</span>
@@ -770,6 +777,21 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"HATCHWAY_DATA_DIR"</span><span class="p">,</span> <span class="s2">"~/.local/share/hatchway"</span><span class="p">))</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_bounded</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">ceiling</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``value`` as a finite number from 0 to ``ceiling``, else a ``ValueError`` naming the key.</span>
+
+<span class="sd">    &gt;&gt;&gt; _bounded("busy_wait", 5, 300)</span>
+<span class="sd">    5.0</span>
+<span class="sd">    &gt;&gt;&gt; _bounded("busy_wait", float("inf"), 300)</span>
+<span class="sd">    Traceback (most recent call last):</span>
+<span class="sd">    ...</span>
+<span class="sd">    ValueError: busy_wait must be a number from 0 to 300, not inf</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">float</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">value</span> <span class="o">&lt;=</span> <span class="n">ceiling</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2"> must be a number from 0 to </span><span class="si">{</span><span class="n">ceiling</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">, not </span><span class="si">{</span><span class="n">value</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="Settings">
 <a class="viewcode-back" href="../../_autosummary/hatchway.config.html#hatchway.Settings">[docs]</a>
 <span class="nd">@dataclass</span>
@@ -779,6 +801,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">profile</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">DFLT_PROFILE</span>
     <span class="n">path</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
     <span class="n">timeout</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_TIMEOUT</span>
+    <span class="n">busy_wait</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">DFLT_BUSY_WAIT</span>
+    <span class="n">busy_queue</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_BUSY_QUEUE</span>
     <span class="n">roots</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
     <span class="n">dispatch_roots</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
     <span class="n">snapshot_to</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
@@ -791,6 +815,8 @@ window.runMermaid = runMermaid;</script>
             <span class="n">profile</span><span class="o">=</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"profile"</span><span class="p">,</span> <span class="n">DFLT_PROFILE</span><span class="p">),</span>
             <span class="n">path</span><span class="o">=</span><span class="nb">list</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">,</span> <span class="p">[])),</span>
             <span class="n">timeout</span><span class="o">=</span><span class="nb">int</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"timeout"</span><span class="p">,</span> <span class="n">DFLT_TIMEOUT</span><span class="p">)),</span>
+            <span class="n">busy_wait</span><span class="o">=</span><span class="n">_bounded</span><span class="p">(</span><span class="s2">"busy_wait"</span><span class="p">,</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"busy_wait"</span><span class="p">,</span> <span class="n">DFLT_BUSY_WAIT</span><span class="p">),</span> <span class="n">MAX_BUSY_WAIT</span><span class="p">),</span>
+            <span class="n">busy_queue</span><span class="o">=</span><span class="nb">int</span><span class="p">(</span><span class="n">_bounded</span><span class="p">(</span><span class="s2">"busy_queue"</span><span class="p">,</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"busy_queue"</span><span class="p">,</span> <span class="n">DFLT_BUSY_QUEUE</span><span class="p">),</span> <span class="n">MAX_BUSY_QUEUE</span><span class="p">)),</span>
             <span class="n">roots</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"roots"</span><span class="p">,</span> <span class="p">{})),</span>
             <span class="n">dispatch_roots</span><span class="o">=</span><span class="nb">list</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"dispatch"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"roots"</span><span class="p">,</span> <span class="p">[])),</span>
             <span class="n">snapshot_to</span><span class="o">=</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"snapshot"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"to"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
@@ -1022,7 +1048,11 @@ window.runMermaid = runMermaid;</script>
 
         <span class="k">try</span><span class="p">:</span>
             <span class="n">found</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">line</span><span class="p">()</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">check_profile</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">))</span>
-        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">KeyError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># a check that cannot run never blocks a load</span>
+        <span class="k">except</span> <span class="p">(</span>
+            <span class="ne">OSError</span><span class="p">,</span>
+            <span class="ne">ValueError</span><span class="p">,</span>
+            <span class="ne">KeyError</span><span class="p">,</span>
+        <span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># a check that cannot run never blocks a load</span>
             <span class="n">found</span> <span class="o">=</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="si">}</span><span class="s2">: the profile check could not run (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">)"</span><span class="p">,)</span>
         <span class="n">profile</span> <span class="o">=</span> <span class="n">replace</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">warnings</span><span class="o">=</span><span class="n">found</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">profile</span></div>

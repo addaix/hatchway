@@ -37,7 +37,7 @@ False
 |----------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
 | [`Profile`](#hatchway.Profile)(rules[, classes, name, snapshot, ...])    | A named set of rules plus the gating of their classes.                    |
 | [`Rule`](#hatchway.Rule)(match[, argv, kind, klass, flags, ...])      | One allowed command shape.                                                |
-| [`Settings`](#hatchway.Settings)([profile, path, timeout, roots, ...])    | The resolved configuration the gate and the snapshot run with.            |
+| [`Settings`](#hatchway.Settings)([profile, path, timeout, ...])           | The resolved configuration the gate and the snapshot run with.            |
 
 ### *class* hatchway.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None)
 
@@ -88,7 +88,7 @@ command’s output stripped (a published link turned into a line to paste elsewh
 `tail` is fixed words placed after the request’s arguments (`-`, for a command
 that reads its text from standard input only in that position).
 
-### *class* hatchway.Settings(profile='claude-fleet', path=list(), timeout=120, roots=dict(), dispatch_roots=list(), snapshot_to='', config_dir=config_dir(), data_dir=data_dir())
+### *class* hatchway.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), snapshot_to='', config_dir=config_dir(), data_dir=data_dir())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 

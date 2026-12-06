@@ -1,4 +1,4 @@
-> built 2026-12-06 04:20 UTC from 98630a4 (main) · hatchway 0.0.43. Details: build_info.json
+> built 2026-12-06 07:12 UTC from 29a7a1f (main) · hatchway 0.0.44. Details: build_info.json
 
 # index.html.md
 
@@ -83,6 +83,8 @@ The *runner* is the seam: `local_runner` runs the gate on this machine; `ssh_run
 profile = "claude-fleet"
 path = ["~/.local/bin"]           # where the commands live (sshd's PATH is minimal)
 timeout = 120
+busy_wait = 30                    # seconds a concurrent call queues before it is answered busy (0 to 300)
+busy_queue = 4                    # calls per agent that may wait at once
 [roots]                           # extra directories file rules may serve, by name
 [dispatch]
 roots = ["~/projects"]            # where a gated spawn may start a session
@@ -94,7 +96,7 @@ to = ""                           # optional private copy: a local dir or host:p
 
 What the key can do is the profile, so read it before you authorise a key. Read commands still send what they read to wherever the agent runs: `crowsnest show` quotes your sessions’ transcripts, so authorise only an agent you would show them to. Keep the `from=` restriction. If the agent joins your Tailscale tailnet, give it a policy that allows **only TCP port 22** to the machines it serves and **no Tailscale SSH rule**: Tailscale SSH authenticates by tailnet identity and never reads `authorized_keys`, so it would bypass the gate entirely. `100.64.0.0/10` is also ordinary carrier-grade NAT space, so once you know the agent’s own tailnet address, narrow `--from` to it (`--from 100.x.y.z/32`). Leave dispatch off until you have watched the log for a while: a session it starts runs code as you. The bundled rule pins `--model sonnet` and `--permission-mode default` (the session asks before acting), refuses a prompt that starts with `-`, and starts sessions only under the directories you list.
 
-Also built in: the commands run with an allowlisted environment (nothing the connecting client can set reaches them beyond `LANG`), in their own process group so a timeout stops their children too, one call at a time per agent (a concurrent call is refused with exit 75), and every allowed call is logged before it runs, so a dropped connection still leaves its line.
+Also built in: the commands run with an allowlisted environment (nothing the connecting client can set reaches them beyond `LANG`), in their own process group so a timeout stops their children too, one call at a time per agent (a concurrent call queues for up to `busy_wait` seconds, 30 by default, up to 300, and is then refused with exit 75; at most `busy_queue` calls per agent wait at once, 4 by default, and one more is refused at once; the wait is logged as `waited`, and an allowed call’s `seconds` includes it), and every allowed call is logged before it runs, so a dropped connection still leaves its line.
 
 ## Friction from a conversation
 
@@ -270,8 +272,11 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 
 ### Module Attributes
 
-| [`PROFILES_ENTRY_POINT_GROUP`](_autosummary/hatchway.config.html.md#hatchway.config.PROFILES_ENTRY_POINT_GROUP)   | Entry-point group through which an installed package contributes a folder of profiles. Each entry point names a package (`module`) whose folder holds `*.toml` profiles::.   |
-|-------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`DFLT_BUSY_WAIT`](_autosummary/hatchway.config.html.md#hatchway.config.DFLT_BUSY_WAIT)             | Seconds a concurrent call queues on the per-agent lock before it is answered `busy`.                                                                                       |
+|-----------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`MAX_BUSY_WAIT`](_autosummary/hatchway.config.html.md#hatchway.config.MAX_BUSY_WAIT)              | a call waiting holds an sshd session open.                                                                                                                                 |
+| [`DFLT_BUSY_QUEUE`](_autosummary/hatchway.config.html.md#hatchway.config.DFLT_BUSY_QUEUE)            | How many calls per agent may wait at once; one more is answered `busy` straight away.                                                                                      |
+| [`PROFILES_ENTRY_POINT_GROUP`](_autosummary/hatchway.config.html.md#hatchway.config.PROFILES_ENTRY_POINT_GROUP) | Entry-point group through which an installed package contributes a folder of profiles. Each entry point names a package (`module`) whose folder holds `*.toml` profiles::. |
 
 ### Functions
 
@@ -287,8 +292,23 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 
 ### Classes
 
-| [`Settings`](_autosummary/hatchway.config.html.md#hatchway.config.Settings)([profile, path, timeout, roots, ...])   | The resolved configuration the gate and the snapshot run with.   |
-|---------------------------------------------------------------------------------------------------|------------------------------------------------------------------|
+| [`Settings`](_autosummary/hatchway.config.html.md#hatchway.config.Settings)([profile, path, timeout, ...])   | The resolved configuration the gate and the snapshot run with.   |
+|--------------------------------------------------------------------------------------------|------------------------------------------------------------------|
+
+### hatchway.config.DFLT_BUSY_QUEUE *= 4*
+
+How many calls per agent may wait at once; one more is answered `busy` straight away.
+
+### hatchway.config.DFLT_BUSY_WAIT *= 30*
+
+Seconds a concurrent call queues on the per-agent lock before it is answered `busy`.
+
+### hatchway.config.MAX_BUSY_WAIT *= 300*
+
+a call waiting holds an sshd session open.
+
+* **Type:**
+  The most seconds a `busy_wait` may name
 
 ### hatchway.config.PROFILES_ENTRY_POINT_GROUP *= 'hatchway.profiles'*
 
@@ -300,7 +320,7 @@ Each entry point names a package (`module`) whose folder holds `*.toml` profiles
 bosun = "bosun_fleet.data.profiles"
 ```
 
-### *class* hatchway.config.Settings(profile='claude-fleet', path=list(), timeout=120, roots=dict(), dispatch_roots=list(), snapshot_to='', config_dir=config_dir(), data_dir=data_dir())
+### *class* hatchway.config.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), snapshot_to='', config_dir=config_dir(), data_dir=data_dir())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -589,7 +609,7 @@ False
 |----------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
 | [`Profile`](_autosummary/hatchway.html.md#hatchway.Profile)(rules[, classes, name, snapshot, ...])    | A named set of rules plus the gating of their classes.                    |
 | [`Rule`](_autosummary/hatchway.html.md#hatchway.Rule)(match[, argv, kind, klass, flags, ...])      | One allowed command shape.                                                |
-| [`Settings`](_autosummary/hatchway.html.md#hatchway.Settings)([profile, path, timeout, roots, ...])    | The resolved configuration the gate and the snapshot run with.            |
+| [`Settings`](_autosummary/hatchway.html.md#hatchway.Settings)([profile, path, timeout, ...])           | The resolved configuration the gate and the snapshot run with.            |
 
 ### *class* hatchway.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None)
 
@@ -640,7 +660,7 @@ command’s output stripped (a published link turned into a line to paste elsewh
 `tail` is fixed words placed after the request’s arguments (`-`, for a command
 that reads its text from standard input only in that position).
 
-### *class* hatchway.Settings(profile='claude-fleet', path=list(), timeout=120, roots=dict(), dispatch_roots=list(), snapshot_to='', config_dir=config_dir(), data_dir=data_dir())
+### *class* hatchway.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), snapshot_to='', config_dir=config_dir(), data_dir=data_dir())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -956,6 +976,7 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`DFLT_CLASSES`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_CLASSES)          | reading only                                                                                                                      |
 | [`REFUSED`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.REFUSED)               | the gate's exit statuses a runner may see                                                                                         |
 | [`BUSY`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.BUSY)                  | the gate's exit statuses a runner may see                                                                                         |
+| [`GATE_TIMEOUT_S`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.GATE_TIMEOUT_S)        | a queued call's wait (`busy_wait`), the command's own timeout, and a margin.                                                      |
 | [`DFLT_FAN_OUT_DEADLINE`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_FAN_OUT_DEADLINE) | how long one machine of a [`fan_out()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.fan_out) may take before it is named as not answering |
 | [`DFLT_FAN_OUT_TTL`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_FAN_OUT_TTL)      | how long a merged answer is reused for the same request, so its pages hold still                                                  |
 | [`LATE`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.LATE)                  | the exit status of a part that missed its deadline (the far side may still be running)                                            |
@@ -1004,6 +1025,14 @@ how long a merged answer is reused for the same request, so its pages hold still
 ### hatchway.mcp.DFLT_MAX_CHARS *= 6000*
 
 how many characters of a command’s output one tool call returns; the rest is paged
+
+### hatchway.mcp.GATE_TIMEOUT_S *= 180*
+
+a queued call’s wait (`busy_wait`), the command’s own
+timeout, and a margin. The gate queues a concurrent call, so one retry is plenty.
+
+* **Type:**
+  How long a client waits for the gate
 
 ### hatchway.mcp.LATE *= 124*
 
@@ -1062,7 +1091,7 @@ Only use `fan_out` for reads: a request that changes something must go to one ru
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.Result)]
 
-### hatchway.mcp.local_runner(, agent='mcp', profile=None, timeout=150, busy_retries=6)
+### hatchway.mcp.local_runner(, agent='mcp', profile=None, timeout=180, busy_retries=1)
 
 Run each request through `hatchway gate` on this machine, as this user.
 
@@ -1128,7 +1157,7 @@ fan_out(...), "crowsnest intent": server})`.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.Result)]
 
-### hatchway.mcp.ssh_runner(destination, , identity=None, ssh=('ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8'), timeout=150, busy_retries=6)
+### hatchway.mcp.ssh_runner(destination, , identity=None, ssh=('ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8'), timeout=180, busy_retries=1)
 
 Send each request over SSH to `destination`, whose key’s forced command is the gate.
 
@@ -1341,16 +1370,18 @@ One line per rule, for the `help` answer an agent gets.
 
 # About this build
 
-This documentation was built on **2026-12-06 04:20 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/98630a45afb8f441df4adbdb68b58d142d10ea51"><code>98630a4</code></a> on branch <code>main</code>, for **hatchway 0.0.43** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 07:12 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/29a7a1f2bc4a89af8c089c7e0ba91b11d550e930"><code>29a7a1f</code></a> on branch <code>main</code>, for **hatchway 0.0.44** (from <code>pyproject.toml</code>).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.44) is behind the latest release on PyPI (0.0.45): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/98630a45afb8f441df4adbdb68b58d142d10ea51"><code>98630a45afb8f441df4adbdb68b58d142d10ea51</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/29a7a1f2bc4a89af8c089c7e0ba91b11d550e930"><code>29a7a1f2bc4a89af8c089c7e0ba91b11d550e930</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1361,9 +1392,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47607585744">47607585744</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47621569427">47621569427</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>98630a45afb8f441df4adbdb68b58d142d10ea51</code> (in the history of the built commit) |
+| Event commit | <code>29a7a1f2bc4a89af8c089c7e0ba91b11d550e930</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1388,13 +1419,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.43/">0.0.43</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.45/">0.0.45</a>, newer than the documented version (0.0.44).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 98630a45afb8f441df4adbdb68b58d142d10ea51
+git checkout 29a7a1f2bc4a89af8c089c7e0ba91b11d550e930
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

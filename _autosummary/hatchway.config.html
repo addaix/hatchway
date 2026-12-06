@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=b345ff55"></script>
+    <script src="../_static/documentation_options.js?v=78cc6f98"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.43" />
+  <meta name="docsearch:version" content="0.0.44" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -419,7 +419,16 @@ machine that installs it finds them with no config line), then hatchway’s bund
 <p class="rubric">Module Attributes</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.config.PROFILES_ENTRY_POINT_GROUP" title="hatchway.config.PROFILES_ENTRY_POINT_GROUP"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PROFILES_ENTRY_POINT_GROUP</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.config.DFLT_BUSY_WAIT" title="hatchway.config.DFLT_BUSY_WAIT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_BUSY_WAIT</span></code></a></p></td>
+<td><p>Seconds a concurrent call queues on the per-agent lock before it is answered <code class="docutils literal notranslate"><span class="pre">busy</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.config.MAX_BUSY_WAIT" title="hatchway.config.MAX_BUSY_WAIT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_BUSY_WAIT</span></code></a></p></td>
+<td><p>a call waiting holds an sshd session open.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.config.DFLT_BUSY_QUEUE" title="hatchway.config.DFLT_BUSY_QUEUE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_BUSY_QUEUE</span></code></a></p></td>
+<td><p>How many calls per agent may wait at once; one more is answered <code class="docutils literal notranslate"><span class="pre">busy</span></code> straight away.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.config.PROFILES_ENTRY_POINT_GROUP" title="hatchway.config.PROFILES_ENTRY_POINT_GROUP"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PROFILES_ENTRY_POINT_GROUP</span></code></a></p></td>
 <td><p>Entry-point group through which an installed package contributes a folder of profiles. Each entry point names a package (<code class="docutils literal notranslate"><span class="pre">module</span></code>) whose folder holds <code class="docutils literal notranslate"><span class="pre">*.toml</span></code> profiles::.</p></td>
 </tr>
 </tbody>
@@ -458,12 +467,35 @@ machine that installs it finds them with no config line), then hatchway’s bund
 <p class="rubric">Classes</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.config.Settings" title="hatchway.config.Settings"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Settings</span></code></a>([profile, path, timeout, roots, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.config.Settings" title="hatchway.config.Settings"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Settings</span></code></a>([profile, path, timeout, ...])</p></td>
 <td><p>The resolved configuration the gate and the snapshot run with.</p></td>
 </tr>
 </tbody>
 </table>
 </div>
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.config.DFLT_BUSY_QUEUE">
+<span class="sig-prename descclassname"><span class="pre">hatchway.config.</span></span><span class="sig-name descname"><span class="pre">DFLT_BUSY_QUEUE</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">4</span></span><a class="headerlink" href="#hatchway.config.DFLT_BUSY_QUEUE" title="Link to this definition">#</a></dt>
+<dd><p>How many calls per agent may wait at once; one more is answered <code class="docutils literal notranslate"><span class="pre">busy</span></code> straight away.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.config.DFLT_BUSY_WAIT">
+<span class="sig-prename descclassname"><span class="pre">hatchway.config.</span></span><span class="sig-name descname"><span class="pre">DFLT_BUSY_WAIT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">30</span></span><a class="headerlink" href="#hatchway.config.DFLT_BUSY_WAIT" title="Link to this definition">#</a></dt>
+<dd><p>Seconds a concurrent call queues on the per-agent lock before it is answered <code class="docutils literal notranslate"><span class="pre">busy</span></code>.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.config.MAX_BUSY_WAIT">
+<span class="sig-prename descclassname"><span class="pre">hatchway.config.</span></span><span class="sig-name descname"><span class="pre">MAX_BUSY_WAIT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">300</span></span><a class="headerlink" href="#hatchway.config.MAX_BUSY_WAIT" title="Link to this definition">#</a></dt>
+<dd><p>a call waiting holds an sshd session open.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The most seconds a <code class="docutils literal notranslate"><span class="pre">busy_wait</span></code> may name</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py data">
 <dt class="sig sig-object py" id="hatchway.config.PROFILES_ENTRY_POINT_GROUP">
 <span class="sig-prename descclassname"><span class="pre">hatchway.config.</span></span><span class="sig-name descname"><span class="pre">PROFILES_ENTRY_POINT_GROUP</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'hatchway.profiles'</span></span><a class="headerlink" href="#hatchway.config.PROFILES_ENTRY_POINT_GROUP" title="Link to this definition">#</a></dt>
@@ -477,7 +509,7 @@ Each entry point names a package (<code class="docutils literal notranslate"><sp
 
 <dl class="py class">
 <dt class="sig sig-object py" id="hatchway.config.Settings">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hatchway.config.</span></span><span class="sig-name descname"><span class="pre">Settings</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">profile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'claude-fleet'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">list()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">120</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">roots</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">dict()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dispatch_roots</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">list()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">snapshot_to</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">config_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">config_dir()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">data_dir()</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/config.html#Settings"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.config.Settings" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hatchway.config.</span></span><span class="sig-name descname"><span class="pre">Settings</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">profile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'claude-fleet'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">list()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">120</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">busy_wait</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">30</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">busy_queue</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">roots</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">dict()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dispatch_roots</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">list()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">snapshot_to</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">config_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">config_dir()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">data_dir()</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/config.html#Settings"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.config.Settings" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>The resolved configuration the gate and the snapshot run with.</p>
 <dl class="field-list simple">
@@ -622,6 +654,9 @@ profile of the same name extends: <code class="docutils literal notranslate"><sp
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.DFLT_BUSY_QUEUE"><code class="docutils literal notranslate"><span class="pre">DFLT_BUSY_QUEUE</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.DFLT_BUSY_WAIT"><code class="docutils literal notranslate"><span class="pre">DFLT_BUSY_WAIT</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.MAX_BUSY_WAIT"><code class="docutils literal notranslate"><span class="pre">MAX_BUSY_WAIT</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.PROFILES_ENTRY_POINT_GROUP"><code class="docutils literal notranslate"><span class="pre">PROFILES_ENTRY_POINT_GROUP</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.Settings"><code class="docutils literal notranslate"><span class="pre">Settings</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.Settings.all_roots"><code class="docutils literal notranslate"><span class="pre">Settings.all_roots()</span></code></a></li>

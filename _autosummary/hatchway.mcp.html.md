@@ -36,6 +36,7 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`DFLT_CLASSES`](#hatchway.mcp.DFLT_CLASSES)          | reading only                                                                                                                      |
 | [`REFUSED`](#hatchway.mcp.REFUSED)               | the gate's exit statuses a runner may see                                                                                         |
 | [`BUSY`](#hatchway.mcp.BUSY)                  | the gate's exit statuses a runner may see                                                                                         |
+| [`GATE_TIMEOUT_S`](#hatchway.mcp.GATE_TIMEOUT_S)        | a queued call's wait (`busy_wait`), the command's own timeout, and a margin.                                                      |
 | [`DFLT_FAN_OUT_DEADLINE`](#hatchway.mcp.DFLT_FAN_OUT_DEADLINE) | how long one machine of a [`fan_out()`](#hatchway.mcp.fan_out) may take before it is named as not answering |
 | [`DFLT_FAN_OUT_TTL`](#hatchway.mcp.DFLT_FAN_OUT_TTL)      | how long a merged answer is reused for the same request, so its pages hold still                                                  |
 | [`LATE`](#hatchway.mcp.LATE)                  | the exit status of a part that missed its deadline (the far side may still be running)                                            |
@@ -84,6 +85,14 @@ how long a merged answer is reused for the same request, so its pages hold still
 ### hatchway.mcp.DFLT_MAX_CHARS *= 6000*
 
 how many characters of a command’s output one tool call returns; the rest is paged
+
+### hatchway.mcp.GATE_TIMEOUT_S *= 180*
+
+a queued call’s wait (`busy_wait`), the command’s own
+timeout, and a margin. The gate queues a concurrent call, so one retry is plenty.
+
+* **Type:**
+  How long a client waits for the gate
 
 ### hatchway.mcp.LATE *= 124*
 
@@ -142,7 +151,7 @@ Only use `fan_out` for reads: a request that changes something must go to one ru
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](#hatchway.mcp.Result)]
 
-### hatchway.mcp.local_runner(, agent='mcp', profile=None, timeout=150, busy_retries=6)
+### hatchway.mcp.local_runner(, agent='mcp', profile=None, timeout=180, busy_retries=1)
 
 Run each request through `hatchway gate` on this machine, as this user.
 
@@ -208,7 +217,7 @@ fan_out(...), "crowsnest intent": server})`.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](#hatchway.mcp.Result)]
 
-### hatchway.mcp.ssh_runner(destination, , identity=None, ssh=('ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8'), timeout=150, busy_retries=6)
+### hatchway.mcp.ssh_runner(destination, , identity=None, ssh=('ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8'), timeout=180, busy_retries=1)
 
 Send each request over SSH to `destination`, whose key’s forced command is the gate.
 

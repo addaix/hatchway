@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="_static/documentation_options.js?v=b345ff55"></script>
+    <script src="_static/documentation_options.js?v=78cc6f98"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.43" />
+  <meta name="docsearch:version" content="0.0.44" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -424,6 +424,8 @@ hatchway<span class="w"> </span>mcp<span class="w"> </span>--profile<span class=
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="n">profile</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"claude-fleet"</span>
 <span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"~/.local/bin"</span><span class="p">]</span><span class="w">           </span><span class="c1"># where the commands live (sshd's PATH is minimal)</span>
 <span class="n">timeout</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">120</span>
+<span class="n">busy_wait</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">30</span><span class="w">                    </span><span class="c1"># seconds a concurrent call queues before it is answered busy (0 to 300)</span>
+<span class="n">busy_queue</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">4</span><span class="w">                    </span><span class="c1"># calls per agent that may wait at once</span>
 <span class="k">[roots]</span><span class="w">                           </span><span class="c1"># extra directories file rules may serve, by name</span>
 <span class="k">[dispatch]</span>
 <span class="n">roots</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"~/projects"</span><span class="p">]</span><span class="w">            </span><span class="c1"># where a gated spawn may start a session</span>
@@ -435,7 +437,7 @@ hatchway<span class="w"> </span>mcp<span class="w"> </span>--profile<span class=
 <section id="the-security-model-in-one-paragraph">
 <h2>The security model, in one paragraph<a class="headerlink" href="#the-security-model-in-one-paragraph" title="Link to this heading">#</a></h2>
 <p>What the key can do is the profile, so read it before you authorise a key. Read commands still send what they read to wherever the agent runs: <code class="docutils literal notranslate"><span class="pre">crowsnest</span> <span class="pre">show</span></code> quotes your sessions’ transcripts, so authorise only an agent you would show them to. Keep the <code class="docutils literal notranslate"><span class="pre">from=</span></code> restriction. If the agent joins your Tailscale tailnet, give it a policy that allows <strong>only TCP port 22</strong> to the machines it serves and <strong>no Tailscale SSH rule</strong>: Tailscale SSH authenticates by tailnet identity and never reads <code class="docutils literal notranslate"><span class="pre">authorized_keys</span></code>, so it would bypass the gate entirely. <code class="docutils literal notranslate"><span class="pre">100.64.0.0/10</span></code> is also ordinary carrier-grade NAT space, so once you know the agent’s own tailnet address, narrow <code class="docutils literal notranslate"><span class="pre">--from</span></code> to it (<code class="docutils literal notranslate"><span class="pre">--from</span> <span class="pre">100.x.y.z/32</span></code>). Leave dispatch off until you have watched the log for a while: a session it starts runs code as you. The bundled rule pins <code class="docutils literal notranslate"><span class="pre">--model</span> <span class="pre">sonnet</span></code> and <code class="docutils literal notranslate"><span class="pre">--permission-mode</span> <span class="pre">default</span></code> (the session asks before acting), refuses a prompt that starts with <code class="docutils literal notranslate"><span class="pre">-</span></code>, and starts sessions only under the directories you list.</p>
-<p>Also built in: the commands run with an allowlisted environment (nothing the connecting client can set reaches them beyond <code class="docutils literal notranslate"><span class="pre">LANG</span></code>), in their own process group so a timeout stops their children too, one call at a time per agent (a concurrent call is refused with exit 75), and every allowed call is logged before it runs, so a dropped connection still leaves its line.</p>
+<p>Also built in: the commands run with an allowlisted environment (nothing the connecting client can set reaches them beyond <code class="docutils literal notranslate"><span class="pre">LANG</span></code>), in their own process group so a timeout stops their children too, one call at a time per agent (a concurrent call queues for up to <code class="docutils literal notranslate"><span class="pre">busy_wait</span></code> seconds, 30 by default, up to 300, and is then refused with exit 75; at most <code class="docutils literal notranslate"><span class="pre">busy_queue</span></code> calls per agent wait at once, 4 by default, and one more is refused at once; the wait is logged as <code class="docutils literal notranslate"><span class="pre">waited</span></code>, and an allowed call’s <code class="docutils literal notranslate"><span class="pre">seconds</span></code> includes it), and every allowed call is logged before it runs, so a dropped connection still leaves its line.</p>
 </section>
 <section id="friction-from-a-conversation">
 <h2>Friction from a conversation<a class="headerlink" href="#friction-from-a-conversation" title="Link to this heading">#</a></h2>
@@ -465,7 +467,7 @@ hatchway<span class="w"> </span>connector<span class="w"> </span>...<span class=
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 04:20 UTC from <a href="https://github.com/addaix/hatchway/commit/98630a45afb8f441df4adbdb68b58d142d10ea51">98630a4</a> (main) · hatchway 0.0.43 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 07:12 UTC from <a href="https://github.com/addaix/hatchway/commit/29a7a1f2bc4a89af8c089c7e0ba91b11d550e930">29a7a1f</a> (main) · hatchway 0.0.44 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               

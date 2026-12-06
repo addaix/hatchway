@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=b345ff55"></script>
+    <script src="../_static/documentation_options.js?v=78cc6f98"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.43" />
+  <meta name="docsearch:version" content="0.0.44" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -434,13 +434,16 @@ holding any of their credentials. Building the server needs <code class="docutil
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.BUSY" title="hatchway.mcp.BUSY"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BUSY</span></code></a></p></td>
 <td><p>the gate's exit statuses a runner may see</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.DFLT_FAN_OUT_DEADLINE" title="hatchway.mcp.DFLT_FAN_OUT_DEADLINE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_FAN_OUT_DEADLINE</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.GATE_TIMEOUT_S" title="hatchway.mcp.GATE_TIMEOUT_S"><code class="xref py py-obj docutils literal notranslate"><span class="pre">GATE_TIMEOUT_S</span></code></a></p></td>
+<td><p>a queued call's wait (<code class="docutils literal notranslate"><span class="pre">busy_wait</span></code>), the command's own timeout, and a margin.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.DFLT_FAN_OUT_DEADLINE" title="hatchway.mcp.DFLT_FAN_OUT_DEADLINE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_FAN_OUT_DEADLINE</span></code></a></p></td>
 <td><p>how long one machine of a <a class="reference internal" href="#hatchway.mcp.fan_out" title="hatchway.mcp.fan_out"><code class="xref py py-func docutils literal notranslate"><span class="pre">fan_out()</span></code></a> may take before it is named as not answering</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.DFLT_FAN_OUT_TTL" title="hatchway.mcp.DFLT_FAN_OUT_TTL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_FAN_OUT_TTL</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.DFLT_FAN_OUT_TTL" title="hatchway.mcp.DFLT_FAN_OUT_TTL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_FAN_OUT_TTL</span></code></a></p></td>
 <td><p>how long a merged answer is reused for the same request, so its pages hold still</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.LATE" title="hatchway.mcp.LATE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LATE</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.LATE" title="hatchway.mcp.LATE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LATE</span></code></a></p></td>
 <td><p>the exit status of a part that missed its deadline (the far side may still be running)</p></td>
 </tr>
 </tbody>
@@ -536,6 +539,18 @@ holding any of their credentials. Building the server needs <code class="docutil
 </dd></dl>
 
 <dl class="py data">
+<dt class="sig sig-object py" id="hatchway.mcp.GATE_TIMEOUT_S">
+<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">GATE_TIMEOUT_S</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">180</span></span><a class="headerlink" href="#hatchway.mcp.GATE_TIMEOUT_S" title="Link to this definition">#</a></dt>
+<dd><p>a queued call’s wait (<code class="docutils literal notranslate"><span class="pre">busy_wait</span></code>), the command’s own
+timeout, and a margin. The gate queues a concurrent call, so one retry is plenty.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>How long a client waits for the gate</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py data">
 <dt class="sig sig-object py" id="hatchway.mcp.LATE">
 <span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">LATE</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">124</span></span><a class="headerlink" href="#hatchway.mcp.LATE" title="Link to this definition">#</a></dt>
 <dd><p>the exit status of a part that missed its deadline (the far side may still be running)</p>
@@ -604,7 +619,7 @@ Only use <code class="docutils literal notranslate"><span class="pre">fan_out</s
 
 <dl class="py function">
 <dt class="sig sig-object py" id="hatchway.mcp.local_runner">
-<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">local_runner</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">agent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'mcp'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">profile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">150</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">busy_retries</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/mcp.html#local_runner"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.mcp.local_runner" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">local_runner</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">agent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'mcp'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">profile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">180</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">busy_retries</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/mcp.html#local_runner"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.mcp.local_runner" title="Link to this definition">#</a></dt>
 <dd><p>Run each request through <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">gate</span></code> on this machine, as this user.</p>
 <p>A subprocess rather than a function call, so the gate’s lock, log and timeout behave
 exactly as they do behind sshd.</p>
@@ -681,7 +696,7 @@ every machine and about one store from one: <code class="docutils literal notran
 
 <dl class="py function">
 <dt class="sig sig-object py" id="hatchway.mcp.ssh_runner">
-<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">ssh_runner</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">destination</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">identity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ssh</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">('ssh',</span> <span class="pre">'-T',</span> <span class="pre">'-o',</span> <span class="pre">'BatchMode=yes',</span> <span class="pre">'-o',</span> <span class="pre">'ConnectTimeout=8')</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">150</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">busy_retries</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/mcp.html#ssh_runner"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.mcp.ssh_runner" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">ssh_runner</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">destination</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">identity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ssh</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">('ssh',</span> <span class="pre">'-T',</span> <span class="pre">'-o',</span> <span class="pre">'BatchMode=yes',</span> <span class="pre">'-o',</span> <span class="pre">'ConnectTimeout=8')</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">180</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">busy_retries</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/mcp.html#ssh_runner"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.mcp.ssh_runner" title="Link to this definition">#</a></dt>
 <dd><p>Send each request over SSH to <code class="docutils literal notranslate"><span class="pre">destination</span></code>, whose key’s forced command is the gate.</p>
 <p>The request travels as the remote command, which sshd hands to the forced command as
 <code class="docutils literal notranslate"><span class="pre">$SSH_ORIGINAL_COMMAND</span></code>; it is never run by a remote shell.</p>
@@ -820,6 +835,7 @@ remote command that happened to exit 255.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.DFLT_FAN_OUT_DEADLINE"><code class="docutils literal notranslate"><span class="pre">DFLT_FAN_OUT_DEADLINE</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.DFLT_FAN_OUT_TTL"><code class="docutils literal notranslate"><span class="pre">DFLT_FAN_OUT_TTL</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.DFLT_MAX_CHARS"><code class="docutils literal notranslate"><span class="pre">DFLT_MAX_CHARS</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.GATE_TIMEOUT_S"><code class="docutils literal notranslate"><span class="pre">GATE_TIMEOUT_S</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.LATE"><code class="docutils literal notranslate"><span class="pre">LATE</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.REFUSED"><code class="docutils literal notranslate"><span class="pre">REFUSED</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.Result"><code class="docutils literal notranslate"><span class="pre">Result</span></code></a></li>
