@@ -144,7 +144,10 @@ def _check_against_the_real_merge(current: str, patch: str, merged_text: str) ->
     """
     base, patch_d, got = (tomllib.loads(t) for t in (current, patch, merged_text))
     patch_d = {k: v for k, v in patch_d.items() if k in ("rule", "classes")}
-    want = _merge_profiles(base, patch_d)
+    try:
+        want = _merge_profiles(base, patch_d)
+    except ValueError as e:  # e.g. the patch renames a gate: what `extends` refuses
+        raise PatchError(str(e)) from e
     if _canonical(want) != _canonical(got):
         raise PatchError(
             "the merged text does not equal what `extends` would produce (a class table "
