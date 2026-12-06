@@ -147,3 +147,17 @@ def test_the_command_prints_the_findings_and_strict_makes_them_an_exit_status(wo
     assert main(["check-profile", "mine", "--strict"]) == 1
     assert main(["check-profile", "claude-ai", "--strict"]) == 0
     assert "no findings" in capsys.readouterr().out
+
+
+def test_each_narrow_table_is_an_informational_finding(tmp_path, monkeypatch):
+    (tmp_path / "base.toml").write_text(BUNDLED)
+    own = tmp_path / "mine.toml"
+    own.write_text(
+        f'extends = "{tmp_path / "base.toml"}"\n'
+        '[[narrow]]\ntool = "read_issue"\npositional_pattern = "1[0-9]"\n'
+        '[[narrow]]\ntool = "close_issue"\n[[narrow.value_flags]]\nnames = ["--x"]\npattern = "a"\n'
+    )
+    found = [f for f in check_profile(str(own)) if f.kind == "narrows"]
+    assert [f.rule for f in found] == ["read_issue", "close_issue"]
+    assert "positional_pattern" in found[0].message and all(f.informational for f in found)
+    assert main(["check-profile", str(own), "--strict"]) == 0  # informational: never fails --strict

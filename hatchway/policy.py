@@ -37,6 +37,27 @@ MAX_REQUEST_CHARS = 8192
 _SHELL_META = set(";&|`$<>\\\n\r\x00")
 
 
+def fullmatches(pattern: str, value: str, also: Sequence[str] = ()) -> bool:
+    """Whether ``value`` fullmatches ``pattern`` and every pattern of ``also`` (the narrowings).
+
+    >>> fullmatches("[a-z]+", "abc", ("[a-c]+",)), fullmatches("[a-z]+", "xyz", ("[a-c]+",))
+    (True, False)
+    """
+    return re.fullmatch(pattern, value) is not None and all(
+        re.fullmatch(a, value) for a in also
+    )
+
+
+def _also(d: Mapping, key: str) -> tuple[str, ...]:
+    """The narrowing patterns of a rule or value flag (``key``), each checked to compile."""
+    also = d.get(key, ())
+    if isinstance(also, str) or not all(isinstance(a, str) for a in also):
+        raise ValueError(f"{key} must be a list of patterns, got {also!r}")
+    for a in also:
+        re.compile(a)  # a bad pattern fails when the profile loads, not on a request
+    return tuple(also)
+
+
 @dataclass(frozen=True)
 class ValueFlag:
     """A flag that takes one value, checked against ``pattern`` (or free text, or a
@@ -52,6 +73,8 @@ class ValueFlag:
     path_under_roots: bool = False
     required: bool = False
     reject: tuple[tuple[str, str], ...] = ()
+    #: narrowings of ``pattern`` (``[[narrow]]``): a value must fullmatch every one as well
+    also: tuple[str, ...] = ()
 
     @classmethod
     def from_dict(cls, d: Mapping) -> ValueFlag:
@@ -64,6 +87,7 @@ class ValueFlag:
             path_under_roots=bool(d.get("path_under_roots", False)),
             required=bool(d.get("required", False)),
             reject=tuple(_reject_pair(names, r) for r in d.get("reject", ())),
+            also=_also(d, "also"),
         )
 
     def rejection(self, value: str) -> str:
@@ -133,6 +157,8 @@ class Rule:
     max_positional: int = 0
     min_positional: int = 0
     positional_pattern: str = DFLT_POSITIONAL_PATTERN
+    #: narrowings of ``positional_pattern`` (``[[narrow]]``): an argument must fullmatch every one too
+    positional_also: tuple[str, ...] = ()
     root: str = ""
     help: str = ""
     tool: str = ""
@@ -174,6 +200,7 @@ class Rule:
                 "positional_pattern",
                 DFLT_FILE_PATTERN if kind == "file" else DFLT_POSITIONAL_PATTERN,
             ),
+            positional_also=_also(d, "positional_also"),
             root=d.get("root", ""),
             help=d.get("help", ""),
             tool=d.get("tool", ""),
@@ -249,7 +276,7 @@ def _under(path: Path, roots: Sequence[Path]) -> bool:
 _LITERALS = re.compile(r"\(\?:([A-Za-z0-9_.\-|]+)\)|([A-Za-z0-9_.\-|]+)")
 
 
-def _did_you_mean(tok: str, pattern: str) -> str:
+def _did_you_mean(tok: str, pattern: str, also: Sequence[str] = ()) -> str:
     """When ``pattern`` is a plain list of names (``(?:a|b|c)``), the one ``tok`` most
     likely meant, matched without case and hyphens, else the names themselves; else ``""``.
 
@@ -262,11 +289,15 @@ def _did_you_mean(tok: str, pattern: str) -> str:
     '; allowed: thorwhalen, i2mint'
     >>> _did_you_mean("x", "[a-z]{1,3}/[0-9]+")
     ''
+    >>> _did_you_mean("acme", "(?:thorwhalen|i2mint)", ("i2.*",))  # a narrowing hides what it removed
+    '; allowed: i2mint'
     """
     m = _LITERALS.fullmatch(pattern)
     if not m:
         return ""
-    names = [n for n in (m.group(1) or m.group(2)).split("|") if n]
+    names = [
+        n for n in (m.group(1) or m.group(2)).split("|") if n and fullmatches(pattern, n, also)
+    ]
     if not names or len(names) > 20:
         return ""
 
@@ -358,12 +389,12 @@ def decide(
             continue
         if any(c in _SHELL_META for c in tok):
             return _refuse(request, f"argument {tok[:40]!r} carries shell characters", rule)
-        if not re.fullmatch(rule.positional_pattern, tok):
+        if not fullmatches(rule.positional_pattern, tok, rule.positional_also):
             expected = f" (expected {rule.arg}, one this profile allows)" if rule.arg else ""
             return _refuse(
                 request,
                 f"argument {tok[:40]!r} is not an allowed name{expected}"
-                + _did_you_mean(tok, rule.positional_pattern),
+                + _did_you_mean(tok, rule.positional_pattern, rule.positional_also),
                 rule,
             )
         positional.append(tok)
@@ -401,7 +432,7 @@ def _check_value(value: str, vf: ValueFlag, dispatch_roots: Sequence) -> str:
         resolved = Path(value).expanduser().resolve()
         roots = [Path(r).expanduser().resolve() for r in dispatch_roots]
         return "" if _under(resolved, roots) else "directory is outside the dispatch roots"
-    return "" if re.fullmatch(vf.pattern, value) else "value is not allowed"
+    return "" if fullmatches(vf.pattern, value, vf.also) else "value is not allowed"
 
 
 def _decide_file(

@@ -104,15 +104,44 @@ def test_a_file_rule_keeps_its_own_stricter_default_when_narrowed(tmp_path):
         f'extends = "{tmp_path / "base.toml"}"\n[[narrow]]\ntool = "f"\npositional_pattern = ".*"\n'
     )
     mine = load_profile(str(tmp_path / "mine.toml"))
-    import re
+    from hatchway.policy import fullmatches
 
+    rule = mine.rules[0]
     for token in ("a@b", "a:b", "a+b"):
-        assert not re.fullmatch(mine.rules[0].positional_pattern, token), token
-    assert re.fullmatch(mine.rules[0].positional_pattern, "ok.txt")
+        assert not fullmatches(rule.positional_pattern, token, rule.positional_also), token
+    assert fullmatches(rule.positional_pattern, "ok.txt", rule.positional_also)
 
 
-@pytest.mark.parametrize("new", ["(?i)abc", "(?P<x>a)(?P<x>b)", 5])
-def test_a_pattern_that_cannot_be_composed_is_refused_at_load(tmp_path, new):
+@pytest.mark.parametrize("new", ["(", "(?P<x>a)(?P<x>b)", 5])
+def test_a_pattern_that_is_not_a_regular_expression_is_refused_at_load(tmp_path, new):
     value = new if isinstance(new, int) else f"'{new}'"
     with pytest.raises(ValueError):
         _profile(tmp_path, f'[[narrow]]\ntool = "read_thing"\npositional_pattern = {value}\n')
+
+
+def test_a_narrowing_is_kept_apart_from_the_pattern_it_narrows(tmp_path):
+    """No string splicing: the rule's own pattern is unchanged and each narrowing stays readable."""
+    _profile(tmp_path, '[[narrow]]\ntool = "read_thing"\npositional_pattern = "mine/[a-z]+"\n')
+    rule = load_profile(str(tmp_path / "mine.toml")).rules[0]
+    assert rule.positional_pattern == "[a-z]+/[a-z]+"
+    assert rule.positional_also == ("mine/[a-z]+",)
+
+
+def test_a_global_flag_in_a_narrowing_only_narrows(tmp_path):
+    _profile(tmp_path, "[[narrow]]\ntool = \"read_thing\"\npositional_pattern = '(?i)mine/.*'\n")
+    p = load_profile(str(tmp_path / "mine.toml"))
+    assert _ok(p, "thing read mine/abc") and not _ok(p, "thing read other/abc")
+    assert not _ok(p, "thing read MINE/abc")  # the base pattern is still case-sensitive
+
+
+def test_the_did_you_mean_hint_survives_a_narrowing(tmp_path):
+    (tmp_path / "base.toml").write_text(
+        'name = "base"\n[[rule]]\ntool = "t"\nmatch = ["t"]\nargv = ["t"]\nmax_positional = 1\n'
+        "positional_pattern = '(?:thorwhalen|Northwind-Travel|i2mint)'\n"
+    )
+    (tmp_path / "mine.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\n[[narrow]]\ntool = "t"\npositional_pattern = "i2mint|thorwhalen"\n'
+    )
+    p = load_profile(str(tmp_path / "mine.toml"))
+    reason = decide("t northwind", p).reason
+    assert "allowed: thorwhalen, i2mint" in reason  # the name the narrowing removed is not suggested
