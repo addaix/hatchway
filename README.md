@@ -102,6 +102,12 @@ pattern = "open"
 
 Only patterns may be narrowed (a rule's positional pattern and its value flags' patterns); `argv`, flags and class are inherited. A narrowing is the intersection of the old and the new pattern, so it can only remove what the rule allowed, whatever the new pattern says. A `[[narrow]]` that names no rule, carries anything but patterns, or holds a pattern that cannot be combined with the rule's (an invalid expression, a global flag such as `(?i)`) is refused when the profile loads. Narrowing keeps a fix to the bundled rule reaching the machine; it does not stop the same profile from replacing a rule with `[[rule]]`.
 
+## A reverse tunnel for a machine nobody can reach
+
+A laptop behind NAT, or a server that is not on your tailnet, can still serve the gate to a server's MCP transport: `hatchway tunnel --to SERVER --port 2222` writes and loads a launchd agent (macOS) or a systemd user unit (Linux) that keeps `ssh -N -R 127.0.0.1:2222:127.0.0.1:22 SERVER` up (restarted after 30 s if it drops). `--status` says whether the job is installed here and whether the far end is listening on the server; `--remove` stops it and deletes its files; `--dry-run` prints the files and changes nothing.
+
+Security: the server end binds loopback only, never a public interface, and anything done through it is still only what the confined key's forced command allows. Authorise the key for the tunnel's source address, which is loopback on the server: `hatchway authorize KEY --agent NAME --from 127.0.0.1,::1`. Do not enable `GatewayPorts` on the server.
+
 ## Changing a private profile
 
 `hatchway profile apply PATCH.toml --expect-allowed allowed.txt --expect-refused refused.txt [--flag NAME]` merges a file of `[[rule]]` (and `[classes.NAME]`) tables into this machine's private profile, replacing a rule by its `match` exactly as `extends` does, then decides every request in the two files (one per line) and compares. It is a dry run, computed in a scratch copy of the config folder, unless you add `--apply`; an apply backs the profile up first and puts it back, and removes a flag it created, when any answer is wrong. `--flag NAME` creates the flag file `allow-NAME` that a gated class needs. The exit status is 0 when every expectation held, 1 when one did not, 2 when the patch cannot be merged. A reviewer reads the patch and the two request files, not a script.
