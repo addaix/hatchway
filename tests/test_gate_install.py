@@ -270,3 +270,62 @@ def test_authorize_through_symlink(tmp_path, settings, monkeypatch):
     link.symlink_to(real)
     authorize(KEY, agent="muse", authorized_keys=link, settings=settings)
     assert link.is_symlink() and "gMEBQYHCAkK" in real.read_text()
+
+
+# ---------------------------------------------------- where the key may connect from
+
+
+def test_from_is_one_address_unless_the_range_is_asked_for():
+    from hatchway.install import TAILNET_FROM, from_warning, resolve_from
+
+    assert resolve_from("100.101.102.103") == "100.101.102.103"
+    assert resolve_from("tailnet") == TAILNET_FROM
+    assert from_warning("100.101.102.103") == "" and from_warning("100.101.102.103,100.101.102.104") == ""
+    assert "whole tailnet" in from_warning(TAILNET_FROM)
+    assert "whole tailnet" in from_warning("100.101.102.103,100.64.0.0/10")
+    assert "any address" in from_warning(None)
+    assert "whole tailnet" in from_warning("*")
+
+
+def test_authorize_warns_when_from_is_wider_than_a_machine(tmp_path, settings, monkeypatch):
+    monkeypatch.setattr("hatchway.install.hatchway_bin", lambda: "/b/hatchway")
+    ak = tmp_path / "authorized_keys"
+    one = authorize(KEY, agent="muse", from_="100.101.102.103", authorized_keys=ak, settings=settings)
+    assert "warnings" not in one and 'from="100.101.102.103"' in one["line"]
+    wide = authorize(KEY, agent="muse", replace=True, authorized_keys=ak, settings=settings)
+    assert wide["action"] == "replaced" and "whole tailnet" in wide["warnings"][0]
+    nowhere = authorize(KEY, agent="muse", from_=None, replace=True, authorized_keys=ak, settings=settings)
+    assert "any address" in nowhere["warnings"][0]
+
+
+def test_check_keys_names_the_lines_any_tailnet_node_may_use(tmp_path, settings, monkeypatch):
+    from hatchway.install import check_keys
+
+    monkeypatch.setattr("hatchway.install.hatchway_bin", lambda: "/b/hatchway")
+    ak = tmp_path / "authorized_keys"
+    ak.write_text("ssh-ed25519 AAAAother me@laptop\n")
+    other = KEY.replace("gMEBQYHCAkK", "gMEBQYHCAkL")
+    authorize(KEY, agent="narrow", from_="100.101.102.103", authorized_keys=ak, settings=settings)
+    authorize(other, agent="wide", from_="100.64.0.0/10,fd7a:115c:a1e0::/48", authorized_keys=ak, settings=settings)
+    third = KEY.replace("gMEBQYHCAkK", "gMEBQYHCAkM")
+    authorize(third, agent="open", from_=None, authorized_keys=ak, settings=settings)
+    found = check_keys(ak)
+    assert [(f["agent"], f["line"]) for f in found] == [("wide", 3), ("open", 4)]
+    assert check_keys(tmp_path / "missing") == []
+
+
+def test_the_command_line_asks_where_the_key_may_connect_from(tmp_path, settings, monkeypatch, capsys):
+    from hatchway.__main__ import main
+
+    monkeypatch.setattr("hatchway.install.hatchway_bin", lambda: "/b/hatchway")
+    monkeypatch.setenv("HATCHWAY_CONFIG_DIR", str(settings.config_dir))
+    monkeypatch.setenv("HATCHWAY_DATA_DIR", str(settings.data_dir))
+    ak = str(tmp_path / "authorized_keys")
+    base = ["authorize", KEY, "--agent", "muse", "--authorized-keys", ak, "--dry-run"]
+    assert main(base) == 2 and "--from" in capsys.readouterr().err
+    assert main([*base, "--from", "100.101.102.103"]) == 0
+    assert 'from=\\"100.101.102.103\\"' in capsys.readouterr().out
+    assert main([*base, "--from", "tailnet"]) == 0
+    assert "whole tailnet" in capsys.readouterr().out
+    assert main([*base, "--anywhere"]) == 0
+    assert main(["check-keys", "--authorized-keys", ak, "--strict"]) == 0
