@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="_static/documentation_options.js?v=eb4c61eb"></script>
+    <script src="_static/documentation_options.js?v=4f34e5f2"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.46" />
+  <meta name="docsearch:version" content="0.0.47" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -434,6 +434,20 @@ hatchway<span class="w"> </span>mcp<span class="w"> </span>--profile<span class=
 </pre></div>
 </div>
 </section>
+<section id="narrowing-a-rule">
+<h2>Narrowing a rule<a class="headerlink" href="#narrowing-a-rule" title="Link to this heading">#</a></h2>
+<p>A private profile that extends another can narrow one of its rules by <code class="docutils literal notranslate"><span class="pre">tool</span></code> without copying it, so a fix to the bundled rule still reaches the machine:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="n">extends</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"claude-ai"</span>
+<span class="k">[[narrow]]</span>
+<span class="n">tool</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"read_issue"</span>
+<span class="n">positional_pattern</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"myorg/[a-z-]+#[0-9]+"</span>
+<span class="k">[[narrow.value_flags]]</span>
+<span class="n">names</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"--state"</span><span class="p">]</span>
+<span class="n">pattern</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"open"</span>
+</pre></div>
+</div>
+<p>Only patterns may be narrowed (a rule’s positional pattern and its value flags’ patterns); <code class="docutils literal notranslate"><span class="pre">argv</span></code>, flags and class are inherited. A narrowing is the intersection of the old and the new pattern, so it can only remove what the rule allowed, whatever the new pattern says. A <code class="docutils literal notranslate"><span class="pre">[[narrow]]</span></code> that names no rule, carries anything but patterns, or holds a pattern that cannot be combined with the rule’s (an invalid expression, a global flag such as <code class="docutils literal notranslate"><span class="pre">(?i)</span></code>) is refused when the profile loads. Narrowing keeps a fix to the bundled rule reaching the machine; it does not stop the same profile from replacing a rule with <code class="docutils literal notranslate"><span class="pre">[[rule]]</span></code>.</p>
+</section>
 <section id="changing-a-private-profile">
 <h2>Changing a private profile<a class="headerlink" href="#changing-a-private-profile" title="Link to this heading">#</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">profile</span> <span class="pre">apply</span> <span class="pre">PATCH.toml</span> <span class="pre">--expect-allowed</span> <span class="pre">allowed.txt</span> <span class="pre">--expect-refused</span> <span class="pre">refused.txt</span> <span class="pre">[--flag</span> <span class="pre">NAME]</span></code> merges a file of <code class="docutils literal notranslate"><span class="pre">[[rule]]</span></code> (and <code class="docutils literal notranslate"><span class="pre">[classes.NAME]</span></code>) tables into this machine’s private profile, replacing a rule by its <code class="docutils literal notranslate"><span class="pre">match</span></code> exactly as <code class="docutils literal notranslate"><span class="pre">extends</span></code> does, then decides every request in the two files (one per line) and compares. It is a dry run, computed in a scratch copy of the config folder, unless you add <code class="docutils literal notranslate"><span class="pre">--apply</span></code>; an apply backs the profile up first and puts it back, and removes a flag it created, when any answer is wrong. <code class="docutils literal notranslate"><span class="pre">--flag</span> <span class="pre">NAME</span></code> creates the flag file <code class="docutils literal notranslate"><span class="pre">allow-NAME</span></code> that a gated class needs. The exit status is 0 when every expectation held, 1 when one did not, 2 when the patch cannot be merged. A reviewer reads the patch and the two request files, not a script.</p>
@@ -472,7 +486,7 @@ hatchway<span class="w"> </span>connector<span class="w"> </span>...<span class=
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 07:33 UTC from <a href="https://github.com/addaix/hatchway/commit/a2e70c0edd78988f4ca9aff4e0656924f2a946ef">a2e70c0</a> (main) · hatchway 0.0.46 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 08:54 UTC from <a href="https://github.com/addaix/hatchway/commit/4b65c66dc43eaa6c6f3218f143c0315b161100dd">4b65c66</a> (main) · hatchway 0.0.47 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               
@@ -515,6 +529,7 @@ hatchway<span class="w"> </span>connector<span class="w"> </span>...<span class=
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-bundled-profile-claude-fleet">The bundled profile: <code class="docutils literal notranslate"><span class="pre">claude-fleet</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-second-transport-mcp">The second transport: MCP</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#configuration">Configuration</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#narrowing-a-rule">Narrowing a rule</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#changing-a-private-profile">Changing a private profile</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-security-model-in-one-paragraph">The security model, in one paragraph</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#friction-from-a-conversation">Friction from a conversation</a></li>

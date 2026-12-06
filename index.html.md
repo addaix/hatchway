@@ -88,6 +88,22 @@ roots = ["~/projects"]            # where a gated spawn may start a session
 to = ""                           # optional private copy: a local dir or host:path
 ```
 
+## Narrowing a rule
+
+A private profile that extends another can narrow one of its rules by `tool` without copying it, so a fix to the bundled rule still reaches the machine:
+
+```toml
+extends = "claude-ai"
+[[narrow]]
+tool = "read_issue"
+positional_pattern = "myorg/[a-z-]+#[0-9]+"
+[[narrow.value_flags]]
+names = ["--state"]
+pattern = "open"
+```
+
+Only patterns may be narrowed (a rule’s positional pattern and its value flags’ patterns); `argv`, flags and class are inherited. A narrowing is the intersection of the old and the new pattern, so it can only remove what the rule allowed, whatever the new pattern says. A `[[narrow]]` that names no rule, carries anything but patterns, or holds a pattern that cannot be combined with the rule’s (an invalid expression, a global flag such as `(?i)`) is refused when the profile loads. Narrowing keeps a fix to the bundled rule reaching the machine; it does not stop the same profile from replacing a rule with `[[rule]]`.
+
 ## Changing a private profile
 
 `hatchway profile apply PATCH.toml --expect-allowed allowed.txt --expect-refused refused.txt [--flag NAME]` merges a file of `[[rule]]` (and `[classes.NAME]`) tables into this machine’s private profile, replacing a rule by its `match` exactly as `extends` does, then decides every request in the two files (one per line) and compares. It is a dry run, computed in a scratch copy of the config folder, unless you add `--apply`; an apply backs the profile up first and puts it back, and removes a flag it created, when any answer is wrong. `--flag NAME` creates the flag file `allow-NAME` that a gated class needs. The exit status is 0 when every expectation held, 1 when one did not, 2 when the patch cannot be merged. A reviewer reads the patch and the two request files, not a script.
