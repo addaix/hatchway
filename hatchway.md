@@ -1,4 +1,4 @@
-> built 2026-12-06 16:16 UTC from 39c45e4 (main) · hatchway 0.0.55. Details: build_info.json
+> built 2026-12-06 16:21 UTC from b08da0b (main) · hatchway 0.0.56. Details: build_info.json
 
 # index.html.md
 
@@ -72,6 +72,8 @@ app = mk_server("claude-ai", runner=runner, auth=..., classes=("read", "handoff"
 ```
 
 The *runner* is the seam: `local_runner` runs the gate on this machine; `ssh_runner` sends the request to a key whose forced command is the gate, so a server process running as its own account reaches tools it holds no credentials for. `routed_runner` sends a request to the runner of the longest leading words it matches (`"crowsnest"`, `"crowsnest intent"`); `with_fallback` asks a second machine only when the first cannot be reached; `fan_out` asks several machines in parallel and merges their answers, each line tagged with its machine, and names on its own line any machine that did not answer, so a partial list never reads as a whole one. Use it for reads only: a request that changes something goes to one runner. A rule’s `reply` (a template over `{out}`, the command’s output) shapes a successful answer for these transports, as `post_handoff` does to return a line to paste into Claude Code. Authentication is the job of whoever serves it on a network (`auth=` goes to `FastMCP`). Only the classes you name are offered (default: `read`). Long answers are paged: every tool takes `offset`, and the answer says where to resume. `tag=` (CLI `--tag`) is the name the client knows the connector by: every tool’s description starts with it and the instructions say to search for it, because a client holding many tools may offer some only through a tool search.
+
+**A gateway may sit in front, never in place of the gate.** An MCP gateway (Cloudflare MCP server portals, agentgateway, Kong AI Gateway, MetaMCP) can put identity and per-user tool sets in front of `hatchway mcp --http`, with no change here. It decides which whole tools a caller may use; the gate decides the argv (fixed arguments, a pattern on each name, no shell, a flag file for a gated class) and still has to run behind it.
 
 **The `claude-ai` profile** is no longer bundled: it ships in the product package `bosun-fleet`, which registers its profile directory through the `hatchway.profiles` entry point, so `--profile claude-ai` resolves by name once that package is installed. It is shaped for a conversation, typed or spoken, and extends the bundled `chantey` and `beaconry` fragments. A machine adds what only it has in a private profile that starts with `extends = "claude-ai"`; any package can contribute profiles the same way.
 
@@ -1709,16 +1711,18 @@ tunnel being up and something accepting on its loopback port are one fact.
 
 # About this build
 
-This documentation was built on **2026-12-06 16:16 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/39c45e4ba8b9c286fe7d8516977890f19f407916"><code>39c45e4</code></a> on branch <code>main</code>, for **hatchway 0.0.55** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 16:21 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/b08da0bc5c64ad95037f2f632dc12695c26136f8"><code>b08da0b</code></a> on branch <code>main</code>, for **hatchway 0.0.56** (from <code>pyproject.toml</code>).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.56) is ahead of the latest release on PyPI (0.0.55): these docs describe unreleased code.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/39c45e4ba8b9c286fe7d8516977890f19f407916"><code>39c45e4ba8b9c286fe7d8516977890f19f407916</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/b08da0bc5c64ad95037f2f632dc12695c26136f8"><code>b08da0bc5c64ad95037f2f632dc12695c26136f8</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1729,9 +1733,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47671857864">47671857864</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47672321608">47672321608</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>39c45e4ba8b9c286fe7d8516977890f19f407916</code> (in the history of the built commit) |
+| Event commit | <code>b08da0bc5c64ad95037f2f632dc12695c26136f8</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1756,13 +1760,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.55/">0.0.55</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.55/">0.0.55</a>, older than the documented version (0.0.56).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 39c45e4ba8b9c286fe7d8516977890f19f407916
+git checkout b08da0bc5c64ad95037f2f632dc12695c26136f8
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
