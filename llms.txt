@@ -8,6 +8,7 @@
 - [hatchway](index.html.md): A narrow, logged opening through which an outside agent reaches your tools.
 - [API reference](api.html.md): | &#96;hatchway&#96;   | hatchway: a narrow, logged opening through which an outside agent reaches your tool...
 - [hatchway](_autosummary/hatchway.html.md): hatchway: a narrow, logged opening through which an outside agent reaches your tools.
+- [hatchway.check](_autosummary/hatchway.check.html.md): Check a private profile against the rules it shadows.
 - [hatchway.clock](_autosummary/hatchway.clock.html.md): Times in an answer, in the reader’s own zone, with the zone named.
 - [hatchway.config](_autosummary/hatchway.config.html.md): Where hatchway keeps its configuration and its records, and how a profile is found.
 - [hatchway.connector](_autosummary/hatchway.connector.html.md): Serve a profile to claude.ai from your own machine: OAuth for exactly one identity, behind a tunnel.
@@ -15,7 +16,7 @@
 - [hatchway.mcp](_autosummary/hatchway.mcp.html.md): The second transport: a profile served as MCP tools, one tool per rule.
 - [hatchway.policy](_autosummary/hatchway.policy.html.md): The allowlist: which command lines an outside agent may run, decided without running anything.
 - [For AI agents](ai-agents.html.md): &#96;hatchway&#96; ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-05 13:07 UTC&#42;&#42; from commit &lt;a href="https://github.com/add...
+- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-06 04:20 UTC&#42;&#42; from commit &lt;a href="https://github.com/add...
 
 ## Optional
 

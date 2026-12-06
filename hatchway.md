@@ -1,4 +1,4 @@
-> built 2026-12-05 13:07 UTC from 7e0698e (main) · hatchway 0.0.42. Details: build_info.json
+> built 2026-12-06 04:20 UTC from 98630a4 (main) · hatchway 0.0.43. Details: build_info.json
 
 # index.html.md
 
@@ -122,6 +122,63 @@ It needs the `connector` extra (FastMCP 3 and `cryptography`). FastMCP’s OAuth
 <p class="epythet-aggregates">This documentation as a single file: <a href="hatchway.md">hatchway.md</a> (Markdown, for agents).</p>
 
 
+# _autosummary/hatchway.check.html.md
+
+# hatchway.check
+
+Check a private profile against the rules it shadows.
+
+A machine’s private profile that redefines a bundled rule (to narrow its repository pattern,
+say) replaces it whole, so a later fix to the bundled rule never reaches that machine, and a
+restated rule without `class` quietly becomes a `read` rule, outside the gate of its
+class. [`check_profile()`](_autosummary/hatchway.check.html.md#hatchway.check.check_profile) finds both: for each rule a profile file defines it looks for a
+rule of the same `tool` (else the same `match`) in the reference profiles, which are the
+ones installed packages contribute and the bundled ones, and reports what differs.
+
+A reference profile is never checked against itself; a rule whose only differences are the
+patterns a private profile is allowed to narrow (`positional_pattern`, a value flag’s
+`pattern`) is still reported, as a copy that will not follow fixes, but says so.
+
+```pycon
+>>> Finding("p", "read_issue", "shadows", "restates a bundled rule").line()
+'p: read_issue: shadows: restates a bundled rule'
+```
+
+### Module Attributes
+
+| [`NARROWABLE`](_autosummary/hatchway.check.html.md#hatchway.check.NARROWABLE)   | `rule` fields a private profile may narrow without losing the bundled behaviour.   |
+|---------------------------------------------------------------|------------------------------------------------------------------------------------|
+
+### Functions
+
+| [`check_profile`](_autosummary/hatchway.check.html.md#hatchway.check.check_profile)([name_or_path, settings])   | What the profile file `name_or_path` (default: the configured one) does to the rules it shadows.   |
+|--------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
+
+### Classes
+
+| [`Finding`](_autosummary/hatchway.check.html.md#hatchway.check.Finding)(profile, rule, kind, message)   | One thing a profile file does that its reader should know about.   |
+|------------------------------------------------------------------------------------------|--------------------------------------------------------------------|
+
+### *class* hatchway.check.Finding(profile, rule, kind, message)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+One thing a profile file does that its reader should know about.
+
+### hatchway.check.NARROWABLE *= frozenset({'positional_pattern'})*
+
+`rule` fields a private profile may narrow without losing the bundled behaviour.
+
+### hatchway.check.check_profile(name_or_path=None, , settings=None)
+
+What the profile file `name_or_path` (default: the configured one) does to the rules it shadows.
+
+A profile that is itself contributed or bundled has nothing to shadow and gives `[]`.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Finding`](_autosummary/hatchway.check.html.md#hatchway.check.Finding)]
+
+
 # _autosummary/hatchway.clock.html.md
 
 # hatchway.clock
@@ -218,15 +275,15 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 
 ### Functions
 
-| `config_dir`()                                                                              |                                                                                                                     |
-|---------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
-| [`contributed_profile_dirs`](_autosummary/hatchway.config.html.md#hatchway.config.contributed_profile_dirs)([group])          | The profile folders installed packages contribute, in entry-point name order.                                       |
-| `data_dir`()                                                                                |                                                                                                                     |
-| `load_profile`([name_or_path, settings])                                                    |                                                                                                                     |
-| [`load_settings`](_autosummary/hatchway.config.html.md#hatchway.config.load_settings)(\*[, config_file])           | Read `config.toml` (absent is fine) into [`Settings`](_autosummary/hatchway.config.html.md#hatchway.config.Settings).                 |
-| [`profile_candidates`](_autosummary/hatchway.config.html.md#hatchway.config.profile_candidates)(name, \*[, settings])   | Every file named `<name>.toml` in [`profile_dirs()`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs), in lookup order. |
-| [`profile_dirs`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs)(\*[, settings])               | Where a profile name is looked up, first found wins: config, contributed, bundled.                                  |
-| [`profile_path`](_autosummary/hatchway.config.html.md#hatchway.config.profile_path)(name_or_path, \*[, settings]) | A profile by path, else the first `<name>.toml` in [`profile_dirs()`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs). |
+| `config_dir`()                                                                                 |                                                                                                                     |
+|------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
+| [`contributed_profile_dirs`](_autosummary/hatchway.config.html.md#hatchway.config.contributed_profile_dirs)([group])             | The profile folders installed packages contribute, in entry-point name order.                                       |
+| `data_dir`()                                                                                   |                                                                                                                     |
+| [`load_profile`](_autosummary/hatchway.config.html.md#hatchway.config.load_profile)([name_or_path, settings, check]) | The profile, with `extends` resolved.                                                                               |
+| [`load_settings`](_autosummary/hatchway.config.html.md#hatchway.config.load_settings)(\*[, config_file])              | Read `config.toml` (absent is fine) into [`Settings`](_autosummary/hatchway.config.html.md#hatchway.config.Settings).                 |
+| [`profile_candidates`](_autosummary/hatchway.config.html.md#hatchway.config.profile_candidates)(name, \*[, settings])      | Every file named `<name>.toml` in [`profile_dirs()`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs), in lookup order. |
+| [`profile_dirs`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs)(\*[, settings])                  | Where a profile name is looked up, first found wins: config, contributed, bundled.                                  |
+| [`profile_path`](_autosummary/hatchway.config.html.md#hatchway.config.profile_path)(name_or_path, \*[, settings])    | A profile by path, else the first `<name>.toml` in [`profile_dirs()`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs). |
 
 ### Classes
 
@@ -269,6 +326,18 @@ MCP connector) sees one after a restart.
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]
+
+### hatchway.config.load_profile(name_or_path='claude-fleet', , settings=None, check=False)
+
+The profile, with `extends` resolved.
+
+`check=True` also fills `Profile.warnings` with what
+[`hatchway.check.check_profile()`](_autosummary/hatchway.check.html.md#hatchway.check.check_profile) finds (a rule redefined from a bundled one, a class
+dropped). It is for long-lived callers that can say so (the MCP server, `setup`), not
+the gate, which is a new process per request and must not pay for it or print it.
+
+* **Return type:**
+  [`Profile`](_autosummary/hatchway.policy.html.md#hatchway.policy.Profile)
 
 ### hatchway.config.load_settings(, config_file=None, \*\*overrides)
 
@@ -509,7 +578,7 @@ False
 | [`install_schedule`](_autosummary/hatchway.html.md#hatchway.install_schedule)(\*[, every, dry_run, ...])        | Run the snapshot every `every` seconds.                                                             |
 | [`install_skills`](_autosummary/hatchway.html.md#hatchway.install_skills)(\*[, homes, force, dry_run])        | Link the bundled skills (and agents, if any) into each Claude home.                                 |
 | [`key_line`](_autosummary/hatchway.html.md#hatchway.key_line)(public_key, \*, agent[, profile, ...])    | The `authorized_keys` line that confines `public_key` to the gate.                                  |
-| `load_profile`([name_or_path, settings])                                                            |                                                                                                     |
+| [`load_profile`](_autosummary/hatchway.html.md#hatchway.load_profile)([name_or_path, settings, check])      | The profile, with `extends` resolved.                                                               |
 | [`load_settings`](_autosummary/hatchway.html.md#hatchway.load_settings)(\*[, config_file])                   | Read `config.toml` (absent is fine) into [`Settings`](_autosummary/hatchway.html.md#hatchway.Settings). |
 | [`revoke`](_autosummary/hatchway.html.md#hatchway.revoke)(agent, \*[, authorized_keys, dry_run, ...]) | Remove every line whose forced command is the gate for `agent`.                                     |
 | [`snapshot`](_autosummary/hatchway.html.md#hatchway.snapshot)(\*[, profile, settings])                  | Run every snapshot request once; return the index that was written.                                 |
@@ -528,7 +597,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 What the gate does with a request: run `argv`, print `path`, or refuse.
 
-### *class* hatchway.Profile(rules, classes=dict(), name='', snapshot=(), instructions='', serve=())
+### *class* hatchway.Profile(rules, classes=dict(), name='', snapshot=(), instructions='', serve=(), warnings=())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -545,6 +614,11 @@ The rule with the longest `match` that prefixes `tokens`.
 
 the classes a connector over this profile offers when the caller names none (empty:
 reading only). A profile made for one purpose (`listening`) says so here.
+
+#### warnings *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), ...]* *= ()*
+
+what [`hatchway.check.check_profile()`](_autosummary/hatchway.check.html.md#hatchway.check.check_profile) found when the profile was loaded with
+`check=True` (one line each); empty otherwise. Never consulted by a decision.
 
 ### *class* hatchway.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=())
 
@@ -651,6 +725,18 @@ The `authorized_keys` line that confines `public_key` to the gate.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
+### hatchway.load_profile(name_or_path='claude-fleet', , settings=None, check=False)
+
+The profile, with `extends` resolved.
+
+`check=True` also fills [`Profile.warnings`](_autosummary/hatchway.html.md#hatchway.Profile.warnings) with what
+[`hatchway.check.check_profile()`](_autosummary/hatchway.check.html.md#hatchway.check.check_profile) finds (a rule redefined from a bundled one, a class
+dropped). It is for long-lived callers that can say so (the MCP server, `setup`), not
+the gate, which is a new process per request and must not pay for it or print it.
+
+* **Return type:**
+  [`Profile`](_autosummary/hatchway.policy.html.md#hatchway.policy.Profile)
+
 ### hatchway.load_settings(, config_file=None, \*\*overrides)
 
 Read `config.toml` (absent is fine) into [`Settings`](_autosummary/hatchway.html.md#hatchway.Settings).
@@ -674,8 +760,9 @@ Run every snapshot request once; return the index that was written.
 
 ### Modules
 
-| [`clock`](_autosummary/hatchway.clock.html.md#module-hatchway.clock)         | Times in an answer, in the reader's own zone, with the zone named.                                   |
+| [`check`](_autosummary/hatchway.check.html.md#module-hatchway.check)         | Check a private profile against the rules it shadows.                                                |
 |--------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
+| [`clock`](_autosummary/hatchway.clock.html.md#module-hatchway.clock)         | Times in an answer, in the reader's own zone, with the zone named.                                   |
 | [`config`](_autosummary/hatchway.config.html.md#module-hatchway.config)       | Where hatchway keeps its configuration and its records, and how a profile is found.                  |
 | [`connector`](_autosummary/hatchway.connector.html.md#module-hatchway.connector) | Serve a profile to claude.ai from your own machine: OAuth for exactly one identity, behind a tunnel. |
 | [`install`](_autosummary/hatchway.install.html.md#module-hatchway.install)     | Putting a hatch on a machine: the `authorized_keys` line, the snapshot timer, the skills.            |
@@ -1155,7 +1242,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 What the gate does with a request: run `argv`, print `path`, or refuse.
 
-### *class* hatchway.policy.Profile(rules, classes=dict(), name='', snapshot=(), instructions='', serve=())
+### *class* hatchway.policy.Profile(rules, classes=dict(), name='', snapshot=(), instructions='', serve=(), warnings=())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -1172,6 +1259,11 @@ The rule with the longest `match` that prefixes `tokens`.
 
 the classes a connector over this profile offers when the caller names none (empty:
 reading only). A profile made for one purpose (`listening`) says so here.
+
+#### warnings *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), ...]* *= ()*
+
+what [`hatchway.check.check_profile()`](_autosummary/hatchway.check.html.md#hatchway.check.check_profile) found when the profile was loaded with
+`check=True` (one line each); empty otherwise. Never consulted by a decision.
 
 ### *class* hatchway.policy.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=())
 
@@ -1249,18 +1341,16 @@ One line per rule, for the `help` answer an agent gets.
 
 # About this build
 
-This documentation was built on **2026-12-05 13:07 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/7e0698ed3fb6018d42af09916368227200600eea"><code>7e0698e</code></a> on branch <code>main</code>, for **hatchway 0.0.42** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 04:20 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/98630a45afb8f441df4adbdb68b58d142d10ea51"><code>98630a4</code></a> on branch <code>main</code>, for **hatchway 0.0.43** (from <code>pyproject.toml</code>).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.42) is behind the latest release on PyPI (0.0.43): `pip install hatchway` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/7e0698ed3fb6018d42af09916368227200600eea"><code>7e0698ed3fb6018d42af09916368227200600eea</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/98630a45afb8f441df4adbdb68b58d142d10ea51"><code>98630a45afb8f441df4adbdb68b58d142d10ea51</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1271,9 +1361,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47523165495">47523165495</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47607585744">47607585744</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>7e0698ed3fb6018d42af09916368227200600eea</code> (in the history of the built commit) |
+| Event commit | <code>98630a45afb8f441df4adbdb68b58d142d10ea51</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1298,13 +1388,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.43/">0.0.43</a>, newer than the documented version (0.0.42).
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.43/">0.0.43</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 7e0698ed3fb6018d42af09916368227200600eea
+git checkout 98630a45afb8f441df4adbdb68b58d142d10ea51
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

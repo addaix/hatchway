@@ -26,7 +26,7 @@ False
 | [`install_schedule`](#hatchway.install_schedule)(\*[, every, dry_run, ...])        | Run the snapshot every `every` seconds.                                                             |
 | [`install_skills`](#hatchway.install_skills)(\*[, homes, force, dry_run])        | Link the bundled skills (and agents, if any) into each Claude home.                                 |
 | [`key_line`](#hatchway.key_line)(public_key, \*, agent[, profile, ...])    | The `authorized_keys` line that confines `public_key` to the gate.                                  |
-| `load_profile`([name_or_path, settings])                                                            |                                                                                                     |
+| [`load_profile`](#hatchway.load_profile)([name_or_path, settings, check])      | The profile, with `extends` resolved.                                                               |
 | [`load_settings`](#hatchway.load_settings)(\*[, config_file])                   | Read `config.toml` (absent is fine) into [`Settings`](#hatchway.Settings). |
 | [`revoke`](#hatchway.revoke)(agent, \*[, authorized_keys, dry_run, ...]) | Remove every line whose forced command is the gate for `agent`.                                     |
 | [`snapshot`](#hatchway.snapshot)(\*[, profile, settings])                  | Run every snapshot request once; return the index that was written.                                 |
@@ -45,7 +45,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 What the gate does with a request: run `argv`, print `path`, or refuse.
 
-### *class* hatchway.Profile(rules, classes=dict(), name='', snapshot=(), instructions='', serve=())
+### *class* hatchway.Profile(rules, classes=dict(), name='', snapshot=(), instructions='', serve=(), warnings=())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -62,6 +62,11 @@ The rule with the longest `match` that prefixes `tokens`.
 
 the classes a connector over this profile offers when the caller names none (empty:
 reading only). A profile made for one purpose (`listening`) says so here.
+
+#### warnings *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), ...]* *= ()*
+
+what [`hatchway.check.check_profile()`](hatchway.check.html.md#hatchway.check.check_profile) found when the profile was loaded with
+`check=True` (one line each); empty otherwise. Never consulted by a decision.
 
 ### *class* hatchway.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=())
 
@@ -168,6 +173,18 @@ The `authorized_keys` line that confines `public_key` to the gate.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
+### hatchway.load_profile(name_or_path='claude-fleet', , settings=None, check=False)
+
+The profile, with `extends` resolved.
+
+`check=True` also fills [`Profile.warnings`](#hatchway.Profile.warnings) with what
+[`hatchway.check.check_profile()`](hatchway.check.html.md#hatchway.check.check_profile) finds (a rule redefined from a bundled one, a class
+dropped). It is for long-lived callers that can say so (the MCP server, `setup`), not
+the gate, which is a new process per request and must not pay for it or print it.
+
+* **Return type:**
+  [`Profile`](hatchway.policy.html.md#hatchway.policy.Profile)
+
 ### hatchway.load_settings(, config_file=None, \*\*overrides)
 
 Read `config.toml` (absent is fine) into [`Settings`](#hatchway.Settings).
@@ -191,8 +208,9 @@ Run every snapshot request once; return the index that was written.
 
 ### Modules
 
-| [`clock`](hatchway.clock.html.md#module-hatchway.clock)         | Times in an answer, in the reader's own zone, with the zone named.                                   |
+| [`check`](hatchway.check.html.md#module-hatchway.check)         | Check a private profile against the rules it shadows.                                                |
 |--------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
+| [`clock`](hatchway.clock.html.md#module-hatchway.clock)         | Times in an answer, in the reader's own zone, with the zone named.                                   |
 | [`config`](hatchway.config.html.md#module-hatchway.config)       | Where hatchway keeps its configuration and its records, and how a profile is found.                  |
 | [`connector`](hatchway.connector.html.md#module-hatchway.connector) | Serve a profile to claude.ai from your own machine: OAuth for exactly one identity, behind a tunnel. |
 | [`install`](hatchway.install.html.md#module-hatchway.install)     | Putting a hatch on a machine: the `authorized_keys` line, the snapshot timer, the skills.            |

@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=173d7b4c"></script>
+    <script src="../_static/documentation_options.js?v=b345ff55"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -53,12 +53,12 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="hatchway.clock" href="hatchway.clock.html" />
+    <link rel="next" title="hatchway.check" href="hatchway.check.html" />
     <link rel="prev" title="API reference" href="../api.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.42" />
+  <meta name="docsearch:version" content="0.0.43" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -320,6 +320,7 @@
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
 <li class="toctree-l1 current active has-children"><a aria-current="page" class="current reference internal" href="#">hatchway</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="hatchway.check.html">hatchway.check</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hatchway.clock.html">hatchway.clock</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hatchway.config.html">hatchway.config</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hatchway.connector.html">hatchway.connector</a></li>
@@ -427,8 +428,8 @@ run <a class="reference internal" href="#hatchway.gate" title="hatchway.gate"><c
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.key_line" title="hatchway.key_line"><code class="xref py py-obj docutils literal notranslate"><span class="pre">key_line</span></code></a>(public_key, *, agent[, profile, ...])</p></td>
 <td><p>The <code class="docutils literal notranslate"><span class="pre">authorized_keys</span></code> line that confines <code class="docutils literal notranslate"><span class="pre">public_key</span></code> to the gate.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_profile</span></code>([name_or_path, settings])</p></td>
-<td><p></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.load_profile" title="hatchway.load_profile"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_profile</span></code></a>([name_or_path, settings, check])</p></td>
+<td><p>The profile, with <code class="docutils literal notranslate"><span class="pre">extends</span></code> resolved.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.load_settings" title="hatchway.load_settings"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_settings</span></code></a>(*[, config_file])</p></td>
 <td><p>Read <code class="docutils literal notranslate"><span class="pre">config.toml</span></code> (absent is fine) into <a class="reference internal" href="#hatchway.Settings" title="hatchway.Settings"><code class="xref py py-class docutils literal notranslate"><span class="pre">Settings</span></code></a>.</p></td>
@@ -471,7 +472,7 @@ run <a class="reference internal" href="#hatchway.gate" title="hatchway.gate"><c
 
 <dl class="py class">
 <dt class="sig sig-object py" id="hatchway.Profile">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hatchway.</span></span><span class="sig-name descname"><span class="pre">Profile</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rules</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">classes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">dict()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">snapshot</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">instructions</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">serve</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/policy.html#Profile"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.Profile" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hatchway.</span></span><span class="sig-name descname"><span class="pre">Profile</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rules</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">classes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">dict()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">snapshot</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">instructions</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">serve</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">warnings</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/policy.html#Profile"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.Profile" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>A named set of rules plus the gating of their classes.</p>
 <dl class="field-list simple">
@@ -492,6 +493,13 @@ run <a class="reference internal" href="#hatchway.gate" title="hatchway.gate"><c
 <span class="sig-name descname"><span class="pre">serve</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">()</span></span><a class="headerlink" href="#hatchway.Profile.serve" title="Link to this definition">#</a></dt>
 <dd><p>the classes a connector over this profile offers when the caller names none (empty:
 reading only). A profile made for one purpose (<code class="docutils literal notranslate"><span class="pre">listening</span></code>) says so here.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hatchway.Profile.warnings">
+<span class="sig-name descname"><span class="pre">warnings</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">()</span></span><a class="headerlink" href="#hatchway.Profile.warnings" title="Link to this definition">#</a></dt>
+<dd><p>what <a class="reference internal" href="hatchway.check.html#hatchway.check.check_profile" title="hatchway.check.check_profile"><code class="xref py py-func docutils literal notranslate"><span class="pre">hatchway.check.check_profile()</span></code></a> found when the profile was loaded with
+<code class="docutils literal notranslate"><span class="pre">check=True</span></code> (one line each); empty otherwise. Never consulted by a decision.</p>
 </dd></dl>
 
 </dd></dl>
@@ -633,6 +641,21 @@ something else already at a name is reported as <code class="docutils literal no
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="hatchway.load_profile">
+<span class="sig-prename descclassname"><span class="pre">hatchway.</span></span><span class="sig-name descname"><span class="pre">load_profile</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name_or_path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'claude-fleet'</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">settings</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">check</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/config.html#load_profile"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.load_profile" title="Link to this definition">#</a></dt>
+<dd><p>The profile, with <code class="docutils literal notranslate"><span class="pre">extends</span></code> resolved.</p>
+<p><code class="docutils literal notranslate"><span class="pre">check=True</span></code> also fills <a class="reference internal" href="#hatchway.Profile.warnings" title="hatchway.Profile.warnings"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Profile.warnings</span></code></a> with what
+<a class="reference internal" href="hatchway.check.html#hatchway.check.check_profile" title="hatchway.check.check_profile"><code class="xref py py-func docutils literal notranslate"><span class="pre">hatchway.check.check_profile()</span></code></a> finds (a rule redefined from a bundled one, a class
+dropped). It is for long-lived callers that can say so (the MCP server, <code class="docutils literal notranslate"><span class="pre">setup</span></code>), not
+the gate, which is a new process per request and must not pay for it or print it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference internal" href="hatchway.policy.html#hatchway.policy.Profile" title="hatchway.policy.Profile"><code class="xref py py-class docutils literal notranslate"><span class="pre">Profile</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="hatchway.load_settings">
 <span class="sig-prename descclassname"><span class="pre">hatchway.</span></span><span class="sig-name descname"><span class="pre">load_settings</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">config_file</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">overrides</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/config.html#load_settings"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.load_settings" title="Link to this definition">#</a></dt>
 <dd><p>Read <code class="docutils literal notranslate"><span class="pre">config.toml</span></code> (absent is fine) into <a class="reference internal" href="#hatchway.Settings" title="hatchway.Settings"><code class="xref py py-class docutils literal notranslate"><span class="pre">Settings</span></code></a>.</p>
@@ -668,22 +691,25 @@ something else already at a name is reported as <code class="docutils literal no
 <p class="rubric">Modules</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="hatchway.clock.html#module-hatchway.clock" title="hatchway.clock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">clock</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="hatchway.check.html#module-hatchway.check" title="hatchway.check"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check</span></code></a></p></td>
+<td><p>Check a private profile against the rules it shadows.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="hatchway.clock.html#module-hatchway.clock" title="hatchway.clock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">clock</span></code></a></p></td>
 <td><p>Times in an answer, in the reader's own zone, with the zone named.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="hatchway.config.html#module-hatchway.config" title="hatchway.config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">config</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="hatchway.config.html#module-hatchway.config" title="hatchway.config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">config</span></code></a></p></td>
 <td><p>Where hatchway keeps its configuration and its records, and how a profile is found.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="hatchway.connector.html#module-hatchway.connector" title="hatchway.connector"><code class="xref py py-obj docutils literal notranslate"><span class="pre">connector</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="hatchway.connector.html#module-hatchway.connector" title="hatchway.connector"><code class="xref py py-obj docutils literal notranslate"><span class="pre">connector</span></code></a></p></td>
 <td><p>Serve a profile to claude.ai from your own machine: OAuth for exactly one identity, behind a tunnel.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="hatchway.install.html#module-hatchway.install" title="hatchway.install"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="hatchway.install.html#module-hatchway.install" title="hatchway.install"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install</span></code></a></p></td>
 <td><p>Putting a hatch on a machine: the <code class="docutils literal notranslate"><span class="pre">authorized_keys</span></code> line, the snapshot timer, the skills.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="hatchway.mcp.html#module-hatchway.mcp" title="hatchway.mcp"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mcp</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="hatchway.mcp.html#module-hatchway.mcp" title="hatchway.mcp"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mcp</span></code></a></p></td>
 <td><p>The second transport: a profile served as MCP tools, one tool per rule.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="hatchway.policy.html#module-hatchway.policy" title="hatchway.policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">policy</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="hatchway.policy.html#module-hatchway.policy" title="hatchway.policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">policy</span></code></a></p></td>
 <td><p>The allowlist: which command lines an outside agent may run, decided without running anything.</p></td>
 </tr>
 </tbody>
@@ -711,11 +737,11 @@ something else already at a name is reported as <code class="docutils literal no
       </div>
     </a>
     <a class="right-next"
-       href="hatchway.clock.html"
+       href="hatchway.check.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">hatchway.clock</p>
+        <p class="prev-next-title">hatchway.check</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>
@@ -742,6 +768,7 @@ something else already at a name is reported as <code class="docutils literal no
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.Profile"><code class="docutils literal notranslate"><span class="pre">Profile</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.Profile.rule_for"><code class="docutils literal notranslate"><span class="pre">Profile.rule_for()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.Profile.serve"><code class="docutils literal notranslate"><span class="pre">Profile.serve</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.Profile.warnings"><code class="docutils literal notranslate"><span class="pre">Profile.warnings</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.Rule"><code class="docutils literal notranslate"><span class="pre">Rule</span></code></a></li>
@@ -756,6 +783,7 @@ something else already at a name is reported as <code class="docutils literal no
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install_schedule"><code class="docutils literal notranslate"><span class="pre">install_schedule()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install_skills"><code class="docutils literal notranslate"><span class="pre">install_skills()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.key_line"><code class="docutils literal notranslate"><span class="pre">key_line()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.load_profile"><code class="docutils literal notranslate"><span class="pre">load_profile()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.load_settings"><code class="docutils literal notranslate"><span class="pre">load_settings()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.revoke"><code class="docutils literal notranslate"><span class="pre">revoke()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.snapshot"><code class="docutils literal notranslate"><span class="pre">snapshot()</span></code></a></li>

@@ -34,15 +34,15 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 
 ### Functions
 
-| `config_dir`()                                                                              |                                                                                                                     |
-|---------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
-| [`contributed_profile_dirs`](#hatchway.config.contributed_profile_dirs)([group])          | The profile folders installed packages contribute, in entry-point name order.                                       |
-| `data_dir`()                                                                                |                                                                                                                     |
-| `load_profile`([name_or_path, settings])                                                    |                                                                                                                     |
-| [`load_settings`](#hatchway.config.load_settings)(\*[, config_file])           | Read `config.toml` (absent is fine) into [`Settings`](#hatchway.config.Settings).                 |
-| [`profile_candidates`](#hatchway.config.profile_candidates)(name, \*[, settings])   | Every file named `<name>.toml` in [`profile_dirs()`](#hatchway.config.profile_dirs), in lookup order. |
-| [`profile_dirs`](#hatchway.config.profile_dirs)(\*[, settings])               | Where a profile name is looked up, first found wins: config, contributed, bundled.                                  |
-| [`profile_path`](#hatchway.config.profile_path)(name_or_path, \*[, settings]) | A profile by path, else the first `<name>.toml` in [`profile_dirs()`](#hatchway.config.profile_dirs). |
+| `config_dir`()                                                                                 |                                                                                                                     |
+|------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
+| [`contributed_profile_dirs`](#hatchway.config.contributed_profile_dirs)([group])             | The profile folders installed packages contribute, in entry-point name order.                                       |
+| `data_dir`()                                                                                   |                                                                                                                     |
+| [`load_profile`](#hatchway.config.load_profile)([name_or_path, settings, check]) | The profile, with `extends` resolved.                                                                               |
+| [`load_settings`](#hatchway.config.load_settings)(\*[, config_file])              | Read `config.toml` (absent is fine) into [`Settings`](#hatchway.config.Settings).                 |
+| [`profile_candidates`](#hatchway.config.profile_candidates)(name, \*[, settings])      | Every file named `<name>.toml` in [`profile_dirs()`](#hatchway.config.profile_dirs), in lookup order. |
+| [`profile_dirs`](#hatchway.config.profile_dirs)(\*[, settings])                  | Where a profile name is looked up, first found wins: config, contributed, bundled.                                  |
+| [`profile_path`](#hatchway.config.profile_path)(name_or_path, \*[, settings])    | A profile by path, else the first `<name>.toml` in [`profile_dirs()`](#hatchway.config.profile_dirs). |
 
 ### Classes
 
@@ -85,6 +85,18 @@ MCP connector) sees one after a restart.
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]
+
+### hatchway.config.load_profile(name_or_path='claude-fleet', , settings=None, check=False)
+
+The profile, with `extends` resolved.
+
+`check=True` also fills `Profile.warnings` with what
+[`hatchway.check.check_profile()`](hatchway.check.html.md#hatchway.check.check_profile) finds (a rule redefined from a bundled one, a class
+dropped). It is for long-lived callers that can say so (the MCP server, `setup`), not
+the gate, which is a new process per request and must not pay for it or print it.
+
+* **Return type:**
+  [`Profile`](hatchway.policy.html.md#hatchway.policy.Profile)
 
 ### hatchway.config.load_settings(, config_file=None, \*\*overrides)
 

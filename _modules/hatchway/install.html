@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=173d7b4c"></script>
+    <script src="../../_static/documentation_options.js?v=b345ff55"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.42" />
+  <meta name="docsearch:version" content="0.0.43" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -730,7 +730,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">Settings</span><span class="p">,</span> <span class="n">load_settings</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">Settings</span><span class="p">,</span> <span class="n">load_profile</span><span class="p">,</span> <span class="n">load_settings</span>
 
 <span class="c1"># Tailscale's address ranges (CGNAT IPv4 and its ULA IPv6): with `from=` set to these,</span>
 <span class="c1"># the key is refused from anywhere but the tailnet, even if sshd is reachable otherwise.</span>
@@ -1265,6 +1265,9 @@ window.runMermaid = runMermaid;</script>
     <span class="n">report</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"config"</span><span class="p">:</span> <span class="n">write_config</span><span class="p">(</span><span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)}</span>
     <span class="n">settings</span> <span class="o">=</span> <span class="n">load_settings</span><span class="p">()</span>
     <span class="n">report</span><span class="p">[</span><span class="s2">"self_test"</span><span class="p">]</span> <span class="o">=</span> <span class="n">self_test</span><span class="p">()</span>
+    <span class="n">report</span><span class="p">[</span><span class="s2">"profile_warnings"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span>
+        <span class="n">load_profile</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">profile</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">,</span> <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">warnings</span>
+    <span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">report</span><span class="p">[</span><span class="s2">"self_test"</span><span class="p">][</span><span class="s2">"ok"</span><span class="p">]:</span>
         <span class="n">report</span><span class="p">[</span><span class="s2">"stopped"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"the gate self-test failed: no key was installed"</span>
         <span class="k">return</span> <span class="n">report</span>

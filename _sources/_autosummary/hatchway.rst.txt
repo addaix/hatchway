@@ -35,6 +35,7 @@
    :toctree:
    :recursive:
 
+   check
    clock
    config
    connector

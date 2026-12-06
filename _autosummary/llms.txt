@@ -6,6 +6,7 @@
 ## Pages in this subsection
 
 - [hatchway](hatchway.html.md): hatchway: a narrow, logged opening through which an outside agent reaches your tools.
+- [hatchway.check](hatchway.check.html.md): Check a private profile against the rules it shadows.
 - [hatchway.clock](hatchway.clock.html.md): Times in an answer, in the reader’s own zone, with the zone named.
 - [hatchway.config](hatchway.config.html.md): Where hatchway keeps its configuration and its records, and how a profile is found.
 - [hatchway.connector](hatchway.connector.html.md): Serve a profile to claude.ai from your own machine: OAuth for exactly one identity, behind a tunnel.
