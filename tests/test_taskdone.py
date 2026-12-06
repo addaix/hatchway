@@ -8,6 +8,8 @@ from hatchway.config import load_profile
 from hatchway.mcp import Result, annotations_of, mk_tools
 from hatchway.policy import decide
 
+P_FLEET = load_profile("claude-fleet")
+
 TASK = "acme/tracker/42"
 BY = ("--by", "browser")
 FLAGS = frozenset({"allow-task-report"})
@@ -121,3 +123,28 @@ def test_the_tool_is_served_only_with_its_class_and_builds_an_allowed_request(pr
     assert "offset" not in t.__signature__.parameters
     t(task=TASK, outcome="blocked", note="the page asked for a login")
     assert seen and all(d.allowed for d in seen), [d.reason for d in seen if not d.allowed]
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        f"ol done --outcome done --outcome blocked {TASK}",  # a value flag twice
+        f"ol done --outcome blocked --note one --note two {TASK}",
+        f"ol done --outcome=done --outcome blocked {TASK}",  # '=' form then spaced form
+        f"ol done --outcome blocked --note a --outcome done {TASK}",  # not adjacent
+    ],
+)
+def test_a_value_flag_given_twice_is_refused(profile, request_text):
+    d = _decide(profile, request_text)
+    assert not d.allowed
+    assert "given twice" in d.reason
+
+
+def test_a_value_flag_given_once_still_passes(profile):
+    assert _decide(profile, f"ol done --outcome blocked --note one {TASK}").allowed
+
+
+def test_a_boolean_flag_given_twice_is_not_refused():
+    """A boolean flag carries no value to smuggle, so repeating it stays allowed (as before)."""
+    d = decide("crowsnest triage -q -q", P_FLEET)
+    assert d.allowed, d.reason
