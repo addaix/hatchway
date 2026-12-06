@@ -15,6 +15,8 @@ hatchway.mcp
       GATE_TIMEOUT_S
       VIA_ENV
       CLIENT_ENV
+      CONFIRM_VALUE_CHARS
+      CONFIRM_QUESTION_CHARS
       DFLT_FAN_OUT_DEADLINE
       DFLT_FAN_OUT_TTL
       LATE
@@ -25,8 +27,11 @@ hatchway.mcp
    
       annotations_of
       client_label
+      confirm_question
+      confirmation_refusal
       fan_out
       local_runner
+      mcp_mode
       mcp_refusal
       mk_server
       mk_tool

@@ -23,8 +23,8 @@ False
 
 ### Module Attributes
 
-| [`MCP_MODES`](#hatchway.policy.MCP_MODES)   | How a class that is not `read` may be reached over MCP (`[classes.NAME] mcp = ...`): `flag` (the default: only while the file `allow-mcp-NAME` exists in the config folder), `on` (the profile says the class is safe without anyone present: reversible, audited), `off` (never over MCP).   |
-|--------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`MCP_MODES`](#hatchway.policy.MCP_MODES)   | How a class that is not `read` may be reached over MCP (`[classes.NAME] mcp = ...`): `flag` (the default: only while the file `allow-mcp-NAME` exists in the config folder), `on` (the profile says the class is safe without anyone present: reversible, audited), `confirm` (asked of a person at each call, through an injected confirmer: fails closed when none is wired), `off` (never over MCP).   |
+|--------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 
 ### Functions
 
@@ -47,12 +47,13 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 What the gate does with a request: run `argv`, print `path`, or refuse.
 
-### hatchway.policy.MCP_MODES *= ('on', 'flag', 'off')*
+### hatchway.policy.MCP_MODES *= ('on', 'confirm', 'flag', 'off')*
 
 How a class that is not `read` may be reached over MCP (`[classes.NAME] mcp = ...`):
 `flag` (the default: only while the file `allow-mcp-NAME` exists in the config folder),
 `on` (the profile says the class is safe without anyone present: reversible, audited),
-`off` (never over MCP). Strictest last.
+`confirm` (asked of a person at each call, through an injected confirmer: fails closed
+when none is wired), `off` (never over MCP). Strictest last.
 
 ### *class* hatchway.policy.Profile(rules, classes=dict(), name='', snapshot=(), instructions='', serve=(), warnings=())
 

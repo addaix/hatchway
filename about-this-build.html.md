@@ -2,18 +2,16 @@
 
 # About this build
 
-This documentation was built on **2026-12-06 22:26 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/787a0387804f566ebe7581efe28e4628d6a6f7fb"><code>787a038</code></a> on branch <code>main</code>, for **hatchway 0.0.60** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 22:38 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/1d50699b27bf17be80dc7b13caa0b2023a55b455"><code>1d50699</code></a> on branch <code>main</code>, for **hatchway 0.0.61** (from <code>pyproject.toml</code>).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.60) is behind the latest release on PyPI (0.0.61): `pip install hatchway` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/787a0387804f566ebe7581efe28e4628d6a6f7fb"><code>787a0387804f566ebe7581efe28e4628d6a6f7fb</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/1d50699b27bf17be80dc7b13caa0b2023a55b455"><code>1d50699b27bf17be80dc7b13caa0b2023a55b455</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -24,9 +22,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47709908625">47709908625</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47711155688">47711155688</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>787a0387804f566ebe7581efe28e4628d6a6f7fb</code> (in the history of the built commit) |
+| Event commit | <code>1d50699b27bf17be80dc7b13caa0b2023a55b455</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -51,13 +49,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.61/">0.0.61</a>, newer than the documented version (0.0.60).
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.61/">0.0.61</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 787a0387804f566ebe7581efe28e4628d6a6f7fb
+git checkout 1d50699b27bf17be80dc7b13caa0b2023a55b455
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

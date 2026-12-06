@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=4d22d5b7"></script>
+    <script src="../../_static/documentation_options.js?v=e95a51ae"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.60" />
+  <meta name="docsearch:version" content="0.0.61" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -757,6 +757,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">DFLT_BUSY_WAIT</span><span class="p">,</span> <span class="n">DFLT_TIMEOUT</span><span class="p">,</span> <span class="n">Settings</span><span class="p">,</span> <span class="n">load_profile</span><span class="p">,</span> <span class="n">load_settings</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.gate</span><span class="w"> </span><span class="kn">import</span> <span class="n">mark_request</span><span class="p">,</span> <span class="n">printable</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">Rule</span>
 
 <span class="c1">#: how many characters of a command's output one tool call returns; the rest is paged</span>
@@ -808,7 +809,118 @@ window.runMermaid = runMermaid;</script>
             <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"ua=</span><span class="si">{</span><span class="n">agent</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - no request context, or no fastmcp: nothing to say</span>
         <span class="n">_log</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">"no MCP client context"</span><span class="p">,</span> <span class="n">exc_info</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="k">return</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">isprintable</span><span class="p">())[:</span><span class="mi">160</span><span class="p">]</span></div>
+    <span class="k">return</span> <span class="n">printable</span><span class="p">(</span><span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">))</span></div>
+
+
+
+<div class="viewcode-block" id="mcp_mode">
+<a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.mcp_mode">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">mcp_mode</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">default</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"on"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""How ``rule`` may be reached over MCP: ``on`` (a ``read`` rule always), ``confirm``,</span>
+<span class="sd">    ``flag`` or ``off``; ``default`` (the machine's ``[mcp] default``) when its class says nothing.</span>
+
+<span class="sd">    &gt;&gt;&gt; from hatchway.policy import Profile</span>
+<span class="sd">    &gt;&gt;&gt; p = Profile.from_dict({"classes": {"w": {"mcp": "confirm"}},</span>
+<span class="sd">    ...     "rule": [{"match": ["x"], "argv": ["x"], "class": "w"}]})</span>
+<span class="sd">    &gt;&gt;&gt; mcp_mode(p.rules[0], p)</span>
+<span class="sd">    'confirm'</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">klass</span> <span class="o">==</span> <span class="s2">"read"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"on"</span>
+    <span class="k">return</span> <span class="n">profile</span><span class="o">.</span><span class="n">classes</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"mcp"</span><span class="p">,</span> <span class="n">default</span><span class="p">)</span></div>
+
+
+
+<span class="c1">#: How much of each value, and of the whole question, a confirmer is shown.</span>
+<span class="n">CONFIRM_VALUE_CHARS</span><span class="p">,</span> <span class="n">CONFIRM_QUESTION_CHARS</span> <span class="o">=</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">400</span>
+
+
+<div class="viewcode-block" id="confirm_question">
+<a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.confirm_question">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">confirm_question</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">words</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What a person is asked to approve: the rule's class and the whole call, each word</span>
+<span class="sd">    shell-quoted (so ``"a b"`` is one argument and a value cannot pose as the end of the</span>
+<span class="sd">    question), printable only and cut to :data:`CONFIRM_VALUE_CHARS` with the cut said. The</span>
+<span class="sd">    text bound for stdin is never shown, only its length. Raises ``ValueError`` when the</span>
+<span class="sd">    call does not fit in :data:`CONFIRM_QUESTION_CHARS`: a call is never approved unseen.</span>
+
+<span class="sd">    &gt;&gt;&gt; from hatchway.policy import Profile</span>
+<span class="sd">    &gt;&gt;&gt; p = Profile.from_dict({"rule": [{"match": ["ol", "done"], "argv": ["ol"]}]})</span>
+<span class="sd">    &gt;&gt;&gt; confirm_question(p.rules[0], ["ol", "done", "--note", "a b" + chr(27), "x/1"])</span>
+<span class="sd">    "Allow (class 'read'): ol done --note 'a b' x/1 ?"</span>
+<span class="sd">    &gt;&gt;&gt; confirm_question(p.rules[0], ["ol", "done", "x" * 70])[-16:]</span>
+<span class="sd">    '...(+10 chars) ?'</span>
+<span class="sd">    """</span>
+    <span class="n">hidden</span> <span class="o">=</span> <span class="p">{</span><span class="n">rule</span><span class="o">.</span><span class="n">stdin</span><span class="p">}</span> <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">stdin</span> <span class="k">else</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="n">shown</span><span class="p">,</span> <span class="n">prev</span> <span class="o">=</span> <span class="p">[],</span> <span class="s2">""</span>
+    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">w</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">words</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">):</span>
+            <span class="n">shown</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">shlex</span><span class="o">.</span><span class="n">quote</span><span class="p">(</span><span class="n">w</span><span class="p">))</span>
+        <span class="k">elif</span> <span class="n">prev</span> <span class="ow">in</span> <span class="n">hidden</span><span class="p">:</span>
+            <span class="n">shown</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"&lt;</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">w</span><span class="p">)</span><span class="si">}</span><span class="s2"> chars of text, not shown&gt;"</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">w</span> <span class="o">=</span> <span class="n">printable</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">w</span><span class="p">))</span>
+            <span class="n">cut</span> <span class="o">=</span> <span class="n">shlex</span><span class="o">.</span><span class="n">quote</span><span class="p">(</span><span class="n">w</span><span class="p">[:</span><span class="n">CONFIRM_VALUE_CHARS</span><span class="p">])</span>
+            <span class="n">shown</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">cut</span>
+                <span class="o">+</span> <span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"...(+</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">w</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">CONFIRM_VALUE_CHARS</span><span class="si">}</span><span class="s2"> chars)"</span>
+                    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">w</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">CONFIRM_VALUE_CHARS</span>
+                    <span class="k">else</span> <span class="s2">""</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+        <span class="n">prev</span> <span class="o">=</span> <span class="n">w</span>
+    <span class="n">question</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"Allow (class </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="si">!r}</span><span class="s2">): </span><span class="si">{</span><span class="s1">' '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">shown</span><span class="p">)</span><span class="si">}</span><span class="s2"> ?"</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">question</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">CONFIRM_QUESTION_CHARS</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"the call is too long to show a person (</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">question</span><span class="p">)</span><span class="si">}</span><span class="s2"> chars)"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">question</span></div>
+
+
+
+<span class="n">Confirmer</span> <span class="o">=</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span>
+
+
+<div class="viewcode-block" id="confirmation_refusal">
+<a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.confirmation_refusal">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">confirmation_refusal</span><span class="p">(</span>
+    <span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">,</span>
+    <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span>
+    <span class="n">words</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">default</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"on"</span><span class="p">,</span>
+    <span class="n">confirmer</span><span class="p">:</span> <span class="n">Confirmer</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Why a ``mcp = "confirm"`` call may not go ahead, or ``None`` (not a confirm class, or a</span>
+<span class="sd">    person said yes). Fails closed: no confirmer wired, a ``False`` or any answer but ``True``,</span>
+<span class="sd">    or a confirmer that raises, all refuse.</span>
+
+<span class="sd">    &gt;&gt;&gt; from hatchway.policy import Profile</span>
+<span class="sd">    &gt;&gt;&gt; p = Profile.from_dict({"classes": {"w": {"mcp": "confirm"}},</span>
+<span class="sd">    ...     "rule": [{"match": ["x"], "argv": ["x"], "class": "w"}]})</span>
+<span class="sd">    &gt;&gt;&gt; confirmation_refusal(p.rules[0], p, ["x"], confirmer=lambda q: True)</span>
+<span class="sd">    &gt;&gt;&gt; confirmation_refusal(p.rules[0], p, ["x"])[:30]</span>
+<span class="sd">    "class 'w' asks a person at eac"</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">mcp_mode</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="n">default</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"confirm"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">asks</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"class </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="si">!r}</span><span class="s2"> asks a person at each call over MCP"</span>
+    <span class="k">if</span> <span class="n">confirmer</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asks</span><span class="si">}</span><span class="s2">, and this server has no way to ask (no confirmer is wired)"</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">question</span> <span class="o">=</span> <span class="n">confirm_question</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">words</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asks</span><span class="si">}</span><span class="s2">, and </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">answer</span> <span class="o">=</span> <span class="n">confirmer</span><span class="p">(</span><span class="n">question</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - a confirmer that fails is a "no"</span>
+        <span class="n">_log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"MCP confirmer failed"</span><span class="p">,</span> <span class="n">exc_info</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asks</span><span class="si">}</span><span class="s2">, and asking failed"</span>
+    <span class="k">if</span> <span class="n">inspect</span><span class="o">.</span><span class="n">isawaitable</span><span class="p">(</span><span class="n">answer</span><span class="p">):</span>  <span class="c1"># an async confirmer was wired: never a yes</span>
+        <span class="nb">getattr</span><span class="p">(</span><span class="n">answer</span><span class="p">,</span> <span class="s2">"close"</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="kc">None</span><span class="p">)()</span>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asks</span><span class="si">}</span><span class="s2">, and the confirmer is async (it must be a plain function returning True)"</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">answer</span> <span class="ow">is</span> <span class="kc">True</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asks</span><span class="si">}</span><span class="s2">, and the answer was no"</span></div>
 
 
 
@@ -835,12 +947,10 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    "class 'w' is not served o"</span>
 <span class="sd">    &gt;&gt;&gt; mcp_refusal(p.rules[0], p, flags_present=frozenset({"allow-mcp-w"}), default="flag")</span>
 <span class="sd">    """</span>
-    <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">klass</span> <span class="o">==</span> <span class="s2">"read"</span><span class="p">:</span>
-        <span class="k">return</span> <span class="kc">None</span>
-    <span class="n">mode</span> <span class="o">=</span> <span class="n">profile</span><span class="o">.</span><span class="n">classes</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"mcp"</span><span class="p">,</span> <span class="n">default</span><span class="p">)</span>
+    <span class="n">mode</span> <span class="o">=</span> <span class="n">mcp_mode</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="n">default</span><span class="p">)</span>
     <span class="n">flag</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"allow-mcp-</span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="si">}</span><span class="s2">"</span>
-    <span class="k">if</span> <span class="n">mode</span> <span class="o">==</span> <span class="s2">"on"</span> <span class="ow">or</span> <span class="p">(</span><span class="n">mode</span> <span class="o">==</span> <span class="s2">"flag"</span> <span class="ow">and</span> <span class="n">flag</span> <span class="ow">in</span> <span class="n">flags_present</span><span class="p">):</span>
-        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">mode</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"on"</span><span class="p">,</span> <span class="s2">"confirm"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span><span class="n">mode</span> <span class="o">==</span> <span class="s2">"flag"</span> <span class="ow">and</span> <span class="n">flag</span> <span class="ow">in</span> <span class="n">flags_present</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>  <span class="c1"># ``confirm`` is asked per call, by :func:`confirmation_refusal`</span>
     <span class="n">how</span> <span class="o">=</span> <span class="p">(</span>
         <span class="s2">"its profile says never (mcp = off)"</span>
         <span class="k">if</span> <span class="n">mode</span> <span class="o">==</span> <span class="s2">"off"</span>
@@ -928,15 +1038,24 @@ window.runMermaid = runMermaid;</script>
     <span class="n">ssh</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"ssh"</span><span class="p">,</span> <span class="s2">"-T"</span><span class="p">,</span> <span class="s2">"-o"</span><span class="p">,</span> <span class="s2">"BatchMode=yes"</span><span class="p">,</span> <span class="s2">"-o"</span><span class="p">,</span> <span class="s2">"ConnectTimeout=8"</span><span class="p">),</span>
     <span class="n">timeout</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">GATE_TIMEOUT_S</span><span class="p">,</span>
     <span class="n">busy_retries</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
+    <span class="n">mark</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Runner</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Send each request over SSH to ``destination``, whose key's forced command is the gate.</span>
 
 <span class="sd">    The request travels as the remote command, which sshd hands to the forced command as</span>
 <span class="sd">    ``$SSH_ORIGINAL_COMMAND``; it is never run by a remote shell.</span>
+
+<span class="sd">    ``mark=True`` leads the request with a marker word (:func:`hatchway.gate.mark_request`)</span>
+<span class="sd">    carrying ``via`` and the sanitised ``client`` of the call, so the far gate logs them as</span>
+<span class="sd">    :func:`local_runner` does (``auth=`` versus ``claimed=``); it is data, never a decision</span>
+<span class="sd">    input. Off by default: a far gate older than this release does not know the word and</span>
+<span class="sd">    would refuse every request, so turn it on once the far side is updated.</span>
 <span class="sd">    """</span>
     <span class="n">base</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">ssh</span><span class="p">)</span> <span class="o">+</span> <span class="p">([</span><span class="s2">"-i"</span><span class="p">,</span> <span class="n">identity</span><span class="p">,</span> <span class="s2">"-o"</span><span class="p">,</span> <span class="s2">"IdentitiesOnly=yes"</span><span class="p">]</span> <span class="k">if</span> <span class="n">identity</span> <span class="k">else</span> <span class="p">[])</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Result</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">mark</span><span class="p">:</span>
+            <span class="n">request</span> <span class="o">=</span> <span class="n">mark_request</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">printable</span><span class="p">(</span><span class="n">_CLIENT</span><span class="o">.</span><span class="n">get</span><span class="p">()))</span>
         <span class="c1"># `--` so neither the destination nor the request can be read as an ssh option</span>
         <span class="k">return</span> <span class="n">_run_gate</span><span class="p">(</span>
             <span class="p">[</span><span class="o">*</span><span class="n">base</span><span class="p">,</span> <span class="s2">"--"</span><span class="p">,</span> <span class="n">destination</span><span class="p">,</span> <span class="n">request</span><span class="p">],</span> <span class="n">timeout</span><span class="o">=</span><span class="n">timeout</span><span class="p">,</span> <span class="n">busy_retries</span><span class="o">=</span><span class="n">busy_retries</span>
@@ -1215,6 +1334,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">max_chars</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_MAX_CHARS</span><span class="p">,</span>
     <span class="n">tz</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">refuse</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Rule</span><span class="p">],</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">confirm</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Rule</span><span class="p">,</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]],</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""One callable for ``rule``, with a real signature, so any MCP host can type it.</span>
 
@@ -1223,6 +1343,9 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    ``refuse(rule)`` is asked at every call: a reason (the tool answers ``refused: ...``,</span>
 <span class="sd">    nothing runs) or ``None``. :func:`mk_tools` fills it with :func:`mcp_refusal`.</span>
+
+<span class="sd">    ``confirm(rule, words)`` is asked at every call once the request words are built, and</span>
+<span class="sd">    answers like ``refuse`` (:func:`mk_tools` fills it with :func:`confirmation_refusal`).</span>
 <span class="sd">    """</span>
     <span class="n">flags</span> <span class="o">=</span> <span class="p">{</span><span class="n">_param_name</span><span class="p">(</span><span class="n">f</span><span class="p">):</span> <span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">_bool_flags</span><span class="p">(</span><span class="n">rule</span><span class="p">)}</span>
     <span class="n">value_flags</span> <span class="o">=</span> <span class="p">{}</span>
@@ -1273,6 +1396,8 @@ window.runMermaid = runMermaid;</script>
         <span class="n">names</span> <span class="o">=</span> <span class="n">kw</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">positional</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">names</span><span class="p">:</span>
             <span class="n">words</span> <span class="o">+=</span> <span class="nb">list</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="k">if</span> <span class="n">many</span> <span class="k">else</span> <span class="p">[</span><span class="n">names</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">confirm</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="n">why</span> <span class="o">:=</span> <span class="n">confirm</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">words</span><span class="p">)):</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s2">"refused: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">"</span>
         <span class="n">token</span> <span class="o">=</span> <span class="n">_CLIENT</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">client_label</span><span class="p">())</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">result</span> <span class="o">=</span> <span class="n">runner</span><span class="p">(</span><span class="n">shlex</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">words</span><span class="p">))</span>
@@ -1315,6 +1440,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">tz</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">flags_present</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">default_mode</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">confirmer</span><span class="p">:</span> <span class="n">Confirmer</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Callable</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""The tools for every rule of ``profile`` in one of ``classes``, in profile order.</span>
 
@@ -1328,6 +1454,10 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    exists (:func:`mcp_refusal`). ``flags_present`` (``() -&gt; set of flag file names``, called</span>
 <span class="sd">    per call) and ``default_mode`` default to this machine's settings. :func:`mk_tool` alone</span>
 <span class="sd">    is the unguarded primitive: build tools with this function.</span>
+
+<span class="sd">    A class whose mode is ``confirm`` asks ``confirmer(question) -&gt; bool`` at each call (the</span>
+<span class="sd">    seam for MCP elicitation or any out-of-band approval); with none wired, or when it says</span>
+<span class="sd">    anything but ``True`` or raises, the call is refused (:func:`confirmation_refusal`).</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">flags_present</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">default_mode</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">settings</span> <span class="o">=</span> <span class="n">load_settings</span><span class="p">()</span>
@@ -1337,8 +1467,13 @@ window.runMermaid = runMermaid;</script>
     <span class="k">def</span><span class="w"> </span><span class="nf">refuse</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">mcp_refusal</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="n">flags_present</span><span class="p">(),</span> <span class="n">default</span><span class="o">=</span><span class="n">default_mode</span><span class="p">)</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">confirm</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">words</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">confirmation_refusal</span><span class="p">(</span>
+            <span class="n">rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">words</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="n">default_mode</span><span class="p">,</span> <span class="n">confirmer</span><span class="o">=</span><span class="n">confirmer</span>
+        <span class="p">)</span>
+
     <span class="n">tools</span> <span class="o">=</span> <span class="p">[</span>
-        <span class="n">mk_tool</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">runner</span><span class="o">=</span><span class="n">runner</span><span class="p">,</span> <span class="n">max_chars</span><span class="o">=</span><span class="n">max_chars</span><span class="p">,</span> <span class="n">tz</span><span class="o">=</span><span class="n">tz</span><span class="p">,</span> <span class="n">refuse</span><span class="o">=</span><span class="n">refuse</span><span class="p">)</span>
+        <span class="n">mk_tool</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">runner</span><span class="o">=</span><span class="n">runner</span><span class="p">,</span> <span class="n">max_chars</span><span class="o">=</span><span class="n">max_chars</span><span class="p">,</span> <span class="n">tz</span><span class="o">=</span><span class="n">tz</span><span class="p">,</span> <span class="n">refuse</span><span class="o">=</span><span class="n">refuse</span><span class="p">,</span> <span class="n">confirm</span><span class="o">=</span><span class="n">confirm</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">_served</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">classes</span><span class="p">)</span>
     <span class="p">]</span>
     <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">t</span><span class="o">.</span><span class="vm">__name__</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">tools</span><span class="p">]</span>
@@ -1362,6 +1497,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">instructions</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">tag</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">timezone</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">confirmer</span><span class="p">:</span> <span class="n">Confirmer</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="o">**</span><span class="n">server_kwargs</span><span class="p">,</span>
 <span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A ``FastMCP`` server over ``profile``'s rules.</span>
@@ -1372,6 +1508,9 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    ``timezone`` (else ``$HATCHWAY_TZ``): the reader's zone, an IANA name; every UTC-marked</span>
 <span class="sd">    time in an answer is shown in it, with the zone named (:mod:`hatchway.clock`).</span>
+
+<span class="sd">    ``confirmer``: asked at each call of a class whose mode is ``confirm`` (see</span>
+<span class="sd">    :func:`mk_tools`); left out, such a class refuses every call.</span>
 
 <span class="sd">    ``tag`` is the name the client knows this connector by. When given, every tool's</span>
 <span class="sd">    description starts with it and the instructions say to search for it</span>
@@ -1406,6 +1545,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">tz</span><span class="o">=</span><span class="n">timezone</span> <span class="ow">or</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">flags_present</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">flags_present</span><span class="p">,</span>
         <span class="n">default_mode</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">mcp_default</span><span class="p">,</span>
+        <span class="n">confirmer</span><span class="o">=</span><span class="n">confirmer</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="k">if</span> <span class="n">tag</span><span class="p">:</span>
         <span class="n">instructions</span><span class="p">,</span> <span class="n">tools</span> <span class="o">=</span> <span class="n">tagged</span><span class="p">(</span><span class="n">tag</span><span class="p">,</span> <span class="n">instructions</span><span class="p">,</span> <span class="n">tools</span><span class="p">)</span>

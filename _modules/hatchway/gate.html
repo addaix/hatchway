@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=4d22d5b7"></script>
+    <script src="../../_static/documentation_options.js?v=e95a51ae"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.60" />
+  <meta name="docsearch:version" content="0.0.61" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -939,14 +939,54 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="n">proc</span><span class="o">.</span><span class="n">returncode</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_printable</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">160</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">printable</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">160</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""``text`` cut to ``limit`` characters, with anything unprintable dropped: a client's</span>
 <span class="sd">    own words in a log line, which must not forge another line or hide in it.</span>
 
-<span class="sd">    &gt;&gt;&gt; _printable("id=a" + chr(10) + "ua=b" + chr(27) + "[2J")</span>
+<span class="sd">    &gt;&gt;&gt; printable("id=a" + chr(10) + "ua=b" + chr(27) + "[2J")</span>
 <span class="sd">    'id=aua=b[2J'</span>
 <span class="sd">    """</span>
     <span class="k">return</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">text</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">isprintable</span><span class="p">())[:</span><span class="n">limit</span><span class="p">]</span>
+
+
+<span class="c1">#: The first word of a request an MCP server sent over SSH with :func:`mark_request`.</span>
+<span class="n">MARK_PREFIX</span> <span class="o">=</span> <span class="s2">"HATCHWAY-MARK:"</span>
+<span class="c1">#: A longer marker word is not one (it is left in the request, which is then refused).</span>
+<span class="n">MARK_MAX_CHARS</span> <span class="o">=</span> <span class="mi">1024</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">mark_request</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">client</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``request`` led by a marker word saying it came over MCP (and from which ``client``),</span>
+<span class="sd">    for the far gate (:func:`split_mark`) to log: a request over SSH carries no environment.</span>
+
+<span class="sd">    The word has no shell metacharacter (the client text is percent-encoded), and the far</span>
+<span class="sd">    gate removes it before it decides anything: it is log data, never a decision input.</span>
+
+<span class="sd">    &gt;&gt;&gt; mark_request("ol", "auth=a b")</span>
+<span class="sd">    'HATCHWAY-MARK:mcp:auth%3Da%20b ol'</span>
+<span class="sd">    &gt;&gt;&gt; split_mark(mark_request("ol", "auth=a b"))</span>
+<span class="sd">    ('ol', 'mcp', 'auth=a b')</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">quote</span>
+
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">MARK_PREFIX</span><span class="si">}</span><span class="s2">mcp:</span><span class="si">{</span><span class="n">quote</span><span class="p">(</span><span class="n">client</span><span class="p">,</span><span class="w"> </span><span class="n">safe</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">request</span><span class="si">}</span><span class="s2">"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">split_mark</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""``(request, via, client)``: the marker word taken off the front of ``request``, if any.</span>
+
+<span class="sd">    &gt;&gt;&gt; split_mark("crowsnest --brief")</span>
+<span class="sd">    ('crowsnest --brief', '', '')</span>
+<span class="sd">    &gt;&gt;&gt; split_mark("HATCHWAY-MARK:bogus ol")  # not a marker this gate knows: left to be refused</span>
+<span class="sd">    ('HATCHWAY-MARK:bogus ol', '', '')</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">unquote</span>
+
+    <span class="n">word</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">rest</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">" "</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">word</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">MARK_PREFIX</span> <span class="o">+</span> <span class="s2">"mcp:"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">rest</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">word</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">MARK_MAX_CHARS</span><span class="p">:</span>
+        <span class="n">client</span> <span class="o">=</span> <span class="n">unquote</span><span class="p">(</span><span class="n">word</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">MARK_PREFIX</span><span class="p">)</span> <span class="o">+</span> <span class="mi">4</span> <span class="p">:])</span>
+        <span class="k">return</span> <span class="n">rest</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(),</span> <span class="s2">"mcp"</span><span class="p">,</span> <span class="n">printable</span><span class="p">(</span><span class="n">client</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">request</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">""</span>
 
 
 <div class="viewcode-block" id="gate">
@@ -964,6 +1004,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">request</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"SSH_ORIGINAL_COMMAND"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">Profile</span><span class="p">):</span>
         <span class="n">profile</span> <span class="o">=</span> <span class="n">load_profile</span><span class="p">(</span><span class="n">profile</span> <span class="ow">or</span> <span class="n">settings</span><span class="o">.</span><span class="n">profile</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
+    <span class="n">request</span><span class="p">,</span> <span class="n">marked_via</span><span class="p">,</span> <span class="n">marked_client</span> <span class="o">=</span> <span class="n">split_mark</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
     <span class="n">started</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
     <span class="n">record</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"ts"</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span><span class="o">.</span><span class="n">isoformat</span><span class="p">(</span><span class="n">timespec</span><span class="o">=</span><span class="s2">"seconds"</span><span class="p">),</span>
@@ -973,8 +1014,14 @@ window.runMermaid = runMermaid;</script>
     <span class="p">}</span>
     <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"HATCHWAY_VIA"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"mcp"</span><span class="p">:</span>  <span class="c1"># set by hatchway.mcp.local_runner</span>
         <span class="n">record</span><span class="p">[</span><span class="s2">"via"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"mcp"</span>
-        <span class="k">if</span> <span class="n">client</span> <span class="o">:=</span> <span class="n">_printable</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"HATCHWAY_CLIENT"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)):</span>
+        <span class="k">if</span> <span class="n">client</span> <span class="o">:=</span> <span class="n">printable</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"HATCHWAY_CLIENT"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)):</span>
             <span class="n">record</span><span class="p">[</span><span class="s2">"client"</span><span class="p">]</span> <span class="o">=</span> <span class="n">client</span>
+    <span class="k">elif</span> <span class="p">(</span>
+        <span class="n">marked_via</span>
+    <span class="p">):</span>  <span class="c1"># sent by hatchway.mcp.ssh_runner(mark=True): data, never a decision input</span>
+        <span class="n">record</span><span class="p">[</span><span class="s2">"via"</span><span class="p">]</span> <span class="o">=</span> <span class="n">marked_via</span>
+        <span class="k">if</span> <span class="n">marked_client</span><span class="p">:</span>
+            <span class="n">record</span><span class="p">[</span><span class="s2">"client"</span><span class="p">]</span> <span class="o">=</span> <span class="n">marked_client</span>
     <span class="k">if</span> <span class="n">request</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">in</span> <span class="n">HELP_WORDS</span><span class="p">:</span>
         <span class="n">sys</span><span class="o">.</span><span class="n">stdout</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">describe</span><span class="p">(</span><span class="n">profile</span><span class="p">))</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
         <span class="n">log_call</span><span class="p">({</span><span class="o">**</span><span class="n">record</span><span class="p">,</span> <span class="s2">"decision"</span><span class="p">:</span> <span class="s2">"help"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">:</span> <span class="mi">0</span><span class="p">},</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
