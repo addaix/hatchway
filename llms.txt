@@ -16,8 +16,9 @@
 - [hatchway.install](_autosummary/hatchway.install.html.md): Putting a hatch on a machine: the &#96;authorized_keys&#96; line, the snapshot timer, the skills.
 - [hatchway.mcp](_autosummary/hatchway.mcp.html.md): The second transport: a profile served as MCP tools, one tool per rule.
 - [hatchway.policy](_autosummary/hatchway.policy.html.md): The allowlist: which command lines an outside agent may run, decided without running anything.
+- [hatchway.tunnel](_autosummary/hatchway.tunnel.html.md): Keep a reverse tunnel up, so a server can reach this machine’s gate through loopback.
 - [For AI agents](ai-agents.html.md): &#96;hatchway&#96; ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-06 08:54 UTC&#42;&#42; from commit &lt;a href="https://github.com/add...
+- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-06 08:57 UTC&#42;&#42; from commit &lt;a href="https://github.com/add...
 
 ## Optional
 

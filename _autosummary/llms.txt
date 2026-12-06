@@ -14,6 +14,7 @@
 - [hatchway.install](hatchway.install.html.md): Putting a hatch on a machine: the &#96;authorized_keys&#96; line, the snapshot timer, the skills.
 - [hatchway.mcp](hatchway.mcp.html.md): The second transport: a profile served as MCP tools, one tool per rule.
 - [hatchway.policy](hatchway.policy.html.md): The allowlist: which command lines an outside agent may run, decided without running anything.
+- [hatchway.tunnel](hatchway.tunnel.html.md): Keep a reverse tunnel up, so a server can reach this machine’s gate through loopback.
 
 ## Optional
 

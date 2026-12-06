@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=4f34e5f2"></script>
+    <script src="../../_static/documentation_options.js?v=a72e4630"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.47" />
+  <meta name="docsearch:version" content="0.0.48" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -991,9 +991,13 @@ window.runMermaid = runMermaid;</script>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[[narrow]] pattern </span><span class="si">{</span><span class="n">new</span><span class="si">!r}</span><span class="s2"> is not a string"</span><span class="p">)</span>  <span class="c1"># noqa: TRY004</span>
     <span class="n">composed</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"(?=(?:</span><span class="si">{</span><span class="n">old</span><span class="si">}</span><span class="s2">)</span><span class="se">\\</span><span class="s2">Z)(?:</span><span class="si">{</span><span class="n">new</span><span class="si">}</span><span class="s2">)"</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="n">composed</span><span class="p">)</span>  <span class="c1"># the composed pattern: a global flag or a clashing group name fails here</span>
+        <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+            <span class="n">composed</span>
+        <span class="p">)</span>  <span class="c1"># the composed pattern: a global flag or a clashing group name fails here</span>
     <span class="k">except</span> <span class="n">re</span><span class="o">.</span><span class="n">error</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[[narrow]] pattern </span><span class="si">{</span><span class="n">new</span><span class="si">!r}</span><span class="s2"> cannot be combined with the rule's: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"[[narrow]] pattern </span><span class="si">{</span><span class="n">new</span><span class="si">!r}</span><span class="s2"> cannot be combined with the rule's: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span>
+        <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
     <span class="k">return</span> <span class="n">composed</span>
 
 
@@ -1005,27 +1009,44 @@ window.runMermaid = runMermaid;</script>
             <span class="sa">f</span><span class="s2">"[[narrow]] </span><span class="si">{</span><span class="n">narrow</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'tool'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: only patterns may be narrowed, not </span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">extra</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
         <span class="p">)</span>
     <span class="n">out</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">rule</span><span class="p">)</span>
-    <span class="n">effective</span> <span class="o">=</span> <span class="n">Rule</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">rule</span><span class="p">)</span>  <span class="c1"># the defaults the gate really applies (a file rule's differ)</span>
+    <span class="n">effective</span> <span class="o">=</span> <span class="n">Rule</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span>
+        <span class="n">rule</span>
+    <span class="p">)</span>  <span class="c1"># the defaults the gate really applies (a file rule's differ)</span>
     <span class="k">if</span> <span class="s2">"positional_pattern"</span> <span class="ow">in</span> <span class="n">narrow</span><span class="p">:</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">effective</span><span class="o">.</span><span class="n">max_positional</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[[narrow]] </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'tool'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: the rule takes no positional argument"</span><span class="p">)</span>
-        <span class="n">out</span><span class="p">[</span><span class="s2">"positional_pattern"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_intersect</span><span class="p">(</span><span class="n">effective</span><span class="o">.</span><span class="n">positional_pattern</span><span class="p">,</span> <span class="n">narrow</span><span class="p">[</span><span class="s2">"positional_pattern"</span><span class="p">])</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"[[narrow]] </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'tool'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: the rule takes no positional argument"</span>
+            <span class="p">)</span>
+        <span class="n">out</span><span class="p">[</span><span class="s2">"positional_pattern"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_intersect</span><span class="p">(</span>
+            <span class="n">effective</span><span class="o">.</span><span class="n">positional_pattern</span><span class="p">,</span> <span class="n">narrow</span><span class="p">[</span><span class="s2">"positional_pattern"</span><span class="p">]</span>
+        <span class="p">)</span>
     <span class="n">flags</span> <span class="o">=</span> <span class="p">[</span><span class="nb">dict</span><span class="p">(</span><span class="n">vf</span><span class="p">)</span> <span class="k">for</span> <span class="n">vf</span> <span class="ow">in</span> <span class="n">rule</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"value_flags"</span><span class="p">,</span> <span class="p">())]</span>
     <span class="k">for</span> <span class="n">want</span> <span class="ow">in</span> <span class="n">narrow</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"value_flags"</span><span class="p">,</span> <span class="p">()):</span>
         <span class="n">hit</span> <span class="o">=</span> <span class="p">[</span><span class="n">vf</span> <span class="k">for</span> <span class="n">vf</span> <span class="ow">in</span> <span class="n">flags</span> <span class="k">if</span> <span class="nb">set</span><span class="p">(</span><span class="n">vf</span><span class="p">[</span><span class="s2">"names"</span><span class="p">])</span> <span class="o">&amp;</span> <span class="nb">set</span><span class="p">(</span><span class="n">want</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"names"</span><span class="p">,</span> <span class="p">()))]</span>
         <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">hit</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[[narrow]] </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'tool'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: </span><span class="si">{</span><span class="n">want</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'names'</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> names more than one value flag"</span><span class="p">)</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"[[narrow]] </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'tool'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: </span><span class="si">{</span><span class="n">want</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'names'</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> names more than one value flag"</span>
+            <span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">hit</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[[narrow]] </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'tool'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: no value flag </span><span class="si">{</span><span class="n">want</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'names'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"[[narrow]] </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'tool'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: no value flag </span><span class="si">{</span><span class="n">want</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'names'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">"</span>
+            <span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">want</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[[narrow]] </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'tool'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: value_flags are tables"</span><span class="p">)</span>  <span class="c1"># noqa: TRY004</span>
         <span class="n">extra</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">want</span><span class="p">)</span> <span class="o">-</span> <span class="p">{</span><span class="s2">"names"</span><span class="p">,</span> <span class="s2">"pattern"</span><span class="p">}</span>
-        <span class="k">if</span> <span class="n">extra</span> <span class="ow">or</span> <span class="s2">"pattern"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">want</span> <span class="ow">or</span> <span class="n">hit</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"free"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">hit</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path_under_roots"</span><span class="p">):</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="n">extra</span>
+            <span class="ow">or</span> <span class="s2">"pattern"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">want</span>
+            <span class="ow">or</span> <span class="n">hit</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"free"</span><span class="p">)</span>
+            <span class="ow">or</span> <span class="n">hit</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path_under_roots"</span><span class="p">)</span>
+        <span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"[[narrow]] </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'tool'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: a value flag is narrowed by `names` and "</span>
                 <span class="s2">"`pattern` only, and not a free or path flag"</span>
             <span class="p">)</span>
-        <span class="n">hit</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="s2">"pattern"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_intersect</span><span class="p">(</span><span class="n">hit</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pattern"</span><span class="p">,</span> <span class="n">DFLT_POSITIONAL_PATTERN</span><span class="p">),</span> <span class="n">want</span><span class="p">[</span><span class="s2">"pattern"</span><span class="p">])</span>
+        <span class="n">hit</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="s2">"pattern"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_intersect</span><span class="p">(</span>
+            <span class="n">hit</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pattern"</span><span class="p">,</span> <span class="n">DFLT_POSITIONAL_PATTERN</span><span class="p">),</span> <span class="n">want</span><span class="p">[</span><span class="s2">"pattern"</span><span class="p">]</span>
+        <span class="p">)</span>
     <span class="n">out</span><span class="p">[</span><span class="s2">"value_flags"</span><span class="p">]</span> <span class="o">=</span> <span class="n">flags</span>
     <span class="k">return</span> <span class="n">out</span>
 
@@ -1033,7 +1054,9 @@ window.runMermaid = runMermaid;</script>
 <span class="k">def</span><span class="w"> </span><span class="nf">_apply_narrows</span><span class="p">(</span><span class="n">rules</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">],</span> <span class="n">narrows</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""``rules`` with each ``[[narrow]]`` applied to the rule whose ``tool`` it names."""</span>
     <span class="n">rules</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">rules</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">narrows</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">narrows</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">narrows</span><span class="p">)):</span>
+    <span class="k">if</span> <span class="n">narrows</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span>
+        <span class="nb">isinstance</span><span class="p">(</span><span class="n">narrows</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">narrows</span><span class="p">)</span>
+    <span class="p">):</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"`narrow` must be written as [[narrow]] tables"</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">narrow</span> <span class="ow">in</span> <span class="n">narrows</span> <span class="ow">or</span> <span class="p">():</span>
         <span class="n">name</span> <span class="o">=</span> <span class="n">narrow</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tool"</span><span class="p">)</span>
@@ -1041,7 +1064,11 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">at</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"[[narrow]] tool = </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">: "</span>
-                <span class="o">+</span> <span class="p">(</span><span class="s2">"names no rule of the profile it extends"</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">at</span> <span class="k">else</span> <span class="s2">"names more than one rule"</span><span class="p">)</span>
+                <span class="o">+</span> <span class="p">(</span>
+                    <span class="s2">"names no rule of the profile it extends"</span>
+                    <span class="k">if</span> <span class="ow">not</span> <span class="n">at</span>
+                    <span class="k">else</span> <span class="s2">"names more than one rule"</span>
+                <span class="p">)</span>
             <span class="p">)</span>
         <span class="n">rules</span><span class="p">[</span><span class="n">at</span><span class="p">[</span><span class="mi">0</span><span class="p">]]</span> <span class="o">=</span> <span class="n">_narrow_rule</span><span class="p">(</span><span class="n">rules</span><span class="p">[</span><span class="n">at</span><span class="p">[</span><span class="mi">0</span><span class="p">]],</span> <span class="n">narrow</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">rules</span>
@@ -1095,7 +1122,9 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">base_names</span><span class="p">:</span>
         <span class="n">d</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"drop"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">d</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"narrow"</span><span class="p">,</span> <span class="kc">None</span><span class="p">):</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"profile </span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="si">!r}</span><span class="s2">: [[narrow]] needs `extends`: there is nothing to narrow"</span><span class="p">)</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"profile </span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="si">!r}</span><span class="s2">: [[narrow]] needs `extends`: there is nothing to narrow"</span>
+            <span class="p">)</span>
         <span class="k">return</span> <span class="n">d</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">base_names</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
         <span class="n">base_names</span> <span class="o">=</span> <span class="p">[</span><span class="n">base_names</span><span class="p">]</span>

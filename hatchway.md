@@ -1,4 +1,4 @@
-> built 2026-12-06 08:54 UTC from 4b65c66 (main) · hatchway 0.0.47. Details: build_info.json
+> built 2026-12-06 08:57 UTC from 2adba43 (main) · hatchway 0.0.48. Details: build_info.json
 
 # index.html.md
 
@@ -107,6 +107,12 @@ pattern = "open"
 ```
 
 Only patterns may be narrowed (a rule’s positional pattern and its value flags’ patterns); `argv`, flags and class are inherited. A narrowing is the intersection of the old and the new pattern, so it can only remove what the rule allowed, whatever the new pattern says. A `[[narrow]]` that names no rule, carries anything but patterns, or holds a pattern that cannot be combined with the rule’s (an invalid expression, a global flag such as `(?i)`) is refused when the profile loads. Narrowing keeps a fix to the bundled rule reaching the machine; it does not stop the same profile from replacing a rule with `[[rule]]`.
+
+## A reverse tunnel for a machine nobody can reach
+
+A laptop behind NAT, or a server that is not on your tailnet, can still serve the gate to a server’s MCP transport: `hatchway tunnel --to SERVER --port 2222` writes and loads a launchd agent (macOS) or a systemd user unit (Linux) that keeps `ssh -N -R 127.0.0.1:2222:127.0.0.1:22 SERVER` up (restarted after 30 s if it drops; on Linux it runs while you are logged in, so run `loginctl enable-linger $USER` to keep it after logout, and run `ssh SERVER true` once by hand first: the job is non-interactive, so an unknown host key or a passphrase-locked key makes it fail silently every 30 s). `--status` says whether the job is installed here and whether the far end is listening on the server (needs `nc` there; `null` means it could not tell); `--remove` stops it and deletes its files; `--dry-run` prints the files and changes nothing.
+
+Security: the server end binds loopback only, never a public interface (keep `GatewayPorts` off in the server’s `sshd_config`; `sshd -T | grep -i gatewayports` shows it), but anyone who can log in on the server can open that port, and it reaches this machine’s whole sshd, not only the gate: what protects you is the confined key (`restrict`, the forced command), not the port, and no other key or password login should work for that account. `from=127.0.0.1,::1` limits the key to connections that start on this machine, which is where a tunnelled connection comes from. Authorise the key for the tunnel’s source address, which is loopback on the server: `hatchway authorize KEY --agent NAME --from 127.0.0.1,::1`. Do not enable `GatewayPorts` on the server.
 
 ## Changing a private profile
 
@@ -891,6 +897,7 @@ Run every snapshot request once; return the index that was written.
 | [`install`](_autosummary/hatchway.install.html.md#module-hatchway.install)     | Putting a hatch on a machine: the `authorized_keys` line, the snapshot timer, the skills.            |
 | [`mcp`](_autosummary/hatchway.mcp.html.md#module-hatchway.mcp)             | The second transport: a profile served as MCP tools, one tool per rule.                              |
 | [`policy`](_autosummary/hatchway.policy.html.md#module-hatchway.policy)       | The allowlist: which command lines an outside agent may run, decided without running anything.       |
+| [`tunnel`](_autosummary/hatchway.tunnel.html.md#module-hatchway.tunnel)       | Keep a reverse tunnel up, so a server can reach this machine's gate through loopback.                |
 
 
 # _autosummary/hatchway.install.html.md
@@ -1528,22 +1535,99 @@ One line per rule, for the `help` answer an agent gets.
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
 
+# _autosummary/hatchway.tunnel.html.md
+
+# hatchway.tunnel
+
+Keep a reverse tunnel up, so a server can reach this machine’s gate through loopback.
+
+A machine with no inbound route (a laptop behind NAT, a server that is not on the tailnet)
+opens `ssh -N -R 127.0.0.1:PORT:127.0.0.1:22 SERVER` and keeps it up; the server’s MCP
+transport ([`hatchway.mcp`](_autosummary/hatchway.mcp.html.md#module-hatchway.mcp), `ssh_runner`) then reaches this machine’s sshd, and so
+its gate, at `127.0.0.1:PORT` on the server. This module renders and installs that job as
+a launchd agent (macOS) or a systemd user unit (Linux), the way `hatchway schedule` does
+for the snapshot, and reports whether the far end is listening.
+
+Anyone who can log in on the server can reach this machine’s whole sshd through that port, so
+the protection is the confined key (forced command, `restrict`), not the port. The far end binds loopback only (never `GatewayPorts`); what can be done through
+the tunnel is still only what the confined key’s forced command allows, and the key line
+should carry `from="127.0.0.1,::1"` (`hatchway authorize --from 127.0.0.1,::1`), since
+that is where a connection through the tunnel appears to come from.
+
+Every function that touches the system takes `run` (default `subprocess.run`), `home`
+and `platform`, so tests assert on the rendered text and the commands without loading a job.
+
+```pycon
+>>> "-R 127.0.0.1:2222:127.0.0.1:22" in " ".join(tunnel_argv("host", 2222))
+True
+```
+
+### Functions
+
+| [`install_tunnel`](_autosummary/hatchway.tunnel.html.md#hatchway.tunnel.install_tunnel)(server, port, \*[, ...])           | Write the job and load it.                                                                            |
+|----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|
+| [`remove_tunnel`](_autosummary/hatchway.tunnel.html.md#hatchway.tunnel.remove_tunnel)(server, port, \*[, dry_run, ...])   | Stop and delete the job that listens on `port`.                                                       |
+| [`tunnel_argv`](_autosummary/hatchway.tunnel.html.md#hatchway.tunnel.tunnel_argv)(server, port, \*[, local_port, ssh])  | The ssh command that holds the tunnel: loopback on both ends.                                         |
+| [`tunnel_status`](_autosummary/hatchway.tunnel.html.md#hatchway.tunnel.tunnel_status)(server, port, \*[, home, ...])      | Whether the job is installed here and whether the far end is listening on `server` (`None`: unknown). |
+| [`tunnel_units`](_autosummary/hatchway.tunnel.html.md#hatchway.tunnel.tunnel_units)(server, port, \*[, local_port, ...]) | `{path: text}` of the launchd plist (macOS) or the systemd user unit (elsewhere).                     |
+
+### hatchway.tunnel.install_tunnel(server, port, \*, local_port=22, dry_run=False, home=None, platform=None, run=<function run>, ssh=None, which=<function which>)
+
+Write the job and load it. `dry_run` returns the files and their text and touches nothing.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+### hatchway.tunnel.remove_tunnel(server, port, \*, dry_run=False, home=None, platform=None, run=<function run>)
+
+Stop and delete the job that listens on `port`.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+### hatchway.tunnel.tunnel_argv(server, port, , local_port=22, ssh='/usr/bin/ssh')
+
+The ssh command that holds the tunnel: loopback on both ends.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### hatchway.tunnel.tunnel_status(server, port, \*, home=None, platform=None, run=<function run>, timeout=20)
+
+Whether the job is installed here and whether the far end is listening on `server` (`None`: unknown).
+
+The far end is probed over ssh (`nc -z 127.0.0.1 PORT` on the server, batch mode): the
+tunnel being up and something accepting on its loopback port are one fact.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+### hatchway.tunnel.tunnel_units(server, port, , local_port=22, ssh='/usr/bin/ssh', home=None, platform=None)
+
+`{path: text}` of the launchd plist (macOS) or the systemd user unit (elsewhere).
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+
 # about-this-build.html.md
 
 <!-- generated by epythet -->
 
 # About this build
 
-This documentation was built on **2026-12-06 08:54 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/4b65c66dc43eaa6c6f3218f143c0315b161100dd"><code>4b65c66</code></a> on branch <code>main</code>, for **hatchway 0.0.47** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 08:57 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/2adba43f44acbe1487291c19592a6e738a30348d"><code>2adba43</code></a> on branch <code>main</code>, for **hatchway 0.0.48** (from <code>pyproject.toml</code>).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.48) is behind the latest release on PyPI (0.0.49): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/4b65c66dc43eaa6c6f3218f143c0315b161100dd"><code>4b65c66dc43eaa6c6f3218f143c0315b161100dd</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/2adba43f44acbe1487291c19592a6e738a30348d"><code>2adba43f44acbe1487291c19592a6e738a30348d</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1554,9 +1638,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47630115511">47630115511</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47630362723">47630362723</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>4b65c66dc43eaa6c6f3218f143c0315b161100dd</code> (in the history of the built commit) |
+| Event commit | <code>2adba43f44acbe1487291c19592a6e738a30348d</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1581,13 +1665,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.47/">0.0.47</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.49/">0.0.49</a>, newer than the documented version (0.0.48).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 4b65c66dc43eaa6c6f3218f143c0315b161100dd
+git checkout 2adba43f44acbe1487291c19592a6e738a30348d
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

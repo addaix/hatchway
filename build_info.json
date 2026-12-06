@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-06T08:54:05Z",
+  "built_at": "2026-12-06T08:57:05Z",
   "package": {
     "name": "hatchway",
-    "version": "0.0.47",
+    "version": "0.0.48",
     "display_name": "hatchway",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "4b65c66dc43eaa6c6f3218f143c0315b161100dd",
-    "short_commit": "4b65c66",
+    "commit": "2adba43f44acbe1487291c19592a6e738a30348d",
+    "short_commit": "2adba43",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/addaix/hatchway",
-    "commit_url": "https://github.com/addaix/hatchway/commit/4b65c66dc43eaa6c6f3218f143c0315b161100dd",
+    "commit_url": "https://github.com/addaix/hatchway/commit/2adba43f44acbe1487291c19592a6e738a30348d",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/hatchway",
-    "sha": "4b65c66dc43eaa6c6f3218f143c0315b161100dd",
+    "sha": "2adba43f44acbe1487291c19592a6e738a30348d",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "47630115511",
-    "run_url": "https://github.com/addaix/hatchway/actions/runs/47630115511",
+    "run_id": "47630362723",
+    "run_url": "https://github.com/addaix/hatchway/actions/runs/47630362723",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -55,19 +55,21 @@
     "docs_dir": "docsrc"
   },
   "site": {
-    "modules_documented": 9,
-    "objects_documented": 106
+    "modules_documented": 10,
+    "objects_documented": 111
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.47",
-    "relation": "same",
+    "latest": "0.0.49",
+    "relation": "behind",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/hatchway && cd hatchway\ngit checkout 4b65c66dc43eaa6c6f3218f143c0315b161100dd\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/hatchway && cd hatchway\ngit checkout 2adba43f44acbe1487291c19592a6e738a30348d\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
-    "aligned": true,
-    "notes": []
+    "aligned": false,
+    "notes": [
+      "The documented version (0.0.48) is behind the latest release on PyPI (0.0.49): `pip install hatchway` gives newer code than these docs describe."
+    ]
   }
 }

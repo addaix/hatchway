@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="_static/documentation_options.js?v=4f34e5f2"></script>
+    <script src="_static/documentation_options.js?v=a72e4630"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.47" />
+  <meta name="docsearch:version" content="0.0.48" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -448,6 +448,11 @@ hatchway<span class="w"> </span>mcp<span class="w"> </span>--profile<span class=
 </div>
 <p>Only patterns may be narrowed (a rule’s positional pattern and its value flags’ patterns); <code class="docutils literal notranslate"><span class="pre">argv</span></code>, flags and class are inherited. A narrowing is the intersection of the old and the new pattern, so it can only remove what the rule allowed, whatever the new pattern says. A <code class="docutils literal notranslate"><span class="pre">[[narrow]]</span></code> that names no rule, carries anything but patterns, or holds a pattern that cannot be combined with the rule’s (an invalid expression, a global flag such as <code class="docutils literal notranslate"><span class="pre">(?i)</span></code>) is refused when the profile loads. Narrowing keeps a fix to the bundled rule reaching the machine; it does not stop the same profile from replacing a rule with <code class="docutils literal notranslate"><span class="pre">[[rule]]</span></code>.</p>
 </section>
+<section id="a-reverse-tunnel-for-a-machine-nobody-can-reach">
+<h2>A reverse tunnel for a machine nobody can reach<a class="headerlink" href="#a-reverse-tunnel-for-a-machine-nobody-can-reach" title="Link to this heading">#</a></h2>
+<p>A laptop behind NAT, or a server that is not on your tailnet, can still serve the gate to a server’s MCP transport: <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">tunnel</span> <span class="pre">--to</span> <span class="pre">SERVER</span> <span class="pre">--port</span> <span class="pre">2222</span></code> writes and loads a launchd agent (macOS) or a systemd user unit (Linux) that keeps <code class="docutils literal notranslate"><span class="pre">ssh</span> <span class="pre">-N</span> <span class="pre">-R</span> <span class="pre">127.0.0.1:2222:127.0.0.1:22</span> <span class="pre">SERVER</span></code> up (restarted after 30 s if it drops; on Linux it runs while you are logged in, so run <code class="docutils literal notranslate"><span class="pre">loginctl</span> <span class="pre">enable-linger</span> <span class="pre">$USER</span></code> to keep it after logout, and run <code class="docutils literal notranslate"><span class="pre">ssh</span> <span class="pre">SERVER</span> <span class="pre">true</span></code> once by hand first: the job is non-interactive, so an unknown host key or a passphrase-locked key makes it fail silently every 30 s). <code class="docutils literal notranslate"><span class="pre">--status</span></code> says whether the job is installed here and whether the far end is listening on the server (needs <code class="docutils literal notranslate"><span class="pre">nc</span></code> there; <code class="docutils literal notranslate"><span class="pre">null</span></code> means it could not tell); <code class="docutils literal notranslate"><span class="pre">--remove</span></code> stops it and deletes its files; <code class="docutils literal notranslate"><span class="pre">--dry-run</span></code> prints the files and changes nothing.</p>
+<p>Security: the server end binds loopback only, never a public interface (keep <code class="docutils literal notranslate"><span class="pre">GatewayPorts</span></code> off in the server’s <code class="docutils literal notranslate"><span class="pre">sshd_config</span></code>; <code class="docutils literal notranslate"><span class="pre">sshd</span> <span class="pre">-T</span> <span class="pre">|</span> <span class="pre">grep</span> <span class="pre">-i</span> <span class="pre">gatewayports</span></code> shows it), but anyone who can log in on the server can open that port, and it reaches this machine’s whole sshd, not only the gate: what protects you is the confined key (<code class="docutils literal notranslate"><span class="pre">restrict</span></code>, the forced command), not the port, and no other key or password login should work for that account. <code class="docutils literal notranslate"><span class="pre">from=127.0.0.1,::1</span></code> limits the key to connections that start on this machine, which is where a tunnelled connection comes from. Authorise the key for the tunnel’s source address, which is loopback on the server: <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">authorize</span> <span class="pre">KEY</span> <span class="pre">--agent</span> <span class="pre">NAME</span> <span class="pre">--from</span> <span class="pre">127.0.0.1,::1</span></code>. Do not enable <code class="docutils literal notranslate"><span class="pre">GatewayPorts</span></code> on the server.</p>
+</section>
 <section id="changing-a-private-profile">
 <h2>Changing a private profile<a class="headerlink" href="#changing-a-private-profile" title="Link to this heading">#</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">profile</span> <span class="pre">apply</span> <span class="pre">PATCH.toml</span> <span class="pre">--expect-allowed</span> <span class="pre">allowed.txt</span> <span class="pre">--expect-refused</span> <span class="pre">refused.txt</span> <span class="pre">[--flag</span> <span class="pre">NAME]</span></code> merges a file of <code class="docutils literal notranslate"><span class="pre">[[rule]]</span></code> (and <code class="docutils literal notranslate"><span class="pre">[classes.NAME]</span></code>) tables into this machine’s private profile, replacing a rule by its <code class="docutils literal notranslate"><span class="pre">match</span></code> exactly as <code class="docutils literal notranslate"><span class="pre">extends</span></code> does, then decides every request in the two files (one per line) and compares. It is a dry run, computed in a scratch copy of the config folder, unless you add <code class="docutils literal notranslate"><span class="pre">--apply</span></code>; an apply backs the profile up first and puts it back, and removes a flag it created, when any answer is wrong. <code class="docutils literal notranslate"><span class="pre">--flag</span> <span class="pre">NAME</span></code> creates the flag file <code class="docutils literal notranslate"><span class="pre">allow-NAME</span></code> that a gated class needs. The exit status is 0 when every expectation held, 1 when one did not, 2 when the patch cannot be merged. A reviewer reads the patch and the two request files, not a script.</p>
@@ -486,7 +491,7 @@ hatchway<span class="w"> </span>connector<span class="w"> </span>...<span class=
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 08:54 UTC from <a href="https://github.com/addaix/hatchway/commit/4b65c66dc43eaa6c6f3218f143c0315b161100dd">4b65c66</a> (main) · hatchway 0.0.47 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 08:57 UTC from <a href="https://github.com/addaix/hatchway/commit/2adba43f44acbe1487291c19592a6e738a30348d">2adba43</a> (main) · hatchway 0.0.48 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               
@@ -530,6 +535,7 @@ hatchway<span class="w"> </span>connector<span class="w"> </span>...<span class=
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-second-transport-mcp">The second transport: MCP</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#configuration">Configuration</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#narrowing-a-rule">Narrowing a rule</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#a-reverse-tunnel-for-a-machine-nobody-can-reach">A reverse tunnel for a machine nobody can reach</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#changing-a-private-profile">Changing a private profile</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-security-model-in-one-paragraph">The security model, in one paragraph</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#friction-from-a-conversation">Friction from a conversation</a></li>
