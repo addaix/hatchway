@@ -48,7 +48,7 @@ def backup(path: Path, *, settings: Settings) -> Path | None:
     dest = (
         settings.data_dir
         / "backups"
-        / f"{path.name}.{datetime.now().astimezone():%Y%m%d-%H%M%S}"
+        / f"{path.name}.{datetime.now().astimezone():%Y%m%d-%H%M%S-%f}"
     )
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(path, dest)
