@@ -17,6 +17,7 @@ else. Its text is kept as written, so a reviewer reads the file that is applied.
 from __future__ import annotations
 
 import dataclasses
+import json
 import re
 import shutil
 import tempfile
@@ -24,7 +25,7 @@ import tomllib
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-from hatchway.config import Settings, load_profile
+from hatchway.config import Settings, _merge_profiles, load_profile
 from hatchway.install import _write_private, backup
 from hatchway.policy import decide
 
@@ -48,6 +49,8 @@ def _sections(text: str) -> tuple[str, list[tuple[str, str]]]:
     inside = ""
     for line in text.splitlines(keepends=True):
         header = None if inside else _HEADER.match(line)
+        if header and re.match(r"rule[.\s]", header.group(1).strip()) and sections:
+            header = None  # [[rule.value_flags]] belongs to the rule before it
         if header:
             double = line.lstrip().startswith("[[")
             sections.append((("[[" if double else "[") + header.group(1).strip(), [line]))
@@ -122,6 +125,34 @@ def merge_text(current: str, patch: str) -> tuple[str, dict]:
     return out, report
 
 
+def _canonical(profile: dict) -> dict:
+    """A parsed profile with its rules in a canonical order, to compare two of them."""
+    rules = sorted(json.dumps(r, sort_keys=True) for r in profile.get("rule", ()))
+    return {"rule": rules, "classes": profile.get("classes") or {}}
+
+
+def _check_against_the_real_merge(current: str, patch: str, merged_text: str) -> None:
+    """The text merge must equal ``config._merge_profiles`` and never remove a gate.
+
+    The text merge keeps comments and layout; the real merge is what ``extends`` does. A
+    patch whose text merge differs (a header inside a string fooled the scanner, a class
+    table lost a key) is refused before anything is written.
+    """
+    base, patch_d, got = (tomllib.loads(t) for t in (current, patch, merged_text))
+    patch_d = {k: v for k, v in patch_d.items() if k in ("rule", "classes")}
+    want = _merge_profiles(base, patch_d)
+    if _canonical(want) != _canonical(got):
+        raise PatchError(
+            "the merged text does not equal what `extends` would produce (a class table "
+            "that drops a key of the one it replaces, or TOML the scanner cannot split "
+            "safely); restate the whole class table in the patch"
+        )
+    for name, table in (base.get("classes") or {}).items():
+        gate = table.get("requires_flag")
+        if gate and (got.get("classes", {}).get(name, {}) or {}).get("requires_flag") != gate:
+            raise PatchError(f"the patch would remove the gate of class {name!r}")
+
+
 def _ensure_blank(bodies: Iterable[str]) -> list[str]:
     return [b if b.endswith("\n") else b + "\n" for b in bodies]
 
@@ -184,6 +215,9 @@ def apply_patch(
         tomllib.loads(new_text)
     except tomllib.TOMLDecodeError as error:
         raise PatchError(f"the merged profile is not valid TOML: {error}") from None
+    _check_against_the_real_merge(base, patch_text, new_text)
+    if not (expect_allowed or expect_refused):
+        raise PatchError("give at least one --expect-allowed or --expect-refused request: a change nobody checks is not applied")
     flag = None if flag is None else (flag if flag.startswith("allow-") else f"allow-{flag}")
     flag_file = settings.config_dir / flag if flag else None
     flag_exists = bool(flag_file and flag_file.exists())
@@ -217,20 +251,31 @@ def apply_patch(
             check(trial, trial.flags_present() | ({flag} if flag else set()))
         return report
 
+    # prove it in a scratch copy first: the live gate never serves a profile that failed
+    dry = apply_patch(
+        patch, expect_allowed=expect_allowed, expect_refused=expect_refused, flag=flag,
+        profile=profile, apply=False, settings=settings,
+    )
+    if not dry["ok"]:
+        return {**dry, "mode": "restored"}  # nothing was written: "restored" = left as it was
     saved = backup(target, settings=settings) if existing is not None else None
     report["backup"] = str(saved) if saved else None
-    _write_private(target, new_text)
-    if flag_file and not flag_exists:
-        _write_private(flag_file, "")
-    check(settings, settings.flags_present())
-    if report["ok"]:
-        report["mode"] = "applied"
-        return report
-    if existing is None:
-        target.unlink()
-    else:
-        _write_private(target, existing)
-    if flag_file and not flag_exists and flag_file.exists():
-        flag_file.unlink()
-    report["mode"] = "restored"
+    try:
+        _write_private(target, new_text)
+        if flag_file and not flag_exists:
+            _write_private(flag_file, "")
+        check(settings, settings.flags_present())
+    except BaseException:
+        report["ok"] = False
+        raise
+    finally:
+        if not report["ok"]:
+            if existing is None:
+                target.unlink(missing_ok=True)
+            else:
+                _write_private(target, existing)
+            if flag_file and not flag_exists:
+                flag_file.unlink(missing_ok=True)
+            report["mode"] = "restored"
+    report["mode"] = "applied" if report["ok"] else "restored"
     return report

@@ -182,3 +182,43 @@ def test_the_command_line_dry_runs_by_default_and_exits_1_on_a_mismatch(tmp_path
     assert main(["profile", "apply", str(patch), "--expect-allowed", str(good), "--apply"]) == 0
     assert "gamma" in (settings.config_dir / "profiles" / "mine.toml").read_text()
     assert os.access(settings.config_dir / "profiles" / "mine.toml", os.R_OK)
+
+
+def test_a_sub_table_stays_with_its_rule():
+    base = BASE + '\n[[rule]]\nmatch = ["tool", "four"]\nargv = ["tool", "four"]\n\n[[rule.value_flags]]\nnames = ["--x"]\npattern = "a"\n'
+    patch = '[[rule]]\nmatch = ["tool", "one"]\nargv = ["tool", "one"]\n'
+    new, _ = merge_text(base, patch)
+    four = next(r for r in tomllib.loads(new)["rule"] if r["match"] == ["tool", "four"])
+    assert four["value_flags"][0]["names"] == ["--x"]
+
+
+def test_a_quote_trick_that_fools_the_scanner_is_refused_not_applied(tmp_path, settings):
+    target = settings.config_dir / "profiles" / "mine.toml"
+    target.write_text(BASE.replace('argv = ["tool", "one"]', "argv = ['tool', 'one']\nhelp = 'has \"\"\"'", 1))
+    before = target.read_text()
+    patch = _write(tmp_path, "p.toml", WIDEN)
+    with pytest.raises(PatchError):
+        apply_patch(patch, expect_allowed=["tool one gamma"], apply=True, settings=settings)
+    assert target.read_text() == before
+
+
+def test_a_patch_cannot_drop_a_gate(tmp_path, settings):
+    target = settings.config_dir / "profiles" / "mine.toml"
+    target.write_text(BASE + '\n[classes.write]\nrequires_flag = "allow-write"\n')
+    patch = _write(tmp_path, "p.toml", '[classes.write]\ndescription = "x"\n')
+    with pytest.raises(PatchError):
+        apply_patch(patch, expect_refused=["tool one delta"], settings=settings)
+
+
+def test_a_change_nobody_checks_is_not_applied(tmp_path, settings):
+    with pytest.raises(PatchError, match="at least one"):
+        apply_patch(_write(tmp_path, "p.toml", WIDEN), apply=True, settings=settings)
+
+
+def test_a_profile_that_cannot_load_is_never_written(tmp_path, settings):
+    target = settings.config_dir / "profiles" / "mine.toml"
+    before = target.read_text()
+    broken = _write(tmp_path, "p.toml", '[[rule]]\nmatch = ["tool", "bad"]\nkind = "exec"\n')
+    with pytest.raises(ValueError):
+        apply_patch(broken, expect_allowed=["tool bad"], flag="x", apply=True, settings=settings)
+    assert target.read_text() == before and not (settings.config_dir / "allow-x").exists()

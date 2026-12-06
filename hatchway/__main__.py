@@ -433,7 +433,7 @@ def main(argv: list[str] | None = None) -> int:
                 apply=args.apply,
                 settings=settings,
             )
-        except (PatchError, OSError) as error:
+        except (PatchError, OSError, ValueError) as error:  # ValueError covers UnicodeError
             print(f"hatchway: {error}", file=sys.stderr)
             return 2
         _print(res)
