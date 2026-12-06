@@ -145,3 +145,38 @@ def test_the_did_you_mean_hint_survives_a_narrowing(tmp_path):
     p = load_profile(str(tmp_path / "mine.toml"))
     reason = decide("t northwind", p).reason
     assert "allowed: thorwhalen, i2mint" in reason  # the name the narrowing removed is not suggested
+
+
+def test_narrowings_stack_across_extends_and_on_one_flag(tmp_path):
+    _profile(tmp_path, '[[narrow]]\ntool = "read_thing"\npositional_pattern = "mine/[a-z]+"\n')
+    (tmp_path / "grand.toml").write_text(
+        f'extends = "{tmp_path / "mine.toml"}"\nname = "grand"\n'
+        '[[narrow]]\ntool = "read_thing"\npositional_pattern = ".*abc"\n'
+    )
+    p = load_profile(str(tmp_path / "grand.toml"))
+    assert _ok(p, "thing read mine/abc")
+    assert not _ok(p, "thing read other/abc")  # the parent's narrowing still holds
+    assert not _ok(p, "thing read mine/xyz")  # and so does the grandchild's
+
+
+def test_the_same_value_flag_narrowed_twice_needs_both(tmp_path):
+    _profile(tmp_path, '[[narrow]]\ntool = "read_thing"\n[[narrow.value_flags]]\nnames = ["--state"]\npattern = "open|closed"\n')
+    (tmp_path / "grand.toml").write_text(
+        f'extends = "{tmp_path / "mine.toml"}"\nname = "grand"\n'
+        '[[narrow]]\ntool = "read_thing"\n[[narrow.value_flags]]\nnames = ["--state"]\npattern = "open|all"\n'
+    )
+    p = load_profile(str(tmp_path / "grand.toml"))
+    assert _ok(p, "thing read a/b --state open")
+    assert not _ok(p, "thing read a/b --state closed")
+    assert not _ok(p, "thing read a/b --state all")  # `all` is outside the first narrowing
+
+
+def test_also_on_a_free_or_path_flag_is_refused(tmp_path):
+    from hatchway.policy import ValueFlag
+
+    for extra in ("free", "path_under_roots"):
+        with pytest.raises(ValueError, match="also"):
+            ValueFlag.from_dict({"names": ["--x"], extra: True, "also": ["a"]})
+    for bad in ("a", 5, {"a": 1}):
+        with pytest.raises(ValueError, match="list of patterns"):
+            ValueFlag.from_dict({"names": ["--x"], "also": bad})

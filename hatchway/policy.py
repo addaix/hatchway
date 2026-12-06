@@ -51,7 +51,7 @@ def fullmatches(pattern: str, value: str, also: Sequence[str] = ()) -> bool:
 def _also(d: Mapping, key: str) -> tuple[str, ...]:
     """The narrowing patterns of a rule or value flag (``key``), each checked to compile."""
     also = d.get(key, ())
-    if isinstance(also, str) or not all(isinstance(a, str) for a in also):
+    if not isinstance(also, (list, tuple)) or not all(isinstance(a, str) for a in also):
         raise ValueError(f"{key} must be a list of patterns, got {also!r}")
     for a in also:
         re.compile(a)  # a bad pattern fails when the profile loads, not on a request
@@ -80,14 +80,20 @@ class ValueFlag:
     def from_dict(cls, d: Mapping) -> ValueFlag:
         names = d["names"]
         names = (names,) if isinstance(names, str) else tuple(names)
+        free, under_roots = bool(d.get("free", False)), bool(d.get("path_under_roots", False))
+        also = _also(d, "also")
+        if also and (free or under_roots):
+            raise ValueError(
+                f"value flag {names!r}: `also` narrows a pattern, which a free or path flag has none of"
+            )
         return cls(
             names=names,
             pattern=d.get("pattern", DFLT_POSITIONAL_PATTERN),
-            free=bool(d.get("free", False)),
-            path_under_roots=bool(d.get("path_under_roots", False)),
+            free=free,
+            path_under_roots=under_roots,
             required=bool(d.get("required", False)),
             reject=tuple(_reject_pair(names, r) for r in d.get("reject", ())),
-            also=_also(d, "also"),
+            also=also,
         )
 
     def rejection(self, value: str) -> str:
@@ -157,8 +163,6 @@ class Rule:
     max_positional: int = 0
     min_positional: int = 0
     positional_pattern: str = DFLT_POSITIONAL_PATTERN
-    #: narrowings of ``positional_pattern`` (``[[narrow]]``): an argument must fullmatch every one too
-    positional_also: tuple[str, ...] = ()
     root: str = ""
     help: str = ""
     tool: str = ""
@@ -167,6 +171,8 @@ class Rule:
     stdin: str = ""
     reply: str = ""
     tail: tuple[str, ...] = ()
+    #: narrowings of ``positional_pattern`` (``[[narrow]]``): an argument must fullmatch every one too
+    positional_also: tuple[str, ...] = ()
 
     @classmethod
     def from_dict(cls, d: Mapping) -> Rule:

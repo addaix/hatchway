@@ -261,7 +261,7 @@ def _narrowed(also: tuple[str, ...] | list[str], new: str) -> list[str]:
 
 
 def _narrow_rule(rule: dict, narrow: dict) -> dict:
-    """``rule`` with the patterns of ``narrow`` intersected into its own."""
+    """``rule`` with the patterns of ``narrow`` added as narrowings of its own."""
     extra = set(narrow) - _NARROW_KEYS
     if extra:
         raise ValueError(
