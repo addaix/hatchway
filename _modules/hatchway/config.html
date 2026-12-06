@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=1c03bfdc"></script>
+    <script src="../../_static/documentation_options.js?v=b87b3bc5"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.54" />
+  <meta name="docsearch:version" content="0.0.55" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1068,9 +1068,38 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="n">rules</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_refuse_leaving_a_gated_class</span><span class="p">(</span><span class="n">base</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">d</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">classes</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Refuse a restated base rule that names another class than the gated one it had.</span>
+
+<span class="sd">    ``classes`` is the merged ``[classes]`` table (so a child's class table that adds no</span>
+<span class="sd">    ``requires_flag`` does not hide the base's gate). A move between two gated classes is</span>
+<span class="sd">    refused too: conservative, and it weakens nothing.</span>
+
+<span class="sd">    A rule of ``d`` with the ``match`` of a base rule replaces it. If the base rule's class</span>
+<span class="sd">    is gated (a ``requires_flag``) and the restatement names no class, or another, the rule</span>
+<span class="sd">    would leave the gate and be allowed without the flag: fail closed, at load.</span>
+<span class="sd">    """</span>
+    <span class="n">gated</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">classes</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">v</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"requires_flag"</span><span class="p">)}</span>
+    <span class="n">base_class</span> <span class="o">=</span> <span class="p">{</span><span class="nb">tuple</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"match"</span><span class="p">]):</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"class"</span><span class="p">,</span> <span class="s2">"read"</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">base</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="p">())}</span>
+    <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="p">()):</span>
+        <span class="n">before</span> <span class="o">=</span> <span class="n">base_class</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"match"</span><span class="p">]))</span>
+        <span class="k">if</span> <span class="n">before</span> <span class="ow">in</span> <span class="n">gated</span> <span class="ow">and</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"class"</span><span class="p">,</span> <span class="s2">"read"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">before</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"rule </span><span class="si">{</span><span class="nb">list</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'match'</span><span class="p">])</span><span class="si">!r}</span><span class="s2"> restates a base rule of the gated class "</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">before</span><span class="si">!r}</span><span class="s2"> with class </span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'class'</span><span class="p">,</span><span class="w"> </span><span class="s1">'read'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: it would leave the gate. "</span>
+                <span class="sa">f</span><span class="s2">"Name class = </span><span class="si">{</span><span class="n">before</span><span class="si">!r}</span><span class="s2">, or narrow the rule with [[narrow]]"</span>
+            <span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_merge_profiles</span><span class="p">(</span><span class="n">base</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">d</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">drop</span><span class="o">=</span><span class="p">())</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""``d`` over ``base``: its rules replace a base rule with the same ``match``; its ``[[narrow]]`` tables then narrow rules by ``tool``."""</span>
     <span class="n">own</span> <span class="o">=</span> <span class="p">{</span><span class="nb">tuple</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"match"</span><span class="p">])</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="p">())}</span>
+    <span class="n">classes</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="c1"># per class, merged: a profile that extends another can add a gate, never drop one</span>
+        <span class="n">k</span><span class="p">:</span> <span class="p">{</span><span class="o">**</span><span class="n">base</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"classes"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="p">{}),</span> <span class="o">**</span><span class="n">v</span><span class="p">}</span>
+        <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="p">{</span><span class="o">**</span><span class="n">base</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"classes"</span><span class="p">,</span> <span class="p">{}),</span> <span class="o">**</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"classes"</span><span class="p">,</span> <span class="p">{})}</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+    <span class="p">}</span>
+    <span class="n">_refuse_leaving_a_gated_class</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">classes</span><span class="p">)</span>
     <span class="n">rules</span> <span class="o">=</span> <span class="p">[</span>
         <span class="n">r</span>
         <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">base</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="p">())</span>
@@ -1080,11 +1109,7 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="p">{</span>
         <span class="o">**</span><span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="p">{</span><span class="o">**</span><span class="n">base</span><span class="p">,</span> <span class="o">**</span><span class="n">d</span><span class="p">}</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">k</span> <span class="o">!=</span> <span class="s2">"narrow"</span><span class="p">},</span>
         <span class="s2">"rule"</span><span class="p">:</span> <span class="n">_apply_narrows</span><span class="p">(</span><span class="n">rules</span> <span class="o">+</span> <span class="nb">list</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="p">())),</span> <span class="n">narrows</span><span class="p">),</span>
-        <span class="c1"># per class, merged: a profile that extends another can add a gate, never drop one</span>
-        <span class="s2">"classes"</span><span class="p">:</span> <span class="p">{</span>
-            <span class="n">k</span><span class="p">:</span> <span class="p">{</span><span class="o">**</span><span class="n">base</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"classes"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="p">{}),</span> <span class="o">**</span><span class="n">v</span><span class="p">}</span>
-            <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="p">{</span><span class="o">**</span><span class="n">base</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"classes"</span><span class="p">,</span> <span class="p">{}),</span> <span class="o">**</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"classes"</span><span class="p">,</span> <span class="p">{})}</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
-        <span class="p">},</span>
+        <span class="s2">"classes"</span><span class="p">:</span> <span class="n">classes</span><span class="p">,</span>
         <span class="s2">"snapshot"</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="n">base</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"snapshot"</span><span class="p">,</span> <span class="p">()))</span> <span class="o">+</span> <span class="nb">list</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"snapshot"</span><span class="p">,</span> <span class="p">())),</span>
     <span class="p">}</span>
 
