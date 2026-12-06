@@ -211,6 +211,12 @@ def main(argv: list[str] | None = None) -> int:
         "profiles", help="every profile name and the file it resolves to (and what it shadows)"
     )
     pr.add_argument("name", nargs="?", help="only this name")
+    cp = sub.add_parser(
+        "check-profile",
+        help="warn when a profile redefines a bundled rule (it will miss later fixes) or drops a rule's class",
+    )
+    cp.add_argument("name", nargs="?", help="a profile name or path (default: the configured one)")
+    cp.add_argument("--strict", action="store_true", help="exit 1 when there is any finding")
     lg = sub.add_parser("log", help="the last calls made through the gate")
     lg.add_argument("-n", type=int, default=20)
 
@@ -283,7 +289,9 @@ def main(argv: list[str] | None = None) -> int:
         name = args.profile or settings.profile
         if args.ssh and not args.profile:
             ap.error("--ssh needs --profile: the far gate decides with the profile it is told")
-        profile = load_profile(name, settings=settings)
+        profile = load_profile(name, settings=settings, check=True)
+        for line in profile.warnings:  # a long-lived server says so once, on stderr
+            print(f"hatchway: {line}", file=sys.stderr)
         if args.http and not args.no_auth:
             ap.error(
                 "--http serves with no authentication (any process here can call it); "
@@ -398,6 +406,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if "stopped" not in res and res["authorize"]["action"] != "conflict" else 1
     if args.cmd == "profiles":
         return _print_profiles(args.name)
+    if args.cmd == "check-profile":
+        from hatchway.check import check_profile
+
+        findings = check_profile(args.name, settings=settings)
+        _print("\n".join(f.line() for f in findings) or "no findings")
+        return 1 if findings and args.strict else 0
     if args.cmd == "log":
         path = settings.data_dir / "calls.jsonl"
         lines = (

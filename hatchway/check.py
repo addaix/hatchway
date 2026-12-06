@@ -1,0 +1,144 @@
+"""Check a private profile against the rules it shadows.
+
+A machine's private profile that redefines a bundled rule (to narrow its repository pattern,
+say) replaces it whole, so a later fix to the bundled rule never reaches that machine, and a
+restated rule without ``class`` quietly becomes a ``read`` rule, outside the gate of its
+class. :func:`check_profile` finds both: for each rule a profile file defines it looks for a
+rule of the same ``tool`` (else the same ``match``) in the reference profiles, which are the
+ones installed packages contribute and the bundled ones, and reports what differs.
+
+A reference profile is never checked against itself; a rule whose only differences are the
+patterns a private profile is allowed to narrow (``positional_pattern``, a value flag's
+``pattern``) is still reported, as a copy that will not follow fixes, but says so.
+
+>>> Finding("p", "read_issue", "shadows", "restates a bundled rule").line()
+'p: read_issue: shadows: restates a bundled rule'
+"""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+from hatchway.config import (
+    BUNDLED_PROFILES,
+    DFLT_PROFILE,
+    Settings,
+    contributed_profile_dirs,
+    profile_path,
+)
+from hatchway.policy import Rule
+
+#: ``rule`` fields a private profile may narrow without losing the bundled behaviour.
+NARROWABLE = frozenset({"positional_pattern"})
+
+
+@dataclass(frozen=True)
+class Finding:
+    """One thing a profile file does that its reader should know about."""
+
+    profile: str
+    rule: str
+    kind: str  # "shadows" or "drops-class"
+    message: str
+
+    def line(self) -> str:
+        return f"{self.profile}: {self.rule}: {self.kind}: {self.message}"
+
+
+def _reference_dirs() -> list[Path]:
+    return [*contributed_profile_dirs(), BUNDLED_PROFILES]
+
+
+def _reference_rules(*, skip: Path) -> list[dict]:
+    """Every rule of the contributed and bundled profiles, except those of the file ``skip``."""
+    rules: list[dict] = []
+    for d in _reference_dirs():
+        for path in sorted(d.glob("*.toml")):
+            if path.resolve() == skip.resolve():
+                continue
+            try:
+                rules += tomllib.loads(path.read_text()).get("rule", ())
+            except (OSError, tomllib.TOMLDecodeError):
+                continue  # a broken reference profile is not this profile's finding
+    return rules
+
+
+def _same_rule(own: dict, reference: dict) -> bool:
+    if own.get("tool") and reference.get("tool"):
+        return own["tool"] == reference["tool"]
+    return tuple(own["match"]) == tuple(reference["match"])
+
+
+def _differences(own: Rule, reference: Rule) -> list[str]:
+    """Names of the fields in which two rules differ, the narrowable ones last."""
+    names = sorted(
+        f
+        for f in Rule.__dataclass_fields__
+        if f not in {"value_flags", "help", *NARROWABLE}
+        and getattr(own, f) != getattr(reference, f)
+    )
+    own_flags = {v.names: v for v in own.value_flags}
+    ref_flags = {v.names: v for v in reference.value_flags}
+    if own_flags.keys() != ref_flags.keys() or any(
+        (own_flags[n].free, own_flags[n].required, own_flags[n].path_under_roots)
+        != (ref_flags[n].free, ref_flags[n].required, ref_flags[n].path_under_roots)
+        for n in own_flags
+    ):
+        names.append("value_flags")
+    narrowed = [f for f in NARROWABLE if getattr(own, f) != getattr(reference, f)]
+    narrowed += [
+        "value_flags[pattern]"
+        for n in own_flags
+        if n in ref_flags and own_flags[n].pattern != ref_flags[n].pattern
+    ]
+    return [("class" if n == "klass" else n) for n in names] + [
+        f"{n} (narrowing)" for n in narrowed
+    ]
+
+
+def check_profile(
+    name_or_path: str | None = None, *, settings: Settings | None = None
+) -> list[Finding]:
+    """What the profile file ``name_or_path`` (default: the configured one) does to the rules it shadows.
+
+    A profile that is itself contributed or bundled has nothing to shadow and gives ``[]``.
+    """
+    path = profile_path(name_or_path or (settings.profile if settings else DFLT_PROFILE), settings=settings)
+    if path.parent in _reference_dirs():
+        return []
+    raw = tomllib.loads(path.read_text()).get("rule", ())
+    references = _reference_rules(skip=path)
+    found: list[Finding] = []
+    for own_d in raw:
+        label = own_d.get("tool") or " ".join(own_d.get("match", ()))
+        for ref_d in (r for r in references if _same_rule(own_d, r)):
+            own, ref = Rule.from_dict(own_d), Rule.from_dict(ref_d)
+            diff = _differences(own, ref)
+            hard = [d for d in diff if not d.endswith("(narrowing)")]
+            how = (
+                "an identical copy of"
+                if not diff
+                else f"differs from ({', '.join(diff)})"
+            )
+            found.append(
+                Finding(
+                    path.stem,
+                    label,
+                    "shadows",
+                    f"redefines a bundled rule, {how} it: a later fix to the bundled rule will not reach this machine"
+                    + ("" if hard else "; only narrowing patterns differ"),
+                )
+            )
+            if "class" not in own_d and ref.klass != "read":
+                found.append(
+                    Finding(
+                        path.stem,
+                        label,
+                        "drops-class",
+                        f"restates the rule without `class`, so it falls back to `read` (the bundled rule is `{ref.klass}`)",
+                    )
+                )
+            break  # one reference is enough: the first found is what it shadows
+    return found
