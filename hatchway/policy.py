@@ -84,6 +84,25 @@ def _reject_pair(names: tuple[str, ...], r: Mapping) -> tuple[str, str]:
     return pattern, reason
 
 
+def _checked_classes(classes: Mapping) -> dict:
+    """The ``[classes]`` tables, each with a ``requires_flag`` that is a non-empty string or absent.
+
+    A blank or non-string flag would read as "no gate" in :func:`decide`, so it is refused
+    when the profile loads, however the profile was built (standalone, extended, in code).
+    """
+    if not isinstance(classes, Mapping) or not all(isinstance(t, Mapping) for t in classes.values()):
+        raise ValueError("[classes] must be a table of tables")
+    for klass, table in classes.items():
+        if "requires_flag" in table:
+            flag = table["requires_flag"]
+            if not isinstance(flag, str) or not flag.strip():
+                raise ValueError(
+                    f"class {klass!r}: requires_flag must be a non-empty string, got {flag!r} "
+                    "(a blank value would drop the gate)"
+                )
+    return dict(classes)
+
+
 @dataclass(frozen=True)
 class Rule:
     """One allowed command shape.
@@ -187,7 +206,7 @@ class Profile:
     def from_dict(cls, d: Mapping, *, name: str = "") -> Profile:
         return cls(
             rules=tuple(Rule.from_dict(r) for r in d.get("rule", ())),
-            classes=dict(d.get("classes", {})),
+            classes=_checked_classes(d.get("classes", {})),
             name=d.get("name", name),
             snapshot=tuple(d.get("snapshot", ())),
             instructions=d.get("instructions", ""),

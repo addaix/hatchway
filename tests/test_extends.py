@@ -111,3 +111,32 @@ def test_cycle_raises(tmp_path):
     s.write_text(f'name = "s"\nextends = ["{s}"]\n')
     with pytest.raises(ValueError):
         _profile_dict(str(s), settings=None)
+
+
+@pytest.mark.parametrize("bad", ['""', '"  "', "false", "0", "[]"])
+def test_extending_cannot_blank_a_gate(tmp_path, bad):
+    """An extending profile with an empty or non-string requires_flag is refused, so the base gate survives."""
+    base = _write(tmp_path, "b", 'name = "b"\n[classes.k]\nrequires_flag = "fa"\n')
+    child = _write(tmp_path, "c", f'extends = "{base}"\n[classes.k]\nrequires_flag = {bad}\n')
+    with pytest.raises(ValueError, match="requires_flag"):
+        load_profile(child)
+    assert _profile_dict(base, settings=None)["classes"]["k"] == {"requires_flag": "fa"}
+
+
+def test_extending_keeps_base_gate_when_unset(tmp_path):
+    base = _write(tmp_path, "b", 'name = "b"\n[classes.k]\nrequires_flag = "fa"\n')
+    child = _write(tmp_path, "c", f'extends = "{base}"\n[classes.k]\nnote = 1\n')
+    assert _profile_dict(child, settings=None)["classes"]["k"]["requires_flag"] == "fa"
+
+
+@pytest.mark.parametrize("bad", ['""', "false"])
+def test_a_standalone_profile_cannot_have_a_blank_gate(tmp_path, bad):
+    solo = _write(tmp_path, "s", f'name = "s"\n[classes.k]\nrequires_flag = {bad}\n')
+    with pytest.raises(ValueError, match="requires_flag"):
+        load_profile(solo)
+
+
+def test_malformed_classes_is_a_value_error(tmp_path):
+    bad = _write(tmp_path, "m", 'name = "m"\n[classes]\nk = "requires_flag"\n')
+    with pytest.raises(ValueError, match="classes"):
+        load_profile(bad)
