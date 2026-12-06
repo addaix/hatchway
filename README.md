@@ -43,6 +43,8 @@ To change it for one machine, copy `hatchway/data/profiles/claude-fleet.toml` to
 
 The same profile can be served as MCP tools, for an agent that speaks MCP but cannot open SSH (a claude.ai custom connector, so also the Claude app's voice mode; Claude Desktop; another machine's MCP client). One tool per rule: its `tool` name, its flags and names as typed parameters, its `help` as the description. Every call is turned back into the request words and goes through the gate, so it is decided, logged and locked exactly as an SSH call is.
 
+**The caller may not be present.** A connector call can come from an autonomous client (a proactive agent app, a scheduled task) that runs with nobody watching, after reading mail and web pages anyone can write. So a call over MCP is not the same as "the account's owner is asking": a rule that writes (a `write` class, anything with a side effect) must not rely on the caller being present to notice or confirm, and should be reachable over MCP only when the profile's own checks (a value pattern, a flag file, a lock) are enough on their own. Whether a given client honours a per-tool approval setting is that client's business, not a lock this gate can count on.
+
 ```bash
 pip install 'hatchway[mcp]'
 hatchway mcp --profile claude-ai --list                    # the tools, with their signatures
