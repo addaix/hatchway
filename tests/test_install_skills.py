@@ -20,7 +20,9 @@ def test_something_else_is_a_conflict_unless_forced(tmp_path):
     name = next(p.name for p in SKILLS_DIR.iterdir() if p.is_dir())
     (home / "skills" / name).mkdir(parents=True)
     assert {r["name"]: r["action"] for r in install_skills(homes=[home])}[name] == "conflict"
-    assert {r["name"]: r["action"] for r in install_skills(homes=[home], force=True)}[name] == "install"
+    assert {r["name"]: r["action"] for r in install_skills(homes=[home], force=True)}[
+        name
+    ] == "install"
 
 
 def test_dry_run_places_nothing(tmp_path):

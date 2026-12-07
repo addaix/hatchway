@@ -49,9 +49,7 @@ def claude_homes() -> list[Path]:
     """
     main = Path("~/.claude").expanduser()
     homes = [main] if main.is_dir() else []
-    homes += [
-        h for h in sorted(Path.home().glob(".claude-*")) if (h / SKILLS_SUBDIR).is_dir()
-    ]
+    homes += [h for h in sorted(Path.home().glob(".claude-*")) if (h / SKILLS_SUBDIR).is_dir()]
     configured = os.environ.get("CLAUDE_CONFIG_DIR")
     if configured and Path(configured).expanduser() not in homes:
         homes.append(Path(configured).expanduser())
@@ -163,9 +161,7 @@ def install_bundled(
     []
     """
     source_dir = Path(source_dir).expanduser().resolve()
-    homes = [
-        Path(h).expanduser() for h in (homes if homes is not None else claude_homes())
-    ]
+    homes = [Path(h).expanduser() for h in (homes if homes is not None else claude_homes())]
     assets = [(src, rel, _asset_name(src)) for src, rel in _assets(source_dir)]
     if only is not None:
         wanted = [only] if isinstance(only, str) else list(only)
