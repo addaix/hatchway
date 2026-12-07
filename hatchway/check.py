@@ -129,7 +129,9 @@ def check_profile(
         label = own_d.get("tool") or " ".join(own_d.get("match", ()))
         try:
             own = Rule.from_dict(own_d)
-        except DuplicateFlagName as e:  # the refusal the profile gets at load, reported here too
+        except (
+            DuplicateFlagName
+        ) as e:  # the refusal the profile gets at load, reported here too
             found.append(Finding(path.stem, label, "duplicate-name", str(e)))
             continue
         for ref_d in (r for r in references if _same_rule(own_d, r)):

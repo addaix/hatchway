@@ -321,7 +321,10 @@ def test_distinct_flag_names_load_unchanged():
         "value_flags": [{"names": ["--a", "-a"]}, {"names": ["--b"]}],
     }
     [r] = Profile.from_dict({"rule": [rule]}).rules
-    assert r.flags == {"-q", "--quiet"} and [v.names for v in r.value_flags] == [("--a", "-a"), ("--b",)]
+    assert r.flags == {"-q", "--quiet"} and [v.names for v in r.value_flags] == [
+        ("--a", "-a"),
+        ("--b",),
+    ]
 
 
 def test_flags_must_be_a_list_of_strings():

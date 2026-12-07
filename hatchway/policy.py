@@ -225,7 +225,9 @@ class Rule:
             raise ValueError(f"rule {d.get('match')!r}: an exec rule needs argv")
         flags = d.get("flags", ())
         if not isinstance(flags, (list, tuple)) or not all(isinstance(f, str) for f in flags):
-            raise ValueError(f"rule {d.get('match')!r}: flags must be a list of strings, got {flags!r}")
+            raise ValueError(
+                f"rule {d.get('match')!r}: flags must be a list of strings, got {flags!r}"
+            )
         value_flags = tuple(ValueFlag.from_dict(v) for v in d.get("value_flags", ()))
         if dup := duplicate_flag_names(flags, value_flags):
             raise DuplicateFlagName(
