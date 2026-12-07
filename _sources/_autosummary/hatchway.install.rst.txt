@@ -17,7 +17,6 @@ hatchway.install
       authorize
       backup
       check_keys
-      claude_homes
       from_warning
       hatchway_bin
       install_schedule

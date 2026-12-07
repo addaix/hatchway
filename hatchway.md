@@ -1,4 +1,4 @@
-> built 2026-12-06 22:38 UTC from 1d50699 (main) · hatchway 0.0.61. Details: build_info.json
+> built 2026-12-07 07:09 UTC from 6d02000 (main) · hatchway 0.0.62. Details: build_info.json
 
 # index.html.md
 
@@ -883,6 +883,7 @@ minute cannot be a whenthen job), else with launchd (macOS) or a systemd user ti
 
 Link the bundled skills (and agents, if any) into each Claude home. Idempotent;
 something else already at a name is reported as `conflict` and left alone.
+Rows are those of `hatchway._bundled.install_bundled()`.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
@@ -967,7 +968,6 @@ Every function here is idempotent, backs a file up before changing it (into
 |-----------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
 | `backup`(path, \*, settings)                                                                        |                                                                                                                                                |
 | [`check_keys`](_autosummary/hatchway.install.html.md#hatchway.install.check_keys)([authorized_keys])                      | The gate's lines in `authorized_keys` whose `from=` admits more than one machine.                                                              |
-| [`claude_homes`](_autosummary/hatchway.install.html.md#hatchway.install.claude_homes)()                                     | Every Claude Code home here: `~/.claude` and `~/.claude-*` with a skills folder.                                                               |
 | [`from_warning`](_autosummary/hatchway.install.html.md#hatchway.install.from_warning)(from_)                                | Why a `from=` value is wider than one machine, or `""` when it is not.                                                                         |
 | [`hatchway_bin`](_autosummary/hatchway.install.html.md#hatchway.install.hatchway_bin)()                                     | The absolute path of this install's `hatchway` script, for the forced command.                                                                 |
 | [`install_schedule`](_autosummary/hatchway.install.html.md#hatchway.install.install_schedule)(\*[, every, dry_run, ...])        | Run the snapshot every `every` seconds.                                                                                                        |
@@ -1013,13 +1013,6 @@ changed. Lines that are not the gate’s are ignored.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-### hatchway.install.claude_homes()
-
-Every Claude Code home here: `~/.claude` and `~/.claude-*` with a skills folder.
-
-* **Return type:**
-  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
-
 ### hatchway.install.from_warning(from_)
 
 Why a `from=` value is wider than one machine, or `""` when it is not.
@@ -1062,6 +1055,7 @@ minute cannot be a whenthen job), else with launchd (macOS) or a systemd user ti
 
 Link the bundled skills (and agents, if any) into each Claude home. Idempotent;
 something else already at a name is reported as `conflict` and left alone.
+Rows are those of `hatchway._bundled.install_bundled()`.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
@@ -1899,7 +1893,7 @@ tunnel being up and something accepting on its loopback port are one fact.
 
 # About this build
 
-This documentation was built on **2026-12-06 22:38 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/1d50699b27bf17be80dc7b13caa0b2023a55b455"><code>1d50699</code></a> on branch <code>main</code>, for **hatchway 0.0.61** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-07 07:09 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/6d02000f4b40de338642420aae43c184bf9d506c"><code>6d02000</code></a> on branch <code>main</code>, for **hatchway 0.0.62** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -1908,7 +1902,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/1d50699b27bf17be80dc7b13caa0b2023a55b455"><code>1d50699b27bf17be80dc7b13caa0b2023a55b455</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/6d02000f4b40de338642420aae43c184bf9d506c"><code>6d02000f4b40de338642420aae43c184bf9d506c</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1919,9 +1913,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47711155688">47711155688</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47769351825">47769351825</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>1d50699b27bf17be80dc7b13caa0b2023a55b455</code> (in the history of the built commit) |
+| Event commit | <code>6d02000f4b40de338642420aae43c184bf9d506c</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1946,13 +1940,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.61/">0.0.61</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.62/">0.0.62</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 1d50699b27bf17be80dc7b13caa0b2023a55b455
+git checkout 6d02000f4b40de338642420aae43c184bf9d506c
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

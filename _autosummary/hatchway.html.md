@@ -174,6 +174,7 @@ minute cannot be a whenthen job), else with launchd (macOS) or a systemd user ti
 
 Link the bundled skills (and agents, if any) into each Claude home. Idempotent;
 something else already at a name is reported as `conflict` and left alone.
+Rows are those of `hatchway._bundled.install_bundled()`.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]

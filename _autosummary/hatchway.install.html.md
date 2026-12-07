@@ -16,7 +16,6 @@ Every function here is idempotent, backs a file up before changing it (into
 |-----------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
 | `backup`(path, \*, settings)                                                                        |                                                                                                                                                |
 | [`check_keys`](#hatchway.install.check_keys)([authorized_keys])                      | The gate's lines in `authorized_keys` whose `from=` admits more than one machine.                                                              |
-| [`claude_homes`](#hatchway.install.claude_homes)()                                     | Every Claude Code home here: `~/.claude` and `~/.claude-*` with a skills folder.                                                               |
 | [`from_warning`](#hatchway.install.from_warning)(from_)                                | Why a `from=` value is wider than one machine, or `""` when it is not.                                                                         |
 | [`hatchway_bin`](#hatchway.install.hatchway_bin)()                                     | The absolute path of this install's `hatchway` script, for the forced command.                                                                 |
 | [`install_schedule`](#hatchway.install.install_schedule)(\*[, every, dry_run, ...])        | Run the snapshot every `every` seconds.                                                                                                        |
@@ -62,13 +61,6 @@ changed. Lines that are not the gate’s are ignored.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-### hatchway.install.claude_homes()
-
-Every Claude Code home here: `~/.claude` and `~/.claude-*` with a skills folder.
-
-* **Return type:**
-  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
-
 ### hatchway.install.from_warning(from_)
 
 Why a `from=` value is wider than one machine, or `""` when it is not.
@@ -111,6 +103,7 @@ minute cannot be a whenthen job), else with launchd (macOS) or a systemd user ti
 
 Link the bundled skills (and agents, if any) into each Claude home. Idempotent;
 something else already at a name is reported as `conflict` and left alone.
+Rows are those of `hatchway._bundled.install_bundled()`.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
