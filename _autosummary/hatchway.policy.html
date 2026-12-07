@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=dea2dbc4"></script>
+    <script src="../_static/documentation_options.js?v=7ada5fdd"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.62" />
+  <meta name="docsearch:version" content="0.0.63" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -433,7 +433,10 @@ files exist, which directories dispatch may use), so it is tested without a shel
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.policy.describe" title="hatchway.policy.describe"><code class="xref py py-obj docutils literal notranslate"><span class="pre">describe</span></code></a>(profile)</p></td>
 <td><p>One line per rule, for the <code class="docutils literal notranslate"><span class="pre">help</span></code> answer an agent gets.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.fullmatches" title="hatchway.policy.fullmatches"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fullmatches</span></code></a>(pattern, value[, also])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.duplicate_flag_names" title="hatchway.policy.duplicate_flag_names"><code class="xref py py-obj docutils literal notranslate"><span class="pre">duplicate_flag_names</span></code></a>(flags, value_flags)</p></td>
+<td><p>The first name that appears twice among a rule's <code class="docutils literal notranslate"><span class="pre">flags</span></code> and its value flags' names, else ''.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.policy.fullmatches" title="hatchway.policy.fullmatches"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fullmatches</span></code></a>(pattern, value[, also])</p></td>
 <td><p>Whether <code class="docutils literal notranslate"><span class="pre">value</span></code> fullmatches <code class="docutils literal notranslate"><span class="pre">pattern</span></code> and every pattern of <code class="docutils literal notranslate"><span class="pre">also</span></code> (the narrowings).</p></td>
 </tr>
 </tbody>
@@ -457,6 +460,15 @@ files exist, which directories dispatch may use), so it is tested without a shel
 </tbody>
 </table>
 </div>
+<p class="rubric">Exceptions</p>
+<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.DuplicateFlagName" title="hatchway.policy.DuplicateFlagName"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DuplicateFlagName</span></code></a></p></td>
+<td><p>A rule names the same flag twice (see <a class="reference internal" href="#hatchway.policy.duplicate_flag_names" title="hatchway.policy.duplicate_flag_names"><code class="xref py py-func docutils literal notranslate"><span class="pre">duplicate_flag_names()</span></code></a>).</p></td>
+</tr>
+</tbody>
+</table>
+</div>
 <dl class="py class">
 <dt class="sig sig-object py" id="hatchway.policy.Decision">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hatchway.policy.</span></span><span class="sig-name descname"><span class="pre">Decision</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">allowed</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">request</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reason</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rule</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">argv</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stdin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/policy.html#Decision"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.policy.Decision" title="Link to this definition">#</a></dt>
@@ -464,6 +476,13 @@ files exist, which directories dispatch may use), so it is tested without a shel
 <p>What the gate does with a request: run <code class="docutils literal notranslate"><span class="pre">argv</span></code>, print <code class="docutils literal notranslate"><span class="pre">path</span></code>, or refuse.</p>
 <dl class="field-list simple">
 </dl>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="hatchway.policy.DuplicateFlagName">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hatchway.policy.</span></span><span class="sig-name descname"><span class="pre">DuplicateFlagName</span></span><a class="reference internal" href="../_modules/hatchway/policy.html#DuplicateFlagName"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.policy.DuplicateFlagName" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">ValueError</span></code></a></p>
+<p>A rule names the same flag twice (see <a class="reference internal" href="#hatchway.policy.duplicate_flag_names" title="hatchway.policy.duplicate_flag_names"><code class="xref py py-func docutils literal notranslate"><span class="pre">duplicate_flag_names()</span></code></a>).</p>
 </dd></dl>
 
 <dl class="py data">
@@ -615,6 +634,27 @@ The patterns are the profile’s data, so a profile adds a check without code.</
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="hatchway.policy.duplicate_flag_names">
+<span class="sig-prename descclassname"><span class="pre">hatchway.policy.</span></span><span class="sig-name descname"><span class="pre">duplicate_flag_names</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">flags</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value_flags</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/policy.html#duplicate_flag_names"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.policy.duplicate_flag_names" title="Link to this definition">#</a></dt>
+<dd><p>The first name that appears twice among a rule’s <code class="docutils literal notranslate"><span class="pre">flags</span></code> and its value flags’ names, else ‘’.</p>
+<p>A repeated name is ambiguous (<code class="docutils literal notranslate"><span class="pre">--a</span> <span class="pre">v</span> <span class="pre">--b</span> <span class="pre">w</span></code> refused as “given twice”; a name that is
+both boolean and value lets <code class="docutils literal notranslate"><span class="pre">--both</span> <span class="pre">--both=1</span></code> through), so a rule may not carry one.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">duplicate_flag_names</span><span class="p">([</span><span class="s2">"-q"</span><span class="p">],</span> <span class="p">[</span><span class="n">ValueFlag</span><span class="p">((</span><span class="s2">"--a"</span><span class="p">,)),</span> <span class="n">ValueFlag</span><span class="p">((</span><span class="s2">"--a"</span><span class="p">,</span> <span class="s2">"--b"</span><span class="p">))])</span>
+<span class="go">'--a'</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">duplicate_flag_names</span><span class="p">([</span><span class="s2">"--both"</span><span class="p">],</span> <span class="p">[</span><span class="n">ValueFlag</span><span class="p">((</span><span class="s2">"--both"</span><span class="p">,))])</span>
+<span class="go">'--both'</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">duplicate_flag_names</span><span class="p">([</span><span class="s2">"-q"</span><span class="p">],</span> <span class="p">[</span><span class="n">ValueFlag</span><span class="p">((</span><span class="s2">"--a"</span><span class="p">,</span> <span class="s2">"-a"</span><span class="p">))])</span>
+<span class="go">''</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="hatchway.policy.fullmatches">
 <span class="sig-prename descclassname"><span class="pre">hatchway.policy.</span></span><span class="sig-name descname"><span class="pre">fullmatches</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pattern</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">also</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/policy.html#fullmatches"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.policy.fullmatches" title="Link to this definition">#</a></dt>
 <dd><p>Whether <code class="docutils literal notranslate"><span class="pre">value</span></code> fullmatches <code class="docutils literal notranslate"><span class="pre">pattern</span></code> and every pattern of <code class="docutils literal notranslate"><span class="pre">also</span></code> (the narrowings).</p>
@@ -679,6 +719,7 @@ The patterns are the profile’s data, so a profile adds a check without code.</
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.Decision"><code class="docutils literal notranslate"><span class="pre">Decision</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.DuplicateFlagName"><code class="docutils literal notranslate"><span class="pre">DuplicateFlagName</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.MCP_MODES"><code class="docutils literal notranslate"><span class="pre">MCP_MODES</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.Profile"><code class="docutils literal notranslate"><span class="pre">Profile</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.Profile.rule_for"><code class="docutils literal notranslate"><span class="pre">Profile.rule_for()</span></code></a></li>
@@ -697,6 +738,7 @@ The patterns are the profile’s data, so a profile adds a check without code.</
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.decide"><code class="docutils literal notranslate"><span class="pre">decide()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.describe"><code class="docutils literal notranslate"><span class="pre">describe()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.duplicate_flag_names"><code class="docutils literal notranslate"><span class="pre">duplicate_flag_names()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.fullmatches"><code class="docutils literal notranslate"><span class="pre">fullmatches()</span></code></a></li>
 </ul>
   </nav></div>

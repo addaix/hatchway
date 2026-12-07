@@ -28,10 +28,11 @@ False
 
 ### Functions
 
-| [`decide`](#hatchway.policy.decide)(request, profile, \*[, flags_present, ...])   | Decide what to do with `request` (the agent's command line, as SSH hands it).       |
-|-------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------|
-| [`describe`](#hatchway.policy.describe)(profile)                                    | One line per rule, for the `help` answer an agent gets.                             |
-| [`fullmatches`](#hatchway.policy.fullmatches)(pattern, value[, also])                  | Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowings). |
+| [`decide`](#hatchway.policy.decide)(request, profile, \*[, flags_present, ...])   | Decide what to do with `request` (the agent's command line, as SSH hands it).                 |
+|-------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------|
+| [`describe`](#hatchway.policy.describe)(profile)                                    | One line per rule, for the `help` answer an agent gets.                                       |
+| [`duplicate_flag_names`](#hatchway.policy.duplicate_flag_names)(flags, value_flags)             | The first name that appears twice among a rule's `flags` and its value flags' names, else ''. |
+| [`fullmatches`](#hatchway.policy.fullmatches)(pattern, value[, also])                  | Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowings).           |
 
 ### Classes
 
@@ -41,11 +42,22 @@ False
 | [`Rule`](#hatchway.policy.Rule)(match[, argv, kind, klass, flags, ...])      | One allowed command shape.                                                                                             |
 | [`ValueFlag`](#hatchway.policy.ValueFlag)(names[, pattern, free, ...])            | A flag that takes one value, checked against `pattern` (or free text, or a directory under one of the dispatch roots). |
 
+### Exceptions
+
+| [`DuplicateFlagName`](#hatchway.policy.DuplicateFlagName)   | A rule names the same flag twice (see [`duplicate_flag_names()`](#hatchway.policy.duplicate_flag_names)).   |
+|----------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------|
+
 ### *class* hatchway.policy.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 What the gate does with a request: run `argv`, print `path`, or refuse.
+
+### *exception* hatchway.policy.DuplicateFlagName
+
+Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
+
+A rule names the same flag twice (see [`duplicate_flag_names()`](#hatchway.policy.duplicate_flag_names)).
 
 ### hatchway.policy.MCP_MODES *= ('on', 'confirm', 'flag', 'off')*
 
@@ -160,6 +172,25 @@ One line per rule, for the `help` answer an agent gets.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### hatchway.policy.duplicate_flag_names(flags, value_flags)
+
+The first name that appears twice among a rule’s `flags` and its value flags’ names, else ‘’.
+
+A repeated name is ambiguous (`--a v --b w` refused as “given twice”; a name that is
+both boolean and value lets `--both --both=1` through), so a rule may not carry one.
+
+```pycon
+>>> duplicate_flag_names(["-q"], [ValueFlag(("--a",)), ValueFlag(("--a", "--b"))])
+'--a'
+>>> duplicate_flag_names(["--both"], [ValueFlag(("--both",))])
+'--both'
+>>> duplicate_flag_names(["-q"], [ValueFlag(("--a", "-a"))])
+''
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 ### hatchway.policy.fullmatches(pattern, value, also=())
 

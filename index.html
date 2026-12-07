@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="_static/documentation_options.js?v=dea2dbc4"></script>
+    <script src="_static/documentation_options.js?v=7ada5fdd"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.62" />
+  <meta name="docsearch:version" content="0.0.63" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -348,7 +348,7 @@ hatchway<span class="w"> </span>check<span class="w"> </span><span class="s2">"c
 <section id="what-you-get">
 <h2>What you get<a class="headerlink" href="#what-you-get" title="Link to this heading">#</a></h2>
 <ul class="simple">
-<li><p><strong>An allowlist as data.</strong> A rule names the words the agent sends, the command that actually runs (with fixed arguments the agent cannot remove, such as <code class="docutils literal notranslate"><span class="pre">--no-verify</span></code>), and exactly which flags and names it may add. Names are checked against a pattern and passed after <code class="docutils literal notranslate"><span class="pre">--</span></code>, so they can never be read as options. Shell characters are refused outright. A value flag given twice (<code class="docutils literal notranslate"><span class="pre">--note</span> <span class="pre">a</span> <span class="pre">--note</span> <span class="pre">b</span></code>) is refused: the target command might keep the first value, the last, or both, and the profile’s author checked only one. A flag without a value (<code class="docutils literal notranslate"><span class="pre">-q</span></code>) may repeat.</p></li>
+<li><p><strong>An allowlist as data.</strong> A rule names the words the agent sends, the command that actually runs (with fixed arguments the agent cannot remove, such as <code class="docutils literal notranslate"><span class="pre">--no-verify</span></code>), and exactly which flags and names it may add. Names are checked against a pattern and passed after <code class="docutils literal notranslate"><span class="pre">--</span></code>, so they can never be read as options. Shell characters are refused outright. A value flag given twice (<code class="docutils literal notranslate"><span class="pre">--note</span> <span class="pre">a</span> <span class="pre">--note</span> <span class="pre">b</span></code>) is refused: the target command might keep the first value, the last, or both, and the profile’s author checked only one. A flag without a value (<code class="docutils literal notranslate"><span class="pre">-q</span></code>) may repeat. A rule that carries the same flag name twice (two value flags sharing a name, or a name that is both a flag and a value flag) is refused when the profile loads, and <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">check-profile</span></code> reports it.</p></li>
 <li><p><strong>A confined key.</strong> <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">authorize</span></code> writes one <code class="docutils literal notranslate"><span class="pre">authorized_keys</span></code> line with <code class="docutils literal notranslate"><span class="pre">command=&quot;hatchway</span> <span class="pre">gate</span> <span class="pre">--agent</span> <span class="pre">NAME&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">restrict</span></code> (no shell, no port, agent or X11 forwarding, no pty), and <code class="docutils literal notranslate"><span class="pre">from=</span></code> set to what you pass as <code class="docutils literal notranslate"><span class="pre">--from</span></code>: the agent’s own address (what <code class="docutils literal notranslate"><span class="pre">tailscale</span> <span class="pre">ip</span> <span class="pre">-4</span></code> prints on its machine), so the key works from that one machine even if sshd is reachable elsewhere. <code class="docutils literal notranslate"><span class="pre">--from</span> <span class="pre">tailnet</span></code> admits every node of the tailnet (shared-in devices too) and <code class="docutils literal notranslate"><span class="pre">--anywhere</span></code> removes the restriction; both are warned about, and the command refuses to run without one of the three. <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">check-keys</span></code> lists the gate’s lines in <code class="docutils literal notranslate"><span class="pre">authorized_keys</span></code> that admit more than one machine. It keeps every other line, backs the file up first, and is idempotent. <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">revoke</span> <span class="pre">--agent</span> <span class="pre">NAME</span></code> takes it out.</p></li>
 <li><p><strong>A log of every call</strong> in <code class="docutils literal notranslate"><span class="pre">~/.local/share/hatchway/calls.jsonl</span></code>: when, which agent, from where, what was asked, allowed or refused, exit status. Never the output. <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">log</span></code> shows the tail.</p></li>
 <li><p><strong>Gated classes.</strong> A rule can belong to a class that stays off until a flag file exists. The bundled profile’s <code class="docutils literal notranslate"><span class="pre">dispatch</span></code> class (starting a Claude Code session) needs both <code class="docutils literal notranslate"><span class="pre">~/.config/hatchway/allow-dispatch</span></code> and a list of directories it may start sessions in.</p></li>
@@ -522,7 +522,7 @@ hatchway<span class="w"> </span>connector<span class="w"> </span>...<span class=
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-07 07:09 UTC from <a href="https://github.com/addaix/hatchway/commit/6d02000f4b40de338642420aae43c184bf9d506c">6d02000</a> (main) · hatchway 0.0.62 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-07 07:23 UTC from <a href="https://github.com/addaix/hatchway/commit/cf529b177e34341a3efd0a1537cd92839d177126">cf529b1</a> (main) · hatchway 0.0.63 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               

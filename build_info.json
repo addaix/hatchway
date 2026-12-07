@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-07T07:09:54Z",
+  "built_at": "2026-12-07T07:23:36Z",
   "package": {
     "name": "hatchway",
-    "version": "0.0.62",
+    "version": "0.0.63",
     "display_name": "hatchway",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "6d02000f4b40de338642420aae43c184bf9d506c",
-    "short_commit": "6d02000",
+    "commit": "cf529b177e34341a3efd0a1537cd92839d177126",
+    "short_commit": "cf529b1",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/addaix/hatchway",
-    "commit_url": "https://github.com/addaix/hatchway/commit/6d02000f4b40de338642420aae43c184bf9d506c",
+    "commit_url": "https://github.com/addaix/hatchway/commit/cf529b177e34341a3efd0a1537cd92839d177126",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/hatchway",
-    "sha": "6d02000f4b40de338642420aae43c184bf9d506c",
+    "sha": "cf529b177e34341a3efd0a1537cd92839d177126",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "47769351825",
-    "run_url": "https://github.com/addaix/hatchway/actions/runs/47769351825",
+    "run_id": "47771161908",
+    "run_url": "https://github.com/addaix/hatchway/actions/runs/47771161908",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -56,15 +56,15 @@
   },
   "site": {
     "modules_documented": 11,
-    "objects_documented": 129
+    "objects_documented": 131
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.62",
+    "latest": "0.0.63",
     "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/hatchway && cd hatchway\ngit checkout 6d02000f4b40de338642420aae43c184bf9d506c\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/hatchway && cd hatchway\ngit checkout cf529b177e34341a3efd0a1537cd92839d177126\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,

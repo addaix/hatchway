@@ -1,4 +1,4 @@
-> built 2026-12-07 07:09 UTC from 6d02000 (main) · hatchway 0.0.62. Details: build_info.json
+> built 2026-12-07 07:23 UTC from cf529b1 (main) · hatchway 0.0.63. Details: build_info.json
 
 # index.html.md
 
@@ -20,7 +20,7 @@ It is the “reach in” half of connecting an outside agent to the tools on you
 
 ## What you get
 
-- **An allowlist as data.** A rule names the words the agent sends, the command that actually runs (with fixed arguments the agent cannot remove, such as `--no-verify`), and exactly which flags and names it may add. Names are checked against a pattern and passed after `--`, so they can never be read as options. Shell characters are refused outright. A value flag given twice (`--note a --note b`) is refused: the target command might keep the first value, the last, or both, and the profile’s author checked only one. A flag without a value (`-q`) may repeat.
+- **An allowlist as data.** A rule names the words the agent sends, the command that actually runs (with fixed arguments the agent cannot remove, such as `--no-verify`), and exactly which flags and names it may add. Names are checked against a pattern and passed after `--`, so they can never be read as options. Shell characters are refused outright. A value flag given twice (`--note a --note b`) is refused: the target command might keep the first value, the last, or both, and the profile’s author checked only one. A flag without a value (`-q`) may repeat. A rule that carries the same flag name twice (two value flags sharing a name, or a name that is both a flag and a value flag) is refused when the profile loads, and `hatchway check-profile` reports it.
 - **A confined key.** `hatchway authorize` writes one `authorized_keys` line with `command="hatchway gate --agent NAME"`, `restrict` (no shell, no port, agent or X11 forwarding, no pty), and `from=` set to what you pass as `--from`: the agent’s own address (what `tailscale ip -4` prints on its machine), so the key works from that one machine even if sshd is reachable elsewhere. `--from tailnet` admits every node of the tailnet (shared-in devices too) and `--anywhere` removes the restriction; both are warned about, and the command refuses to run without one of the three. `hatchway check-keys` lists the gate’s lines in `authorized_keys` that admit more than one machine. It keeps every other line, backs the file up first, and is idempotent. `hatchway revoke --agent NAME` takes it out.
 - **A log of every call** in `~/.local/share/hatchway/calls.jsonl`: when, which agent, from where, what was asked, allowed or refused, exit status. Never the output. `hatchway log` shows the tail.
 - **Gated classes.** A rule can belong to a class that stays off until a flag file exists. The bundled profile’s `dispatch` class (starting a Claude Code session) needs both `~/.config/hatchway/allow-dispatch` and a list of directories it may start sessions in.
@@ -1666,10 +1666,11 @@ False
 
 ### Functions
 
-| [`decide`](_autosummary/hatchway.policy.html.md#hatchway.policy.decide)(request, profile, \*[, flags_present, ...])   | Decide what to do with `request` (the agent's command line, as SSH hands it).       |
-|-------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------|
-| [`describe`](_autosummary/hatchway.policy.html.md#hatchway.policy.describe)(profile)                                    | One line per rule, for the `help` answer an agent gets.                             |
-| [`fullmatches`](_autosummary/hatchway.policy.html.md#hatchway.policy.fullmatches)(pattern, value[, also])                  | Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowings). |
+| [`decide`](_autosummary/hatchway.policy.html.md#hatchway.policy.decide)(request, profile, \*[, flags_present, ...])   | Decide what to do with `request` (the agent's command line, as SSH hands it).                 |
+|-------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------|
+| [`describe`](_autosummary/hatchway.policy.html.md#hatchway.policy.describe)(profile)                                    | One line per rule, for the `help` answer an agent gets.                                       |
+| [`duplicate_flag_names`](_autosummary/hatchway.policy.html.md#hatchway.policy.duplicate_flag_names)(flags, value_flags)             | The first name that appears twice among a rule's `flags` and its value flags' names, else ''. |
+| [`fullmatches`](_autosummary/hatchway.policy.html.md#hatchway.policy.fullmatches)(pattern, value[, also])                  | Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowings).           |
 
 ### Classes
 
@@ -1679,11 +1680,22 @@ False
 | [`Rule`](_autosummary/hatchway.policy.html.md#hatchway.policy.Rule)(match[, argv, kind, klass, flags, ...])      | One allowed command shape.                                                                                             |
 | [`ValueFlag`](_autosummary/hatchway.policy.html.md#hatchway.policy.ValueFlag)(names[, pattern, free, ...])            | A flag that takes one value, checked against `pattern` (or free text, or a directory under one of the dispatch roots). |
 
+### Exceptions
+
+| [`DuplicateFlagName`](_autosummary/hatchway.policy.html.md#hatchway.policy.DuplicateFlagName)   | A rule names the same flag twice (see [`duplicate_flag_names()`](_autosummary/hatchway.policy.html.md#hatchway.policy.duplicate_flag_names)).   |
+|----------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------|
+
 ### *class* hatchway.policy.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 What the gate does with a request: run `argv`, print `path`, or refuse.
+
+### *exception* hatchway.policy.DuplicateFlagName
+
+Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
+
+A rule names the same flag twice (see [`duplicate_flag_names()`](_autosummary/hatchway.policy.html.md#hatchway.policy.duplicate_flag_names)).
 
 ### hatchway.policy.MCP_MODES *= ('on', 'confirm', 'flag', 'off')*
 
@@ -1799,6 +1811,25 @@ One line per rule, for the `help` answer an agent gets.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
+### hatchway.policy.duplicate_flag_names(flags, value_flags)
+
+The first name that appears twice among a rule’s `flags` and its value flags’ names, else ‘’.
+
+A repeated name is ambiguous (`--a v --b w` refused as “given twice”; a name that is
+both boolean and value lets `--both --both=1` through), so a rule may not carry one.
+
+```pycon
+>>> duplicate_flag_names(["-q"], [ValueFlag(("--a",)), ValueFlag(("--a", "--b"))])
+'--a'
+>>> duplicate_flag_names(["--both"], [ValueFlag(("--both",))])
+'--both'
+>>> duplicate_flag_names(["-q"], [ValueFlag(("--a", "-a"))])
+''
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
 ### hatchway.policy.fullmatches(pattern, value, also=())
 
 Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowings).
@@ -1893,7 +1924,7 @@ tunnel being up and something accepting on its loopback port are one fact.
 
 # About this build
 
-This documentation was built on **2026-12-07 07:09 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/6d02000f4b40de338642420aae43c184bf9d506c"><code>6d02000</code></a> on branch <code>main</code>, for **hatchway 0.0.62** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-07 07:23 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/cf529b177e34341a3efd0a1537cd92839d177126"><code>cf529b1</code></a> on branch <code>main</code>, for **hatchway 0.0.63** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -1902,7 +1933,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/6d02000f4b40de338642420aae43c184bf9d506c"><code>6d02000f4b40de338642420aae43c184bf9d506c</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/cf529b177e34341a3efd0a1537cd92839d177126"><code>cf529b177e34341a3efd0a1537cd92839d177126</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1913,9 +1944,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47769351825">47769351825</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/47771161908">47771161908</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>6d02000f4b40de338642420aae43c184bf9d506c</code> (in the history of the built commit) |
+| Event commit | <code>cf529b177e34341a3efd0a1537cd92839d177126</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1940,13 +1971,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.62/">0.0.62</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.63/">0.0.63</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 6d02000f4b40de338642420aae43c184bf9d506c
+git checkout cf529b177e34341a3efd0a1537cd92839d177126
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
