@@ -58,6 +58,31 @@ def _also(d: Mapping, key: str) -> tuple[str, ...]:
     return tuple(also)
 
 
+class DuplicateFlagName(ValueError):
+    """A rule names the same flag twice (see :func:`duplicate_flag_names`)."""
+
+
+def duplicate_flag_names(flags, value_flags) -> str:
+    """The first name that appears twice among a rule's ``flags`` and its value flags' names, else ''.
+
+    A repeated name is ambiguous (``--a v --b w`` refused as "given twice"; a name that is
+    both boolean and value lets ``--both --both=1`` through), so a rule may not carry one.
+
+    >>> duplicate_flag_names(["-q"], [ValueFlag(("--a",)), ValueFlag(("--a", "--b"))])
+    '--a'
+    >>> duplicate_flag_names(["--both"], [ValueFlag(("--both",))])
+    '--both'
+    >>> duplicate_flag_names(["-q"], [ValueFlag(("--a", "-a"))])
+    ''
+    """
+    seen: set[str] = set()
+    for name in (*flags, *(n for v in value_flags for n in v.names)):
+        if name in seen:
+            return name
+        seen.add(name)
+    return ""
+
+
 @dataclass(frozen=True)
 class ValueFlag:
     """A flag that takes one value, checked against ``pattern`` (or free text, or a
@@ -198,7 +223,14 @@ class Rule:
             raise ValueError(f"rule {d.get('match')!r}: unknown kind {kind!r}")
         if kind == "exec" and not d.get("argv"):
             raise ValueError(f"rule {d.get('match')!r}: an exec rule needs argv")
+        flags = d.get("flags", ())
+        if not isinstance(flags, (list, tuple)) or not all(isinstance(f, str) for f in flags):
+            raise ValueError(f"rule {d.get('match')!r}: flags must be a list of strings, got {flags!r}")
         value_flags = tuple(ValueFlag.from_dict(v) for v in d.get("value_flags", ()))
+        if dup := duplicate_flag_names(flags, value_flags):
+            raise DuplicateFlagName(
+                f"rule {d.get('match')!r}: flag name {dup!r} appears twice among its flags and value flags"
+            )
         stdin = d.get("stdin", "")
         if stdin and not any(stdin in v.names and v.free for v in value_flags):
             raise ValueError(
