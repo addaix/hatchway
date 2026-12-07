@@ -28,7 +28,7 @@ from hatchway.config import (
     contributed_profile_dirs,
     profile_path,
 )
-from hatchway.policy import Rule
+from hatchway.policy import DuplicateFlagName, Rule
 
 #: ``rule`` fields a private profile may narrow without losing the bundled behaviour.
 NARROWABLE = frozenset({"positional_pattern", "positional_also"})
@@ -44,7 +44,7 @@ class Finding:
 
     profile: str
     rule: str
-    kind: str  # "shadows", "drops-class", or "narrows" (informational)
+    kind: str  # "shadows", "drops-class", "duplicate-name", or "narrows" (informational)
     message: str
 
     @property
@@ -127,8 +127,13 @@ def check_profile(
     found: list[Finding] = []
     for own_d in raw:
         label = own_d.get("tool") or " ".join(own_d.get("match", ()))
+        try:
+            own = Rule.from_dict(own_d)
+        except DuplicateFlagName as e:  # the refusal the profile gets at load, reported here too
+            found.append(Finding(path.stem, label, "duplicate-name", str(e)))
+            continue
         for ref_d in (r for r in references if _same_rule(own_d, r)):
-            own, ref = Rule.from_dict(own_d), Rule.from_dict(ref_d)
+            ref = Rule.from_dict(ref_d)
             diff = _differences(own, ref)
             hard = [d for d in diff if not d.endswith("(narrowing)")]
             how = "an identical copy of" if not diff else f"differs from ({', '.join(diff)})"

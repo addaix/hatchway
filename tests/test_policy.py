@@ -294,3 +294,36 @@ def test_a_value_flag_and_its_alias_given_twice_are_refused(req):
 def test_a_boolean_flag_may_repeat():
     """A boolean flag carries no value; repeating it cannot smuggle one in."""
     ok("crowsnest triage -q -q")
+
+
+@pytest.mark.parametrize(
+    "rule, name",
+    [
+        # two value flags sharing a name: `--a v --b w` would be refused as "given twice"
+        ({"value_flags": [{"names": ["--a"]}, {"names": ["--a", "--b"]}]}, "--a"),
+        # a name that is both a boolean flag and a value flag: `--both --both=1` would pass
+        ({"flags": ["--both"], "value_flags": [{"names": ["--both"]}]}, "--both"),
+        # a repeated name inside one list of boolean flags
+        ({"flags": ["-q", "-q"]}, "-q"),
+    ],
+)
+def test_a_name_repeated_among_flags_and_value_flags_is_refused_at_load(rule, name):
+    rule = {"match": ["cmd"], "argv": ["cmd"], "tool": "t", **rule}
+    with pytest.raises(ValueError, match=rf"rule \['cmd'\].*{name!r} appears twice"):
+        Profile.from_dict({"rule": [rule]})
+
+
+def test_distinct_flag_names_load_unchanged():
+    rule = {
+        "match": ["cmd"],
+        "argv": ["cmd"],
+        "flags": ["-q", "--quiet"],
+        "value_flags": [{"names": ["--a", "-a"]}, {"names": ["--b"]}],
+    }
+    [r] = Profile.from_dict({"rule": [rule]}).rules
+    assert r.flags == {"-q", "--quiet"} and [v.names for v in r.value_flags] == [("--a", "-a"), ("--b",)]
+
+
+def test_flags_must_be_a_list_of_strings():
+    with pytest.raises(ValueError, match="flags must be a list of strings"):
+        Profile.from_dict({"rule": [{"match": ["cmd"], "argv": ["cmd"], "flags": "--quiet"}]})

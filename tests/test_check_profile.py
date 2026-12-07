@@ -163,3 +163,26 @@ def test_each_narrow_table_is_an_informational_finding(tmp_path, monkeypatch):
     assert (
         main(["check-profile", str(own), "--strict"]) == 0
     )  # informational: never fails --strict
+
+
+def test_a_rule_repeating_a_flag_name_is_reported(world):
+    settings, folder = world
+    _private(
+        folder,
+        '[[rule]]\ntool = "dup"\nmatch = ["dup"]\nargv = ["true"]\nflags = ["--both"]\n'
+        '[[rule.value_flags]]\nnames = ["--both"]\n',
+    )
+    [finding] = check_profile("mine", settings=settings)
+    assert (finding.kind, finding.rule) == ("duplicate-name", "dup")
+    assert "'--both'" in finding.message and not finding.informational
+
+
+def test_a_duplicate_name_in_a_rule_that_shadows_a_bundled_one_is_reported_not_a_crash(world):
+    settings, folder = world
+    _private(
+        folder,
+        'extends = "claude-ai"\n[[rule]]\ntool = "read_issue"\nmatch = ["gh", "issue", "view"]\n'
+        'argv = ["gh", "issue", "view"]\nflags = ["--x"]\n[[rule.value_flags]]\nnames = ["--x"]\n',
+    )
+    [finding] = check_profile("mine", settings=settings)
+    assert (finding.kind, finding.rule) == ("duplicate-name", "read_issue")
