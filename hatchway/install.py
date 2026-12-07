@@ -18,6 +18,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
+from hatchway._bundled import claude_homes, install_bundled
 from hatchway.config import Settings, load_profile, load_settings
 from hatchway.jobs import load_user_job
 
@@ -33,7 +34,6 @@ _KEY_RE = re.compile(
 _AGENT_RE = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 _FROM_RE = re.compile(r"[0-9a-fA-F.:/,*?!]{1,512}")
 SKILLS_DIR = Path(__file__).parent / "data" / "skills"
-AGENTS_DIR = Path(__file__).parent / "data" / "agents"
 
 
 def resolve_from(spec: str | None) -> str | None:
@@ -483,35 +483,10 @@ def install_skills(
     *, homes: list[str | Path] | None = None, force: bool = False, dry_run: bool = False
 ) -> list[dict]:
     """Link the bundled skills (and agents, if any) into each Claude home. Idempotent;
-    something else already at a name is reported as ``conflict`` and left alone."""
+    something else already at a name is reported as ``conflict`` and left alone.
+    Rows are those of :func:`hatchway._bundled.install_bundled`."""
     homes = homes or [os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude")]
-    rows = []
-    for home in homes:
-        home = Path(home).expanduser()
-        assets = [
-            (p, home / "skills" / p.name) for p in sorted(SKILLS_DIR.iterdir()) if p.is_dir()
-        ]
-        if AGENTS_DIR.is_dir():
-            assets += [(p, home / "agents" / p.name) for p in sorted(AGENTS_DIR.glob("*.md"))]
-        for src, dest in assets:
-            here = dest.is_symlink() and Path(os.readlink(dest)).resolve() == src.resolve()
-            exists = dest.exists() or dest.is_symlink()
-            action = "ok" if here else ("conflict" if exists and not force else "install")
-            if action == "install" and not dry_run:
-                if exists:
-                    dest.unlink() if dest.is_symlink() or dest.is_file() else shutil.rmtree(
-                        dest
-                    )
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                os.symlink(src, dest, target_is_directory=src.is_dir())
-            rows.append({"home": str(home), "name": src.name, "action": action})
-    return rows
-
-
-def claude_homes() -> list[Path]:
-    """Every Claude Code home here: ``~/.claude`` and ``~/.claude-*`` with a skills folder."""
-    found = [Path("~/.claude").expanduser(), *sorted(Path.home().glob(".claude-*"))]
-    return [h for h in found if (h / "skills").is_dir()]
+    return install_bundled(SKILLS_DIR.parent, homes=homes, force=force, dry_run=dry_run)
 
 
 DFLT_TOOLS = ("crowsnest", "ol", "claude", "gh")
