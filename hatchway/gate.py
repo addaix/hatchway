@@ -255,7 +255,11 @@ def mark_request(request: str, client: str = "") -> str:
     """
     from urllib.parse import quote
 
-    return f"{MARK_PREFIX}mcp:{quote(client, safe='')} {request}"
+    word = f"{MARK_PREFIX}mcp:{quote(client, safe='')}"
+    while len(word) > MARK_MAX_CHARS:  # a longer word is refused: shorten the label
+        client = client[:-1]
+        word = f"{MARK_PREFIX}mcp:{quote(client, safe='')}"
+    return f"{word} {request}"
 
 
 def split_mark(request: str) -> tuple[str, str, str]:

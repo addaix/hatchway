@@ -732,3 +732,10 @@ def test_cli_mark_without_ssh_is_refused():
 
     with pytest.raises(SystemExit):
         main(["mcp", "--mark", "--list"])
+
+
+def test_a_long_non_ascii_client_label_still_makes_a_marker_the_gate_reads():
+    from hatchway.gate import mark_request, split_mark
+
+    request, via, client = split_mark(mark_request("ol", "\U0001f600" * 160))
+    assert (request, via) == ("ol", "mcp") and set(client) == {"\U0001f600"}
