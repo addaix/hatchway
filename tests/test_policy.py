@@ -199,7 +199,7 @@ def test_a_refused_name_says_the_expected_form():
         "positional_pattern": "github:octo/app",
         "arg": "github:OWNER/REPO",
     }
-    profile = Profile.from_dict({"rule": [rule]})
+    profile = Profile.from_dict({"rule": [rule], "classes": {"issue_write": {}}})
     d = decide("correspond send issue help", profile, flags_present=frozenset({"issue_write"}))
     assert not d.allowed
     assert "expected github:OWNER/REPO" in d.reason
@@ -330,3 +330,14 @@ def test_distinct_flag_names_load_unchanged():
 def test_flags_must_be_a_list_of_strings():
     with pytest.raises(ValueError, match="flags must be a list of strings"):
         Profile.from_dict({"rule": [{"match": ["cmd"], "argv": ["cmd"], "flags": "--quiet"}]})
+
+
+def test_a_rule_class_with_no_classes_table_is_refused_at_load():
+    """An undeclared class has no gate: a typo ("W" for the gated "w") would open the rule."""
+    with pytest.raises(ValueError, match="no \\[classes.NAME\\] table"):
+        Profile.from_dict(
+            {
+                "rule": [{"match": ["x"], "argv": ["x"], "class": "W"}],
+                "classes": {"w": {"requires_flag": "allow-w"}},
+            }
+        )

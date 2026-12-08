@@ -213,7 +213,7 @@ def mcp_refusal(
     standing switch an operator sets, not a confirmation of each call.
 
     >>> from hatchway.policy import Profile
-    >>> p = Profile.from_dict({"rule": [{"match": ["x"], "argv": ["x"], "class": "w"}]})
+    >>> p = Profile.from_dict({"rule": [{"match": ["x"], "argv": ["x"], "class": "w"}], "classes": {"w": {}}})
     >>> mcp_refusal(p.rules[0], p, flags_present=frozenset())
     >>> mcp_refusal(p.rules[0], p, flags_present=frozenset(), default="flag")[:25]
     "class 'w' is not served o"
@@ -577,6 +577,7 @@ def mk_tool(
     tz: str | None = None,
     refuse: Callable[[Rule], str | None] | None = None,
     confirm: Callable[[Rule, Sequence[str]], str | None] | None = None,
+    rule_for: Callable[[Sequence[str]], Rule | None] | None = None,
 ) -> Callable:
     """One callable for ``rule``, with a real signature, so any MCP host can type it.
 
@@ -588,6 +589,11 @@ def mk_tool(
 
     ``confirm(rule, words)`` is asked at every call once the request words are built, and
     answers like ``refuse`` (:func:`mk_tools` fills it with :func:`confirmation_refusal`).
+
+    ``rule_for(words)`` is the rule the gate will pick for the request (:func:`mk_tools`
+    fills it with the profile's ``rule_for``): a call it decides with another rule is
+    refused, since the tool's positional values could otherwise spell a longer rule (a read
+    tool's ``["close", "5"]`` running ``gh issue close``) whose class is not served here.
     """
     flags = {_param_name(f): f for f in _bool_flags(rule)}
     value_flags = {}
@@ -638,6 +644,11 @@ def mk_tool(
         names = kw.get(positional)
         if names:
             words += list(names) if many else [names]
+        if rule_for is not None and rule_for(words) is not rule:
+            return (
+                "refused: these values make the request another command than this tool's; "
+                "use that command's own tool"
+            )
         if confirm is not None and (why := confirm(rule, words)):
             return f"refused: {why}"
         token = _CLIENT.set(client_label())
@@ -712,7 +723,15 @@ def mk_tools(
         )
 
     tools = [
-        mk_tool(r, runner=runner, max_chars=max_chars, tz=tz, refuse=refuse, confirm=confirm)
+        mk_tool(
+            r,
+            runner=runner,
+            max_chars=max_chars,
+            tz=tz,
+            refuse=refuse,
+            confirm=confirm,
+            rule_for=profile.rule_for,
+        )
         for r in _served(profile, classes)
     ]
     names = [t.__name__ for t in tools]

@@ -47,6 +47,23 @@ def resolve_from(spec: str | None) -> str | None:
     return TAILNET_FROM if spec == TAILNET_WORD else spec
 
 
+def _unreadable_from(entry: str) -> bool:
+    """A ``from=`` entry that is neither a ``*``/``?`` pattern nor an address or network
+    Python reads (sshd reads more, and wider: ``0/0`` is 0.0.0.0/0).
+
+    >>> [_unreadable_from(e) for e in ("100.1.2.3", "!10.0.0.0/8", "100.*", "0/0", "1.2.3")]
+    [False, False, False, True, True]
+    """
+    entry = entry.strip().removeprefix("!")
+    if "*" in entry or "?" in entry:
+        return False
+    try:
+        ipaddress.ip_network(entry, strict=False)
+    except ValueError:
+        return True
+    return False
+
+
 def from_warning(from_: str | None) -> str:
     """Why a ``from=`` value is wider than one machine, or ``""`` when it is not.
 
@@ -59,6 +76,8 @@ def from_warning(from_: str | None) -> str:
     True
     >>> bool(from_warning("100.64.0.0/11")), bool(from_warning("100.*")), bool(from_warning("::/0"))
     (True, True, True)
+    >>> "every IPv4" in from_warning("0/0")
+    True
     """
     if not from_:
         return "no from= restriction: the key is accepted from any address"
@@ -77,7 +96,11 @@ def from_warning(from_: str | None) -> str:
         try:
             net = ipaddress.ip_network(entry, strict=False)
         except ValueError:
-            continue
+            # sshd reads short forms Python refuses: `0/0` is 0.0.0.0/0, every IPv4 address
+            return (
+                f"from= {entry!r} is not an address or network hatchway can read; sshd may "
+                "read it as a wide one (`0/0` is every IPv4 address)"
+            )
         if net.num_addresses > 1:
             return (
                 f"from= {entry!r} admits {net.num_addresses} addresses, more than one machine"
@@ -137,8 +160,11 @@ def key_line(
         cmd += f" --profile {profile}"
     opts = [f'command="{cmd}"', "restrict"]
     if from_:
-        if not _FROM_RE.fullmatch(from_):
-            raise ValueError("from must be addresses, CIDRs or patterns separated by commas")
+        if not _FROM_RE.fullmatch(from_) or any(map(_unreadable_from, from_.split(","))):
+            raise ValueError(
+                "from must be addresses, CIDRs or */? patterns separated by commas "
+                "(a short form such as 0/0 is refused: sshd reads it as every address)"
+            )
         opts.append(f'from="{from_}"')
     return f"{','.join(opts)} {public_key}"
 

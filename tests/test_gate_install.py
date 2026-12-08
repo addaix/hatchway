@@ -418,3 +418,18 @@ def test_client_gone_sees_a_closed_reader_and_ignores_files(tmp_path):
     with open(tmp_path / "f", "w") as f:
         assert client_gone(fds=(f.fileno(),)) is False
     assert client_gone(fds=(9999,)) is False
+
+
+@pytest.mark.parametrize("from_", ["0/0", "0/1", "1.2.3.4,0/0", "1.2.3", "bad.cafe"])
+def test_key_line_refuses_a_from_entry_sshd_may_read_wider(from_):
+    """sshd reads short forms Python refuses (`0/0` is 0.0.0.0/0): such an entry would
+    open the key to every address without the width warning, so it is refused."""
+    with pytest.raises(ValueError, match="0/0"):
+        key_line(KEY, agent="muse", binary="/b/hatchway", from_=from_)
+
+
+def test_key_line_keeps_addresses_networks_patterns_and_negations():
+    line = key_line(
+        KEY, agent="muse", binary="/b/hatchway", from_="100.1.2.3,!10.0.0.0/8,100.*,fd7a::1"
+    )
+    assert 'from="100.1.2.3,!10.0.0.0/8,100.*,fd7a::1"' in line
