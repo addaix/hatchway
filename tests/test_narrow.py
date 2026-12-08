@@ -187,3 +187,20 @@ def test_also_on_a_free_or_path_flag_is_refused(tmp_path):
     for bad in ("a", 5, {"a": 1}):
         with pytest.raises(ValueError, match="list of patterns"):
             ValueFlag.from_dict({"names": ["--x"], "also": bad})
+
+
+def test_a_narrow_naming_a_flag_by_a_plain_string_touches_only_that_flag(tmp_path):
+    """``names = "--title"`` is one name, not the characters of one: it must not match
+    ``--repo`` (they share ``-``, ``t``, ``e``...)."""
+    (tmp_path / "base.toml").write_text(
+        'name = "base"\n[[rule]]\ntool = "t"\nmatch = ["t"]\nargv = ["t"]\n'
+        '[[rule.value_flags]]\nnames = "--repo"\npattern = "[a-z]+"\n'
+        '[[rule.value_flags]]\nnames = ["--title"]\npattern = "[a-z]+"\n'
+    )
+    (tmp_path / "mine.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mine"\n'
+        '[[narrow]]\ntool = "t"\n[[narrow.value_flags]]\nnames = "--title"\npattern = "safe"\n'
+    )
+    p = load_profile(str(tmp_path / "mine.toml"))
+    assert _ok(p, "t --title safe --repo anything")
+    assert not _ok(p, "t --title danger")

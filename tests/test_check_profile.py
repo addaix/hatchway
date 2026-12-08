@@ -186,3 +186,15 @@ def test_a_duplicate_name_in_a_rule_that_shadows_a_bundled_one_is_reported_not_a
     )
     [finding] = check_profile("mine", settings=settings)
     assert (finding.kind, finding.rule) == ("duplicate-name", "read_issue")
+
+
+def test_a_copy_that_drops_a_reject_is_a_hard_difference():
+    """A value flag's ``reject`` refuses some values; a copy without it lets them through,
+    so it is never "only narrowing"."""
+    from hatchway.check import _differences
+    from hatchway.policy import Rule
+
+    flag = {"names": ["--text"], "free": True}
+    base = {"match": ["note"], "argv": ["note"], "value_flags": [flag]}
+    guarded = {**base, "value_flags": [{**flag, "reject": [{"pattern": "(?i)secret", "reason": "no secrets"}]}]}
+    assert _differences(Rule.from_dict(base), Rule.from_dict(guarded)) == ["value_flags"]

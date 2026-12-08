@@ -290,9 +290,19 @@ class Profile:
 
     @classmethod
     def from_dict(cls, d: Mapping, *, name: str = "") -> Profile:
+        rules = tuple(Rule.from_dict(r) for r in d.get("rule", ()))
+        classes = _checked_classes(d.get("classes", {}))
+        undeclared = sorted({r.klass for r in rules} - set(classes) - {"read"})
+        if undeclared:
+            # a class with no [classes] table has no gate at all: a typo ("W" for "w")
+            # would turn a gated rule into an open one
+            raise ValueError(
+                f"profile {d.get('name', name)!r}: rule class(es) {undeclared} have no "
+                "[classes.NAME] table; declare each (with its requires_flag) or use 'read'"
+            )
         return cls(
-            rules=tuple(Rule.from_dict(r) for r in d.get("rule", ())),
-            classes=_checked_classes(d.get("classes", {})),
+            rules=rules,
+            classes=classes,
             name=d.get("name", name),
             snapshot=tuple(d.get("snapshot", ())),
             instructions=d.get("instructions", ""),

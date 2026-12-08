@@ -91,8 +91,18 @@ def _differences(own: Rule, reference: Rule) -> list[str]:
     own_flags = {v.names: v for v in own.value_flags}
     ref_flags = {v.names: v for v in reference.value_flags}
     if own_flags.keys() != ref_flags.keys() or any(
-        (own_flags[n].free, own_flags[n].required, own_flags[n].path_under_roots)
-        != (ref_flags[n].free, ref_flags[n].required, ref_flags[n].path_under_roots)
+        (
+            own_flags[n].free,
+            own_flags[n].required,
+            own_flags[n].path_under_roots,
+            own_flags[n].reject,
+        )
+        != (
+            ref_flags[n].free,
+            ref_flags[n].required,
+            ref_flags[n].path_under_roots,
+            ref_flags[n].reject,
+        )
         for n in own_flags
     ):
         names.append("value_flags")

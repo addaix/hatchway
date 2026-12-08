@@ -251,6 +251,18 @@ def _shadowed_by(name: str, path: Path, *, settings) -> Path | None:
 _NARROW_KEYS = frozenset({"tool", "positional_pattern", "value_flags"})
 
 
+def _names(names) -> set[str]:
+    """A value flag's ``names`` as a set of names: a plain string is one name, not its
+    characters (``set("--title")`` would match ``--repo`` on the shared ``-``, ``t``...).
+
+    >>> sorted(_names("--title")), sorted(_names(["-t", "--title"])), _names(None)
+    (['--title'], ['--title', '-t'], set())
+    """
+    if names is None:
+        return set()
+    return {names} if isinstance(names, str) else set(names)
+
+
 def _narrowed(also: tuple[str, ...] | list[str], new: str) -> list[str]:
     """``also`` with the narrowing pattern ``new`` added: a value must fullmatch each.
 
@@ -293,7 +305,9 @@ def _narrow_rule(rule: dict, narrow: dict) -> dict:
         )
     flags = [dict(vf) for vf in rule.get("value_flags", ())]
     for want in narrow.get("value_flags", ()):
-        hit = [vf for vf in flags if set(vf["names"]) & set(want.get("names", ()))]
+        if not isinstance(want, dict):
+            raise ValueError(f"[[narrow]] {rule.get('tool')!r}: value_flags are tables")  # noqa: TRY004
+        hit = [vf for vf in flags if _names(vf.get("names")) & _names(want.get("names"))]
         if len(hit) > 1:
             raise ValueError(
                 f"[[narrow]] {rule.get('tool')!r}: {want.get('names')!r} names more than one value flag"
@@ -302,8 +316,6 @@ def _narrow_rule(rule: dict, narrow: dict) -> dict:
             raise ValueError(
                 f"[[narrow]] {rule.get('tool')!r}: no value flag {want.get('names')!r}"
             )
-        if not isinstance(want, dict):
-            raise ValueError(f"[[narrow]] {rule.get('tool')!r}: value_flags are tables")  # noqa: TRY004
         extra = set(want) - {"names", "pattern"}
         if (
             extra

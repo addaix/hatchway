@@ -739,3 +739,38 @@ def test_a_long_non_ascii_client_label_still_makes_a_marker_the_gate_reads():
 
     request, via, client = split_mark(mark_request("ol", "\U0001f600" * 160))
     assert (request, via) == ("ol", "mcp") and set(client) == {"\U0001f600"}
+
+
+def test_a_read_tool_cannot_spell_a_longer_unserved_rule():
+    """The gate picks the rule with the longest match, and a read tool's positional values
+    could supply its next words: ``gh_issue(args=["close", "5"])`` would run ``gh issue
+    close``, whose class is not served. Such a call is refused before anything runs."""
+    from hatchway.policy import Profile
+
+    profile = Profile.from_dict(
+        {
+            "rule": [
+                {
+                    "tool": "gh_issue",
+                    "match": ["gh", "issue"],
+                    "argv": ["gh", "issue"],
+                    "max_positional": 3,
+                },
+                {
+                    "tool": "gh_close",
+                    "match": ["gh", "issue", "close"],
+                    "argv": ["gh", "issue", "close"],
+                    "class": "w",
+                    "max_positional": 1,
+                },
+            ],
+            "classes": {"w": {"requires_flag": "allow-w", "mcp": "off"}},
+        }
+    )
+    ran = []
+    tools = mk_tools(
+        profile, runner=lambda r: ran.append(r) or Result(0, "ok", ""), flags_present=frozenset
+    )
+    read = _tool(tools, "gh_issue")
+    assert read(args=["close", "5"]).startswith("refused:") and not ran
+    assert read(args=["view", "5"]) == "ok" and ran == ["gh issue view 5"]
