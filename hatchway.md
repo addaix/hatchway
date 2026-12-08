@@ -1,4 +1,4 @@
-> built 2026-12-08 12:25 UTC from bc9bde9 (main) · hatchway 0.0.65. Details: build_info.json
+> built 2026-12-08 12:37 UTC from 5f3a91d (main) · hatchway 0.0.66. Details: build_info.json
 
 # index.html.md
 
@@ -1235,7 +1235,7 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`DFLT_CLASSES`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_CLASSES)           | reading only                                                                                                                            |
 | [`REFUSED`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.REFUSED)                | the gate's exit statuses a runner may see                                                                                               |
 | [`BUSY`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.BUSY)                   | the gate's exit statuses a runner may see                                                                                               |
-| [`GATE_TIMEOUT_S`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.GATE_TIMEOUT_S)         | a queued call's wait (`busy_wait`), the command's own timeout, and a margin.                                                            |
+| [`GATE_MARGIN_S`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.GATE_MARGIN_S)          | a queued call's wait (`busy_wait`), the command's own timeout, and a margin.                                                            |
 | [`VIA_ENV`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.VIA_ENV)                | set by [`local_runner()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.local_runner) (a request over SSH carries neither: its environment is sshd's). |
 | [`CLIENT_ENV`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.CLIENT_ENV)             | set by [`local_runner()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.local_runner) (a request over SSH carries neither: its environment is sshd's). |
 | [`CONFIRM_VALUE_CHARS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.CONFIRM_VALUE_CHARS)    | How much of each value, and of the whole question, a confirmer is shown.                                                                |
@@ -1310,7 +1310,7 @@ how long a merged answer is reused for the same request, so its pages hold still
 
 how many characters of a command’s output one tool call returns; the rest is paged
 
-### hatchway.mcp.GATE_TIMEOUT_S *= 180*
+### hatchway.mcp.GATE_MARGIN_S *= 30*
 
 a queued call’s wait (`busy_wait`), the command’s own
 timeout, and a margin. The gate queues a concurrent call, so one retry is plenty.
@@ -1435,12 +1435,17 @@ Only use `fan_out` for reads: a request that changes something must go to one ru
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.Result)]
 
-### hatchway.mcp.local_runner(, agent='mcp', profile=None, timeout=180, busy_retries=1)
+### hatchway.mcp.local_runner(, agent='mcp', profile=None, timeout=None, busy_retries=1)
 
 Run each request through `hatchway gate` on this machine, as this user.
 
 A subprocess rather than a function call, so the gate’s lock, log and timeout behave
 exactly as they do behind sshd.
+
+`timeout` left out: this machine’s `busy_wait` plus its command `timeout` plus a
+margin, read at each call as the gate reads them. A shorter one would kill the gate while
+its command (in its own session) runs on, and the freed lock would let the next call run
+beside it.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.Result)]
@@ -1931,7 +1936,7 @@ tunnel being up and something accepting on its loopback port are one fact.
 
 # About this build
 
-This documentation was built on **2026-12-08 12:25 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/bc9bde93d5ebebdc21758b452e7d76ef4076f068"><code>bc9bde9</code></a> on branch <code>main</code>, for **hatchway 0.0.65** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-08 12:37 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/5f3a91d4eacd5c7b416116bb644a8d1318db3e8e"><code>5f3a91d</code></a> on branch <code>main</code>, for **hatchway 0.0.66** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -1940,7 +1945,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/bc9bde93d5ebebdc21758b452e7d76ef4076f068"><code>bc9bde93d5ebebdc21758b452e7d76ef4076f068</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/5f3a91d4eacd5c7b416116bb644a8d1318db3e8e"><code>5f3a91d4eacd5c7b416116bb644a8d1318db3e8e</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1951,9 +1956,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48059151227">48059151227</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48061159737">48061159737</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>bc9bde93d5ebebdc21758b452e7d76ef4076f068</code> (in the history of the built commit) |
+| Event commit | <code>5f3a91d4eacd5c7b416116bb644a8d1318db3e8e</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1978,13 +1983,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.65/">0.0.65</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.66/">0.0.66</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout bc9bde93d5ebebdc21758b452e7d76ef4076f068
+git checkout 5f3a91d4eacd5c7b416116bb644a8d1318db3e8e
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

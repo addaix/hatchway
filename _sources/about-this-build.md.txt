@@ -5,7 +5,7 @@ orphan: true
 
 # About this build
 
-This documentation was built on **2026-12-08 12:25 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/bc9bde93d5ebebdc21758b452e7d76ef4076f068"><code>bc9bde9</code></a> on branch <code>main</code>, for **hatchway 0.0.65** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-08 12:37 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/5f3a91d4eacd5c7b416116bb644a8d1318db3e8e"><code>5f3a91d</code></a> on branch <code>main</code>, for **hatchway 0.0.66** (from <code>pyproject.toml</code>).
 
 :::{note}
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -15,7 +15,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 | | |
 |---|---|
-| Commit | <a href="https://github.com/addaix/hatchway/commit/bc9bde93d5ebebdc21758b452e7d76ef4076f068"><code>bc9bde93d5ebebdc21758b452e7d76ef4076f068</code></a> |
+| Commit | <a href="https://github.com/addaix/hatchway/commit/5f3a91d4eacd5c7b416116bb644a8d1318db3e8e"><code>5f3a91d4eacd5c7b416116bb644a8d1318db3e8e</code></a> |
 | Branch | <code>main</code> |
 | Tags at this commit | none |
 | Working tree | clean |
@@ -26,9 +26,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 | | |
 |---|---|
 | Repository | <code>addaix/hatchway</code> |
-| Run | <a href="https://github.com/addaix/hatchway/actions/runs/48059151227">48059151227</a> |
+| Run | <a href="https://github.com/addaix/hatchway/actions/runs/48061159737">48061159737</a> |
 | Ref | <code>refs/heads/main</code> |
-| Event commit | <code>bc9bde93d5ebebdc21758b452e7d76ef4076f068</code> (in the history of the built commit) |
+| Event commit | <code>5f3a91d4eacd5c7b416116bb644a8d1318db3e8e</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -53,13 +53,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.65/">0.0.65</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.66/">0.0.66</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout bc9bde93d5ebebdc21758b452e7d76ef4076f068
+git checkout 5f3a91d4eacd5c7b416116bb644a8d1318db3e8e
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

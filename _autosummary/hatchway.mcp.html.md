@@ -36,7 +36,7 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`DFLT_CLASSES`](#hatchway.mcp.DFLT_CLASSES)           | reading only                                                                                                                            |
 | [`REFUSED`](#hatchway.mcp.REFUSED)                | the gate's exit statuses a runner may see                                                                                               |
 | [`BUSY`](#hatchway.mcp.BUSY)                   | the gate's exit statuses a runner may see                                                                                               |
-| [`GATE_TIMEOUT_S`](#hatchway.mcp.GATE_TIMEOUT_S)         | a queued call's wait (`busy_wait`), the command's own timeout, and a margin.                                                            |
+| [`GATE_MARGIN_S`](#hatchway.mcp.GATE_MARGIN_S)          | a queued call's wait (`busy_wait`), the command's own timeout, and a margin.                                                            |
 | [`VIA_ENV`](#hatchway.mcp.VIA_ENV)                | set by [`local_runner()`](#hatchway.mcp.local_runner) (a request over SSH carries neither: its environment is sshd's). |
 | [`CLIENT_ENV`](#hatchway.mcp.CLIENT_ENV)             | set by [`local_runner()`](#hatchway.mcp.local_runner) (a request over SSH carries neither: its environment is sshd's). |
 | [`CONFIRM_VALUE_CHARS`](#hatchway.mcp.CONFIRM_VALUE_CHARS)    | How much of each value, and of the whole question, a confirmer is shown.                                                                |
@@ -111,7 +111,7 @@ how long a merged answer is reused for the same request, so its pages hold still
 
 how many characters of a command’s output one tool call returns; the rest is paged
 
-### hatchway.mcp.GATE_TIMEOUT_S *= 180*
+### hatchway.mcp.GATE_MARGIN_S *= 30*
 
 a queued call’s wait (`busy_wait`), the command’s own
 timeout, and a margin. The gate queues a concurrent call, so one retry is plenty.
@@ -236,12 +236,17 @@ Only use `fan_out` for reads: a request that changes something must go to one ru
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](#hatchway.mcp.Result)]
 
-### hatchway.mcp.local_runner(, agent='mcp', profile=None, timeout=180, busy_retries=1)
+### hatchway.mcp.local_runner(, agent='mcp', profile=None, timeout=None, busy_retries=1)
 
 Run each request through `hatchway gate` on this machine, as this user.
 
 A subprocess rather than a function call, so the gate’s lock, log and timeout behave
 exactly as they do behind sshd.
+
+`timeout` left out: this machine’s `busy_wait` plus its command `timeout` plus a
+margin, read at each call as the gate reads them. A shorter one would kill the gate while
+its command (in its own session) runs on, and the freed lock would let the next call run
+beside it.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](#hatchway.mcp.Result)]
