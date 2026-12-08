@@ -27,7 +27,7 @@ import re
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from hatchway.jobs import load_user_job
@@ -63,11 +63,49 @@ def _check(server: str, port: int, local_port: int) -> None:
 def label(server: str, port: int) -> str:
     """The launchd label (and systemd unit stem) of the tunnel to ``server`` on ``port``.
 
+    The slug folds every character but letters, digits and dots to ``-``, so ``me@host`` and
+    ``me-host`` share a label: :func:`install_tunnel` and :func:`remove_tunnel` refuse a job
+    file that names another server (:func:`installed_server`) rather than replace it.
+
     >>> label("me@host.example", 2222)
     'io.github.hatchway.tunnel-me-host.example-2222'
     """
     slug = re.sub(r"[^A-Za-z0-9.]+", "-", server).strip("-")
     return f"{LABEL_PREFIX}-{slug}-{port}"
+
+
+def installed_server(path: str | Path) -> str | None:
+    """The server the tunnel job file at ``path`` connects to, or ``None`` if it cannot be read.
+
+    >>> import tempfile
+    >>> with tempfile.TemporaryDirectory() as d:
+    ...     [(f, t)] = tunnel_units("me@host", 2222, home=d, platform="linux").items()
+    ...     _ = Path(f).parent.mkdir(parents=True)
+    ...     _ = Path(f).write_text(t)
+    ...     installed_server(f)
+    'me@host'
+    """
+    path = Path(path)
+    try:
+        if path.suffix == ".plist":
+            import plistlib
+
+            return plistlib.loads(path.read_bytes())["ProgramArguments"][-1]
+        m = re.search(
+            r"^Description=hatchway reverse tunnel to (\S+) \(", path.read_text(), re.MULTILINE
+        )
+        return m.group(1) if m else None
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return None
+
+
+def _refuse_other_server(units: Mapping[str, str], server: str) -> None:
+    for path in units:
+        if Path(path).exists() and (other := installed_server(path)) != server:
+            raise ValueError(
+                f"the job {Path(path).name} is the tunnel to {other!r}, not {server!r} "
+                "(their names fold to one label); remove that one first or use another port"
+            )
 
 
 def tunnel_argv(
@@ -172,6 +210,7 @@ def install_tunnel(
     )
     if dry_run:
         return {"dry_run": True, "files": units}
+    _refuse_other_server(units, server)
     name = label(server, port)
     loaded = load_user_job(
         name, units, unit=f"{name}.service", restart=True, platform=plat, run=run, which=which
@@ -198,6 +237,7 @@ def remove_tunnel(
     plat = _platform(platform)
     units = tunnel_units(server, port, home=home, platform=plat)
     present = [p for p in units if Path(p).exists()]
+    _refuse_other_server(units, server)
     if dry_run:
         return {"dry_run": True, "would_remove": present}
     name = label(server, port)

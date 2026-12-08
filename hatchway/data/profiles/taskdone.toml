@@ -21,8 +21,9 @@
 #
 # and `ol done` refuses a repository outside its own trusted owners besides (ADR-015, section 4).
 # The note is written by a browser agent that has read web pages: untrusted text. It is capped,
-# starts with a letter or digit (so it can never be taken for a flag), has no `:` (so no link
-# can be planted in a comment on the owner's issue) and is passed as one argv element, never
+# starts with a letter or digit (so it can never be taken for a flag), has no `:` and no
+# `www` or dotted name (GitHub links `www.example.com` and `example.com/x` without a scheme, so
+# no link can be planted in a comment on the owner's issue) and is passed as one argv element, never
 # through a shell. `ol done` takes a note only with blocked or needs-owner (it says why
 # the task could not be finished) and refuses one on a `done`, whose comment is the check's. Nothing personal here.
 
@@ -46,6 +47,8 @@ positional_pattern = "[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9][A-Za-z0-9._-]{0,
 arg = "the manual task as owner/repo/number (a slash before the number, never #)"
 value_flags = [
   { names = ["--outcome"], required = true, pattern = "done|blocked|needs-owner" },
-  { names = ["--note"], pattern = "[A-Za-z0-9À-ſ][A-Za-z0-9À-ſ ,.'?!()/-]{0,199}" },
+  { names = ["--note"], pattern = "[A-Za-z0-9À-ſ][A-Za-z0-9À-ſ ,.'?!()/-]{0,199}", reject = [
+    { pattern = "(?i)www|[A-Za-z0-9À-ſ]\\.[A-Za-z]|\\bGH-[0-9]", reason = "a note may not name a web address or a reference GitHub links (no www, no dotted name such as example.com or e.g., no GH-12)" },
+  ] },
 ]
 help = "Report the outcome of a manual task you just carried out: outcome is done, blocked or needs-owner; for blocked or needs-owner, note says why in one sentence (at most 200 characters, no links), and a done report takes no note. This reports and closes nothing by itself: on done, the task's own check runs on the owner's machine, and the issue closes only if it passes; a task with no check is never closed by this tool. The answer says what happened to the task; check that it names the task you meant."

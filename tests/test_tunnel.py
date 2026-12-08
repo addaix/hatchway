@@ -180,3 +180,30 @@ def test_the_command_line_exit_codes(capsys, monkeypatch):
     monkeypatch.setattr(tunnel, "tunnel_status", lambda *a, **k: {"listening": True})
     assert main(["tunnel", "--to", "host", "--status"]) == 0
     assert main(["tunnel", "--to", "host", "--remove", "--dry-run"]) == 0
+
+
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
+def test_a_job_for_another_server_with_the_same_label_is_never_replaced_or_removed(
+    tmp_path, platform
+):
+    """``me@host`` and ``me-host`` fold to one label (kept, so installed jobs keep their
+    names): installing or removing one must not replace or remove the other's job."""
+    from hatchway.tunnel import install_tunnel, installed_server, label, remove_tunnel
+
+    assert label("me@host", 2222) == label("me-host", 2222)
+    calls = []
+
+    def run(*a, **k):
+        calls.append(a)
+        return subprocess.CompletedProcess(a, 0, "", "")
+
+    kw = {"home": tmp_path, "platform": platform, "run": run, "which": lambda n: "/bin/" + n}
+    [path] = install_tunnel("me@host", 2222, **kw)["files"]
+    assert installed_server(path) == "me@host"
+    with pytest.raises(ValueError, match="me@host"):
+        install_tunnel("me-host", 2222, **kw)
+    with pytest.raises(ValueError, match="me@host"):
+        remove_tunnel("me-host", 2222, home=tmp_path, platform=platform, run=run)
+    assert installed_server(path) == "me@host"
+    install_tunnel("me@host", 2222, **kw)  # the same server again: replaced, as before
+    assert remove_tunnel("me@host", 2222, home=tmp_path, platform=platform, run=run)["removed"]
