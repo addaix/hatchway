@@ -305,6 +305,8 @@ def _narrow_rule(rule: dict, narrow: dict) -> dict:
         )
     flags = [dict(vf) for vf in rule.get("value_flags", ())]
     for want in narrow.get("value_flags", ()):
+        if not isinstance(want, dict):
+            raise ValueError(f"[[narrow]] {rule.get('tool')!r}: value_flags are tables")  # noqa: TRY004
         hit = [vf for vf in flags if _names(vf.get("names")) & _names(want.get("names"))]
         if len(hit) > 1:
             raise ValueError(
@@ -314,8 +316,6 @@ def _narrow_rule(rule: dict, narrow: dict) -> dict:
             raise ValueError(
                 f"[[narrow]] {rule.get('tool')!r}: no value flag {want.get('names')!r}"
             )
-        if not isinstance(want, dict):
-            raise ValueError(f"[[narrow]] {rule.get('tool')!r}: value_flags are tables")  # noqa: TRY004
         extra = set(want) - {"names", "pattern"}
         if (
             extra
