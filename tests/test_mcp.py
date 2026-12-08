@@ -774,3 +774,17 @@ def test_a_read_tool_cannot_spell_a_longer_unserved_rule():
     read = _tool(tools, "gh_issue")
     assert read(args=["close", "5"]).startswith("refused:") and not ran
     assert read(args=["view", "5"]) == "ok" and ran == ["gh issue view 5"]
+
+
+def test_the_local_runner_waits_as_long_as_the_loaded_settings_say(monkeypatch):
+    """Killing the gate before its own busy_wait + timeout lets its command run on while the
+    freed lock admits the next call: the default wait follows the loaded settings."""
+    from hatchway import mcp
+
+    seen = {}
+    monkeypatch.setattr(mcp, "load_settings", lambda: Settings(busy_wait=300, timeout=600))
+    monkeypatch.setattr(
+        mcp, "_run_gate", lambda argv, **kw: seen.update(kw) or Result(0, "", "")
+    )
+    mcp.local_runner()("x")
+    assert seen["timeout"] == 300 + 600 + mcp.GATE_MARGIN_S

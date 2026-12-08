@@ -22,6 +22,7 @@ True
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -63,11 +64,19 @@ def _check(server: str, port: int, local_port: int) -> None:
 def label(server: str, port: int) -> str:
     """The launchd label (and systemd unit stem) of the tunnel to ``server`` on ``port``.
 
+    The readable slug folds every other character to ``-``, so ``me@host`` and ``me-host``
+    would share it: a short hash of the exact server keeps their jobs apart.
+
     >>> label("me@host.example", 2222)
     'io.github.hatchway.tunnel-me-host.example-2222'
+    >>> label("me@host", 2222) != label("me-host", 2222)
+    True
     """
     slug = re.sub(r"[^A-Za-z0-9.]+", "-", server).strip("-")
-    return f"{LABEL_PREFIX}-{slug}-{port}"
+    if re.fullmatch(r"(?:[A-Za-z0-9.]+@)?[A-Za-z0-9.]+", server):
+        return f"{LABEL_PREFIX}-{slug}-{port}"  # host or user@host: one slug each, as before
+    digest = hashlib.sha256(server.encode()).hexdigest()[:8]
+    return f"{LABEL_PREFIX}-{slug}-{digest}-{port}"
 
 
 def tunnel_argv(

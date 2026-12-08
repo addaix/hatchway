@@ -180,3 +180,13 @@ def test_the_command_line_exit_codes(capsys, monkeypatch):
     monkeypatch.setattr(tunnel, "tunnel_status", lambda *a, **k: {"listening": True})
     assert main(["tunnel", "--to", "host", "--status"]) == 0
     assert main(["tunnel", "--to", "host", "--remove", "--dry-run"]) == 0
+
+
+def test_servers_that_fold_to_one_slug_get_different_jobs():
+    """``me@host`` and ``me-host`` (or ``me_host``) fold to one slug: without the exact
+    server in the label, installing the second would replace the first's job."""
+    from hatchway.tunnel import label
+
+    labels = {label(s, 2222) for s in ("me@host", "me-host", "me_host")}
+    assert len(labels) == 3
+    assert label("me@host", 2222) == "io.github.hatchway.tunnel-me-host-2222"  # unchanged

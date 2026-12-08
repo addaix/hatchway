@@ -55,7 +55,8 @@ DFLT_CLASSES = ("read",)
 REFUSED, BUSY = 126, 75
 #: How long a client waits for the gate: a queued call's wait (``busy_wait``), the command's own
 #: timeout, and a margin. The gate queues a concurrent call, so one retry is plenty.
-GATE_TIMEOUT_S = DFLT_BUSY_WAIT + DFLT_TIMEOUT + 30
+GATE_MARGIN_S = 30
+GATE_TIMEOUT_S = DFLT_BUSY_WAIT + DFLT_TIMEOUT + GATE_MARGIN_S
 
 
 _log = logging.getLogger(__name__)
@@ -269,14 +270,21 @@ def local_runner(
     *,
     agent: str = "mcp",
     profile: str | None = None,
-    timeout: float = GATE_TIMEOUT_S,
+    timeout: float | None = None,
     busy_retries: int = 1,
 ) -> Runner:
     """Run each request through ``hatchway gate`` on this machine, as this user.
 
     A subprocess rather than a function call, so the gate's lock, log and timeout behave
     exactly as they do behind sshd.
+
+    ``timeout`` left out: this machine's ``busy_wait`` plus its command ``timeout`` plus a
+    margin, as the gate will load them. A shorter one would kill the gate while its command
+    (in its own session) runs on, and the freed lock would let the next call run beside it.
     """
+    if timeout is None:
+        loaded = load_settings()
+        timeout = loaded.busy_wait + loaded.timeout + GATE_MARGIN_S
     argv = [sys.executable, "-m", "hatchway", "gate", "--agent", agent]
     if profile:
         argv += ["--profile", profile]
