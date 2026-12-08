@@ -708,3 +708,27 @@ def test_a_marker_never_changes_what_the_gate_decides(tmp_path):
     assert split_mark(huge) == (huge, "", "")  # an overlong marker is not one
     for odd in ("HATCHWAY-MARK:mcp:x", "HATCHWAY-MARK:other ol", "do it"):
         assert split_mark(odd)[1] == ""  # no marker word, or nothing after it: left as it is
+
+
+@pytest.mark.parametrize("extra,mark", [([], False), (["--mark"], True)])
+def test_cli_mark_reaches_the_ssh_runner(monkeypatch, extra, mark):
+    import hatchway.mcp as m
+    from hatchway.__main__ import main
+
+    seen = {}
+
+    def fake_ssh_runner(destination, **kw):
+        seen.update(kw, destination=destination)
+        return lambda request: None
+
+    monkeypatch.setattr(m, "ssh_runner", fake_ssh_runner)
+    argv = ["mcp", "--ssh", "far", "--profile", "claude-fleet", "--list", *extra]
+    assert main(argv) == 0
+    assert seen["destination"] == "far" and seen["mark"] is mark
+
+
+def test_cli_mark_without_ssh_is_refused():
+    from hatchway.__main__ import main
+
+    with pytest.raises(SystemExit):
+        main(["mcp", "--mark", "--list"])
