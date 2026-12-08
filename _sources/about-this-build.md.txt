@@ -5,17 +5,19 @@ orphan: true
 
 # About this build
 
-This documentation was built on **2026-12-07 07:23 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/cf529b177e34341a3efd0a1537cd92839d177126"><code>cf529b1</code></a> on branch <code>main</code>, for **hatchway 0.0.63** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-08 09:43 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/2497bbaf76730770d3b148e8c0720f5c1507900a"><code>2497bba</code></a> on branch <code>main</code>, for **hatchway 0.0.64** (from <code>pyproject.toml</code>).
 
-:::{note}
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+:::{warning}
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.64) is behind the latest release on PyPI (0.0.65): `pip install hatchway` gives newer code than these docs describe.
 :::
 
 ## Source
 
 | | |
 |---|---|
-| Commit | <a href="https://github.com/addaix/hatchway/commit/cf529b177e34341a3efd0a1537cd92839d177126"><code>cf529b177e34341a3efd0a1537cd92839d177126</code></a> |
+| Commit | <a href="https://github.com/addaix/hatchway/commit/2497bbaf76730770d3b148e8c0720f5c1507900a"><code>2497bbaf76730770d3b148e8c0720f5c1507900a</code></a> |
 | Branch | <code>main</code> |
 | Tags at this commit | none |
 | Working tree | clean |
@@ -26,9 +28,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 | | |
 |---|---|
 | Repository | <code>addaix/hatchway</code> |
-| Run | <a href="https://github.com/addaix/hatchway/actions/runs/47771161908">47771161908</a> |
+| Run | <a href="https://github.com/addaix/hatchway/actions/runs/48031946556">48031946556</a> |
 | Ref | <code>refs/heads/main</code> |
-| Event commit | <code>cf529b177e34341a3efd0a1537cd92839d177126</code> (in the history of the built commit) |
+| Event commit | <code>2497bbaf76730770d3b148e8c0720f5c1507900a</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -53,13 +55,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.63/">0.0.63</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.65/">0.0.65</a>, newer than the documented version (0.0.64).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout cf529b177e34341a3efd0a1537cd92839d177126
+git checkout 2497bbaf76730770d3b148e8c0720f5c1507900a
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
