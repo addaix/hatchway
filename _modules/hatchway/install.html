@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=b153cf10"></script>
+    <script src="../../_static/documentation_options.js?v=152b4b09"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.64" />
+  <meta name="docsearch:version" content="0.0.65" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -764,6 +764,23 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_unreadable_from</span><span class="p">(</span><span class="n">entry</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A ``from=`` entry that is neither a ``*``/``?`` pattern nor an address or network</span>
+<span class="sd">    Python reads (sshd reads more, and wider: ``0/0`` is 0.0.0.0/0).</span>
+
+<span class="sd">    &gt;&gt;&gt; [_unreadable_from(e) for e in ("100.1.2.3", "!10.0.0.0/8", "100.*", "0/0", "1.2.3")]</span>
+<span class="sd">    [False, False, False, True, True]</span>
+<span class="sd">    """</span>
+    <span class="n">entry</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s2">"!"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="s2">"*"</span> <span class="ow">in</span> <span class="n">entry</span> <span class="ow">or</span> <span class="s2">"?"</span> <span class="ow">in</span> <span class="n">entry</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">ipaddress</span><span class="o">.</span><span class="n">ip_network</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">True</span>
+    <span class="k">return</span> <span class="kc">False</span>
+
+
 <div class="viewcode-block" id="from_warning">
 <a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.from_warning">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">from_warning</span><span class="p">(</span><span class="n">from_</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -778,6 +795,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    True</span>
 <span class="sd">    &gt;&gt;&gt; bool(from_warning("100.64.0.0/11")), bool(from_warning("100.*")), bool(from_warning("::/0"))</span>
 <span class="sd">    (True, True, True)</span>
+<span class="sd">    &gt;&gt;&gt; "every IPv4" in from_warning("0/0")</span>
+<span class="sd">    True</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">from_</span><span class="p">:</span>
         <span class="k">return</span> <span class="s2">"no from= restriction: the key is accepted from any address"</span>
@@ -796,7 +815,11 @@ window.runMermaid = runMermaid;</script>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">net</span> <span class="o">=</span> <span class="n">ipaddress</span><span class="o">.</span><span class="n">ip_network</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
-            <span class="k">continue</span>
+            <span class="c1"># sshd reads short forms Python refuses: `0/0` is 0.0.0.0/0, every IPv4 address</span>
+            <span class="k">return</span> <span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"from= </span><span class="si">{</span><span class="n">entry</span><span class="si">!r}</span><span class="s2"> is not an address or network hatchway can read; sshd may "</span>
+                <span class="s2">"read it as a wide one (`0/0` is every IPv4 address)"</span>
+            <span class="p">)</span>
         <span class="k">if</span> <span class="n">net</span><span class="o">.</span><span class="n">num_addresses</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
             <span class="k">return</span> <span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"from= </span><span class="si">{</span><span class="n">entry</span><span class="si">!r}</span><span class="s2"> admits </span><span class="si">{</span><span class="n">net</span><span class="o">.</span><span class="n">num_addresses</span><span class="si">}</span><span class="s2"> addresses, more than one machine"</span>
@@ -862,8 +885,11 @@ window.runMermaid = runMermaid;</script>
         <span class="n">cmd</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">" --profile </span><span class="si">{</span><span class="n">profile</span><span class="si">}</span><span class="s2">"</span>
     <span class="n">opts</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s1">'command="</span><span class="si">{</span><span class="n">cmd</span><span class="si">}</span><span class="s1">"'</span><span class="p">,</span> <span class="s2">"restrict"</span><span class="p">]</span>
     <span class="k">if</span> <span class="n">from_</span><span class="p">:</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">_FROM_RE</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">from_</span><span class="p">):</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"from must be addresses, CIDRs or patterns separated by commas"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_FROM_RE</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">from_</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="n">_unreadable_from</span><span class="p">,</span> <span class="n">from_</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">))):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="s2">"from must be addresses, CIDRs or */? patterns separated by commas "</span>
+                <span class="s2">"(a short form such as 0/0 is refused: sshd reads it as every address)"</span>
+            <span class="p">)</span>
         <span class="n">opts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s1">'from="</span><span class="si">{</span><span class="n">from_</span><span class="si">}</span><span class="s1">"'</span><span class="p">)</span>
     <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">','</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">opts</span><span class="p">)</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">public_key</span><span class="si">}</span><span class="s2">"</span></div>
 

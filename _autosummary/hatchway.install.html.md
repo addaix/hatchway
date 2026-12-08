@@ -75,6 +75,8 @@ Each entry is read as an address or network: a prefix shorter than a single host
 True
 >>> bool(from_warning("100.64.0.0/11")), bool(from_warning("100.*")), bool(from_warning("::/0"))
 (True, True, True)
+>>> "every IPv4" in from_warning("0/0")
+True
 ```
 
 * **Return type:**

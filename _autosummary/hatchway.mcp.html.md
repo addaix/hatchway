@@ -277,7 +277,7 @@ standing switch an operator sets, not a confirmation of each call.
 
 ```pycon
 >>> from hatchway.policy import Profile
->>> p = Profile.from_dict({"rule": [{"match": ["x"], "argv": ["x"], "class": "w"}]})
+>>> p = Profile.from_dict({"rule": [{"match": ["x"], "argv": ["x"], "class": "w"}], "classes": {"w": {}}})
 >>> mcp_refusal(p.rules[0], p, flags_present=frozenset())
 >>> mcp_refusal(p.rules[0], p, flags_present=frozenset(), default="flag")[:25]
 "class 'w' is not served o"
@@ -306,7 +306,7 @@ description starts with it and the instructions say to search for it
 ([`tagged()`](#hatchway.mcp.tagged)): a client that holds many tools offers some only through a tool
 search, which then finds all of these by one word.
 
-### hatchway.mcp.mk_tool(rule, , runner, max_chars=6000, tz=None, refuse=None, confirm=None)
+### hatchway.mcp.mk_tool(rule, , runner, max_chars=6000, tz=None, refuse=None, confirm=None, rule_for=None)
 
 One callable for `rule`, with a real signature, so any MCP host can type it.
 
@@ -318,6 +318,11 @@ nothing runs) or `None`. [`mk_tools()`](#hatchway.mcp.mk_tools) fills it with [`
 
 `confirm(rule, words)` is asked at every call once the request words are built, and
 answers like `refuse` ([`mk_tools()`](#hatchway.mcp.mk_tools) fills it with [`confirmation_refusal()`](#hatchway.mcp.confirmation_refusal)).
+
+`rule_for(words)` is the rule the gate will pick for the request ([`mk_tools()`](#hatchway.mcp.mk_tools)
+fills it with the profile’s `rule_for`): a call it decides with another rule is
+refused, since the tool’s positional values could otherwise spell a longer rule (a read
+tool’s `["close", "5"]` running `gh issue close`) whose class is not served here.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)

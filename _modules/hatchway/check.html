@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=b153cf10"></script>
+    <script src="../../_static/documentation_options.js?v=152b4b09"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.64" />
+  <meta name="docsearch:version" content="0.0.65" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -808,8 +808,18 @@ window.runMermaid = runMermaid;</script>
     <span class="n">own_flags</span> <span class="o">=</span> <span class="p">{</span><span class="n">v</span><span class="o">.</span><span class="n">names</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">own</span><span class="o">.</span><span class="n">value_flags</span><span class="p">}</span>
     <span class="n">ref_flags</span> <span class="o">=</span> <span class="p">{</span><span class="n">v</span><span class="o">.</span><span class="n">names</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">reference</span><span class="o">.</span><span class="n">value_flags</span><span class="p">}</span>
     <span class="k">if</span> <span class="n">own_flags</span><span class="o">.</span><span class="n">keys</span><span class="p">()</span> <span class="o">!=</span> <span class="n">ref_flags</span><span class="o">.</span><span class="n">keys</span><span class="p">()</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span>
-        <span class="p">(</span><span class="n">own_flags</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">free</span><span class="p">,</span> <span class="n">own_flags</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">required</span><span class="p">,</span> <span class="n">own_flags</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">path_under_roots</span><span class="p">)</span>
-        <span class="o">!=</span> <span class="p">(</span><span class="n">ref_flags</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">free</span><span class="p">,</span> <span class="n">ref_flags</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">required</span><span class="p">,</span> <span class="n">ref_flags</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">path_under_roots</span><span class="p">)</span>
+        <span class="p">(</span>
+            <span class="n">own_flags</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">free</span><span class="p">,</span>
+            <span class="n">own_flags</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">required</span><span class="p">,</span>
+            <span class="n">own_flags</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">path_under_roots</span><span class="p">,</span>
+            <span class="n">own_flags</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">reject</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="o">!=</span> <span class="p">(</span>
+            <span class="n">ref_flags</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">free</span><span class="p">,</span>
+            <span class="n">ref_flags</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">required</span><span class="p">,</span>
+            <span class="n">ref_flags</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">path_under_roots</span><span class="p">,</span>
+            <span class="n">ref_flags</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">reject</span><span class="p">,</span>
+        <span class="p">)</span>
         <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">own_flags</span>
     <span class="p">):</span>
         <span class="n">names</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"value_flags"</span><span class="p">)</span>

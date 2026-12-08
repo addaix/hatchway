@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=b153cf10"></script>
+    <script src="../../_static/documentation_options.js?v=152b4b09"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.64" />
+  <meta name="docsearch:version" content="0.0.65" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -941,7 +941,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    standing switch an operator sets, not a confirmation of each call.</span>
 
 <span class="sd">    &gt;&gt;&gt; from hatchway.policy import Profile</span>
-<span class="sd">    &gt;&gt;&gt; p = Profile.from_dict({"rule": [{"match": ["x"], "argv": ["x"], "class": "w"}]})</span>
+<span class="sd">    &gt;&gt;&gt; p = Profile.from_dict({"rule": [{"match": ["x"], "argv": ["x"], "class": "w"}], "classes": {"w": {}}})</span>
 <span class="sd">    &gt;&gt;&gt; mcp_refusal(p.rules[0], p, flags_present=frozenset())</span>
 <span class="sd">    &gt;&gt;&gt; mcp_refusal(p.rules[0], p, flags_present=frozenset(), default="flag")[:25]</span>
 <span class="sd">    "class 'w' is not served o"</span>
@@ -1335,6 +1335,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">tz</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">refuse</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Rule</span><span class="p">],</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">confirm</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Rule</span><span class="p">,</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]],</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">rule_for</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]],</span> <span class="n">Rule</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""One callable for ``rule``, with a real signature, so any MCP host can type it.</span>
 
@@ -1346,6 +1347,11 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    ``confirm(rule, words)`` is asked at every call once the request words are built, and</span>
 <span class="sd">    answers like ``refuse`` (:func:`mk_tools` fills it with :func:`confirmation_refusal`).</span>
+
+<span class="sd">    ``rule_for(words)`` is the rule the gate will pick for the request (:func:`mk_tools`</span>
+<span class="sd">    fills it with the profile's ``rule_for``): a call it decides with another rule is</span>
+<span class="sd">    refused, since the tool's positional values could otherwise spell a longer rule (a read</span>
+<span class="sd">    tool's ``["close", "5"]`` running ``gh issue close``) whose class is not served here.</span>
 <span class="sd">    """</span>
     <span class="n">flags</span> <span class="o">=</span> <span class="p">{</span><span class="n">_param_name</span><span class="p">(</span><span class="n">f</span><span class="p">):</span> <span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">_bool_flags</span><span class="p">(</span><span class="n">rule</span><span class="p">)}</span>
     <span class="n">value_flags</span> <span class="o">=</span> <span class="p">{}</span>
@@ -1396,6 +1402,11 @@ window.runMermaid = runMermaid;</script>
         <span class="n">names</span> <span class="o">=</span> <span class="n">kw</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">positional</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">names</span><span class="p">:</span>
             <span class="n">words</span> <span class="o">+=</span> <span class="nb">list</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="k">if</span> <span class="n">many</span> <span class="k">else</span> <span class="p">[</span><span class="n">names</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">rule_for</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">rule_for</span><span class="p">(</span><span class="n">words</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">rule</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">(</span>
+                <span class="s2">"refused: these values make the request another command than this tool's; "</span>
+                <span class="s2">"use that command's own tool"</span>
+            <span class="p">)</span>
         <span class="k">if</span> <span class="n">confirm</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="n">why</span> <span class="o">:=</span> <span class="n">confirm</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">words</span><span class="p">)):</span>
             <span class="k">return</span> <span class="sa">f</span><span class="s2">"refused: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">"</span>
         <span class="n">token</span> <span class="o">=</span> <span class="n">_CLIENT</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">client_label</span><span class="p">())</span>
@@ -1473,7 +1484,15 @@ window.runMermaid = runMermaid;</script>
         <span class="p">)</span>
 
     <span class="n">tools</span> <span class="o">=</span> <span class="p">[</span>
-        <span class="n">mk_tool</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">runner</span><span class="o">=</span><span class="n">runner</span><span class="p">,</span> <span class="n">max_chars</span><span class="o">=</span><span class="n">max_chars</span><span class="p">,</span> <span class="n">tz</span><span class="o">=</span><span class="n">tz</span><span class="p">,</span> <span class="n">refuse</span><span class="o">=</span><span class="n">refuse</span><span class="p">,</span> <span class="n">confirm</span><span class="o">=</span><span class="n">confirm</span><span class="p">)</span>
+        <span class="n">mk_tool</span><span class="p">(</span>
+            <span class="n">r</span><span class="p">,</span>
+            <span class="n">runner</span><span class="o">=</span><span class="n">runner</span><span class="p">,</span>
+            <span class="n">max_chars</span><span class="o">=</span><span class="n">max_chars</span><span class="p">,</span>
+            <span class="n">tz</span><span class="o">=</span><span class="n">tz</span><span class="p">,</span>
+            <span class="n">refuse</span><span class="o">=</span><span class="n">refuse</span><span class="p">,</span>
+            <span class="n">confirm</span><span class="o">=</span><span class="n">confirm</span><span class="p">,</span>
+            <span class="n">rule_for</span><span class="o">=</span><span class="n">profile</span><span class="o">.</span><span class="n">rule_for</span><span class="p">,</span>
+        <span class="p">)</span>
         <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">_served</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">classes</span><span class="p">)</span>
     <span class="p">]</span>
     <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">t</span><span class="o">.</span><span class="vm">__name__</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">tools</span><span class="p">]</span>

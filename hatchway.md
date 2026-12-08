@@ -1,4 +1,4 @@
-> built 2026-12-08 09:43 UTC from 2497bba (main) · hatchway 0.0.64. Details: build_info.json
+> built 2026-12-08 12:25 UTC from bc9bde9 (main) · hatchway 0.0.65. Details: build_info.json
 
 # index.html.md
 
@@ -1027,6 +1027,8 @@ Each entry is read as an address or network: a prefix shorter than a single host
 True
 >>> bool(from_warning("100.64.0.0/11")), bool(from_warning("100.*")), bool(from_warning("::/0"))
 (True, True, True)
+>>> "every IPv4" in from_warning("0/0")
+True
 ```
 
 * **Return type:**
@@ -1474,7 +1476,7 @@ standing switch an operator sets, not a confirmation of each call.
 
 ```pycon
 >>> from hatchway.policy import Profile
->>> p = Profile.from_dict({"rule": [{"match": ["x"], "argv": ["x"], "class": "w"}]})
+>>> p = Profile.from_dict({"rule": [{"match": ["x"], "argv": ["x"], "class": "w"}], "classes": {"w": {}}})
 >>> mcp_refusal(p.rules[0], p, flags_present=frozenset())
 >>> mcp_refusal(p.rules[0], p, flags_present=frozenset(), default="flag")[:25]
 "class 'w' is not served o"
@@ -1503,7 +1505,7 @@ description starts with it and the instructions say to search for it
 ([`tagged()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.tagged)): a client that holds many tools offers some only through a tool
 search, which then finds all of these by one word.
 
-### hatchway.mcp.mk_tool(rule, , runner, max_chars=6000, tz=None, refuse=None, confirm=None)
+### hatchway.mcp.mk_tool(rule, , runner, max_chars=6000, tz=None, refuse=None, confirm=None, rule_for=None)
 
 One callable for `rule`, with a real signature, so any MCP host can type it.
 
@@ -1515,6 +1517,11 @@ nothing runs) or `None`. [`mk_tools()`](_autosummary/hatchway.mcp.html.md#hatchw
 
 `confirm(rule, words)` is asked at every call once the request words are built, and
 answers like `refuse` ([`mk_tools()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mk_tools) fills it with [`confirmation_refusal()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.confirmation_refusal)).
+
+`rule_for(words)` is the rule the gate will pick for the request ([`mk_tools()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mk_tools)
+fills it with the profile’s `rule_for`): a call it decides with another rule is
+refused, since the tool’s positional values could otherwise spell a longer rule (a read
+tool’s `["close", "5"]` running `gh issue close`) whose class is not served here.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)
@@ -1924,18 +1931,16 @@ tunnel being up and something accepting on its loopback port are one fact.
 
 # About this build
 
-This documentation was built on **2026-12-08 09:43 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/2497bbaf76730770d3b148e8c0720f5c1507900a"><code>2497bba</code></a> on branch <code>main</code>, for **hatchway 0.0.64** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-08 12:25 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/bc9bde93d5ebebdc21758b452e7d76ef4076f068"><code>bc9bde9</code></a> on branch <code>main</code>, for **hatchway 0.0.65** (from <code>pyproject.toml</code>).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.64) is behind the latest release on PyPI (0.0.65): `pip install hatchway` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/2497bbaf76730770d3b148e8c0720f5c1507900a"><code>2497bbaf76730770d3b148e8c0720f5c1507900a</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/bc9bde93d5ebebdc21758b452e7d76ef4076f068"><code>bc9bde93d5ebebdc21758b452e7d76ef4076f068</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1946,9 +1951,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48031946556">48031946556</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48059151227">48059151227</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>2497bbaf76730770d3b148e8c0720f5c1507900a</code> (in the history of the built commit) |
+| Event commit | <code>bc9bde93d5ebebdc21758b452e7d76ef4076f068</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1973,13 +1978,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.65/">0.0.65</a>, newer than the documented version (0.0.64).
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.65/">0.0.65</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 2497bbaf76730770d3b148e8c0720f5c1507900a
+git checkout bc9bde93d5ebebdc21758b452e7d76ef4076f068
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
