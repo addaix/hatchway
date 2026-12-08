@@ -306,6 +306,12 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--ssh", help="send each call to this [user@]host's gate instead")
     m.add_argument("--identity", help="the ssh key for --ssh")
     m.add_argument(
+        "--mark",
+        action="store_true",
+        help="with --ssh: mark each request so the far gate logs via=mcp and the client "
+        "(the far gate must know the marker, or it refuses every request)",
+    )
+    m.add_argument(
         "--classes",
         help="comma separated (default: the profile's own `serve` classes, else read)",
     )
@@ -362,8 +368,10 @@ def main(argv: list[str] | None = None) -> int:
             if args.classes is not None
             else None
         )
+        if args.mark and not args.ssh:
+            ap.error("--mark is for --ssh: the local runner already logs via and client")
         runner = (
-            ssh_runner(args.ssh, identity=args.identity)
+            ssh_runner(args.ssh, identity=args.identity, mark=args.mark)
             if args.ssh
             else local_runner(profile=args.profile or settings.profile)
         )
