@@ -196,5 +196,10 @@ def test_a_copy_that_drops_a_reject_is_a_hard_difference():
 
     flag = {"names": ["--text"], "free": True}
     base = {"match": ["note"], "argv": ["note"], "value_flags": [flag]}
-    guarded = {**base, "value_flags": [{**flag, "reject": [{"pattern": "(?i)secret", "reason": "no secrets"}]}]}
+    guarded = {
+        **base,
+        "value_flags": [
+            {**flag, "reject": [{"pattern": "(?i)secret", "reason": "no secrets"}]}
+        ],
+    }
     assert _differences(Rule.from_dict(base), Rule.from_dict(guarded)) == ["value_flags"]
