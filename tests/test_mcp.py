@@ -786,5 +786,10 @@ def test_the_local_runner_waits_as_long_as_the_loaded_settings_say(monkeypatch):
     monkeypatch.setattr(
         mcp, "_run_gate", lambda argv, **kw: seen.update(kw) or Result(0, "", "")
     )
-    mcp.local_runner()("x")
+    run = mcp.local_runner()
+    run("x")
     assert seen["timeout"] == 300 + 600 + mcp.GATE_MARGIN_S
+    # read at each call, as the gate reads it: a later edit of the settings is followed
+    monkeypatch.setattr(mcp, "load_settings", lambda: Settings(busy_wait=10, timeout=20))
+    run("x")
+    assert seen["timeout"] == 10 + 20 + mcp.GATE_MARGIN_S

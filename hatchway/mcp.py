@@ -279,12 +279,17 @@ def local_runner(
     exactly as they do behind sshd.
 
     ``timeout`` left out: this machine's ``busy_wait`` plus its command ``timeout`` plus a
-    margin, as the gate will load them. A shorter one would kill the gate while its command
-    (in its own session) runs on, and the freed lock would let the next call run beside it.
+    margin, read at each call as the gate reads them. A shorter one would kill the gate while
+    its command (in its own session) runs on, and the freed lock would let the next call run
+    beside it.
     """
-    if timeout is None:
+
+    def wait() -> float:
+        if timeout is not None:
+            return timeout
         loaded = load_settings()
-        timeout = loaded.busy_wait + loaded.timeout + GATE_MARGIN_S
+        return loaded.busy_wait + loaded.timeout + GATE_MARGIN_S
+
     argv = [sys.executable, "-m", "hatchway", "gate", "--agent", agent]
     if profile:
         argv += ["--profile", profile]
@@ -297,7 +302,7 @@ def local_runner(
         }
         if client := _CLIENT.get():
             env[CLIENT_ENV] = client
-        return _run_gate(argv, env=env, timeout=timeout, busy_retries=busy_retries)
+        return _run_gate(argv, env=env, timeout=wait(), busy_retries=busy_retries)
 
     return run
 

@@ -48,7 +48,7 @@ arg = "the manual task as owner/repo/number (a slash before the number, never #)
 value_flags = [
   { names = ["--outcome"], required = true, pattern = "done|blocked|needs-owner" },
   { names = ["--note"], pattern = "[A-Za-z0-9À-ſ][A-Za-z0-9À-ſ ,.'?!()/-]{0,199}", reject = [
-    { pattern = "(?i)www|[A-Za-z0-9À-ſ]\\.[A-Za-z]", reason = "a note may not name a web address (no www, no dotted name such as example.com)" },
+    { pattern = "(?i)www|[A-Za-z0-9À-ſ]\\.[A-Za-z]|\\bGH-[0-9]", reason = "a note may not name a web address or a reference GitHub links (no www, no dotted name such as example.com or e.g., no GH-12)" },
   ] },
 ]
 help = "Report the outcome of a manual task you just carried out: outcome is done, blocked or needs-owner; for blocked or needs-owner, note says why in one sentence (at most 200 characters, no links), and a done report takes no note. This reports and closes nothing by itself: on done, the task's own check runs on the owner's machine, and the issue closes only if it passes; a task with no check is never closed by this tool. The answer says what happened to the task; check that it names the task you meant."

@@ -63,6 +63,7 @@ def test_without_the_flag_file_the_tool_is_refused(profile):
         f"ol done --outcome blocked --note 'finish at www.example-login.com/x' {TASK}",  # linked w/o scheme
         f"ol done --outcome blocked --note 'log in at example.org/login first' {TASK}",
         f"ol done --outcome blocked --note 'Visit WWW dot example' {TASK}",
+        f"ol done --outcome blocked --note 'see GH-12 for the steps' {TASK}",  # links in repo
         f"ol done --outcome done --note '--force' {TASK}",  # a note that is a flag
         f"ol done --outcome done --note '-x' {TASK}",
         f"ol done --outcome done --note 'ok' --force {TASK}",  # a flag of its own
