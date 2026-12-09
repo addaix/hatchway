@@ -401,7 +401,7 @@ def _refuse_loosened_mcp(base: dict, d: dict, classes: dict) -> None:
     """Refuse a child that gives a base class a looser ``mcp`` mode than the base stated, or
     moves a base rule into a class that is looser than the one it was in.
 
-    The order is ``off`` > ``flag`` > ``on`` > ``read`` (a class that says nothing counts as
+    The order is ``off`` > ``flag`` > ``confirm`` > ``on`` > ``read`` (a class that says nothing counts as
     ``on``; a rule is held only to a mode its class states). Extending may add a restriction, never lift one the base wrote:
     neither by restating the class table nor by restating a rule under another class.
     """

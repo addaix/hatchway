@@ -1449,12 +1449,14 @@ def test_a_status_is_none_rejects_never_reads_as_no_machine_has_it():
     assert "[a] failed, exit 3: boom" in result.err
 
 
-def test_every_bundled_profile_states_an_mcp_mode_for_each_write_class():
+def test_every_bundled_profile_states_an_mcp_mode_for_each_write_class(tmp_path):
     """So flipping the machine's ``[mcp] default`` (addaix/hatchway#81) changes no bundled tool."""
-    from hatchway.config import BUNDLED_PROFILES
+    from hatchway.config import BUNDLED_PROFILES, Settings
 
+    # bundled only: a private profile of the same name in the user's config must not count
+    settings = Settings(config_dir=tmp_path)
     for path in sorted(BUNDLED_PROFILES.glob("*.toml")):
-        profile = load_profile(str(path))
+        profile = load_profile(str(path), settings=settings)
         silent = sorted(
             r.klass
             for r in profile.rules
