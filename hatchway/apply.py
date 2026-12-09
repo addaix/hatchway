@@ -193,6 +193,14 @@ def _check_against_the_real_merge(current: str, patch: str, merged_text: str) ->
             "that drops a key of the one it replaces, or TOML the scanner cannot split "
             "safely); restate the whole class table in the patch"
         )
+    # A patch carries rules and classes only: anything else ([[narrow]], [[snapshot]],
+    # extends, drop...) must come out as it went in, or the scanner lost a table
+    untouched = (set(base) | set(got)) - {"rule", "classes"}
+    if changed := sorted(k for k in untouched if base.get(k) != got.get(k)):
+        raise PatchError(
+            f"the merged text changes {changed}, which a patch never touches (TOML the "
+            "scanner cannot split safely); nothing was written"
+        )
     for name, table in (base.get("classes") or {}).items():
         gate = table.get("requires_flag")
         if gate and (got.get("classes", {}).get(name, {}) or {}).get("requires_flag") != gate:

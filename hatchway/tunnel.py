@@ -110,32 +110,44 @@ def _refuse_other_server(units: Mapping[str, str], server: str) -> None:
 
 #: ssh_config keys that would add a forward of their own to the tunnel's connection.
 FORWARD_KEYS = ("localforward", "remoteforward", "dynamicforward")
+#: ssh_config keys whose value, unless the one given, changes what the tunnel's connection opens
+#: (``clearallforwardings yes`` drops the tunnel's own ``-R`` too; ``tunnel`` opens a tun device)
+EXPECTED_SETTINGS = {"clearallforwardings": "no", "tunnel": "false"}
 
 
-def config_forwards(server: str, *, run: Callable = subprocess.run) -> list[str]:
-    """The forwards the user's ssh configuration adds for ``server`` (``ssh -G``), one line each.
+def config_forwards(
+    server: str, *, ssh: str = "ssh", run: Callable = subprocess.run
+) -> list[str]:
+    """What the user's ssh configuration for ``server`` (``ssh -G``) adds to or clears from the
+    tunnel's connection, one line each: its own forwards, ``ClearAllForwardings yes``, ``Tunnel``.
 
-    ``ClearAllForwardings`` would also clear the tunnel's own ``-R``, so the job cannot switch
-    them off: they are found here and refused instead. ``[]`` when ``ssh -G`` cannot say.
+    The job cannot switch these off without also clearing its own ``-R``, so they are found here
+    and refused instead. ``ssh`` is the binary the job runs, since another one may read another
+    system configuration. ``[]`` when ``ssh -G`` cannot say.
     """
     try:
-        p = run(["ssh", "-G", server], capture_output=True, text=True, check=False, timeout=20)
+        p = run([ssh, "-G", server], capture_output=True, text=True, check=False, timeout=20)
     except (OSError, subprocess.SubprocessError):
         return []
     out = p.stdout if p.returncode == 0 and isinstance(p.stdout, str) else ""
-    return [
-        line.strip()
-        for line in out.splitlines()
-        if line.split(" ", 1)[0].lower() in FORWARD_KEYS
-    ]
+    found = []
+    for line in out.splitlines():
+        key, _, value = line.strip().partition(" ")
+        key = key.lower()
+        if key in FORWARD_KEYS or (
+            key in EXPECTED_SETTINGS and value.strip().lower() != EXPECTED_SETTINGS[key]
+        ):
+            found.append(line.strip())
+    return found
 
 
-def _refuse_config_forwards(server: str, *, run: Callable) -> None:
-    if forwards := config_forwards(server, run=run):
+def _refuse_config_forwards(server: str, *, ssh: str, run: Callable) -> None:
+    if forwards := config_forwards(server, ssh=ssh, run=run):
         raise ValueError(
-            f"the ssh configuration for {server!r} adds its own forwards "
-            f"({'; '.join(forwards)}), which the tunnel would open too and keep open: "
-            "use a host entry without them (another alias, or user@host)"
+            f"the ssh configuration for {server!r} changes what the tunnel opens "
+            f"({'; '.join(forwards)}): its own forwards would be opened too and kept open, "
+            "and cleared forwards would clear the tunnel's: use a host entry without them "
+            "(another alias, or user@host)"
         )
 
 
@@ -231,18 +243,15 @@ def install_tunnel(
 ) -> dict:
     """Write the job and load it. ``dry_run`` returns the files and their text and touches nothing."""
     plat = _platform(platform)
+    ssh = ssh or which("ssh") or "/usr/bin/ssh"
     units = tunnel_units(
-        server,
-        port,
-        local_port=local_port,
-        home=home,
-        platform=plat,
-        ssh=ssh or which("ssh") or "/usr/bin/ssh",
+        server, port, local_port=local_port, home=home, platform=plat, ssh=ssh
     )
+    # read-only checks first, so a dry run says what the install would refuse
+    _refuse_other_server(units, server)
+    _refuse_config_forwards(server, ssh=ssh, run=run)
     if dry_run:
         return {"dry_run": True, "files": units}
-    _refuse_other_server(units, server)
-    _refuse_config_forwards(server, run=run)
     name = label(server, port)
     loaded = load_user_job(
         name, units, unit=f"{name}.service", restart=True, platform=plat, run=run, which=which
@@ -300,7 +309,10 @@ def tunnel_status(
     """Whether the job is installed here and whether the far end is listening on ``server`` (``None``: unknown).
 
     The far end is probed over ssh (``nc -z 127.0.0.1 PORT`` on the server, batch mode): the
-    tunnel being up and something accepting on its loopback port are one fact.
+    tunnel being up and something accepting on its loopback port are one fact. The server's
+    listening sockets (``ss``, else ``netstat``) say where it is bound: ``exposed`` is True when
+    beyond loopback, ``None`` when they could not be read (unknown, never safe). Without ``nc``
+    there, they also say whether it listens.
     """
     _check(server, port, DFLT_LOCAL_PORT)
     plat = _platform(platform)
@@ -322,24 +334,44 @@ def tunnel_status(
         code = 255
     # 127: no `nc` on the server; 255: ssh itself failed: the answer is unknown, not "no"
     listening = True if code == 0 else (None if code in (127, 255) else False)
-    bound = (
-        far_binds(_far_sockets(server, run=run, timeout=timeout), port) if listening else []
-    )
+    sockets = _far_sockets(server, run=run, timeout=timeout) if listening is not False else ""
+    bound = far_binds(sockets, port)
+    if listening is None and code == 127 and sockets.strip():
+        listening = bool(bound)  # no `nc` there, but its socket list answers the question
     return {
         "installed": bool(installed),
         "files": installed,
         "listening": listening,
         # True: the far sshd bound the port beyond loopback (`GatewayPorts yes` overrides the
         # 127.0.0.1 the tunnel asks for), so anyone who reaches the server reaches this sshd
-        "exposed": (None if not bound else any(a not in LOOPBACK for a in bound)),
+        "exposed": (None if not bound else not all(is_loopback(a) for a in bound)),
         "bound": bound,
         "server": server,
         "port": port,
     }
 
 
-#: Addresses a listening socket may show that only this host can reach.
-LOOPBACK = frozenset({"127.0.0.1", "::1", "[::1]", "localhost"})
+def is_loopback(address: str) -> bool:
+    """Whether a listening socket's local address is one only its own host can reach.
+
+    >>> [is_loopback(a) for a in ("127.0.0.1", "127.0.0.2", "[::1]", "127.0.0.1%lo", "localhost")]
+    [True, True, True, True, True]
+    >>> [is_loopback(a) for a in ("[::ffff:127.0.0.1]", "*", "0.0.0.0", "[::]", "10.0.0.5")]
+    [True, False, False, False, False]
+    """
+    import ipaddress
+
+    a = address.strip("[]").split("%", 1)[0]
+    if a == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(a)
+    except ValueError:
+        return False
+    mapped = getattr(ip, "ipv4_mapped", None)
+    return (mapped or ip).is_loopback
+
+
 #: The server's listening sockets: ``ss`` on Linux, ``netstat`` elsewhere (run by its login shell).
 FAR_SOCKETS_COMMAND = "ss -Hltn 2>/dev/null || netstat -an 2>/dev/null"
 
@@ -369,10 +401,17 @@ def far_binds(sockets: str, port: int) -> list[str]:
     ['*']
     >>> far_binds("tcp 0 0 10.0.0.5:2222 10.0.0.9:5000 ESTABLISHED", 2222)
     []
+    >>> far_binds("unix 2 [ ACC ] STREAM LISTENING 123 /run/x.2222", 2222)
+    []
     """
     found = []
     for line in sockets.splitlines():
-        if "LISTEN" not in line.upper():
+        words = line.split()
+        # tcp listeners only: `ss -ltn` rows start with LISTEN, `netstat -an` rows with tcp*;
+        # a unix socket's path may end in ".PORT" too
+        if not words or "LISTEN" not in line.upper():
+            continue
+        if not (words[0].upper() == "LISTEN" or words[0].lower().startswith("tcp")):
             continue
         for word in line.split():
             if m := re.fullmatch(rf"(.+)[.:]{port}", word):

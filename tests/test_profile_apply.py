@@ -294,3 +294,26 @@ def test_a_profile_that_cannot_load_is_never_written(tmp_path, settings):
             broken, expect_allowed=["tool bad"], flag="x", apply=True, settings=settings
         )
     assert target.read_text() == before and not (settings.config_dir / "allow-x").exists()
+
+
+def test_a_fooled_scanner_that_drops_a_narrow_or_snapshot_table_is_refused(monkeypatch):
+    """The rules and classes can come out right while a later table is lost: still refused."""
+    import hatchway.apply as apply_mod
+
+    def counting(line, inside=""):  # the old scan
+        for quote in ('"' * 3, "'" * 3):
+            if line.count(quote) % 2:
+                inside = "" if inside == quote else (inside or quote)
+        return inside
+
+    monkeypatch.setattr(apply_mod, "_open_string_after", counting)
+    current = (
+        '[[rule]]\nmatch = ["tool", "one"]\n' + _QUOTE_TRICK.split("\n", 1)[1] + "\n"
+        'argv = ["tool", "one"]\n\n'
+        '[[snapshot]]\nname = "s"\nrequest = "tool one alpha"\n\n'
+        '[[narrow]]\ntool = "one"\npositional_pattern = "alpha"\n'
+    )
+    patch = '[[rule]]\nmatch = ["tool", "one"]\nargv = ["tool", "one", "-q"]\n'
+    merged, _ = apply_mod.merge_text(current, patch)
+    with pytest.raises(PatchError, match=r"changes \['narrow', 'snapshot'\]"):
+        apply_mod._check_against_the_real_merge(current, patch, merged)

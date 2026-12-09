@@ -72,7 +72,9 @@ def test_a_dry_run_writes_and_runs_nothing(tmp_path):
     res = tunnel.install_tunnel(
         "host", 2222, dry_run=True, home=tmp_path, platform="linux", run=run
     )
-    assert res["dry_run"] and not run.calls and not list(tmp_path.rglob("*"))
+    # it only reads the ssh configuration (`ssh -G`), to say what the install would refuse
+    assert res["dry_run"] and not list(tmp_path.rglob("*"))
+    assert [c[1:] for c in run.calls] == [["-G", "host"]]
 
 
 def test_install_writes_the_unit_and_issues_the_systemd_commands(tmp_path):
@@ -80,7 +82,8 @@ def test_install_writes_the_unit_and_issues_the_systemd_commands(tmp_path):
     res = tunnel.install_tunnel(
         "host", 2222, home=tmp_path, platform="linux", run=run, which=lambda n: f"/usr/bin/{n}"
     )
-    assert run.calls[0] == ["ssh", "-G", "host"]  # the alias's own forwards, looked up first
+    # the alias's own forwards, looked up first, with the ssh the job will run
+    assert run.calls[0] == ["/usr/bin/ssh", "-G", "host"]
     assert [c[2] for c in run.calls[1:]] == [
         "daemon-reload",
         "enable",
@@ -178,8 +181,13 @@ def test_two_servers_on_one_port_get_two_jobs(tmp_path):
 def test_the_command_line_exit_codes(capsys, monkeypatch):
     monkeypatch.setattr(tunnel, "tunnel_status", lambda *a, **k: {"listening": False})
     assert main(["tunnel", "--to", "host", "--status"]) == 1
-    monkeypatch.setattr(tunnel, "tunnel_status", lambda *a, **k: {"listening": True})
+    up = {"listening": True, "exposed": False, "bound": ["127.0.0.1"]}
+    monkeypatch.setattr(tunnel, "tunnel_status", lambda *a, **k: up)
     assert main(["tunnel", "--to", "host", "--status"]) == 0
+    # listening, but where it is bound is unknown: never reported as safe
+    monkeypatch.setattr(tunnel, "tunnel_status", lambda *a, **k: {**up, "exposed": None})
+    assert main(["tunnel", "--to", "host", "--status"]) == 1
+    assert "unknown" in capsys.readouterr().err
     assert main(["tunnel", "--to", "host", "--remove", "--dry-run"]) == 0
 
 
@@ -219,7 +227,7 @@ class SshG(FakeRun):
 
     def __call__(self, argv, **kw):
         self.calls.append(list(argv))
-        out = self.config if list(argv[:2]) == ["ssh", "-G"] else ""
+        out = self.config if list(argv[1:2]) == ["-G"] else ""
         return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
 
 
@@ -272,3 +280,92 @@ def test_status_exits_1_when_the_far_end_is_exposed(capsys, monkeypatch):
     )
     assert main(["tunnel", "--to", "host", "--status"]) == 1
     assert "GatewayPorts" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "line", ["clearallforwardings yes", "tunnel point-to-point", "localforward 8080 x:80"]
+)
+def test_a_config_that_clears_or_adds_forwards_is_refused(line):
+    config = f"hostname h\nclearallforwardings no\ntunnel false\n{line}\n"
+    assert tunnel.config_forwards("h", run=SshG(config)) == [line]
+
+
+def test_the_default_ssh_config_settings_are_not_refused():
+    assert (
+        tunnel.config_forwards("h", run=SshG("clearallforwardings no\ntunnel false\n")) == []
+    )
+
+
+def test_a_dry_run_says_what_the_install_would_refuse(tmp_path):
+    with pytest.raises(ValueError, match="remoteforward"):
+        tunnel.install_tunnel(
+            "alias",
+            2222,
+            dry_run=True,
+            home=tmp_path,
+            platform="linux",
+            run=SshG("remoteforward 9000 localhost:9000\n"),
+            which=lambda n: n,
+        )
+
+
+@pytest.mark.parametrize(
+    "sockets,exposed",
+    [
+        ("LISTEN 0 128 127.0.0.1%lo:2222 0.0.0.0:*", False),
+        ("LISTEN 0 128 [::ffff:127.0.0.1]:2222 [::]:*", False),
+        ("LISTEN 0 128 127.0.0.2:2222 0.0.0.0:*", False),
+        ("LISTEN 0 128 0.0.0.0:2222 0.0.0.0:*", True),
+        ("tcp6 0 0 :::2222 :::* LISTEN", True),
+        (
+            "unix 2 [ ACC ] STREAM LISTENING 1 /run/x.2222\ntcp4 0 0 127.0.0.1.2222 *.* LISTEN",
+            False,
+        ),
+    ],
+)
+def test_where_the_far_end_is_bound(sockets, exposed):
+    binds = tunnel.far_binds(sockets, 2222)
+    assert binds and (not all(tunnel.is_loopback(a) for a in binds)) is exposed
+
+
+class NoNc(FakeRun):
+    """A server without ``nc`` (exit 127) whose socket list is ``sockets``."""
+
+    def __init__(self, sockets):
+        super().__init__(0)
+        self.sockets = sockets
+
+    def __call__(self, argv, **kw):
+        self.calls.append(list(argv))
+        if argv[-1].startswith("nc "):
+            return subprocess.CompletedProcess(argv, 127, stdout="", stderr="nc: not found")
+        return subprocess.CompletedProcess(argv, 0, stdout=self.sockets, stderr="")
+
+
+def test_without_nc_the_socket_list_says_whether_it_listens(tmp_path):
+    up = tunnel.tunnel_status(
+        "h", 2222, home=tmp_path, platform="linux", run=NoNc("LISTEN 0 1 127.0.0.1:2222 *:*")
+    )
+    assert (up["listening"], up["exposed"]) == (True, False)
+    down = tunnel.tunnel_status(
+        "h", 2222, home=tmp_path, platform="linux", run=NoNc("LISTEN 0 1 127.0.0.1:22 *:*")
+    )
+    assert (down["listening"], down["exposed"]) == (False, None)
+    unknown = tunnel.tunnel_status("h", 2222, home=tmp_path, platform="linux", run=NoNc(""))
+    assert unknown["listening"] is None
+
+
+def test_a_job_file_is_written_private_and_through_a_link(tmp_path):
+    from hatchway.jobs import load_user_job
+
+    target = tmp_path / "real" / "x.service"
+    target.parent.mkdir()
+    target.write_text("old")
+    link = tmp_path / "x.service"
+    link.symlink_to(target)
+    load_user_job(
+        "x", {str(link): "new"}, platform="linux", run=FakeRun(), which=lambda n: None
+    )
+    assert link.is_symlink() and target.read_text() == "new"
+    assert target.stat().st_mode & 0o777 == 0o600
+    assert [p.name for p in target.parent.iterdir()] == ["x.service"]  # no temporary left

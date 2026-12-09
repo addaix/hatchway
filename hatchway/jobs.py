@@ -53,7 +53,8 @@ def load_user_job(
 
     for path, text in units.items():
         # replaced whole: launchd or systemd reading the file mid-write never sees half a job
-        write_atomic(Path(path), text)
+        # through a link to its target, as a plain write would, rather than over the link
+        write_atomic(Path(path).resolve(), text)
     if (platform or sys.platform) == "darwin":
         domain = f"gui/{uid()}"
         run(["launchctl", "bootout", f"{domain}/{name}"], capture_output=True, check=False)
