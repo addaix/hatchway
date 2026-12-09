@@ -445,13 +445,16 @@ def decide(
     >>> q = Profile.from_dict({"rule": [{"match": ["gh", "issue"], "argv": ["gh", "issue"]},
     ...     {"match": ["gh", "issue", "close"], "argv": ["gh", "issue", "close"]}]})
     >>> decide("gh issue close 5", q, expect=["gh", "issue"]).reason
-    "this request reaches the rule 'gh issue close', not the expected 'gh issue'"
+    "this machine decides the request with another rule than the tool's 'gh issue'"
 
     >>> p = Profile.from_dict({"rule": [
     ...     {"match": ["snapshot"], "kind": "file", "root": "out"}]})
     >>> decide("snapshot ../../.ssh/id_ed25519", p, roots={"out": "/tmp/o"}).allowed
     False
     """
+    if isinstance(expect, str):  # a string would be read as its characters
+        raise TypeError("expect is a rule's match: a sequence of words, not a string")
+    expect = tuple(expect)  # once: a generator is not used up by the check and the reason
     if len(request) > MAX_REQUEST_CHARS:
         return _refuse(request[:200], "request too long")
     try:
@@ -463,12 +466,11 @@ def decide(
     rule = profile.rule_for(tokens)
     if rule is None:
         return _refuse(request, f"no rule allows {' '.join(tokens[:2])[:60]!r}")
-    if isinstance(expect, str):  # a string would be read as its characters: refuse it all
-        raise TypeError("expect is a rule's match: a sequence of words, not a string")
     if expect and tuple(expect) != rule.match:
+        # the reason goes back to the caller: it names the tool's rule, never this profile's
         return _refuse(
             request,
-            f"this request reaches the rule {' '.join(rule.match)[:60]!r}, not the expected "
+            f"this machine decides the request with another rule than the tool's "
             f"{' '.join(expect)[:60]!r}",
             rule,
         )

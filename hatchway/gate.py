@@ -304,16 +304,17 @@ def parse_mark(request: str) -> Mark:
     word, _, rest = request.partition(" ")
     if not (word.startswith(MARK_PREFIX + "mcp:") and rest and len(word) <= MARK_MAX_CHARS):
         return Mark(request)
-    label, _, tail = word[len(MARK_PREFIX) + 4 :].partition(":")
+    label, *parts = word[len(MARK_PREFIX) + 4 :].split(":")
     expect: tuple[str, ...] = ()
-    if tail:
-        key, _, value = tail.partition("=")
+    for part in parts:  # each a key=value; a key this gate does not know: not its marker
+        key, _, value = part.partition("=")
         try:
-            expect = tuple(shlex.split(unquote(value))) if key == "expect" else ()
+            words = tuple(shlex.split(unquote(value)))
         except ValueError:
-            expect = ()
-        if not expect:  # a field this gate cannot read: the word is not a marker it knows
+            words = ()
+        if key != "expect" or not words or expect:
             return Mark(request)
+        expect = words
     return Mark(rest.lstrip(), "mcp", printable(unquote(label)), expect)
 
 
@@ -396,7 +397,7 @@ def gate(
             # never under `client`, which only this machine's own MCP server fills
             record["relayed_client"] = mark.client
     if expect:
-        record["expect"] = " ".join(expect)[:200]
+        record["expect"] = printable(" ".join(expect), limit=200)
     if request.strip() in HELP_WORDS:
         sys.stdout.write("\n".join(describe(profile)) + "\n")
         log_call({**record, "decision": "help", "status": 0}, settings=settings)

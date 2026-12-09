@@ -896,7 +896,8 @@ def test_the_far_gate_refuses_a_request_its_profile_decides_with_a_longer_rule(t
     assert decide("gh issue view close 5", far, flags_present=frozenset({"allow-w"})).allowed
     assert gate(marked, agent="ssh", profile=far, settings=settings) == REFUSED
     record = json.loads((tmp_path / "d" / "calls.jsonl").read_text().splitlines()[-1])
-    assert record["decision"] == "refused" and "not the expected" in record["reason"]
+    assert record["decision"] == "refused" and "another rule than the tool" in record["reason"]
+    assert "close" not in record["reason"]  # the far rule is never named to the caller
     assert record["expect"] == "gh issue view"
 
 
@@ -929,6 +930,8 @@ def test_the_gate_reads_the_local_runners_expected_rule(tmp_path, monkeypatch, o
         "HATCHWAY-MARK:mcp:x:expect=",  # an empty rule
         "HATCHWAY-MARK:mcp:x:expect=%22",  # an unbalanced quote
         "HATCHWAY-MARK:mcp:x:other=1",  # a field this gate does not know
+        "HATCHWAY-MARK:mcp:x:expect=ol:by=x",  # a known part, then an unknown one
+        "HATCHWAY-MARK:mcp:x:expect=ol:expect=ol",  # a part given twice
     ],
 )
 def test_a_marker_part_the_gate_cannot_read_leaves_the_word_to_be_refused(word):
@@ -997,7 +1000,7 @@ def test_a_far_profile_with_only_a_broader_rule_refuses_too(tmp_path, off_sshd):
     )
     assert decide("gh issue view", broad).allowed
     d = decide("gh issue view", broad, expect=["gh", "issue", "view"])
-    assert not d.allowed and "not the expected" in d.reason
+    assert not d.allowed and "another rule than the tool" in d.reason
 
 
 def test_expect_given_as_a_string_is_a_programming_error():
@@ -1054,3 +1057,27 @@ def test_local_runner_passes_the_gate_no_ssh_variable(monkeypatch):
     monkeypatch.setenv("SSH_CLIENT", "10.0.0.9 5000 22")
     m.local_runner()("crowsnest triage")
     assert not [k for k in seen if k.startswith("SSH_") and k != "SSH_ORIGINAL_COMMAND"]
+
+
+def test_expect_is_read_once_and_a_string_is_refused_before_anything_else():
+    with pytest.raises(TypeError, match="not a string"):
+        decide("zzz", _write_profile(), expect="zzz")  # no rule matches: still an error
+    words = (w for w in ["gh", "issue", "view"])  # a generator: consumed once, still named
+    d = decide("gh issue view close 5", _longer_rule_profile(), expect=words)
+    assert not d.allowed and d.reason.endswith("the tool's 'gh issue view'")
+    ok = decide(
+        "gh issue view abc", _longer_rule_profile(), expect=iter(["gh", "issue", "view"])
+    )
+    assert ok.allowed
+
+
+def test_the_logged_expect_is_printable(tmp_path, off_sshd):
+    import json
+
+    from hatchway.gate import gate, mark_request
+
+    settings = Settings(config_dir=tmp_path / "c", data_dir=tmp_path / "d")
+    marked = mark_request("do it", "x", expect=["do\x1b[2J", "it"])
+    gate(marked, agent="ssh", profile=_write_profile(), settings=settings)
+    record = json.loads((tmp_path / "d" / "calls.jsonl").read_text().splitlines()[-1])
+    assert "\x1b" not in record["expect"]
