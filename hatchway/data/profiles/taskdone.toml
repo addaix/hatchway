@@ -34,6 +34,12 @@ name = "taskdone"
 # (a comment, possibly a close), so it is off until the flag file exists.
 requires_flag = "allow-task-report"
 destructive = false   # a close is undone by reopening the issue
+# Stated, not left to the machine's `[mcp] default`: the browser agent that reports reaches it
+# over MCP with nobody watching, and that is what the tool is for. Its own flag above is the
+# switch, the note is fenced (no link, no flag) and `ol done` runs the task's check before any
+# close. A second MCP flag would only let MCP be switched off apart from ssh: a private profile
+# that extends this one can still tighten the mode (`flag`, `confirm`, `off`).
+mcp = "on"
 
 [[rule]]
 match = ["ol", "done"]
