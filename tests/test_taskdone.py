@@ -108,6 +108,7 @@ def test_the_fragment_holds_one_gated_non_destructive_rule(profile):
     assert [r.tool for r in profile.rules] == ["task_done"]
     assert profile.classes["task_report"]["requires_flag"] == "allow-task-report"
     assert profile.classes["task_report"]["destructive"] is False
+    assert profile.classes["task_report"]["mcp"] == "on"  # stated: independent of the default
 
 
 def test_the_tool_is_served_only_with_its_class_and_builds_an_allowed_request(profile):
