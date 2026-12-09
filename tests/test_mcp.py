@@ -258,7 +258,7 @@ def test_fan_out_deadline_cache_and_refusal():
     t0 = _time.monotonic()
     got = fan_out({"a": fast, "b": slow}, deadline=0.3, ttl=0)("x")
     assert _time.monotonic() - t0 < 1.5  # the late part is not waited for
-    assert got.out == "[a] n=1\n[b] (failed, exit 124: no answer within 0s)\n"
+    assert got.out == "[a] n=1\n[b] (failed, exit 124: no answer within 0.3s)\n"
 
     now = [100.0]
     cached = fan_out({"a": fast}, ttl=30, clock=lambda: now[0])
@@ -1081,3 +1081,369 @@ def test_the_logged_expect_is_printable(tmp_path, off_sshd):
     gate(marked, agent="ssh", profile=_write_profile(), settings=settings)
     record = json.loads((tmp_path / "d" / "calls.jsonl").read_text().splitlines()[-1])
     assert "\x1b" not in record["expect"]
+
+
+# --- runners for a request exactly one machine can carry out (#92) -------------------
+
+
+def _machine(name, *, has, sent, status_if_not=3, slow=0.0):
+    """A machine: ``has X`` answers 0 when it has it; anything else is the real request."""
+    import time as _time
+
+    def run(request):
+        if slow:
+            _time.sleep(slow)
+        if request.startswith("has "):
+            return Result(0 if has else status_if_not, "", "" if has else "not here")
+        sent.append(name)
+        return Result(0, f"done on {name}", "")
+
+    return run
+
+
+def _probe(request):
+    return "has " + request.split()[-1]
+
+
+def test_probe_then_send_sends_only_to_the_one_machine_that_has_it():
+    from hatchway.mcp import probe_then_send
+
+    sent = []
+    machines = {n: _machine(n, has=n == "b", sent=sent) for n in "abc"}
+    result = probe_then_send(machines, probe=_probe, probe_match=["has"], none_status=3)(
+        "tell x"
+    )
+    assert (result.status, result.out, sent) == (0, "done on b", ["b"])
+
+
+@pytest.mark.parametrize(
+    "answers,status,head",
+    [
+        ({"a": True, "b": True}, 126, "more than one machine said yes"),
+        ({"a": True, "b": "down"}, 126, "another could not be checked"),
+        ({"a": True, "b": "refused"}, 126, "another could not be checked"),
+        ({"a": False, "b": False}, 3, "No machine has it"),
+        ({"a": "refused", "b": "refused"}, 126, "Every machine refused"),
+        # no yes, and one could not answer: never "no machine has it"
+        ({"a": False, "b": "down"}, 255, "not every one could be checked"),
+        ({"a": "down", "b": "down"}, 255, "not every one could be checked"),
+        ({"a": False, "b": "refused"}, 126, "not every one could be checked"),
+    ],
+)
+def test_probe_then_send_sends_nothing_unless_exactly_one_machine_is_sure(
+    answers, status, head
+):
+    from hatchway.mcp import UNREACHABLE, probe_then_send
+
+    sent = []
+
+    def machine(name, answer):
+        def run(request):
+            if not request.startswith("has "):
+                sent.append(name)
+                return Result(0, "done", "")
+            if answer == "down":
+                return Result(UNREACHABLE, "", "ssh: connect to host: timed out")
+            if answer == "refused":
+                return Result(126, "", "hatchway: refused: class 'w' is switched off")
+            return Result(0 if answer else 3, "", "" if answer else "not here")
+
+        return run
+
+    machines = {n: machine(n, a) for n, a in answers.items()}
+    result = probe_then_send(machines, probe=_probe, probe_match=["has"], none_status=3)(
+        "tell x"
+    )
+    assert sent == [] and result.status == status and head in result.err
+    assert all(f"[{n}]" in result.err for n in answers)
+
+
+def test_a_yes_for_something_else_is_not_the_machine():
+    from hatchway.mcp import probe_then_send
+
+    sent = []
+    machines = {
+        "a": _machine("a", has=True, sent=sent),
+        "b": _machine("b", has=False, sent=sent),
+    }
+    result = probe_then_send(
+        machines,
+        probe=_probe,
+        probe_match=["has"],
+        none_status=3,
+        confirms=lambda request, yes: False,
+    )("tell x")
+    assert sent == [] and "for something else" in result.err
+
+
+def test_a_send_that_runs_late_says_it_may_have_run():
+    from hatchway.mcp import LATE, probe_then_send
+
+    def slow_sender(request):
+        if request.startswith("has "):
+            return Result(0, "", "")
+        import time as _time
+
+        _time.sleep(1)
+        return Result(0, "done", "")
+
+    result = probe_then_send(
+        {"a": slow_sender}, probe=_probe, probe_match=["has"], none_status=3, send_deadline=0.1
+    )("tell x")
+    assert result.status == LATE and "may still run" in result.err
+
+
+def test_first_to_accept_answers_with_the_first_yes_without_waiting_for_the_rest():
+    import time as _time
+
+    from hatchway.mcp import first_to_accept
+
+    sent = []
+    machines = {
+        "slow": _machine("slow", has=False, sent=sent, slow=2.0),
+        "fast": lambda r: Result(0, "found", ""),
+    }
+    start = _time.monotonic()
+    result = first_to_accept(machines, none_status=3, deadline=5)("job x")
+    assert result.out == "found" and _time.monotonic() - start < 1.5
+
+
+def test_first_to_accept_names_every_machine_when_none_has_it():
+    from hatchway.mcp import UNREACHABLE, first_to_accept
+
+    machines = {
+        "a": lambda r: Result(3, "", "no job x here"),
+        "b": lambda r: Result(UNREACHABLE, "", "ssh: connect to host b: timed out"),
+    }
+    result = first_to_accept(machines, none_status=3)("job x")
+    # b could not answer, so "nowhere" would be a guess: not none_status
+    assert result.status == UNREACHABLE
+    assert "[a] no job x here" in result.err and "[b] did not answer" in result.err
+    machines["b"] = lambda r: Result(3, "", "no job x there")
+    assert first_to_accept(machines, none_status=3)("job x").status == 3
+    machines["c"] = lambda r: Result(126, "", "hatchway: refused: no rule allows 'job x'")
+    assert first_to_accept(machines, none_status=3)("job x").status == 126
+
+
+def test_the_combinators_carry_the_calls_context_to_every_machine():
+    import hatchway.mcp as m
+
+    seen = []
+
+    def part(request):
+        seen.append((request.split()[0], m._EXPECT.get()))
+        if request.startswith("has "):
+            return Result(0, "", "")  # the one machine has it: the request is sent
+        return Result(0, "ok", "")
+
+    token = m._EXPECT.set(("tell",))
+    try:
+        m.first_to_accept({"a": part, "b": part}, none_status=3)("job x")
+        assert set(seen) == {("job", ("tell",))}
+        seen.clear()
+        m.probe_then_send({"a": part}, probe=_probe, probe_match=["has"], none_status=3)(
+            "tell x"
+        )
+    finally:
+        m._EXPECT.reset(token)
+    # the probe expects its own (read) rule, the request the caller's
+    assert seen == [("has", ("has",)), ("tell", ("tell",))]
+
+
+@pytest.mark.parametrize("status", [0, 1, 2, 75, 124, 126, 127, 255])
+def test_a_none_status_that_means_something_else_on_the_way_is_refused(status):
+    """A machine that was down, late, refused or raised must never read as "not here"."""
+    from hatchway.mcp import first_to_accept, probe_then_send
+
+    machines = {"a": lambda r: Result(0, "", "")}
+    with pytest.raises(ValueError, match="none_status"):
+        probe_then_send(machines, probe=_probe, probe_match=["has"], none_status=status)
+    with pytest.raises(ValueError, match="none_status"):
+        first_to_accept(machines, none_status=status)
+
+
+def test_no_runners_or_a_bad_probe_match_is_an_error():
+    from hatchway.mcp import first_to_accept, probe_then_send
+
+    with pytest.raises(ValueError, match="no runners"):
+        probe_then_send({}, probe=_probe, probe_match=["has"], none_status=3)
+    with pytest.raises(ValueError, match="no runners"):
+        first_to_accept({}, none_status=3)
+    for bad in ("has", []):
+        with pytest.raises(ValueError, match="probe_match"):
+            probe_then_send(
+                {"a": lambda r: Result(0, "", "")},
+                probe=_probe,
+                probe_match=bad,
+                none_status=3,
+            )
+
+
+def _gate(profile, *, has, sent, name):
+    """A machine's gate, in process: ``policy.decide`` with the expected rule, then a fake run."""
+    import hatchway.mcp as m
+    from hatchway.policy import decide
+
+    def run(request):
+        decision = decide(
+            request, profile, flags_present=frozenset({"allow-w"}), expect=m._EXPECT.get()
+        )
+        if not decision.allowed:
+            return Result(126, "", f"hatchway: refused: {decision.reason}")
+        if decision.argv[0] == "has":
+            return Result(0 if has else 3, "", "" if has else "not here")
+        sent.append(name)
+        return Result(0, f"told on {name}", "")
+
+    return run
+
+
+def test_probe_then_send_works_under_a_real_tool_and_gate():
+    """Through ``mk_tool``: the probe passes each gate's expected-rule check as a read."""
+    from hatchway.mcp import probe_then_send
+    from hatchway.policy import Profile
+
+    profile = Profile.from_dict(
+        {
+            "classes": {"w": {"requires_flag": "allow-w", "mcp": "on"}},
+            "rule": [
+                {
+                    "match": ["has"],
+                    "argv": ["has"],
+                    "positional_pattern": "[a-z]+",
+                    "max_positional": 1,
+                },
+                {
+                    "match": ["tell"],
+                    "argv": ["tell"],
+                    "class": "w",
+                    "positional_pattern": "[a-z]+",
+                    "max_positional": 1,
+                },
+            ],
+        }
+    )
+    sent = []
+    machines = {
+        "a": _gate(profile, has=False, sent=sent, name="a"),
+        "b": _gate(profile, has=True, sent=sent, name="b"),
+    }
+    runner = probe_then_send(
+        machines, probe=lambda r: "has " + r.split()[-1], probe_match=["has"], none_status=3
+    )
+    tools = {
+        t.__name__: t
+        for t in mk_tools(
+            profile, runner=runner, classes=("w",), flags_present=lambda: frozenset()
+        )
+    }
+    assert tools["tell"](name="x") == "told on b" and sent == ["b"]
+
+
+def test_is_none_asks_for_more_than_the_status():
+    """A status equal to none_status without the command's own words is not "not here"."""
+    from hatchway.mcp import probe_then_send
+
+    sent = []
+    machines = {
+        "a": lambda r: Result(3, "", "some other failure"),
+        "b": _machine("b", has=True, sent=sent),
+    }
+    result = probe_then_send(
+        machines,
+        probe=_probe,
+        probe_match=["has"],
+        none_status=3,
+        is_none=lambda r: "not here" in r.err,
+    )("tell x")
+    assert sent == [] and "could not be checked" in result.err
+    assert result.status == 126  # ambiguous: a yes beside an unchecked machine
+
+
+def test_first_to_accept_never_says_nowhere_when_a_part_may_still_run():
+    import time as _time
+
+    from hatchway.mcp import LATE, UNREACHABLE, first_to_accept
+
+    gone = lambda r: Result(3, "", "not here")
+    down = lambda r: Result(UNREACHABLE, "", "ssh: connect to host b: timed out")
+
+    def slow(r):
+        _time.sleep(1)
+        return Result(3, "", "not here")
+
+    assert (
+        first_to_accept({"a": gone, "b": slow}, none_status=3, deadline=0.2)("x").status
+        == LATE
+    )
+    assert first_to_accept({"a": gone, "b": down}, none_status=3)("x").status == UNREACHABLE
+    usage = lambda r: Result(2, "", "usage: x [-h]")
+    assert first_to_accept({"a": gone, "b": usage}, none_status=3)("x").status == 2
+
+
+def test_a_late_probe_beside_a_yes_sends_nothing_and_no_probe_says_nowhere():
+    import time as _time
+
+    from hatchway.mcp import LATE, probe_then_send
+
+    sent = []
+
+    def slow(request):
+        _time.sleep(1)
+        return Result(3, "", "not here")
+
+    yes = {"a": _machine("a", has=True, sent=sent), "b": slow}
+    send = probe_then_send(
+        yes, probe=_probe, probe_match=["has"], none_status=3, probe_deadline=0.2
+    )
+    assert send("tell x").status == 126 and sent == []
+    none = {"a": _machine("a", has=False, sent=sent), "b": slow}
+    send = probe_then_send(
+        none, probe=_probe, probe_match=["has"], none_status=3, probe_deadline=0.2
+    )
+    assert send("tell x").status == LATE and sent == []
+
+
+def test_the_send_waits_for_its_runner_by_default():
+    """No deadline of its own: a long write is not abandoned (and then repeated) at a fixed time."""
+    import threading
+
+    from hatchway.mcp import probe_then_send
+
+    threads = []
+
+    def machine(request):
+        if request.startswith("has "):
+            return Result(0, "", "")
+        threads.append(threading.current_thread())
+        return Result(0, "done", "")
+
+    send = probe_then_send({"a": machine}, probe=_probe, probe_match=["has"], none_status=3)
+    assert send("tell x").out == "done" and threads == [threading.current_thread()]
+
+
+def test_first_to_accept_is_none_asks_for_more_than_the_status():
+    from hatchway.mcp import first_to_accept
+
+    machines = {"a": lambda r: Result(3, "", "not here"), "b": lambda r: Result(3, "", "boom")}
+    result = first_to_accept(machines, none_status=3, is_none=lambda r: r.err == "not here")(
+        "x"
+    )
+    # b's 3 without the command's words is a failure, so the answer is not "not here"
+    assert result.status == 1 and "[b] failed, exit 3: boom" in result.err
+    assert first_to_accept(machines, none_status=3)("x").status == 3
+
+
+def test_a_status_is_none_rejects_never_reads_as_no_machine_has_it():
+    from hatchway.mcp import probe_then_send
+
+    machines = {"a": lambda r: Result(3, "", "boom"), "b": lambda r: Result(3, "", "not here")}
+    result = probe_then_send(
+        machines,
+        probe=_probe,
+        probe_match=["has"],
+        none_status=3,
+        is_none=lambda r: r.err == "not here",
+    )("tell x")
+    assert result.status == 1 and "not every one could be checked" in result.err
+    assert "[a] failed, exit 3: boom" in result.err

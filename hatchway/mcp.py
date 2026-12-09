@@ -464,6 +464,323 @@ DFLT_FAN_OUT_TTL = 30.0
 LATE = 124
 
 
+def _gather(
+    runners: Mapping[str, Runner],
+    request: str,
+    *,
+    deadline: float,
+    enough: Callable[[Result], bool] | None = None,
+) -> dict[str, Result]:
+    """Every runner's answer to ``request``, asked at once, by name.
+
+    A part still running after ``deadline`` seconds is :data:`LATE` (not waited for: it may
+    still run on its machine); one that raised is a failure (exit 1). With ``enough``, the
+    gathering stops at the first answer for which it holds, and the parts not yet in are left
+    out. Each part runs in a copy of the caller's context: the runners read the call's client
+    and expected rule from context variables, which a pool thread does not inherit.
+    """
+    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+
+    def ask(name: str) -> Result:
+        try:
+            return runners[name](request)
+        except Exception as e:  # noqa: BLE001 -- a broken part is a missing part, not a failed call
+            return Result(1, "", f"{type(e).__name__}: {e}")
+
+    pool = ThreadPoolExecutor(max_workers=max(len(runners), 1))
+    futures = {pool.submit(copy_context().run, ask, n): n for n in runners}
+    answers: dict[str, Result] = {}
+    pending, end = set(futures), time.monotonic() + deadline
+    try:
+        while pending:
+            done, pending = wait(
+                pending, timeout=max(0.0, end - time.monotonic()), return_when=FIRST_COMPLETED
+            )
+            if not done:
+                break
+            for f in done:
+                answers[futures[f]] = f.result()
+                if enough is not None and enough(answers[futures[f]]):
+                    return answers
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)  # a late part is not waited for
+    for f in pending:
+        answers[futures[f]] = Result(LATE, "", f"no answer within {deadline:g}s")
+    return answers
+
+
+def _is_refusal(result: Result) -> bool:
+    return result.status == REFUSED
+
+
+#: exit statuses that already mean something on the way to a machine, never a command's own
+#: "not here": ok, a part that raised or failed (1), a usage error (2, as argparse exits on
+#: a machine running another version), busy, late or timed out, refused, a command that is
+#: not installed (127, as the gate says), unreachable. It must hold every status the gate
+#: (``run_decision``) and the runners can produce on their own.
+RESERVED_STATUSES = frozenset({0, 1, 2, BUSY, LATE, REFUSED, 127, UNREACHABLE})
+
+
+def _check_combinator_args(runners: Mapping[str, Runner], none_status: int) -> None:
+    if not runners:
+        raise ValueError("no runners: name at least one machine")
+    if none_status in RESERVED_STATUSES:
+        raise ValueError(
+            f"none_status={none_status} also means something else on the way (ok, failed, "
+            f"usage, busy, late, refused, not installed or unreachable: "
+            f"{sorted(RESERVED_STATUSES)}), so a machine "
+            "that could not answer would read as 'not here': give the command's own status"
+        )
+
+
+def _unchecked_status(
+    unchecked: Sequence[Result],
+    *,
+    none_status: int,
+    is_down: Callable[[Result], bool],
+    missing: bool = False,
+) -> int:
+    """The status of an answer some machines could not give: :data:`LATE` when one may still
+    be running, :data:`UNREACHABLE` when every one was down, else the first one's own (1 when
+    that is ``none_status`` without the command's words: never read as "not here")."""
+    if missing or any(r.status == LATE for r in unchecked):
+        return LATE
+    if all(is_down(r) for r in unchecked):
+        return UNREACHABLE
+    return 1 if unchecked[0].status == none_status else unchecked[0].status
+
+
+def _part_line(
+    name: str,
+    result: Result,
+    *,
+    is_down: Callable[[Result], bool],
+    is_refusal: Callable[[Result], bool],
+    none_status: int | None = None,
+) -> str:
+    """``[name] why``: the part's own last line, after what kind of answer it was."""
+    lines = (result.err.strip() or result.out.strip()).splitlines()
+    said = lines[-1][-200:] if lines else ""
+    if none_status is not None and result.status == none_status:
+        why = said or "not here"
+    elif is_down(result):
+        why = f"did not answer: {said}" if said else "did not answer"
+    elif result.status == LATE:
+        why = said or "did not answer in time"
+    elif is_refusal(result):
+        why = said if said.startswith("refused") else f"refused: {said}".rstrip(": ")
+    else:
+        why = f"failed, exit {result.status}: {said}".rstrip(": ")
+    return f"[{name}] {why}\n"
+
+
+def first_to_accept(
+    runners: Mapping[str, Runner],
+    *,
+    none_status: int,
+    is_none: Callable[[Result], bool] | None = None,
+    is_down: Callable[[Result], bool] = unreachable,
+    is_refusal: Callable[[Result], bool] = _is_refusal,
+    deadline: float = DFLT_FAN_OUT_DEADLINE,
+) -> Runner:
+    """For reads only: ask every runner at once and answer with the first exit 0, as soon as
+    it comes (a record only one machine holds: which one does not matter to the caller).
+
+    When none accepts, one answer names each machine and why (its own last line: "not here"
+    for ``none_status``, the command's exit status for "I do not have it"). Its status is
+    ``none_status`` only when every machine said so; a refusal when any part refused; else
+    :data:`LATE` when a part may still be running, :data:`UNREACHABLE` when every other part
+    was down, or the first failing part's own status: never ``none_status``, since a machine
+    that could not answer may be the one that has it. Each runner must be one machine (not a
+    :func:`fan_out` or :func:`with_fallback`, whose status may hide a part that was down).
+    ``none_status`` must be the command's own (:data:`RESERVED_STATUSES` are refused). Every
+    machine runs the request, so never use it for one that changes something
+    (:func:`probe_then_send`); a part past ``deadline`` is not waited for, but keeps running.
+
+    >>> here = lambda r: Result(0, "found", "")
+    >>> gone = lambda r: Result(3, "", "no job x on this machine")
+    >>> first_to_accept({"a": gone, "b": here}, none_status=3)("job x").out
+    'found'
+    >>> r = first_to_accept({"a": gone, "b": gone}, none_status=3)("job x")
+    >>> print(r.status, r.err, end="")
+    3 No machine took it:
+    [a] no job x on this machine
+    [b] no job x on this machine
+    """
+    _check_combinator_args(runners, none_status)
+    names = list(runners)
+
+    def run(request: str) -> Result:
+        answers = _gather(runners, request, deadline=deadline, enough=lambda r: r.status == 0)
+        if winner := next((r for r in answers.values() if r.status == 0), None):
+            return winner
+
+        def is_not_here(r: Result) -> bool:
+            return r.status == none_status and (is_none is None or is_none(r))
+
+        lines = [
+            _part_line(
+                n,
+                answers[n],
+                is_down=is_down,
+                is_refusal=is_refusal,
+                none_status=none_status if is_not_here(answers[n]) else None,
+            )
+            for n in names
+            if n in answers
+        ]
+        unchecked = [answers[n] for n in names if n in answers and not is_not_here(answers[n])]
+        if any(is_refusal(r) for r in answers.values()):
+            status = REFUSED
+        elif not unchecked and len(answers) == len(names):
+            status = none_status
+        else:  # one could not answer: "nowhere" would be a guess
+            status = _unchecked_status(
+                unchecked,
+                none_status=none_status,
+                is_down=is_down,
+                missing=len(answers) < len(names),
+            )
+        return Result(status, "", "No machine took it:\n" + "".join(lines))
+
+    return run
+
+
+def probe_then_send(
+    runners: Mapping[str, Runner],
+    *,
+    probe: Callable[[str], str],
+    probe_match: Sequence[str],
+    none_status: int,
+    is_none: Callable[[Result], bool] | None = None,
+    is_down: Callable[[Result], bool] = unreachable,
+    is_refusal: Callable[[Result], bool] = _is_refusal,
+    confirms: Callable[[str, Result], bool] | None = None,
+    ambiguous_status: int = REFUSED,
+    probe_deadline: float = DFLT_FAN_OUT_DEADLINE,
+    send_deadline: float | None = None,
+) -> Runner:
+    """For a request exactly one machine may carry out (it changes something): ask every
+    machine the read-only ``probe(request)`` at once (exit 0: "it is here"), then send the
+    request to the one that said yes, and to no other.
+
+    ``probe_match`` is the ``match`` of the read rule that serves the probe: the probe goes
+    out expecting that rule, as an MCP tool's call expects its own (a gate refuses a request
+    it would decide with another), so it reaches a machine as that read or not at all (over
+    ssh, only with ``ssh_runner(mark=True)``: unmarked, no rule travels); the request itself
+    keeps the caller's expected rule. ``none_status`` is the probe command's own "not here"
+    (:data:`RESERVED_STATUSES` are refused when this is built); ``is_none(answer)`` can ask
+    for more than the status (say, the command's own words on stderr). Each runner must be
+    one machine: a :func:`fan_out` or :func:`with_fallback` part may report a status that
+    hides a machine it could not reach. Build the probe from the same words the request
+    names, or check the yes with ``confirms``.
+
+    Sent only when exactly one machine said yes and every other one was checked (it said
+    ``none_status``): a machine that could not be checked (down, late, refused, failed, or a
+    yes ``confirms(request, answer)`` rejects) may be the one, so a single yes beside it is
+    not enough. Otherwise nothing is sent and the answer names each machine and why:
+    several yeses or a single yes beside an unchecked machine is ``ambiguous_status``
+    (default a refusal: the caller must narrow the request, say by naming the machine
+    through :func:`routed_runner`); no yes is ``none_status``, or a refusal when every
+    machine refused. With no yes and a machine that could not be checked, the status says
+    which way (:data:`LATE`, :data:`UNREACHABLE` or its own failure), never ``none_status``.
+    The send waits for its runner, whose own timeout applies; a ``send_deadline`` answers
+    :data:`LATE` after that many seconds instead, with a note that it may still run there
+    (it is not stopped), so the caller does not repeat it blindly. The target may move between the probe and the send: the send then fails with
+    the command's own error.
+
+    >>> sent = []
+    >>> def machine(name, has):
+    ...     def run(request):
+    ...         if request.startswith("has "):
+    ...             return Result(0 if has else 3, "", "" if has else "not here")
+    ...         sent.append(name)
+    ...         return Result(0, f"done on {name}", "")
+    ...     return run
+    >>> send = probe_then_send({"a": machine("a", False), "b": machine("b", True)},
+    ...                        probe=lambda r: "has " + r.split(maxsplit=1)[1],
+    ...                        probe_match=["has"], none_status=3)
+    >>> send("tell x").out, sent
+    ('done on b', ['b'])
+    >>> both = probe_then_send({"a": machine("a", True), "b": machine("b", True)},
+    ...                        probe=lambda r: "has x", probe_match=["has"], none_status=3)
+    >>> r = both("tell x"); r.status, r.err.splitlines()[0], sent
+    (126, 'Nothing was sent: more than one machine said yes:', ['b'])
+    """
+    _check_combinator_args(runners, none_status)
+    if isinstance(probe_match, str) or not tuple(probe_match):
+        raise ValueError("probe_match is the probe rule's match: a non-empty list of words")
+    names, probe_rule = list(runners), tuple(probe_match)
+
+    def run(request: str) -> Result:
+        token = _EXPECT.set(probe_rule)  # _gather copies it into each probe part
+        try:
+            answers = _gather(runners, probe(request), deadline=probe_deadline)
+        finally:
+            _EXPECT.reset(token)
+        yes = [
+            n
+            for n in names
+            if answers[n].status == 0 and (confirms is None or confirms(request, answers[n]))
+        ]
+        checked = [
+            n
+            for n in names
+            if answers[n].status == none_status
+            and (is_none is None or is_none(answers[n]))
+            and not is_down(answers[n])
+            and not is_refusal(answers[n])
+        ]
+        others = [n for n in names if n not in yes and n not in checked]
+
+        def lines(which: list[str]) -> str:
+            return "".join(
+                _part_line(
+                    n,
+                    answers[n],
+                    is_down=is_down,
+                    is_refusal=is_refusal,
+                    none_status=none_status if n in checked else None,
+                )
+                if answers[n].status != 0
+                else f"[{n}] said yes" + ("" if n in yes else ", for something else") + "\n"
+                for n in which
+            )
+
+        if len(yes) == 1 and not others:
+            (name,) = yes
+            if send_deadline is None:  # the runner's own timeout: nothing left running
+                return runners[name](request)
+            result = _gather({name: runners[name]}, request, deadline=send_deadline)[name]
+            if result.status == LATE:
+                return Result(
+                    LATE,
+                    "",
+                    f"[{name}] sent, and no answer within {send_deadline:g}s: it may still "
+                    "run there; check before sending it again\n",
+                )
+            return result
+        if len(yes) > 1:
+            head = "Nothing was sent: more than one machine said yes:\n"
+            return Result(ambiguous_status, "", head + lines(yes + others))
+        if yes:
+            head = (
+                "Nothing was sent: one machine said yes, but another could not be checked:\n"
+            )
+            return Result(ambiguous_status, "", head + lines(yes + others))
+        if not others:
+            return Result(none_status, "", "No machine has it:\n" + lines(names))
+        if all(is_refusal(answers[n]) for n in names):
+            return Result(REFUSED, "", "Every machine refused:\n" + lines(names))
+        head = "Nothing was sent: no machine said yes, and not every one could be checked:\n"
+        status = _unchecked_status(
+            [answers[n] for n in others], none_status=none_status, is_down=is_down
+        )
+        return Result(status, "", head + lines(names))
+
+    return run
+
+
 def fan_out(
     runners: Mapping[str, Runner],
     *,
@@ -496,29 +813,12 @@ def fan_out(
     [tw] busy  a
     [mac] (did not answer: ssh: connect to host x: Operation timed out)
     """
-    from concurrent.futures import ThreadPoolExecutor
-    from concurrent.futures import wait as _wait
-
     names = list(runners)
     cache: dict[str, tuple[float, Result]] = {}
 
-    def ask(name: str, request: str) -> Result:
-        try:
-            return runners[name](request)
-        except Exception as e:  # noqa: BLE001 -- a broken part is a missing part, not a failed call
-            return Result(1, "", f"{type(e).__name__}: {e}")
-
     def gather(request: str) -> list[Result]:
-        pool = ThreadPoolExecutor(max_workers=max(len(names), 1))
-        # each part in a copy of the caller's context: the runners read the call's client
-        # and expected rule from context variables, which a pool thread does not inherit
-        futures = [pool.submit(copy_context().run, ask, n, request) for n in names]
-        _wait(futures, timeout=deadline)
-        pool.shutdown(wait=False, cancel_futures=True)  # a late part is not waited for
-        return [
-            f.result() if f.done() else Result(LATE, "", f"no answer within {deadline:.0f}s")
-            for f in futures
-        ]
+        answers = _gather(runners, request, deadline=deadline)
+        return [answers[n] for n in names]
 
     def merge(results: list[Result]) -> Result:
         parts, missing = [], []
