@@ -1110,7 +1110,9 @@ def test_probe_then_send_sends_only_to_the_one_machine_that_has_it():
 
     sent = []
     machines = {n: _machine(n, has=n == "b", sent=sent) for n in "abc"}
-    result = probe_then_send(machines, probe=_probe, none_status=3)("tell x")
+    result = probe_then_send(machines, probe=_probe, probe_match=["has"], none_status=3)(
+        "tell x"
+    )
     assert (result.status, result.out, sent) == (0, "done on b", ["b"])
 
 
@@ -1145,7 +1147,9 @@ def test_probe_then_send_sends_nothing_unless_exactly_one_machine_is_sure(
         return run
 
     machines = {n: machine(n, a) for n, a in answers.items()}
-    result = probe_then_send(machines, probe=_probe, none_status=3)("tell x")
+    result = probe_then_send(machines, probe=_probe, probe_match=["has"], none_status=3)(
+        "tell x"
+    )
     assert sent == [] and result.status == status and head in result.err
     assert all(f"[{n}]" in result.err for n in answers)
 
@@ -1159,7 +1163,11 @@ def test_a_yes_for_something_else_is_not_the_machine():
         "b": _machine("b", has=False, sent=sent),
     }
     result = probe_then_send(
-        machines, probe=_probe, none_status=3, confirms=lambda request, yes: False
+        machines,
+        probe=_probe,
+        probe_match=["has"],
+        none_status=3,
+        confirms=lambda request, yes: False,
     )("tell x")
     assert sent == [] and "for something else" in result.err
 
@@ -1176,7 +1184,7 @@ def test_a_send_that_runs_late_says_it_may_have_run():
         return Result(0, "done", "")
 
     result = probe_then_send(
-        {"a": slow_sender}, probe=_probe, none_status=3, send_deadline=0.1
+        {"a": slow_sender}, probe=_probe, probe_match=["has"], none_status=3, send_deadline=0.1
     )("tell x")
     assert result.status == LATE and "may have run" in result.err
 
@@ -1204,8 +1212,11 @@ def test_first_to_accept_names_every_machine_when_none_has_it():
         "b": lambda r: Result(UNREACHABLE, "", "ssh: connect to host b: timed out"),
     }
     result = first_to_accept(machines, none_status=3)("job x")
-    assert result.status == 3
+    # b could not answer, so "nowhere" would be a guess: not none_status
+    assert result.status == UNREACHABLE
     assert "[a] no job x here" in result.err and "[b] did not answer" in result.err
+    machines["b"] = lambda r: Result(3, "", "no job x there")
+    assert first_to_accept(machines, none_status=3)("job x").status == 3
     machines["c"] = lambda r: Result(126, "", "hatchway: refused: no rule allows 'job x'")
     assert first_to_accept(machines, none_status=3)("job x").status == 126
 
@@ -1216,13 +1227,112 @@ def test_the_combinators_carry_the_calls_context_to_every_machine():
     seen = []
 
     def part(request):
-        seen.append(m._EXPECT.get())
-        return Result(3, "", "not here") if request.startswith("has ") else Result(0, "ok", "")
+        seen.append((request.split()[0], m._EXPECT.get()))
+        if request.startswith("has "):
+            return (
+                Result(0, "", "") if "here" in m._CLIENT.get() else Result(3, "", "not here")
+            )
+        return Result(0, "ok", "")
 
     token = m._EXPECT.set(("tell",))
     try:
         m.first_to_accept({"a": part, "b": part}, none_status=3)("job x")
-        m.probe_then_send({"a": part}, probe=_probe, none_status=3)("tell x")
+        assert set(seen) == {("job", ("tell",))}
+        seen.clear()
+        m.probe_then_send({"a": part}, probe=_probe, probe_match=["has"], none_status=3)(
+            "tell x"
+        )
     finally:
         m._EXPECT.reset(token)
-    assert seen and all(e == ("tell",) for e in seen)
+    # the probe expects its own (read) rule, the request the caller's
+    assert seen == [("has", ("has",))] or seen == [("has", ("has",)), ("tell", ("tell",))]
+
+
+@pytest.mark.parametrize("status", [0, 1, 75, 124, 126, 255])
+def test_a_none_status_that_means_something_else_on_the_way_is_refused(status):
+    """A machine that was down, late, refused or raised must never read as "not here"."""
+    from hatchway.mcp import first_to_accept, probe_then_send
+
+    machines = {"a": lambda r: Result(0, "", "")}
+    with pytest.raises(ValueError, match="none_status"):
+        probe_then_send(machines, probe=_probe, probe_match=["has"], none_status=status)
+    with pytest.raises(ValueError, match="none_status"):
+        first_to_accept(machines, none_status=status)
+
+
+def test_no_runners_or_a_bad_probe_match_is_an_error():
+    from hatchway.mcp import first_to_accept, probe_then_send
+
+    with pytest.raises(ValueError, match="no runners"):
+        probe_then_send({}, probe=_probe, probe_match=["has"], none_status=3)
+    with pytest.raises(ValueError, match="no runners"):
+        first_to_accept({}, none_status=3)
+    for bad in ("has", []):
+        with pytest.raises(ValueError, match="probe_match"):
+            probe_then_send(
+                {"a": lambda r: Result(0, "", "")},
+                probe=_probe,
+                probe_match=bad,
+                none_status=3,
+            )
+
+
+def _gate(profile, *, has, sent, name):
+    """A machine's gate, in process: ``policy.decide`` with the expected rule, then a fake run."""
+    import hatchway.mcp as m
+    from hatchway.policy import decide
+
+    def run(request):
+        decision = decide(
+            request, profile, flags_present=frozenset({"allow-w"}), expect=m._EXPECT.get()
+        )
+        if not decision.allowed:
+            return Result(126, "", f"hatchway: refused: {decision.reason}")
+        if decision.argv[0] == "has":
+            return Result(0 if has else 3, "", "" if has else "not here")
+        sent.append(name)
+        return Result(0, f"told on {name}", "")
+
+    return run
+
+
+def test_probe_then_send_works_under_a_real_tool_and_gate():
+    """Through ``mk_tool``: the probe passes each gate's expected-rule check as a read."""
+    from hatchway.mcp import probe_then_send
+    from hatchway.policy import Profile
+
+    profile = Profile.from_dict(
+        {
+            "classes": {"w": {"requires_flag": "allow-w", "mcp": "on"}},
+            "rule": [
+                {
+                    "match": ["has"],
+                    "argv": ["has"],
+                    "positional_pattern": "[a-z]+",
+                    "max_positional": 1,
+                },
+                {
+                    "match": ["tell"],
+                    "argv": ["tell"],
+                    "class": "w",
+                    "positional_pattern": "[a-z]+",
+                    "max_positional": 1,
+                },
+            ],
+        }
+    )
+    sent = []
+    machines = {
+        "a": _gate(profile, has=False, sent=sent, name="a"),
+        "b": _gate(profile, has=True, sent=sent, name="b"),
+    }
+    runner = probe_then_send(
+        machines, probe=lambda r: "has " + r.split()[-1], probe_match=["has"], none_status=3
+    )
+    tools = {
+        t.__name__: t
+        for t in mk_tools(
+            profile, runner=runner, classes=("w",), flags_present=lambda: frozenset()
+        )
+    }
+    assert tools["tell"](name="x") == "told on b" and sent == ["b"]
