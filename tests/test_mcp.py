@@ -1360,8 +1360,8 @@ def test_first_to_accept_never_says_nowhere_when_a_part_may_still_run():
 
     from hatchway.mcp import LATE, UNREACHABLE, first_to_accept
 
-    gone = lambda r: Result(3, "", "not here")  # noqa: E731
-    down = lambda r: Result(UNREACHABLE, "", "ssh: connect to host b: timed out")  # noqa: E731
+    gone = lambda r: Result(3, "", "not here")
+    down = lambda r: Result(UNREACHABLE, "", "ssh: connect to host b: timed out")
 
     def slow(r):
         _time.sleep(1)
@@ -1372,5 +1372,5 @@ def test_first_to_accept_never_says_nowhere_when_a_part_may_still_run():
         == LATE
     )
     assert first_to_accept({"a": gone, "b": down}, none_status=3)("x").status == UNREACHABLE
-    usage = lambda r: Result(2, "", "usage: x [-h]")  # noqa: E731
+    usage = lambda r: Result(2, "", "usage: x [-h]")
     assert first_to_accept({"a": gone, "b": usage}, none_status=3)("x").status == 2
