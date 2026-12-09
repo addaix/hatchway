@@ -38,12 +38,12 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from contextvars import ContextVar
+from contextvars import ContextVar, copy_context
 from dataclasses import dataclass
 from typing import Annotated
 
 from hatchway.config import DFLT_BUSY_WAIT, DFLT_TIMEOUT, Settings, load_profile, load_settings
-from hatchway.gate import mark_request, printable
+from hatchway.gate import EXPECT_ENV, mark_request, printable
 from hatchway.policy import Profile, Rule
 
 #: how many characters of a command's output one tool call returns; the rest is paged
@@ -65,6 +65,9 @@ _log = logging.getLogger(__name__)
 VIA_ENV, CLIENT_ENV = "HATCHWAY_VIA", "HATCHWAY_CLIENT"
 #: The client of the call being made, for the runner (the runner's signature is only the request).
 _CLIENT: ContextVar[str] = ContextVar("hatchway_mcp_client", default="")
+#: The ``match`` of the rule the call's tool was built from, for the runner to send with the
+#: request: the deciding gate refuses one its own profile decides with another rule.
+_EXPECT: ContextVar[tuple[str, ...]] = ContextVar("hatchway_mcp_expect", default=())
 
 
 def client_label() -> str:
@@ -296,12 +299,14 @@ def local_runner(
 
     def run(request: str) -> Result:
         env = {
-            **{k: v for k, v in os.environ.items() if k != CLIENT_ENV},
+            **{k: v for k, v in os.environ.items() if k not in (CLIENT_ENV, EXPECT_ENV)},
             "SSH_ORIGINAL_COMMAND": request,
             VIA_ENV: "mcp",
         }
         if client := _CLIENT.get():
             env[CLIENT_ENV] = client
+        if expect := _EXPECT.get():
+            env[EXPECT_ENV] = shlex.join(expect)
         return _run_gate(argv, env=env, timeout=wait(), busy_retries=busy_retries)
 
     return run
@@ -322,16 +327,20 @@ def ssh_runner(
     ``$SSH_ORIGINAL_COMMAND``; it is never run by a remote shell.
 
     ``mark=True`` leads the request with a marker word (:func:`hatchway.gate.mark_request`)
-    carrying ``via`` and the sanitised ``client`` of the call, so the far gate logs them as
-    :func:`local_runner` does (``auth=`` versus ``claimed=``); it is data, never a decision
-    input. Off by default: a far gate older than this release does not know the word and
-    would refuse every request, so turn it on once the far side is updated.
+    carrying ``via`` and the sanitised ``client`` of the call, so the far gate logs them (as
+    ``relayed_client``: over SSH a label is only claimed), and the ``match`` of the rule the
+    tool was built from, so the far gate refuses a request its own profile would decide with
+    another rule (a longer rule only the far profile has). The label is data, never a
+    decision input; the rule can only refuse. Off by default: a far gate older than the
+    marker does not know the word and would refuse every request, so turn it on once the
+    far side is updated (a gate with the marker but older than its rule part logs the rule as
+    part of the label and does not check it).
     """
     base = list(ssh) + (["-i", identity, "-o", "IdentitiesOnly=yes"] if identity else [])
 
     def run(request: str) -> Result:
         if mark:
-            request = mark_request(request, printable(_CLIENT.get()))
+            request = mark_request(request, printable(_CLIENT.get()), expect=_EXPECT.get())
         # `--` so neither the destination nor the request can be read as an ssh option
         return _run_gate(
             [*base, "--", destination, request], timeout=timeout, busy_retries=busy_retries
@@ -495,7 +504,9 @@ def fan_out(
 
     def gather(request: str) -> list[Result]:
         pool = ThreadPoolExecutor(max_workers=max(len(names), 1))
-        futures = [pool.submit(ask, n, request) for n in names]
+        # each part in a copy of the caller's context: the runners read the call's client
+        # and expected rule from context variables, which a pool thread does not inherit
+        futures = [pool.submit(copy_context().run, ask, n, request) for n in names]
         _wait(futures, timeout=deadline)
         pool.shutdown(wait=False, cancel_futures=True)  # a late part is not waited for
         return [
@@ -607,6 +618,8 @@ def mk_tool(
     fills it with the profile's ``rule_for``): a call it decides with another rule is
     refused, since the tool's positional values could otherwise spell a longer rule (a read
     tool's ``["close", "5"]`` running ``gh issue close``) whose class is not served here.
+    The deciding gate checks the same with its own profile: the call carries ``rule.match``
+    to the runner (``_EXPECT``), which hands it to the gate.
     """
     flags = {_param_name(f): f for f in _bool_flags(rule)}
     value_flags = {}
@@ -664,10 +677,11 @@ def mk_tool(
             )
         if confirm is not None and (why := confirm(rule, words)):
             return f"refused: {why}"
-        token = _CLIENT.set(client_label())
+        token, expected = _CLIENT.set(client_label()), _EXPECT.set(rule.match)
         try:
             result = runner(shlex.join(words))
         finally:
+            _EXPECT.reset(expected)
             _CLIENT.reset(token)
         if rule.reply and result.status == 0:
             result = Result(0, rule.reply.format(out=result.out.strip()), result.err)

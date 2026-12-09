@@ -428,12 +428,23 @@ def decide(
     flags_present: frozenset[str] = frozenset(),
     dispatch_roots: Sequence[str | Path] = (),
     roots: Mapping[str, str | Path] | None = None,
+    expect: Sequence[str] = (),
 ) -> Decision:
     """Decide what to do with ``request`` (the agent's command line, as SSH hands it).
 
     ``flags_present`` names the flag files that exist (a gated class needs its flag);
     ``dispatch_roots`` are the directories a ``path_under_roots`` value must sit in;
     ``roots`` maps a file rule's ``root`` name to a directory.
+
+    ``expect`` (a rule's ``match``, sent by an MCP server with the request) refuses a request
+    this profile decides with any other rule: a tool built from one machine's copy of a
+    rule cannot reach a longer rule only the deciding machine's profile has. It can only
+    refuse; left empty, nothing changes.
+
+    >>> q = Profile.from_dict({"rule": [{"match": ["gh", "issue"], "argv": ["gh", "issue"]},
+    ...     {"match": ["gh", "issue", "close"], "argv": ["gh", "issue", "close"]}]})
+    >>> decide("gh issue close 5", q, expect=["gh", "issue"]).reason
+    "this request reaches the rule 'gh issue close', not the expected 'gh issue'"
 
     >>> p = Profile.from_dict({"rule": [
     ...     {"match": ["snapshot"], "kind": "file", "root": "out"}]})
@@ -451,6 +462,13 @@ def decide(
     rule = profile.rule_for(tokens)
     if rule is None:
         return _refuse(request, f"no rule allows {' '.join(tokens[:2])[:60]!r}")
+    if expect and tuple(expect) != rule.match:
+        return _refuse(
+            request,
+            f"this request reaches the rule {' '.join(rule.match)[:60]!r}, not the expected "
+            f"{' '.join(expect)[:60]!r}",
+            rule,
+        )
     gate = profile.classes.get(rule.klass, {})
     needed = gate.get("requires_flag")
     if needed and needed not in flags_present:

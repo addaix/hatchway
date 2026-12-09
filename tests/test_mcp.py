@@ -691,9 +691,10 @@ def test_ssh_marker_round_trip_reaches_the_far_gates_log(tmp_path, monkeypatch):
     )
     lines = (tmp_path / "d" / "calls.jsonl").read_text().splitlines()
     record, refused = json.loads(lines[-2]), json.loads(lines[-1])
-    assert record["via"] == "mcp" and record["client"].startswith("auth=duet claimed=a b")
+    assert record["via"] == "mcp" and "client" not in record
+    assert record["relayed_client"].startswith("auth=duet claimed=a b")
     assert refused["decision"] == "refused" and refused["request"] == "nonsense"
-    assert record["request"] == "do it" and "\n" not in record["client"]
+    assert record["request"] == "do it" and "\n" not in record["relayed_client"]
 
 
 def test_a_marker_never_changes_what_the_gate_decides(tmp_path):
@@ -793,3 +794,187 @@ def test_the_local_runner_waits_as_long_as_the_loaded_settings_say(monkeypatch):
     monkeypatch.setattr(mcp, "load_settings", lambda: Settings(busy_wait=10, timeout=20))
     run("x")
     assert seen["timeout"] == 10 + 20 + mcp.GATE_MARGIN_S
+
+
+# --- the rule a tool was built from travels with its request ---------------------------------
+
+
+def _longer_rule_profile():
+    """``gh issue view`` (read) with a longer ``gh issue view close`` (class ``w``) under it."""
+    from hatchway.policy import Profile
+
+    return Profile.from_dict(
+        {
+            "classes": {"w": {"requires_flag": "allow-w"}},
+            "rule": [
+                {
+                    "match": ["gh", "issue", "view"],
+                    "argv": ["echo", "view"],
+                    "max_positional": 3,
+                    "positional_pattern": "[a-z0-9]+",
+                },
+                {
+                    "match": ["gh", "issue", "view", "close"],
+                    "argv": ["echo", "close"],
+                    "class": "w",
+                    "max_positional": 1,
+                    "positional_pattern": "[0-9]+",
+                },
+            ],
+        }
+    )
+
+
+def test_a_tool_tells_its_runner_which_rule_it_was_built_from():
+    import hatchway.mcp as m
+    from hatchway.policy import Profile
+
+    seen = []
+
+    def run(request):
+        seen.append(m._EXPECT.get())
+        return Result(0, "ok", "")
+
+    profile = Profile.from_dict(
+        {"rule": [{"match": ["gh", "issue", "view"], "argv": ["echo"], "max_positional": 1}]}
+    )
+    (tool,) = mk_tools(profile, runner=run)
+    tool(name="5")
+    assert seen == [("gh", "issue", "view")] and m._EXPECT.get() == ()  # reset after
+
+
+def test_local_runner_hands_the_expected_rule_to_the_gate_and_never_an_inherited_one(
+    monkeypatch,
+):
+    import hatchway.mcp as m
+
+    seen = {}
+    monkeypatch.setattr(
+        m,
+        "_run_gate",
+        lambda argv, *, env, timeout, busy_retries: seen.update(env) or Result(0, "", ""),
+    )
+    monkeypatch.setenv("HATCHWAY_EXPECT", "inherited")
+    m.local_runner()("crowsnest triage")
+    assert "HATCHWAY_EXPECT" not in seen
+    token = m._EXPECT.set(("gh", "issue", "view"))
+    try:
+        m.local_runner()("gh issue view 5")
+    finally:
+        m._EXPECT.reset(token)
+    assert seen["HATCHWAY_EXPECT"] == "gh issue view"
+
+
+def test_the_far_gate_refuses_a_request_its_profile_decides_with_a_longer_rule(tmp_path):
+    """The served copy of the profile has only ``gh issue view``; the far one also has a
+    longer write rule, whose flag is present there. Marked with the tool's rule, the call is
+    refused instead of closing the issue."""
+    import json
+
+    import hatchway.mcp as m
+    from hatchway.gate import REFUSED, gate
+
+    sent = []
+    m_run_gate = m._run_gate
+    try:
+        m._run_gate = lambda argv, **kw: sent.append(argv[-1]) or Result(0, "", "")
+        token = m._EXPECT.set(("gh", "issue", "view"))
+        try:
+            m.ssh_runner("far", mark=True)("gh issue view close 5")
+        finally:
+            m._EXPECT.reset(token)
+    finally:
+        m._run_gate = m_run_gate
+    (marked,) = sent
+    (tmp_path / "c").mkdir()
+    (tmp_path / "c" / "allow-w").touch()  # the far machine has the write class switched on
+    settings = Settings(config_dir=tmp_path / "c", data_dir=tmp_path / "d")
+    assert "allow-w" in settings.flags_present()
+    far = _longer_rule_profile()
+    assert decide("gh issue view close 5", far, flags_present=frozenset({"allow-w"})).allowed
+    assert gate(marked, agent="ssh", profile=far, settings=settings) == REFUSED
+    record = json.loads((tmp_path / "d" / "calls.jsonl").read_text().splitlines()[-1])
+    assert record["decision"] == "refused" and "not the expected" in record["reason"]
+    assert record["expect"] == "gh issue view"
+
+
+def test_the_expected_rule_lets_the_request_it_names_through(tmp_path):
+    from hatchway.gate import gate, mark_request
+
+    settings = Settings(config_dir=tmp_path / "c", data_dir=tmp_path / "d")
+    marked = mark_request("gh issue view abc", "x", expect=["gh", "issue", "view"])
+    assert gate(marked, agent="ssh", profile=_longer_rule_profile(), settings=settings) == 0
+
+
+def test_the_gate_reads_the_local_runners_expected_rule(tmp_path, monkeypatch):
+    from hatchway.gate import REFUSED, gate
+
+    (tmp_path / "c").mkdir()
+    (tmp_path / "c" / "allow-w").touch()
+    settings = Settings(config_dir=tmp_path / "c", data_dir=tmp_path / "d")
+    monkeypatch.setenv("HATCHWAY_EXPECT", "gh issue view")
+    far = _longer_rule_profile()
+    assert (
+        gate("gh issue view close 5", agent="mcp", profile=far, settings=settings) == REFUSED
+    )
+    monkeypatch.delenv("HATCHWAY_EXPECT")
+    assert gate("gh issue view close 5", agent="mcp", profile=far, settings=settings) == 0
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        "HATCHWAY-MARK:mcp:x:expect=",  # an empty rule
+        "HATCHWAY-MARK:mcp:x:expect=%22",  # an unbalanced quote
+        "HATCHWAY-MARK:mcp:x:other=1",  # a field this gate does not know
+    ],
+)
+def test_a_marker_part_the_gate_cannot_read_leaves_the_word_to_be_refused(word):
+    from hatchway.gate import parse_mark
+
+    assert parse_mark(f"{word} ol") == (f"{word} ol", "", "", ())
+
+
+def test_a_long_label_is_shortened_but_the_expected_rule_is_kept():
+    from hatchway.gate import MARK_MAX_CHARS, mark_request, parse_mark
+
+    marked = mark_request("gh issue view 5", "a" * 5000, expect=["gh", "issue", "view"])
+    assert len(marked.partition(" ")[0]) <= MARK_MAX_CHARS
+    mark = parse_mark(marked)
+    assert mark.expect == ("gh", "issue", "view") and mark.request == "gh issue view 5"
+
+
+def test_a_claimed_authenticated_id_over_ssh_never_lands_in_client(tmp_path):
+    """Anyone holding the key can write ``auth=...`` into a marker: it is logged apart."""
+    import json
+
+    from hatchway.gate import gate, mark_request
+
+    settings = Settings(config_dir=tmp_path / "c", data_dir=tmp_path / "d")
+    gate(
+        mark_request("nonsense", "auth=claude-ai-connector"),
+        agent="ssh",
+        profile=_write_profile(),
+        settings=settings,
+    )
+    record = json.loads((tmp_path / "d" / "calls.jsonl").read_text().splitlines()[-1])
+    assert "client" not in record and record["relayed_client"] == "auth=claude-ai-connector"
+
+
+def test_fan_out_parts_see_the_calls_client_and_expected_rule():
+    import hatchway.mcp as m
+
+    seen = []
+
+    def part(request):
+        seen.append((m._CLIENT.get(), m._EXPECT.get()))
+        return Result(0, "x\n", "")
+
+    run = m.fan_out({"a": part, "b": part}, ttl=0)
+    tokens = m._CLIENT.set("id=x"), m._EXPECT.set(("ol",))
+    try:
+        run("ol")
+    finally:
+        m._EXPECT.reset(tokens[1])
+        m._CLIENT.reset(tokens[0])
+    assert seen == [("id=x", ("ol",))] * 2

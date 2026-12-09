@@ -19,9 +19,10 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import NamedTuple
 
 from hatchway.config import Settings, load_profile, load_settings
 from hatchway.policy import Decision, Profile, decide, describe
@@ -241,42 +242,102 @@ MARK_PREFIX = "HATCHWAY-MARK:"
 MARK_MAX_CHARS = 1024
 
 
-def mark_request(request: str, client: str = "") -> str:
-    """``request`` led by a marker word saying it came over MCP (and from which ``client``),
-    for the far gate (:func:`split_mark`) to log: a request over SSH carries no environment.
+#: An environment variable :func:`hatchway.mcp.local_runner` sets to the rule's ``match``
+#: (shell-quoted words) its tool expects the request to reach (see :func:`decide`'s ``expect``).
+EXPECT_ENV = "HATCHWAY_EXPECT"
 
-    The word has no shell metacharacter (the client text is percent-encoded), and the far
-    gate removes it before it decides anything: it is log data, never a decision input.
+
+class Mark(NamedTuple):
+    """What a marker word carried, and the request without it (:func:`parse_mark`)."""
+
+    request: str
+    via: str = ""
+    client: str = ""
+    expect: tuple[str, ...] = ()
+
+
+def mark_request(request: str, client: str = "", *, expect: Sequence[str] = ()) -> str:
+    """``request`` led by a marker word saying it came over MCP, from which ``client``, and
+    for the rule whose ``match`` is ``expect``, for the far gate (:func:`parse_mark`): a request
+    over SSH carries no environment.
+
+    The word has no shell metacharacter (each part is percent-encoded, so ``:`` only
+    separates them). ``via`` and ``client`` are log data, never a decision input; ``expect``
+    can only refuse (:func:`hatchway.policy.decide`). A gate that predates ``expect`` reads it
+    as part of the client label and logs it.
 
     >>> mark_request("ol", "auth=a b")
     'HATCHWAY-MARK:mcp:auth%3Da%20b ol'
     >>> split_mark(mark_request("ol", "auth=a b"))
     ('ol', 'mcp', 'auth=a b')
+    >>> mark_request("gh issue view 5", "x", expect=["gh", "issue", "view"])
+    'HATCHWAY-MARK:mcp:x:expect=gh%20issue%20view gh issue view 5'
+    >>> parse_mark(_).expect
+    ('gh', 'issue', 'view')
     """
+    import shlex
     from urllib.parse import quote
 
-    word = f"{MARK_PREFIX}mcp:{quote(client, safe='')}"
-    while len(word) > MARK_MAX_CHARS:  # a longer word is refused: shorten the label
+    tail = f":expect={quote(shlex.join(expect), safe='')}" if expect else ""
+
+    def word(label: str) -> str:
+        return f"{MARK_PREFIX}mcp:{quote(label, safe='')}{tail}"
+
+    while len(word(client)) > MARK_MAX_CHARS and client:  # shorten the label, never expect
         client = client[:-1]
-        word = f"{MARK_PREFIX}mcp:{quote(client, safe='')}"
-    return f"{word} {request}"
+    return f"{word(client)} {request}"  # still too long: refused by the far gate, never run
 
 
-def split_mark(request: str) -> tuple[str, str, str]:
-    """``(request, via, client)``: the marker word taken off the front of ``request``, if any.
+def parse_mark(request: str) -> Mark:
+    """The marker word taken off the front of ``request``, if any.
 
-    >>> split_mark("crowsnest --brief")
-    ('crowsnest --brief', '', '')
-    >>> split_mark("HATCHWAY-MARK:bogus ol")  # not a marker this gate knows: left to be refused
-    ('HATCHWAY-MARK:bogus ol', '', '')
+    >>> parse_mark("crowsnest --brief")
+    Mark(request='crowsnest --brief', via='', client='', expect=())
+    >>> parse_mark("HATCHWAY-MARK:bogus ol").request  # not a marker this gate knows: left to be refused
+    'HATCHWAY-MARK:bogus ol'
+    >>> parse_mark("HATCHWAY-MARK:mcp:x:expect=%22 ol").request  # an unreadable expect: left too
+    'HATCHWAY-MARK:mcp:x:expect=%22 ol'
     """
+    import shlex
     from urllib.parse import unquote
 
     word, _, rest = request.partition(" ")
-    if word.startswith(MARK_PREFIX + "mcp:") and rest and len(word) <= MARK_MAX_CHARS:
-        client = unquote(word[len(MARK_PREFIX) + 4 :])
-        return rest.lstrip(), "mcp", printable(client)
-    return request, "", ""
+    if not (word.startswith(MARK_PREFIX + "mcp:") and rest and len(word) <= MARK_MAX_CHARS):
+        return Mark(request)
+    label, _, tail = word[len(MARK_PREFIX) + 4 :].partition(":")
+    expect: tuple[str, ...] = ()
+    if tail:
+        key, _, value = tail.partition("=")
+        try:
+            expect = tuple(shlex.split(unquote(value))) if key == "expect" else ()
+        except ValueError:
+            expect = ()
+        if not expect:  # a field this gate cannot read: the word is not a marker it knows
+            return Mark(request)
+    return Mark(rest.lstrip(), "mcp", printable(unquote(label)), expect)
+
+
+def split_mark(request: str) -> tuple[str, str, str]:
+    """``(request, via, client)`` of :func:`parse_mark`.
+
+    >>> split_mark("crowsnest --brief")
+    ('crowsnest --brief', '', '')
+    """
+    return parse_mark(request)[:3]
+
+
+def _expect_from_env() -> tuple[str, ...]:
+    """The rule :func:`hatchway.mcp.local_runner` says its tool expects (``$HATCHWAY_EXPECT``).
+
+    Behind sshd the agent cannot set it (``AcceptEnv`` passes ``LANG`` and ``LC_*`` at
+    most), and it can only refuse. Unreadable: ``()``, as if absent.
+    """
+    import shlex
+
+    try:
+        return tuple(shlex.split(os.environ.get(EXPECT_ENV, "")))
+    except ValueError:
+        return ()
 
 
 def gate(
@@ -292,7 +353,9 @@ def gate(
         request = os.environ.get("SSH_ORIGINAL_COMMAND", "")
     if not isinstance(profile, Profile):
         profile = load_profile(profile or settings.profile, settings=settings)
-    request, marked_via, marked_client = split_mark(request)
+    mark = parse_mark(request)
+    request = mark.request
+    expect = mark.expect or _expect_from_env()
     started = time.time()
     record = {
         "ts": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -304,12 +367,14 @@ def gate(
         record["via"] = "mcp"
         if client := printable(os.environ.get("HATCHWAY_CLIENT", "")):
             record["client"] = client
-    elif (
-        marked_via
-    ):  # sent by hatchway.mcp.ssh_runner(mark=True): data, never a decision input
-        record["via"] = marked_via
-        if marked_client:
-            record["client"] = marked_client
+    elif mark.via:  # sent by hatchway.mcp.ssh_runner(mark=True): data, never a decision input
+        record["via"] = mark.via
+        if mark.client:
+            # what the far caller *claims* (anyone holding the key can write `auth=...`), so
+            # never under `client`, which only this machine's own MCP server fills
+            record["relayed_client"] = mark.client
+    if expect:
+        record["expect"] = " ".join(expect)[:200]
     if request.strip() in HELP_WORDS:
         sys.stdout.write("\n".join(describe(profile)) + "\n")
         log_call({**record, "decision": "help", "status": 0}, settings=settings)
@@ -320,6 +385,7 @@ def gate(
         flags_present=settings.flags_present(),
         dispatch_roots=settings.dispatch_roots,
         roots=settings.all_roots(),
+        expect=expect,
     )
     if decision.rule is not None and decision.rule.stdin:
         # a rule whose text goes to stdin: that text is the agent's content, never logged,
