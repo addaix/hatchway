@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=cac962a1"></script>
+    <script src="../../_static/documentation_options.js?v=29ed05f3"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.69" />
+  <meta name="docsearch:version" content="0.0.70" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1214,6 +1214,329 @@ window.runMermaid = runMermaid;</script>
 <span class="n">LATE</span> <span class="o">=</span> <span class="mi">124</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_gather</span><span class="p">(</span>
+    <span class="n">runners</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Runner</span><span class="p">],</span>
+    <span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">deadline</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">enough</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Result</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Result</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Every runner's answer to ``request``, asked at once, by name.</span>
+
+<span class="sd">    A part still running after ``deadline`` seconds is :data:`LATE` (not waited for: it may</span>
+<span class="sd">    still run on its machine); one that raised is a failure (exit 1). With ``enough``, the</span>
+<span class="sd">    gathering stops at the first answer for which it holds, and the parts not yet in are left</span>
+<span class="sd">    out. Each part runs in a copy of the caller's context: the runners read the call's client</span>
+<span class="sd">    and expected rule from context variables, which a pool thread does not inherit.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">concurrent.futures</span><span class="w"> </span><span class="kn">import</span> <span class="n">FIRST_COMPLETED</span><span class="p">,</span> <span class="n">ThreadPoolExecutor</span><span class="p">,</span> <span class="n">wait</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">ask</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Result</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">runners</span><span class="p">[</span><span class="n">name</span><span class="p">](</span><span class="n">request</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 -- a broken part is a missing part, not a failed call</span>
+            <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+    <span class="n">pool</span> <span class="o">=</span> <span class="n">ThreadPoolExecutor</span><span class="p">(</span><span class="n">max_workers</span><span class="o">=</span><span class="nb">max</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">runners</span><span class="p">),</span> <span class="mi">1</span><span class="p">))</span>
+    <span class="n">futures</span> <span class="o">=</span> <span class="p">{</span><span class="n">pool</span><span class="o">.</span><span class="n">submit</span><span class="p">(</span><span class="n">copy_context</span><span class="p">()</span><span class="o">.</span><span class="n">run</span><span class="p">,</span> <span class="n">ask</span><span class="p">,</span> <span class="n">n</span><span class="p">):</span> <span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">runners</span><span class="p">}</span>
+    <span class="n">answers</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Result</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">pending</span><span class="p">,</span> <span class="n">end</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">futures</span><span class="p">),</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span> <span class="o">+</span> <span class="n">deadline</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">while</span> <span class="n">pending</span><span class="p">:</span>
+            <span class="n">done</span><span class="p">,</span> <span class="n">pending</span> <span class="o">=</span> <span class="n">wait</span><span class="p">(</span>
+                <span class="n">pending</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="nb">max</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">end</span> <span class="o">-</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()),</span> <span class="n">return_when</span><span class="o">=</span><span class="n">FIRST_COMPLETED</span>
+            <span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">done</span><span class="p">:</span>
+                <span class="k">break</span>
+            <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">done</span><span class="p">:</span>
+                <span class="n">answers</span><span class="p">[</span><span class="n">futures</span><span class="p">[</span><span class="n">f</span><span class="p">]]</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">result</span><span class="p">()</span>
+                <span class="k">if</span> <span class="n">enough</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">enough</span><span class="p">(</span><span class="n">answers</span><span class="p">[</span><span class="n">futures</span><span class="p">[</span><span class="n">f</span><span class="p">]]):</span>
+                    <span class="k">return</span> <span class="n">answers</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="n">pool</span><span class="o">.</span><span class="n">shutdown</span><span class="p">(</span><span class="n">wait</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">cancel_futures</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># a late part is not waited for</span>
+    <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">pending</span><span class="p">:</span>
+        <span class="n">answers</span><span class="p">[</span><span class="n">futures</span><span class="p">[</span><span class="n">f</span><span class="p">]]</span> <span class="o">=</span> <span class="n">Result</span><span class="p">(</span><span class="n">LATE</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"no answer within </span><span class="si">{</span><span class="n">deadline</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">s"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">answers</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_refusal</span><span class="p">(</span><span class="n">result</span><span class="p">:</span> <span class="n">Result</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">result</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">REFUSED</span>
+
+
+<span class="c1">#: exit statuses that already mean something on the way to a machine, never a command's own</span>
+<span class="c1">#: "not here": ok, a part that raised or failed (1), a usage error (2, as argparse exits on</span>
+<span class="c1">#: a machine running another version), busy, late or timed out, refused, a command that is</span>
+<span class="c1">#: not installed (127, as the gate says), unreachable. It must hold every status the gate</span>
+<span class="c1">#: (``run_decision``) and the runners can produce on their own.</span>
+<span class="n">RESERVED_STATUSES</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">BUSY</span><span class="p">,</span> <span class="n">LATE</span><span class="p">,</span> <span class="n">REFUSED</span><span class="p">,</span> <span class="mi">127</span><span class="p">,</span> <span class="n">UNREACHABLE</span><span class="p">})</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_check_combinator_args</span><span class="p">(</span><span class="n">runners</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Runner</span><span class="p">],</span> <span class="n">none_status</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">runners</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"no runners: name at least one machine"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">none_status</span> <span class="ow">in</span> <span class="n">RESERVED_STATUSES</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"none_status=</span><span class="si">{</span><span class="n">none_status</span><span class="si">}</span><span class="s2"> also means something else on the way (ok, failed, "</span>
+            <span class="sa">f</span><span class="s2">"usage, busy, late, refused, not installed or unreachable: "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">RESERVED_STATUSES</span><span class="p">)</span><span class="si">}</span><span class="s2">), so a machine "</span>
+            <span class="s2">"that could not answer would read as 'not here': give the command's own status"</span>
+        <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_unchecked_status</span><span class="p">(</span>
+    <span class="n">unchecked</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Result</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">none_status</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+    <span class="n">is_down</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Result</span><span class="p">],</span> <span class="nb">bool</span><span class="p">],</span>
+    <span class="n">missing</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The status of an answer some machines could not give: :data:`LATE` when one may still</span>
+<span class="sd">    be running, :data:`UNREACHABLE` when every one was down, else the first one's own (1 when</span>
+<span class="sd">    that is ``none_status`` without the command's words: never read as "not here")."""</span>
+    <span class="k">if</span> <span class="n">missing</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">LATE</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">unchecked</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">LATE</span>
+    <span class="k">if</span> <span class="nb">all</span><span class="p">(</span><span class="n">is_down</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">unchecked</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">UNREACHABLE</span>
+    <span class="k">return</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">unchecked</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">none_status</span> <span class="k">else</span> <span class="n">unchecked</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">status</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_part_line</span><span class="p">(</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">result</span><span class="p">:</span> <span class="n">Result</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">is_down</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Result</span><span class="p">],</span> <span class="nb">bool</span><span class="p">],</span>
+    <span class="n">is_refusal</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Result</span><span class="p">],</span> <span class="nb">bool</span><span class="p">],</span>
+    <span class="n">none_status</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``[name] why``: the part's own last line, after what kind of answer it was."""</span>
+    <span class="n">lines</span> <span class="o">=</span> <span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">err</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">or</span> <span class="n">result</span><span class="o">.</span><span class="n">out</span><span class="o">.</span><span class="n">strip</span><span class="p">())</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span>
+    <span class="n">said</span> <span class="o">=</span> <span class="n">lines</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="o">-</span><span class="mi">200</span><span class="p">:]</span> <span class="k">if</span> <span class="n">lines</span> <span class="k">else</span> <span class="s2">""</span>
+    <span class="k">if</span> <span class="n">none_status</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">result</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">none_status</span><span class="p">:</span>
+        <span class="n">why</span> <span class="o">=</span> <span class="n">said</span> <span class="ow">or</span> <span class="s2">"not here"</span>
+    <span class="k">elif</span> <span class="n">is_down</span><span class="p">(</span><span class="n">result</span><span class="p">):</span>
+        <span class="n">why</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"did not answer: </span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">said</span> <span class="k">else</span> <span class="s2">"did not answer"</span>
+    <span class="k">elif</span> <span class="n">result</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">LATE</span><span class="p">:</span>
+        <span class="n">why</span> <span class="o">=</span> <span class="n">said</span> <span class="ow">or</span> <span class="s2">"did not answer in time"</span>
+    <span class="k">elif</span> <span class="n">is_refusal</span><span class="p">(</span><span class="n">result</span><span class="p">):</span>
+        <span class="n">why</span> <span class="o">=</span> <span class="n">said</span> <span class="k">if</span> <span class="n">said</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"refused"</span><span class="p">)</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"refused: </span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">": "</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">why</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"failed, exit </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">": "</span><span class="p">)</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"[</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">] </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span>
+
+
+<div class="viewcode-block" id="first_to_accept">
+<a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.first_to_accept">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">first_to_accept</span><span class="p">(</span>
+    <span class="n">runners</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Runner</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">none_status</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+    <span class="n">is_none</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Result</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">is_down</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Result</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="n">unreachable</span><span class="p">,</span>
+    <span class="n">is_refusal</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Result</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="n">_is_refusal</span><span class="p">,</span>
+    <span class="n">deadline</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">DFLT_FAN_OUT_DEADLINE</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Runner</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""For reads only: ask every runner at once and answer with the first exit 0, as soon as</span>
+<span class="sd">    it comes (a record only one machine holds: which one does not matter to the caller).</span>
+
+<span class="sd">    When none accepts, one answer names each machine and why (its own last line: "not here"</span>
+<span class="sd">    for ``none_status``, the command's exit status for "I do not have it"). Its status is</span>
+<span class="sd">    ``none_status`` only when every machine said so; a refusal when any part refused; else</span>
+<span class="sd">    :data:`LATE` when a part may still be running, :data:`UNREACHABLE` when every other part</span>
+<span class="sd">    was down, or the first failing part's own status: never ``none_status``, since a machine</span>
+<span class="sd">    that could not answer may be the one that has it. Each runner must be one machine (not a</span>
+<span class="sd">    :func:`fan_out` or :func:`with_fallback`, whose status may hide a part that was down).</span>
+<span class="sd">    ``none_status`` must be the command's own (:data:`RESERVED_STATUSES` are refused). Every</span>
+<span class="sd">    machine runs the request, so never use it for one that changes something</span>
+<span class="sd">    (:func:`probe_then_send`); a part past ``deadline`` is not waited for, but keeps running.</span>
+
+<span class="sd">    &gt;&gt;&gt; here = lambda r: Result(0, "found", "")</span>
+<span class="sd">    &gt;&gt;&gt; gone = lambda r: Result(3, "", "no job x on this machine")</span>
+<span class="sd">    &gt;&gt;&gt; first_to_accept({"a": gone, "b": here}, none_status=3)("job x").out</span>
+<span class="sd">    'found'</span>
+<span class="sd">    &gt;&gt;&gt; r = first_to_accept({"a": gone, "b": gone}, none_status=3)("job x")</span>
+<span class="sd">    &gt;&gt;&gt; print(r.status, r.err, end="")</span>
+<span class="sd">    3 No machine took it:</span>
+<span class="sd">    [a] no job x on this machine</span>
+<span class="sd">    [b] no job x on this machine</span>
+<span class="sd">    """</span>
+    <span class="n">_check_combinator_args</span><span class="p">(</span><span class="n">runners</span><span class="p">,</span> <span class="n">none_status</span><span class="p">)</span>
+    <span class="n">names</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">runners</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Result</span><span class="p">:</span>
+        <span class="n">answers</span> <span class="o">=</span> <span class="n">_gather</span><span class="p">(</span><span class="n">runners</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">deadline</span><span class="o">=</span><span class="n">deadline</span><span class="p">,</span> <span class="n">enough</span><span class="o">=</span><span class="k">lambda</span> <span class="n">r</span><span class="p">:</span> <span class="n">r</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">winner</span> <span class="o">:=</span> <span class="nb">next</span><span class="p">((</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">answers</span><span class="o">.</span><span class="n">values</span><span class="p">()</span> <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="mi">0</span><span class="p">),</span> <span class="kc">None</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">winner</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">is_not_here</span><span class="p">(</span><span class="n">r</span><span class="p">:</span> <span class="n">Result</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">r</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">none_status</span> <span class="ow">and</span> <span class="p">(</span><span class="n">is_none</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">is_none</span><span class="p">(</span><span class="n">r</span><span class="p">))</span>
+
+        <span class="n">lines</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="n">_part_line</span><span class="p">(</span>
+                <span class="n">n</span><span class="p">,</span>
+                <span class="n">answers</span><span class="p">[</span><span class="n">n</span><span class="p">],</span>
+                <span class="n">is_down</span><span class="o">=</span><span class="n">is_down</span><span class="p">,</span>
+                <span class="n">is_refusal</span><span class="o">=</span><span class="n">is_refusal</span><span class="p">,</span>
+                <span class="n">none_status</span><span class="o">=</span><span class="n">none_status</span> <span class="k">if</span> <span class="n">is_not_here</span><span class="p">(</span><span class="n">answers</span><span class="p">[</span><span class="n">n</span><span class="p">])</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span>
+            <span class="k">if</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">answers</span>
+        <span class="p">]</span>
+        <span class="n">unchecked</span> <span class="o">=</span> <span class="p">[</span><span class="n">answers</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span> <span class="k">if</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">answers</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">is_not_here</span><span class="p">(</span><span class="n">answers</span><span class="p">[</span><span class="n">n</span><span class="p">])]</span>
+        <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">is_refusal</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">answers</span><span class="o">.</span><span class="n">values</span><span class="p">()):</span>
+            <span class="n">status</span> <span class="o">=</span> <span class="n">REFUSED</span>
+        <span class="k">elif</span> <span class="ow">not</span> <span class="n">unchecked</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">answers</span><span class="p">)</span> <span class="o">==</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">):</span>
+            <span class="n">status</span> <span class="o">=</span> <span class="n">none_status</span>
+        <span class="k">else</span><span class="p">:</span>  <span class="c1"># one could not answer: "nowhere" would be a guess</span>
+            <span class="n">status</span> <span class="o">=</span> <span class="n">_unchecked_status</span><span class="p">(</span>
+                <span class="n">unchecked</span><span class="p">,</span>
+                <span class="n">none_status</span><span class="o">=</span><span class="n">none_status</span><span class="p">,</span>
+                <span class="n">is_down</span><span class="o">=</span><span class="n">is_down</span><span class="p">,</span>
+                <span class="n">missing</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">answers</span><span class="p">)</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">),</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="n">status</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">"No machine took it:</span><span class="se">\n</span><span class="s2">"</span> <span class="o">+</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span><span class="p">))</span>
+
+    <span class="k">return</span> <span class="n">run</span></div>
+
+
+
+<div class="viewcode-block" id="probe_then_send">
+<a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.probe_then_send">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">probe_then_send</span><span class="p">(</span>
+    <span class="n">runners</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Runner</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">probe</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">str</span><span class="p">],</span>
+    <span class="n">probe_match</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="n">none_status</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+    <span class="n">is_none</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Result</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">is_down</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Result</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="n">unreachable</span><span class="p">,</span>
+    <span class="n">is_refusal</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Result</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="n">_is_refusal</span><span class="p">,</span>
+    <span class="n">confirms</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Result</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">ambiguous_status</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">REFUSED</span><span class="p">,</span>
+    <span class="n">probe_deadline</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">DFLT_FAN_OUT_DEADLINE</span><span class="p">,</span>
+    <span class="n">send_deadline</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Runner</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""For a request exactly one machine may carry out (it changes something): ask every</span>
+<span class="sd">    machine the read-only ``probe(request)`` at once (exit 0: "it is here"), then send the</span>
+<span class="sd">    request to the one that said yes, and to no other.</span>
+
+<span class="sd">    ``probe_match`` is the ``match`` of the read rule that serves the probe: the probe goes</span>
+<span class="sd">    out expecting that rule, as an MCP tool's call expects its own (a gate refuses a request</span>
+<span class="sd">    it would decide with another), so it reaches a machine as that read or not at all (over</span>
+<span class="sd">    ssh, only with ``ssh_runner(mark=True)``: unmarked, no rule travels); the request itself</span>
+<span class="sd">    keeps the caller's expected rule. ``none_status`` is the probe command's own "not here"</span>
+<span class="sd">    (:data:`RESERVED_STATUSES` are refused when this is built); ``is_none(answer)`` can ask</span>
+<span class="sd">    for more than the status (say, the command's own words on stderr). Each runner must be</span>
+<span class="sd">    one machine: a :func:`fan_out` or :func:`with_fallback` part may report a status that</span>
+<span class="sd">    hides a machine it could not reach. Build the probe from the same words the request</span>
+<span class="sd">    names, or check the yes with ``confirms``.</span>
+
+<span class="sd">    Sent only when exactly one machine said yes and every other one was checked (it said</span>
+<span class="sd">    ``none_status``): a machine that could not be checked (down, late, refused, failed, or a</span>
+<span class="sd">    yes ``confirms(request, answer)`` rejects) may be the one, so a single yes beside it is</span>
+<span class="sd">    not enough. Otherwise nothing is sent and the answer names each machine and why:</span>
+<span class="sd">    several yeses or a single yes beside an unchecked machine is ``ambiguous_status``</span>
+<span class="sd">    (default a refusal: the caller must narrow the request, say by naming the machine</span>
+<span class="sd">    through :func:`routed_runner`); no yes is ``none_status``, or a refusal when every</span>
+<span class="sd">    machine refused. With no yes and a machine that could not be checked, the status says</span>
+<span class="sd">    which way (:data:`LATE`, :data:`UNREACHABLE` or its own failure), never ``none_status``.</span>
+<span class="sd">    The send waits for its runner, whose own timeout applies; a ``send_deadline`` answers</span>
+<span class="sd">    :data:`LATE` after that many seconds instead, with a note that it may still run there</span>
+<span class="sd">    (it is not stopped), so the caller does not repeat it blindly. The target may move between the probe and the send: the send then fails with</span>
+<span class="sd">    the command's own error.</span>
+
+<span class="sd">    &gt;&gt;&gt; sent = []</span>
+<span class="sd">    &gt;&gt;&gt; def machine(name, has):</span>
+<span class="sd">    ...     def run(request):</span>
+<span class="sd">    ...         if request.startswith("has "):</span>
+<span class="sd">    ...             return Result(0 if has else 3, "", "" if has else "not here")</span>
+<span class="sd">    ...         sent.append(name)</span>
+<span class="sd">    ...         return Result(0, f"done on {name}", "")</span>
+<span class="sd">    ...     return run</span>
+<span class="sd">    &gt;&gt;&gt; send = probe_then_send({"a": machine("a", False), "b": machine("b", True)},</span>
+<span class="sd">    ...                        probe=lambda r: "has " + r.split(maxsplit=1)[1],</span>
+<span class="sd">    ...                        probe_match=["has"], none_status=3)</span>
+<span class="sd">    &gt;&gt;&gt; send("tell x").out, sent</span>
+<span class="sd">    ('done on b', ['b'])</span>
+<span class="sd">    &gt;&gt;&gt; both = probe_then_send({"a": machine("a", True), "b": machine("b", True)},</span>
+<span class="sd">    ...                        probe=lambda r: "has x", probe_match=["has"], none_status=3)</span>
+<span class="sd">    &gt;&gt;&gt; r = both("tell x"); r.status, r.err.splitlines()[0], sent</span>
+<span class="sd">    (126, 'Nothing was sent: more than one machine said yes:', ['b'])</span>
+<span class="sd">    """</span>
+    <span class="n">_check_combinator_args</span><span class="p">(</span><span class="n">runners</span><span class="p">,</span> <span class="n">none_status</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">probe_match</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">probe_match</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"probe_match is the probe rule's match: a non-empty list of words"</span><span class="p">)</span>
+    <span class="n">names</span><span class="p">,</span> <span class="n">probe_rule</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">runners</span><span class="p">),</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">probe_match</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Result</span><span class="p">:</span>
+        <span class="n">token</span> <span class="o">=</span> <span class="n">_EXPECT</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">probe_rule</span><span class="p">)</span>  <span class="c1"># _gather copies it into each probe part</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">answers</span> <span class="o">=</span> <span class="n">_gather</span><span class="p">(</span><span class="n">runners</span><span class="p">,</span> <span class="n">probe</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="n">deadline</span><span class="o">=</span><span class="n">probe_deadline</span><span class="p">)</span>
+        <span class="k">finally</span><span class="p">:</span>
+            <span class="n">_EXPECT</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">token</span><span class="p">)</span>
+        <span class="n">yes</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="n">n</span>
+            <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span>
+            <span class="k">if</span> <span class="n">answers</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">and</span> <span class="p">(</span><span class="n">confirms</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">confirms</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">answers</span><span class="p">[</span><span class="n">n</span><span class="p">]))</span>
+        <span class="p">]</span>
+        <span class="n">checked</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="n">n</span>
+            <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span>
+            <span class="k">if</span> <span class="n">answers</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">none_status</span>
+            <span class="ow">and</span> <span class="p">(</span><span class="n">is_none</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">is_none</span><span class="p">(</span><span class="n">answers</span><span class="p">[</span><span class="n">n</span><span class="p">]))</span>
+            <span class="ow">and</span> <span class="ow">not</span> <span class="n">is_down</span><span class="p">(</span><span class="n">answers</span><span class="p">[</span><span class="n">n</span><span class="p">])</span>
+            <span class="ow">and</span> <span class="ow">not</span> <span class="n">is_refusal</span><span class="p">(</span><span class="n">answers</span><span class="p">[</span><span class="n">n</span><span class="p">])</span>
+        <span class="p">]</span>
+        <span class="n">others</span> <span class="o">=</span> <span class="p">[</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span> <span class="k">if</span> <span class="n">n</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">yes</span> <span class="ow">and</span> <span class="n">n</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">checked</span><span class="p">]</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">lines</span><span class="p">(</span><span class="n">which</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
+                <span class="n">_part_line</span><span class="p">(</span>
+                    <span class="n">n</span><span class="p">,</span>
+                    <span class="n">answers</span><span class="p">[</span><span class="n">n</span><span class="p">],</span>
+                    <span class="n">is_down</span><span class="o">=</span><span class="n">is_down</span><span class="p">,</span>
+                    <span class="n">is_refusal</span><span class="o">=</span><span class="n">is_refusal</span><span class="p">,</span>
+                    <span class="n">none_status</span><span class="o">=</span><span class="n">none_status</span> <span class="k">if</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">checked</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+                <span class="p">)</span>
+                <span class="k">if</span> <span class="n">answers</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="mi">0</span>
+                <span class="k">else</span> <span class="sa">f</span><span class="s2">"[</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2">] said yes"</span> <span class="o">+</span> <span class="p">(</span><span class="s2">""</span> <span class="k">if</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">yes</span> <span class="k">else</span> <span class="s2">", for something else"</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span>
+                <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">which</span>
+            <span class="p">)</span>
+
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">yes</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">others</span><span class="p">:</span>
+            <span class="p">(</span><span class="n">name</span><span class="p">,)</span> <span class="o">=</span> <span class="n">yes</span>
+            <span class="k">if</span> <span class="n">send_deadline</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># the runner's own timeout: nothing left running</span>
+                <span class="k">return</span> <span class="n">runners</span><span class="p">[</span><span class="n">name</span><span class="p">](</span><span class="n">request</span><span class="p">)</span>
+            <span class="n">result</span> <span class="o">=</span> <span class="n">_gather</span><span class="p">({</span><span class="n">name</span><span class="p">:</span> <span class="n">runners</span><span class="p">[</span><span class="n">name</span><span class="p">]},</span> <span class="n">request</span><span class="p">,</span> <span class="n">deadline</span><span class="o">=</span><span class="n">send_deadline</span><span class="p">)[</span><span class="n">name</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">LATE</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">Result</span><span class="p">(</span>
+                    <span class="n">LATE</span><span class="p">,</span>
+                    <span class="s2">""</span><span class="p">,</span>
+                    <span class="sa">f</span><span class="s2">"[</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">] sent, and no answer within </span><span class="si">{</span><span class="n">send_deadline</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">s: it may still "</span>
+                    <span class="s2">"run there; check before sending it again</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="k">return</span> <span class="n">result</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">yes</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">head</span> <span class="o">=</span> <span class="s2">"Nothing was sent: more than one machine said yes:</span><span class="se">\n</span><span class="s2">"</span>
+            <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="n">ambiguous_status</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">head</span> <span class="o">+</span> <span class="n">lines</span><span class="p">(</span><span class="n">yes</span> <span class="o">+</span> <span class="n">others</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">yes</span><span class="p">:</span>
+            <span class="n">head</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="s2">"Nothing was sent: one machine said yes, but another could not be checked:</span><span class="se">\n</span><span class="s2">"</span>
+            <span class="p">)</span>
+            <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="n">ambiguous_status</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">head</span> <span class="o">+</span> <span class="n">lines</span><span class="p">(</span><span class="n">yes</span> <span class="o">+</span> <span class="n">others</span><span class="p">))</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">others</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="n">none_status</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">"No machine has it:</span><span class="se">\n</span><span class="s2">"</span> <span class="o">+</span> <span class="n">lines</span><span class="p">(</span><span class="n">names</span><span class="p">))</span>
+        <span class="k">if</span> <span class="nb">all</span><span class="p">(</span><span class="n">is_refusal</span><span class="p">(</span><span class="n">answers</span><span class="p">[</span><span class="n">n</span><span class="p">])</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="n">REFUSED</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">"Every machine refused:</span><span class="se">\n</span><span class="s2">"</span> <span class="o">+</span> <span class="n">lines</span><span class="p">(</span><span class="n">names</span><span class="p">))</span>
+        <span class="n">head</span> <span class="o">=</span> <span class="s2">"Nothing was sent: no machine said yes, and not every one could be checked:</span><span class="se">\n</span><span class="s2">"</span>
+        <span class="n">status</span> <span class="o">=</span> <span class="n">_unchecked_status</span><span class="p">(</span>
+            <span class="p">[</span><span class="n">answers</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">others</span><span class="p">],</span> <span class="n">none_status</span><span class="o">=</span><span class="n">none_status</span><span class="p">,</span> <span class="n">is_down</span><span class="o">=</span><span class="n">is_down</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="n">status</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">head</span> <span class="o">+</span> <span class="n">lines</span><span class="p">(</span><span class="n">names</span><span class="p">))</span>
+
+    <span class="k">return</span> <span class="n">run</span></div>
+
+
+
 <div class="viewcode-block" id="fan_out">
 <a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.fan_out">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">fan_out</span><span class="p">(</span>
@@ -1248,29 +1571,12 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    [tw] busy  a</span>
 <span class="sd">    [mac] (did not answer: ssh: connect to host x: Operation timed out)</span>
 <span class="sd">    """</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">concurrent.futures</span><span class="w"> </span><span class="kn">import</span> <span class="n">ThreadPoolExecutor</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">concurrent.futures</span><span class="w"> </span><span class="kn">import</span> <span class="n">wait</span> <span class="k">as</span> <span class="n">_wait</span>
-
     <span class="n">names</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">runners</span><span class="p">)</span>
     <span class="n">cache</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="n">Result</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">ask</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Result</span><span class="p">:</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">runners</span><span class="p">[</span><span class="n">name</span><span class="p">](</span><span class="n">request</span><span class="p">)</span>
-        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 -- a broken part is a missing part, not a failed call</span>
-            <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-
     <span class="k">def</span><span class="w"> </span><span class="nf">gather</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Result</span><span class="p">]:</span>
-        <span class="n">pool</span> <span class="o">=</span> <span class="n">ThreadPoolExecutor</span><span class="p">(</span><span class="n">max_workers</span><span class="o">=</span><span class="nb">max</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">),</span> <span class="mi">1</span><span class="p">))</span>
-        <span class="c1"># each part in a copy of the caller's context: the runners read the call's client</span>
-        <span class="c1"># and expected rule from context variables, which a pool thread does not inherit</span>
-        <span class="n">futures</span> <span class="o">=</span> <span class="p">[</span><span class="n">pool</span><span class="o">.</span><span class="n">submit</span><span class="p">(</span><span class="n">copy_context</span><span class="p">()</span><span class="o">.</span><span class="n">run</span><span class="p">,</span> <span class="n">ask</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">request</span><span class="p">)</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span><span class="p">]</span>
-        <span class="n">_wait</span><span class="p">(</span><span class="n">futures</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">deadline</span><span class="p">)</span>
-        <span class="n">pool</span><span class="o">.</span><span class="n">shutdown</span><span class="p">(</span><span class="n">wait</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">cancel_futures</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># a late part is not waited for</span>
-        <span class="k">return</span> <span class="p">[</span>
-            <span class="n">f</span><span class="o">.</span><span class="n">result</span><span class="p">()</span> <span class="k">if</span> <span class="n">f</span><span class="o">.</span><span class="n">done</span><span class="p">()</span> <span class="k">else</span> <span class="n">Result</span><span class="p">(</span><span class="n">LATE</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"no answer within </span><span class="si">{</span><span class="n">deadline</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">s"</span><span class="p">)</span>
-            <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">futures</span>
-        <span class="p">]</span>
+        <span class="n">answers</span> <span class="o">=</span> <span class="n">_gather</span><span class="p">(</span><span class="n">runners</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">deadline</span><span class="o">=</span><span class="n">deadline</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">answers</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span><span class="p">]</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">merge</span><span class="p">(</span><span class="n">results</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Result</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Result</span><span class="p">:</span>
         <span class="n">parts</span><span class="p">,</span> <span class="n">missing</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[]</span>

@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=cac962a1"></script>
+    <script src="../_static/documentation_options.js?v=29ed05f3"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.69" />
+  <meta name="docsearch:version" content="0.0.70" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -461,6 +461,9 @@ holding any of their credentials. Building the server needs <code class="docutil
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.LATE" title="hatchway.mcp.LATE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LATE</span></code></a></p></td>
 <td><p>the exit status of a part that missed its deadline (the far side may still be running)</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.RESERVED_STATUSES" title="hatchway.mcp.RESERVED_STATUSES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RESERVED_STATUSES</span></code></a></p></td>
+<td><p>exit statuses that already mean something on the way to a machine, never a command's own &quot;not here&quot;: ok, a part that raised or failed (1), a usage error (2, as argparse exits on a machine running another version), busy, late or timed out, refused, a command that is not installed (127, as the gate says), unreachable.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -482,23 +485,29 @@ holding any of their credentials. Building the server needs <code class="docutil
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.fan_out" title="hatchway.mcp.fan_out"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fan_out</span></code></a>(runners, *[, label, is_down, ...])</p></td>
 <td><p>Ask every runner at once and merge their answers, each part labelled with its name.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.local_runner" title="hatchway.mcp.local_runner"><code class="xref py py-obj docutils literal notranslate"><span class="pre">local_runner</span></code></a>(*[, agent, profile, timeout, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.first_to_accept" title="hatchway.mcp.first_to_accept"><code class="xref py py-obj docutils literal notranslate"><span class="pre">first_to_accept</span></code></a>(runners, *, none_status[, ...])</p></td>
+<td><p>For reads only: ask every runner at once and answer with the first exit 0, as soon as it comes (a record only one machine holds: which one does not matter to the caller).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.local_runner" title="hatchway.mcp.local_runner"><code class="xref py py-obj docutils literal notranslate"><span class="pre">local_runner</span></code></a>(*[, agent, profile, timeout, ...])</p></td>
 <td><p>Run each request through <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">gate</span></code> on this machine, as this user.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.mcp_mode" title="hatchway.mcp.mcp_mode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mcp_mode</span></code></a>(rule, profile, *[, default])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.mcp_mode" title="hatchway.mcp.mcp_mode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mcp_mode</span></code></a>(rule, profile, *[, default])</p></td>
 <td><p>How <code class="docutils literal notranslate"><span class="pre">rule</span></code> may be reached over MCP: <code class="docutils literal notranslate"><span class="pre">on</span></code> (a <code class="docutils literal notranslate"><span class="pre">read</span></code> rule always), <code class="docutils literal notranslate"><span class="pre">confirm</span></code>, <code class="docutils literal notranslate"><span class="pre">flag</span></code> or <code class="docutils literal notranslate"><span class="pre">off</span></code>; <code class="docutils literal notranslate"><span class="pre">default</span></code> (the machine's <code class="docutils literal notranslate"><span class="pre">[mcp]</span> <span class="pre">default</span></code>) when its class says nothing.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.mcp_refusal" title="hatchway.mcp.mcp_refusal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mcp_refusal</span></code></a>(rule, profile, *, flags_present)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.mcp_refusal" title="hatchway.mcp.mcp_refusal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mcp_refusal</span></code></a>(rule, profile, *, flags_present)</p></td>
 <td><p>Why <code class="docutils literal notranslate"><span class="pre">rule</span></code> may not be called over MCP now, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when it may.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.mk_server" title="hatchway.mcp.mk_server"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mk_server</span></code></a>([profile, runner, settings, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.mk_server" title="hatchway.mcp.mk_server"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mk_server</span></code></a>([profile, runner, settings, ...])</p></td>
 <td><p>A <code class="docutils literal notranslate"><span class="pre">FastMCP</span></code> server over <code class="docutils literal notranslate"><span class="pre">profile</span></code>'s rules.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.mk_tool" title="hatchway.mcp.mk_tool"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mk_tool</span></code></a>(rule, *, runner[, max_chars, tz, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.mk_tool" title="hatchway.mcp.mk_tool"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mk_tool</span></code></a>(rule, *, runner[, max_chars, tz, ...])</p></td>
 <td><p>One callable for <code class="docutils literal notranslate"><span class="pre">rule</span></code>, with a real signature, so any MCP host can type it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.mk_tools" title="hatchway.mcp.mk_tools"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mk_tools</span></code></a>(profile, *, runner[, classes, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.mk_tools" title="hatchway.mcp.mk_tools"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mk_tools</span></code></a>(profile, *, runner[, classes, ...])</p></td>
 <td><p>The tools for every rule of <code class="docutils literal notranslate"><span class="pre">profile</span></code> in one of <code class="docutils literal notranslate"><span class="pre">classes</span></code>, in profile order.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.probe_then_send" title="hatchway.mcp.probe_then_send"><code class="xref py py-obj docutils literal notranslate"><span class="pre">probe_then_send</span></code></a>(runners, *, probe, ...[, ...])</p></td>
+<td><p>For a request exactly one machine may carry out (it changes something): ask every machine the read-only <code class="docutils literal notranslate"><span class="pre">probe(request)</span></code> at once (exit 0: &quot;it is here&quot;), then send the request to the one that said yes, and to no other.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.routed_runner" title="hatchway.mcp.routed_runner"><code class="xref py py-obj docutils literal notranslate"><span class="pre">routed_runner</span></code></a>(default, routes)</p></td>
 <td><p>Send a request to the runner of the longest leading words it matches in <code class="docutils literal notranslate"><span class="pre">routes</span></code>.</p></td>
@@ -614,6 +623,16 @@ timeout, and a margin. The gate queues a concurrent call, so one retry is plenty
 <dt class="sig sig-object py" id="hatchway.mcp.REFUSED">
 <span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">REFUSED</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">126</span></span><a class="headerlink" href="#hatchway.mcp.REFUSED" title="Link to this definition">#</a></dt>
 <dd><p>the gate’s exit statuses a runner may see</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.mcp.RESERVED_STATUSES">
+<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">RESERVED_STATUSES</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">frozenset({0,</span> <span class="pre">1,</span> <span class="pre">2,</span> <span class="pre">75,</span> <span class="pre">124,</span> <span class="pre">126,</span> <span class="pre">127,</span> <span class="pre">255})</span></span><a class="headerlink" href="#hatchway.mcp.RESERVED_STATUSES" title="Link to this definition">#</a></dt>
+<dd><p>exit statuses that already mean something on the way to a machine, never a command’s own
+“not here”: ok, a part that raised or failed (1), a usage error (2, as argparse exits on
+a machine running another version), busy, late or timed out, refused, a command that is
+not installed (127, as the gate says), unreachable. It must hold every status the gate
+(<code class="docutils literal notranslate"><span class="pre">run_decision</span></code>) and the runners can produce on their own.</p>
 </dd></dl>
 
 <dl class="py class">
@@ -735,6 +754,39 @@ Only use <code class="docutils literal notranslate"><span class="pre">fan_out</s
 <span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">fan_out</span><span class="p">({</span><span class="s2">"mac"</span><span class="p">:</span> <span class="n">down</span><span class="p">,</span> <span class="s2">"tw"</span><span class="p">:</span> <span class="n">up</span><span class="p">})(</span><span class="s2">"crowsnest roster"</span><span class="p">)</span><span class="o">.</span><span class="n">out</span><span class="p">,</span> <span class="n">end</span><span class="o">=</span><span class="s2">""</span><span class="p">)</span>
 <span class="go">[tw] busy  a</span>
 <span class="go">[mac] (did not answer: ssh: connect to host x: Operation timed out)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>], <a class="reference internal" href="#hatchway.mcp.Result" title="hatchway.mcp.Result"><code class="xref py py-class docutils literal notranslate"><span class="pre">Result</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.mcp.first_to_accept">
+<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">first_to_accept</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">runners</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">none_status</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_none</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_down</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">unreachable&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_refusal</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">_is_refusal&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">deadline</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">25.0</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/mcp.html#first_to_accept"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.mcp.first_to_accept" title="Link to this definition">#</a></dt>
+<dd><p>For reads only: ask every runner at once and answer with the first exit 0, as soon as
+it comes (a record only one machine holds: which one does not matter to the caller).</p>
+<p>When none accepts, one answer names each machine and why (its own last line: “not here”
+for <code class="docutils literal notranslate"><span class="pre">none_status</span></code>, the command’s exit status for “I do not have it”). Its status is
+<code class="docutils literal notranslate"><span class="pre">none_status</span></code> only when every machine said so; a refusal when any part refused; else
+<a class="reference internal" href="#hatchway.mcp.LATE" title="hatchway.mcp.LATE"><code class="xref py py-data docutils literal notranslate"><span class="pre">LATE</span></code></a> when a part may still be running, <code class="xref py py-data docutils literal notranslate"><span class="pre">UNREACHABLE</span></code> when every other part
+was down, or the first failing part’s own status: never <code class="docutils literal notranslate"><span class="pre">none_status</span></code>, since a machine
+that could not answer may be the one that has it. Each runner must be one machine (not a
+<a class="reference internal" href="#hatchway.mcp.fan_out" title="hatchway.mcp.fan_out"><code class="xref py py-func docutils literal notranslate"><span class="pre">fan_out()</span></code></a> or <a class="reference internal" href="#hatchway.mcp.with_fallback" title="hatchway.mcp.with_fallback"><code class="xref py py-func docutils literal notranslate"><span class="pre">with_fallback()</span></code></a>, whose status may hide a part that was down).
+<code class="docutils literal notranslate"><span class="pre">none_status</span></code> must be the command’s own (<a class="reference internal" href="#hatchway.mcp.RESERVED_STATUSES" title="hatchway.mcp.RESERVED_STATUSES"><code class="xref py py-data docutils literal notranslate"><span class="pre">RESERVED_STATUSES</span></code></a> are refused). Every
+machine runs the request, so never use it for one that changes something
+(<a class="reference internal" href="#hatchway.mcp.probe_then_send" title="hatchway.mcp.probe_then_send"><code class="xref py py-func docutils literal notranslate"><span class="pre">probe_then_send()</span></code></a>); a part past <code class="docutils literal notranslate"><span class="pre">deadline</span></code> is not waited for, but keeps running.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">here</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">r</span><span class="p">:</span> <span class="n">Result</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="s2">"found"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">gone</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">r</span><span class="p">:</span> <span class="n">Result</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">"no job x on this machine"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">first_to_accept</span><span class="p">({</span><span class="s2">"a"</span><span class="p">:</span> <span class="n">gone</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">:</span> <span class="n">here</span><span class="p">},</span> <span class="n">none_status</span><span class="o">=</span><span class="mi">3</span><span class="p">)(</span><span class="s2">"job x"</span><span class="p">)</span><span class="o">.</span><span class="n">out</span>
+<span class="go">'found'</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">r</span> <span class="o">=</span> <span class="n">first_to_accept</span><span class="p">({</span><span class="s2">"a"</span><span class="p">:</span> <span class="n">gone</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">:</span> <span class="n">gone</span><span class="p">},</span> <span class="n">none_status</span><span class="o">=</span><span class="mi">3</span><span class="p">)(</span><span class="s2">"job x"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">status</span><span class="p">,</span> <span class="n">r</span><span class="o">.</span><span class="n">err</span><span class="p">,</span> <span class="n">end</span><span class="o">=</span><span class="s2">""</span><span class="p">)</span>
+<span class="go">3 No machine took it:</span>
+<span class="go">[a] no job x on this machine</span>
+<span class="go">[b] no job x on this machine</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
@@ -867,6 +919,61 @@ anything but <code class="docutils literal notranslate"><span class="pre">True</
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Callable</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.mcp.probe_then_send">
+<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">probe_then_send</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">runners</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">probe</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">probe_match</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">none_status</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_none</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_down</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">unreachable&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_refusal</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">_is_refusal&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">confirms</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ambiguous_status</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">126</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">probe_deadline</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">25.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">send_deadline</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/mcp.html#probe_then_send"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.mcp.probe_then_send" title="Link to this definition">#</a></dt>
+<dd><p>For a request exactly one machine may carry out (it changes something): ask every
+machine the read-only <code class="docutils literal notranslate"><span class="pre">probe(request)</span></code> at once (exit 0: “it is here”), then send the
+request to the one that said yes, and to no other.</p>
+<p><code class="docutils literal notranslate"><span class="pre">probe_match</span></code> is the <code class="docutils literal notranslate"><span class="pre">match</span></code> of the read rule that serves the probe: the probe goes
+out expecting that rule, as an MCP tool’s call expects its own (a gate refuses a request
+it would decide with another), so it reaches a machine as that read or not at all (over
+ssh, only with <code class="docutils literal notranslate"><span class="pre">ssh_runner(mark=True)</span></code>: unmarked, no rule travels); the request itself
+keeps the caller’s expected rule. <code class="docutils literal notranslate"><span class="pre">none_status</span></code> is the probe command’s own “not here”
+(<a class="reference internal" href="#hatchway.mcp.RESERVED_STATUSES" title="hatchway.mcp.RESERVED_STATUSES"><code class="xref py py-data docutils literal notranslate"><span class="pre">RESERVED_STATUSES</span></code></a> are refused when this is built); <code class="docutils literal notranslate"><span class="pre">is_none(answer)</span></code> can ask
+for more than the status (say, the command’s own words on stderr). Each runner must be
+one machine: a <a class="reference internal" href="#hatchway.mcp.fan_out" title="hatchway.mcp.fan_out"><code class="xref py py-func docutils literal notranslate"><span class="pre">fan_out()</span></code></a> or <a class="reference internal" href="#hatchway.mcp.with_fallback" title="hatchway.mcp.with_fallback"><code class="xref py py-func docutils literal notranslate"><span class="pre">with_fallback()</span></code></a> part may report a status that
+hides a machine it could not reach. Build the probe from the same words the request
+names, or check the yes with <code class="docutils literal notranslate"><span class="pre">confirms</span></code>.</p>
+<p>Sent only when exactly one machine said yes and every other one was checked (it said
+<code class="docutils literal notranslate"><span class="pre">none_status</span></code>): a machine that could not be checked (down, late, refused, failed, or a
+yes <code class="docutils literal notranslate"><span class="pre">confirms(request,</span> <span class="pre">answer)</span></code> rejects) may be the one, so a single yes beside it is
+not enough. Otherwise nothing is sent and the answer names each machine and why:
+several yeses or a single yes beside an unchecked machine is <code class="docutils literal notranslate"><span class="pre">ambiguous_status</span></code>
+(default a refusal: the caller must narrow the request, say by naming the machine
+through <a class="reference internal" href="#hatchway.mcp.routed_runner" title="hatchway.mcp.routed_runner"><code class="xref py py-func docutils literal notranslate"><span class="pre">routed_runner()</span></code></a>); no yes is <code class="docutils literal notranslate"><span class="pre">none_status</span></code>, or a refusal when every
+machine refused. With no yes and a machine that could not be checked, the status says
+which way (<a class="reference internal" href="#hatchway.mcp.LATE" title="hatchway.mcp.LATE"><code class="xref py py-data docutils literal notranslate"><span class="pre">LATE</span></code></a>, <code class="xref py py-data docutils literal notranslate"><span class="pre">UNREACHABLE</span></code> or its own failure), never <code class="docutils literal notranslate"><span class="pre">none_status</span></code>.
+The send waits for its runner, whose own timeout applies; a <code class="docutils literal notranslate"><span class="pre">send_deadline</span></code> answers
+<a class="reference internal" href="#hatchway.mcp.LATE" title="hatchway.mcp.LATE"><code class="xref py py-data docutils literal notranslate"><span class="pre">LATE</span></code></a> after that many seconds instead, with a note that it may still run there
+(it is not stopped), so the caller does not repeat it blindly. The target may move between the probe and the send: the send then fails with
+the command’s own error.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">sent</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">def</span><span class="w"> </span><span class="nf">machine</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">has</span><span class="p">):</span>
+<span class="gp">... </span>    <span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="n">request</span><span class="p">):</span>
+<span class="gp">... </span>        <span class="k">if</span> <span class="n">request</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"has "</span><span class="p">):</span>
+<span class="gp">... </span>            <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="mi">0</span> <span class="k">if</span> <span class="n">has</span> <span class="k">else</span> <span class="mi">3</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">has</span> <span class="k">else</span> <span class="s2">"not here"</span><span class="p">)</span>
+<span class="gp">... </span>        <span class="n">sent</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+<span class="gp">... </span>        <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"done on </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="k">return</span> <span class="n">run</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">send</span> <span class="o">=</span> <span class="n">probe_then_send</span><span class="p">({</span><span class="s2">"a"</span><span class="p">:</span> <span class="n">machine</span><span class="p">(</span><span class="s2">"a"</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span> <span class="s2">"b"</span><span class="p">:</span> <span class="n">machine</span><span class="p">(</span><span class="s2">"b"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)},</span>
+<span class="gp">... </span>                       <span class="n">probe</span><span class="o">=</span><span class="k">lambda</span> <span class="n">r</span><span class="p">:</span> <span class="s2">"has "</span> <span class="o">+</span> <span class="n">r</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">maxsplit</span><span class="o">=</span><span class="mi">1</span><span class="p">)[</span><span class="mi">1</span><span class="p">],</span>
+<span class="gp">... </span>                       <span class="n">probe_match</span><span class="o">=</span><span class="p">[</span><span class="s2">"has"</span><span class="p">],</span> <span class="n">none_status</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">send</span><span class="p">(</span><span class="s2">"tell x"</span><span class="p">)</span><span class="o">.</span><span class="n">out</span><span class="p">,</span> <span class="n">sent</span>
+<span class="go">('done on b', ['b'])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">both</span> <span class="o">=</span> <span class="n">probe_then_send</span><span class="p">({</span><span class="s2">"a"</span><span class="p">:</span> <span class="n">machine</span><span class="p">(</span><span class="s2">"a"</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span> <span class="s2">"b"</span><span class="p">:</span> <span class="n">machine</span><span class="p">(</span><span class="s2">"b"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)},</span>
+<span class="gp">... </span>                       <span class="n">probe</span><span class="o">=</span><span class="k">lambda</span> <span class="n">r</span><span class="p">:</span> <span class="s2">"has x"</span><span class="p">,</span> <span class="n">probe_match</span><span class="o">=</span><span class="p">[</span><span class="s2">"has"</span><span class="p">],</span> <span class="n">none_status</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">r</span> <span class="o">=</span> <span class="n">both</span><span class="p">(</span><span class="s2">"tell x"</span><span class="p">);</span> <span class="n">r</span><span class="o">.</span><span class="n">status</span><span class="p">,</span> <span class="n">r</span><span class="o">.</span><span class="n">err</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()[</span><span class="mi">0</span><span class="p">],</span> <span class="n">sent</span>
+<span class="go">(126, 'Nothing was sent: more than one machine said yes:', ['b'])</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>], <a class="reference internal" href="#hatchway.mcp.Result" title="hatchway.mcp.Result"><code class="xref py py-class docutils literal notranslate"><span class="pre">Result</span></code></a>]</span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -1047,6 +1154,7 @@ remote command that happened to exit 255.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.GATE_MARGIN_S"><code class="docutils literal notranslate"><span class="pre">GATE_MARGIN_S</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.LATE"><code class="docutils literal notranslate"><span class="pre">LATE</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.REFUSED"><code class="docutils literal notranslate"><span class="pre">REFUSED</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.RESERVED_STATUSES"><code class="docutils literal notranslate"><span class="pre">RESERVED_STATUSES</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.Result"><code class="docutils literal notranslate"><span class="pre">Result</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.VIA_ENV"><code class="docutils literal notranslate"><span class="pre">VIA_ENV</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.annotations_of"><code class="docutils literal notranslate"><span class="pre">annotations_of()</span></code></a></li>
@@ -1054,12 +1162,14 @@ remote command that happened to exit 255.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.confirm_question"><code class="docutils literal notranslate"><span class="pre">confirm_question()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.confirmation_refusal"><code class="docutils literal notranslate"><span class="pre">confirmation_refusal()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.fan_out"><code class="docutils literal notranslate"><span class="pre">fan_out()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.first_to_accept"><code class="docutils literal notranslate"><span class="pre">first_to_accept()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.local_runner"><code class="docutils literal notranslate"><span class="pre">local_runner()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.mcp_mode"><code class="docutils literal notranslate"><span class="pre">mcp_mode()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.mcp_refusal"><code class="docutils literal notranslate"><span class="pre">mcp_refusal()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.mk_server"><code class="docutils literal notranslate"><span class="pre">mk_server()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.mk_tool"><code class="docutils literal notranslate"><span class="pre">mk_tool()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.mk_tools"><code class="docutils literal notranslate"><span class="pre">mk_tools()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.probe_then_send"><code class="docutils literal notranslate"><span class="pre">probe_then_send()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.routed_runner"><code class="docutils literal notranslate"><span class="pre">routed_runner()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.ssh_runner"><code class="docutils literal notranslate"><span class="pre">ssh_runner()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.tag_lines"><code class="docutils literal notranslate"><span class="pre">tag_lines()</span></code></a></li>

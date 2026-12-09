@@ -31,19 +31,20 @@ holding any of their credentials. Building the server needs `fastmcp`
 
 ### Module Attributes
 
-| [`DFLT_MAX_CHARS`](#hatchway.mcp.DFLT_MAX_CHARS)         | how many characters of a command's output one tool call returns; the rest is paged                                                      |
-|-------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|
-| [`DFLT_CLASSES`](#hatchway.mcp.DFLT_CLASSES)           | reading only                                                                                                                            |
-| [`REFUSED`](#hatchway.mcp.REFUSED)                | the gate's exit statuses a runner may see                                                                                               |
-| [`BUSY`](#hatchway.mcp.BUSY)                   | the gate's exit statuses a runner may see                                                                                               |
-| [`GATE_MARGIN_S`](#hatchway.mcp.GATE_MARGIN_S)          | a queued call's wait (`busy_wait`), the command's own timeout, and a margin.                                                            |
-| [`VIA_ENV`](#hatchway.mcp.VIA_ENV)                | set by [`local_runner()`](#hatchway.mcp.local_runner) (a request over SSH carries neither: its environment is sshd's). |
-| [`CLIENT_ENV`](#hatchway.mcp.CLIENT_ENV)             | set by [`local_runner()`](#hatchway.mcp.local_runner) (a request over SSH carries neither: its environment is sshd's). |
-| [`CONFIRM_VALUE_CHARS`](#hatchway.mcp.CONFIRM_VALUE_CHARS)    | How much of each value, and of the whole question, a confirmer is shown.                                                                |
-| [`CONFIRM_QUESTION_CHARS`](#hatchway.mcp.CONFIRM_QUESTION_CHARS) | How much of each value, and of the whole question, a confirmer is shown.                                                                |
-| [`DFLT_FAN_OUT_DEADLINE`](#hatchway.mcp.DFLT_FAN_OUT_DEADLINE)  | how long one machine of a [`fan_out()`](#hatchway.mcp.fan_out) may take before it is named as not answering       |
-| [`DFLT_FAN_OUT_TTL`](#hatchway.mcp.DFLT_FAN_OUT_TTL)       | how long a merged answer is reused for the same request, so its pages hold still                                                        |
-| [`LATE`](#hatchway.mcp.LATE)                   | the exit status of a part that missed its deadline (the far side may still be running)                                                  |
+| [`DFLT_MAX_CHARS`](#hatchway.mcp.DFLT_MAX_CHARS)         | how many characters of a command's output one tool call returns; the rest is paged                                                                                                                                                                                                                                            |
+|-------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`DFLT_CLASSES`](#hatchway.mcp.DFLT_CLASSES)           | reading only                                                                                                                                                                                                                                                                                                                  |
+| [`REFUSED`](#hatchway.mcp.REFUSED)                | the gate's exit statuses a runner may see                                                                                                                                                                                                                                                                                     |
+| [`BUSY`](#hatchway.mcp.BUSY)                   | the gate's exit statuses a runner may see                                                                                                                                                                                                                                                                                     |
+| [`GATE_MARGIN_S`](#hatchway.mcp.GATE_MARGIN_S)          | a queued call's wait (`busy_wait`), the command's own timeout, and a margin.                                                                                                                                                                                                                                                  |
+| [`VIA_ENV`](#hatchway.mcp.VIA_ENV)                | set by [`local_runner()`](#hatchway.mcp.local_runner) (a request over SSH carries neither: its environment is sshd's).                                                                                                                                                                                       |
+| [`CLIENT_ENV`](#hatchway.mcp.CLIENT_ENV)             | set by [`local_runner()`](#hatchway.mcp.local_runner) (a request over SSH carries neither: its environment is sshd's).                                                                                                                                                                                       |
+| [`CONFIRM_VALUE_CHARS`](#hatchway.mcp.CONFIRM_VALUE_CHARS)    | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                      |
+| [`CONFIRM_QUESTION_CHARS`](#hatchway.mcp.CONFIRM_QUESTION_CHARS) | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                      |
+| [`DFLT_FAN_OUT_DEADLINE`](#hatchway.mcp.DFLT_FAN_OUT_DEADLINE)  | how long one machine of a [`fan_out()`](#hatchway.mcp.fan_out) may take before it is named as not answering                                                                                                                                                                                             |
+| [`DFLT_FAN_OUT_TTL`](#hatchway.mcp.DFLT_FAN_OUT_TTL)       | how long a merged answer is reused for the same request, so its pages hold still                                                                                                                                                                                                                                              |
+| [`LATE`](#hatchway.mcp.LATE)                   | the exit status of a part that missed its deadline (the far side may still be running)                                                                                                                                                                                                                                        |
+| [`RESERVED_STATUSES`](#hatchway.mcp.RESERVED_STATUSES)      | exit statuses that already mean something on the way to a machine, never a command's own "not here": ok, a part that raised or failed (1), a usage error (2, as argparse exits on a machine running another version), busy, late or timed out, refused, a command that is not installed (127, as the gate says), unreachable. |
 
 ### Functions
 
@@ -53,12 +54,14 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`confirm_question`](#hatchway.mcp.confirm_question)(rule, words)                     | What a person is asked to approve: the rule's class and the whole call, each word shell-quoted (so `"a b"` is one argument and a value cannot pose as the end of the question), printable only and cut to [`CONFIRM_VALUE_CHARS`](#hatchway.mcp.CONFIRM_VALUE_CHARS) with the cut said. |
 | [`confirmation_refusal`](#hatchway.mcp.confirmation_refusal)(rule, profile, words, \*)    | Why a `mcp = "confirm"` call may not go ahead, or `None` (not a confirm class, or a person said yes).                                                                                                                                                                                             |
 | [`fan_out`](#hatchway.mcp.fan_out)(runners, \*[, label, is_down, ...])       | Ask every runner at once and merge their answers, each part labelled with its name.                                                                                                                                                                                                               |
+| [`first_to_accept`](#hatchway.mcp.first_to_accept)(runners, \*, none_status[, ...])  | For reads only: ask every runner at once and answer with the first exit 0, as soon as it comes (a record only one machine holds: which one does not matter to the caller).                                                                                                                        |
 | [`local_runner`](#hatchway.mcp.local_runner)(\*[, agent, profile, timeout, ...])  | Run each request through `hatchway gate` on this machine, as this user.                                                                                                                                                                                                                           |
 | [`mcp_mode`](#hatchway.mcp.mcp_mode)(rule, profile, \*[, default])            | How `rule` may be reached over MCP: `on` (a `read` rule always), `confirm`, `flag` or `off`; `default` (the machine's `[mcp] default`) when its class says nothing.                                                                                                                               |
 | [`mcp_refusal`](#hatchway.mcp.mcp_refusal)(rule, profile, \*, flags_present)     | Why `rule` may not be called over MCP now, or `None` when it may.                                                                                                                                                                                                                                 |
 | [`mk_server`](#hatchway.mcp.mk_server)([profile, runner, settings, ...])       | A `FastMCP` server over `profile`'s rules.                                                                                                                                                                                                                                                        |
 | [`mk_tool`](#hatchway.mcp.mk_tool)(rule, \*, runner[, max_chars, tz, ...])   | One callable for `rule`, with a real signature, so any MCP host can type it.                                                                                                                                                                                                                      |
 | [`mk_tools`](#hatchway.mcp.mk_tools)(profile, \*, runner[, classes, ...])     | The tools for every rule of `profile` in one of `classes`, in profile order.                                                                                                                                                                                                                      |
+| [`probe_then_send`](#hatchway.mcp.probe_then_send)(runners, \*, probe, ...[, ...])   | For a request exactly one machine may carry out (it changes something): ask every machine the read-only `probe(request)` at once (exit 0: "it is here"), then send the request to the one that said yes, and to no other.                                                                         |
 | [`routed_runner`](#hatchway.mcp.routed_runner)(default, routes)                    | Send a request to the runner of the longest leading words it matches in `routes`.                                                                                                                                                                                                                 |
 | [`ssh_runner`](#hatchway.mcp.ssh_runner)(destination, \*[, identity, ssh, ...]) | Send each request over SSH to `destination`, whose key's forced command is the gate.                                                                                                                                                                                                              |
 | [`tag_lines`](#hatchway.mcp.tag_lines)(name, text)                             | Every non-blank line of `text` prefixed with `[name]`, so merged rows say whose they are.                                                                                                                                                                                                         |
@@ -126,6 +129,14 @@ the exit status of a part that missed its deadline (the far side may still be ru
 ### hatchway.mcp.REFUSED *= 126*
 
 the gate’s exit statuses a runner may see
+
+### hatchway.mcp.RESERVED_STATUSES *= frozenset({0, 1, 2, 75, 124, 126, 127, 255})*
+
+exit statuses that already mean something on the way to a machine, never a command’s own
+“not here”: ok, a part that raised or failed (1), a usage error (2, as argparse exits on
+a machine running another version), busy, late or timed out, refused, a command that is
+not installed (127, as the gate says), unreachable. It must hold every status the gate
+(`run_decision`) and the runners can produce on their own.
 
 ### *class* hatchway.mcp.Result(status, out, err)
 
@@ -231,6 +242,37 @@ Only use `fan_out` for reads: a request that changes something must go to one ru
 >>> print(fan_out({"mac": down, "tw": up})("crowsnest roster").out, end="")
 [tw] busy  a
 [mac] (did not answer: ssh: connect to host x: Operation timed out)
+```
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](#hatchway.mcp.Result)]
+
+### hatchway.mcp.first_to_accept(runners, \*, none_status, is_none=None, is_down=<function unreachable>, is_refusal=<function \_is_refusal>, deadline=25.0)
+
+For reads only: ask every runner at once and answer with the first exit 0, as soon as
+it comes (a record only one machine holds: which one does not matter to the caller).
+
+When none accepts, one answer names each machine and why (its own last line: “not here”
+for `none_status`, the command’s exit status for “I do not have it”). Its status is
+`none_status` only when every machine said so; a refusal when any part refused; else
+[`LATE`](#hatchway.mcp.LATE) when a part may still be running, `UNREACHABLE` when every other part
+was down, or the first failing part’s own status: never `none_status`, since a machine
+that could not answer may be the one that has it. Each runner must be one machine (not a
+[`fan_out()`](#hatchway.mcp.fan_out) or [`with_fallback()`](#hatchway.mcp.with_fallback), whose status may hide a part that was down).
+`none_status` must be the command’s own ([`RESERVED_STATUSES`](#hatchway.mcp.RESERVED_STATUSES) are refused). Every
+machine runs the request, so never use it for one that changes something
+([`probe_then_send()`](#hatchway.mcp.probe_then_send)); a part past `deadline` is not waited for, but keeps running.
+
+```pycon
+>>> here = lambda r: Result(0, "found", "")
+>>> gone = lambda r: Result(3, "", "no job x on this machine")
+>>> first_to_accept({"a": gone, "b": here}, none_status=3)("job x").out
+'found'
+>>> r = first_to_accept({"a": gone, "b": gone}, none_status=3)("job x")
+>>> print(r.status, r.err, end="")
+3 No machine took it:
+[a] no job x on this machine
+[b] no job x on this machine
 ```
 
 * **Return type:**
@@ -355,6 +397,60 @@ anything but `True` or raises, the call is refused ([`confirmation_refusal()`](#
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)]
+
+### hatchway.mcp.probe_then_send(runners, \*, probe, probe_match, none_status, is_none=None, is_down=<function unreachable>, is_refusal=<function \_is_refusal>, confirms=None, ambiguous_status=126, probe_deadline=25.0, send_deadline=None)
+
+For a request exactly one machine may carry out (it changes something): ask every
+machine the read-only `probe(request)` at once (exit 0: “it is here”), then send the
+request to the one that said yes, and to no other.
+
+`probe_match` is the `match` of the read rule that serves the probe: the probe goes
+out expecting that rule, as an MCP tool’s call expects its own (a gate refuses a request
+it would decide with another), so it reaches a machine as that read or not at all (over
+ssh, only with `ssh_runner(mark=True)`: unmarked, no rule travels); the request itself
+keeps the caller’s expected rule. `none_status` is the probe command’s own “not here”
+([`RESERVED_STATUSES`](#hatchway.mcp.RESERVED_STATUSES) are refused when this is built); `is_none(answer)` can ask
+for more than the status (say, the command’s own words on stderr). Each runner must be
+one machine: a [`fan_out()`](#hatchway.mcp.fan_out) or [`with_fallback()`](#hatchway.mcp.with_fallback) part may report a status that
+hides a machine it could not reach. Build the probe from the same words the request
+names, or check the yes with `confirms`.
+
+Sent only when exactly one machine said yes and every other one was checked (it said
+`none_status`): a machine that could not be checked (down, late, refused, failed, or a
+yes `confirms(request, answer)` rejects) may be the one, so a single yes beside it is
+not enough. Otherwise nothing is sent and the answer names each machine and why:
+several yeses or a single yes beside an unchecked machine is `ambiguous_status`
+(default a refusal: the caller must narrow the request, say by naming the machine
+through [`routed_runner()`](#hatchway.mcp.routed_runner)); no yes is `none_status`, or a refusal when every
+machine refused. With no yes and a machine that could not be checked, the status says
+which way ([`LATE`](#hatchway.mcp.LATE), `UNREACHABLE` or its own failure), never `none_status`.
+The send waits for its runner, whose own timeout applies; a `send_deadline` answers
+[`LATE`](#hatchway.mcp.LATE) after that many seconds instead, with a note that it may still run there
+(it is not stopped), so the caller does not repeat it blindly. The target may move between the probe and the send: the send then fails with
+the command’s own error.
+
+```pycon
+>>> sent = []
+>>> def machine(name, has):
+...     def run(request):
+...         if request.startswith("has "):
+...             return Result(0 if has else 3, "", "" if has else "not here")
+...         sent.append(name)
+...         return Result(0, f"done on {name}", "")
+...     return run
+>>> send = probe_then_send({"a": machine("a", False), "b": machine("b", True)},
+...                        probe=lambda r: "has " + r.split(maxsplit=1)[1],
+...                        probe_match=["has"], none_status=3)
+>>> send("tell x").out, sent
+('done on b', ['b'])
+>>> both = probe_then_send({"a": machine("a", True), "b": machine("b", True)},
+...                        probe=lambda r: "has x", probe_match=["has"], none_status=3)
+>>> r = both("tell x"); r.status, r.err.splitlines()[0], sent
+(126, 'Nothing was sent: more than one machine said yes:', ['b'])
+```
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](#hatchway.mcp.Result)]
 
 ### hatchway.mcp.routed_runner(default, routes)
 

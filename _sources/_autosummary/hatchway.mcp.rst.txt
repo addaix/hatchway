@@ -20,6 +20,7 @@ hatchway.mcp
       DFLT_FAN_OUT_DEADLINE
       DFLT_FAN_OUT_TTL
       LATE
+      RESERVED_STATUSES
    
    .. rubric:: Functions
 
@@ -30,12 +31,14 @@ hatchway.mcp
       confirm_question
       confirmation_refusal
       fan_out
+      first_to_accept
       local_runner
       mcp_mode
       mcp_refusal
       mk_server
       mk_tool
       mk_tools
+      probe_then_send
       routed_runner
       ssh_runner
       tag_lines
