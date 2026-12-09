@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=6eb1e6b8"></script>
+    <script src="../_static/documentation_options.js?v=cac962a1"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.68" />
+  <meta name="docsearch:version" content="0.0.69" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -405,7 +405,7 @@ its gate, at <code class="docutils literal notranslate"><span class="pre">127.0.
 a launchd agent (macOS) or a systemd user unit (Linux), the way <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">schedule</span></code> does
 for the snapshot, and reports whether the far end is listening.</p>
 <p>Anyone who can log in on the server can reach this machine’s whole sshd through that port, so
-the protection is the confined key (forced command, <code class="docutils literal notranslate"><span class="pre">restrict</span></code>), not the port. The far end binds loopback only (never <code class="docutils literal notranslate"><span class="pre">GatewayPorts</span></code>); what can be done through
+the protection is the confined key (forced command, <code class="docutils literal notranslate"><span class="pre">restrict</span></code>), not the port. The far end asks for loopback only; a server whose sshd says <code class="docutils literal notranslate"><span class="pre">GatewayPorts</span> <span class="pre">yes</span></code> binds every address anyway, which <code class="docutils literal notranslate"><span class="pre">tunnel_status</span></code> reports as <code class="docutils literal notranslate"><span class="pre">exposed</span></code>. What can be done through
 the tunnel is still only what the confined key’s forced command allows, and the key line
 should carry <code class="docutils literal notranslate"><span class="pre">from=&quot;127.0.0.1,::1&quot;</span></code> (<code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">authorize</span> <span class="pre">--from</span> <span class="pre">127.0.0.1,::1</span></code>), since
 that is where a connection through the tunnel appears to come from.</p>
@@ -473,8 +473,12 @@ and <code class="docutils literal notranslate"><span class="pre">platform</span>
 <dt class="sig sig-object py" id="hatchway.tunnel.tunnel_status">
 <span class="sig-prename descclassname"><span class="pre">hatchway.tunnel.</span></span><span class="sig-name descname"><span class="pre">tunnel_status</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">server</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">port</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">home</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">platform</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">run&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">20</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/tunnel.html#tunnel_status"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.tunnel.tunnel_status" title="Link to this definition">#</a></dt>
 <dd><p>Whether the job is installed here and whether the far end is listening on <code class="docutils literal notranslate"><span class="pre">server</span></code> (<code class="docutils literal notranslate"><span class="pre">None</span></code>: unknown).</p>
-<p>The far end is probed over ssh (<code class="docutils literal notranslate"><span class="pre">nc</span> <span class="pre">-z</span> <span class="pre">127.0.0.1</span> <span class="pre">PORT</span></code> on the server, batch mode): the
-tunnel being up and something accepting on its loopback port are one fact.</p>
+<p>One ssh login (batch mode) asks the server both questions, so a name that resolves to
+several machines cannot answer them from two: <code class="docutils literal notranslate"><span class="pre">nc</span> <span class="pre">-z</span> <span class="pre">127.0.0.1</span> <span class="pre">PORT</span></code> (the tunnel being up
+and something accepting on its loopback port are one fact), then its listening sockets
+(<code class="docutils literal notranslate"><span class="pre">ss</span></code>, else <code class="docutils literal notranslate"><span class="pre">netstat</span></code>), which say where the port is bound: <code class="docutils literal notranslate"><span class="pre">exposed</span></code> is True beyond
+loopback, <code class="docutils literal notranslate"><span class="pre">None</span></code> when they could not be read (unknown, never safe). Without <code class="docutils literal notranslate"><span class="pre">nc</span></code> there
+the sockets also say whether it listens; with neither, <code class="docutils literal notranslate"><span class="pre">listening</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a></span></p>

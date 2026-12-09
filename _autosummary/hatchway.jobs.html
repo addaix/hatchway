@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=6eb1e6b8"></script>
+    <script src="../_static/documentation_options.js?v=cac962a1"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.68" />
+  <meta name="docsearch:version" content="0.0.69" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -417,7 +417,7 @@ so a test asserts on the commands and the files without a real <code class="docu
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.jobs.load_user_job" title="hatchway.jobs.load_user_job"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_user_job</span></code></a>(name, units, *[, unit, ...])</p></td>
-<td><p>Write <code class="docutils literal notranslate"><span class="pre">units</span></code> (path -&gt; text) and load the job; say how, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when nothing here can.</p></td>
+<td><p>Write <code class="docutils literal notranslate"><span class="pre">units</span></code> (path -&gt; text, each replaced atomically, mode 0600) and load the job; say how, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when nothing here can.</p></td>
 </tr>
 </tbody>
 </table>
@@ -425,7 +425,8 @@ so a test asserts on the commands and the files without a real <code class="docu
 <dl class="py function">
 <dt class="sig sig-object py" id="hatchway.jobs.load_user_job">
 <span class="sig-prename descclassname"><span class="pre">hatchway.jobs.</span></span><span class="sig-name descname"><span class="pre">load_user_job</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">units</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">restart</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">platform</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">run&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">which</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">which&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uid</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;built-in</span> <span class="pre">function</span> <span class="pre">getuid&gt;</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/jobs.html#load_user_job"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.jobs.load_user_job" title="Link to this definition">#</a></dt>
-<dd><p>Write <code class="docutils literal notranslate"><span class="pre">units</span></code> (path -&gt; text) and load the job; say how, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when nothing here can.</p>
+<dd><p>Write <code class="docutils literal notranslate"><span class="pre">units</span></code> (path -&gt; text, each replaced atomically, mode 0600) and load the job; say
+how, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when nothing here can.</p>
 <p>On macOS the first path is the launchd plist: any old job of that label is booted out, then
 the plist is bootstrapped into <code class="docutils literal notranslate"><span class="pre">gui/&lt;uid&gt;</span></code>. Elsewhere, with <code class="docutils literal notranslate"><span class="pre">systemctl</span></code> on the path, the
 user manager reloads and <code class="docutils literal notranslate"><span class="pre">unit</span></code> (the service or timer to start, default <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.service</span></code>)

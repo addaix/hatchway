@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=6eb1e6b8"></script>
+    <script src="../../_static/documentation_options.js?v=cac962a1"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.68" />
+  <meta name="docsearch:version" content="0.0.69" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -775,10 +775,49 @@ window.runMermaid = runMermaid;</script>
             <span class="n">sections</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">line</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">preamble</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">line</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">quote</span> <span class="ow">in</span> <span class="p">(</span><span class="s1">'"""'</span><span class="p">,</span> <span class="s2">"'''"</span><span class="p">):</span>
-            <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="n">quote</span><span class="p">)</span> <span class="o">%</span> <span class="mi">2</span><span class="p">:</span>
-                <span class="n">inside</span> <span class="o">=</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">inside</span> <span class="o">==</span> <span class="n">quote</span> <span class="k">else</span> <span class="p">(</span><span class="n">inside</span> <span class="ow">or</span> <span class="n">quote</span><span class="p">)</span>
+        <span class="n">inside</span> <span class="o">=</span> <span class="n">_open_string_after</span><span class="p">(</span><span class="n">line</span><span class="p">,</span> <span class="n">inside</span><span class="p">)</span>
     <span class="k">return</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">preamble</span><span class="p">),</span> <span class="p">[(</span><span class="n">name</span><span class="p">,</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span><span class="p">))</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">lines</span> <span class="ow">in</span> <span class="n">sections</span><span class="p">]</span>
+
+
+<span class="n">_TRIPLES</span> <span class="o">=</span> <span class="p">(</span><span class="s1">'"""'</span><span class="p">,</span> <span class="s2">"'''"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_open_string_after</span><span class="p">(</span><span class="n">line</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">inside</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""The multi-line string (a triple quote) still open at the end of ``line``, or ``""``.</span>
+
+<span class="sd">    A real scan, not a count: a quote inside another string or a comment opens nothing.</span>
+
+<span class="sd">    &gt;&gt;&gt; q = '"' * 3</span>
+<span class="sd">    &gt;&gt;&gt; _open_string_after("x = '" + q + "'"), _open_string_after("x = 1  # " + q)</span>
+<span class="sd">    ('', '')</span>
+<span class="sd">    &gt;&gt;&gt; _open_string_after("help = " + q + "first line") == q</span>
+<span class="sd">    True</span>
+<span class="sd">    &gt;&gt;&gt; _open_string_after("last line" + q, q), _open_string_after("a \\" + q + " b", q) == q</span>
+<span class="sd">    ('', True)</span>
+<span class="sd">    """</span>
+    <span class="n">i</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">line</span><span class="p">)</span>
+    <span class="k">while</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">n</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">inside</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">inside</span> <span class="o">==</span> <span class="n">_TRIPLES</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">and</span> <span class="n">line</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"</span><span class="se">\\</span><span class="s2">"</span><span class="p">:</span>
+                <span class="n">i</span> <span class="o">+=</span> <span class="mi">2</span>  <span class="c1"># an escaped character never closes a basic string</span>
+            <span class="k">elif</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">inside</span><span class="p">,</span> <span class="n">i</span><span class="p">):</span>
+                <span class="n">inside</span><span class="p">,</span> <span class="n">i</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">3</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="k">continue</span>
+        <span class="n">c</span> <span class="o">=</span> <span class="n">line</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">c</span> <span class="o">==</span> <span class="s2">"#"</span><span class="p">:</span>
+            <span class="k">break</span>  <span class="c1"># a comment runs to the end of the line</span>
+        <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">_TRIPLES</span><span class="p">,</span> <span class="n">i</span><span class="p">):</span>
+            <span class="n">inside</span><span class="p">,</span> <span class="n">i</span> <span class="o">=</span> <span class="n">line</span><span class="p">[</span><span class="n">i</span> <span class="p">:</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">3</span><span class="p">],</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">3</span>
+        <span class="k">elif</span> <span class="n">c</span> <span class="ow">in</span> <span class="s2">"</span><span class="se">\"</span><span class="s2">'"</span><span class="p">:</span>  <span class="c1"># a one-line string: skip past its closing quote</span>
+            <span class="n">j</span> <span class="o">=</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span>
+            <span class="k">while</span> <span class="n">j</span> <span class="o">&lt;</span> <span class="n">n</span> <span class="ow">and</span> <span class="n">line</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">!=</span> <span class="n">c</span><span class="p">:</span>
+                <span class="n">j</span> <span class="o">+=</span> <span class="mi">2</span> <span class="k">if</span> <span class="n">c</span> <span class="o">==</span> <span class="s1">'"'</span> <span class="ow">and</span> <span class="n">line</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"</span><span class="se">\\</span><span class="s2">"</span> <span class="k">else</span> <span class="mi">1</span>
+            <span class="n">i</span> <span class="o">=</span> <span class="n">j</span> <span class="o">+</span> <span class="mi">1</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span>
+    <span class="k">return</span> <span class="n">inside</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_match_of</span><span class="p">(</span><span class="n">table_text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
@@ -873,6 +912,20 @@ window.runMermaid = runMermaid;</script>
             <span class="s2">"the merged text does not equal what `extends` would produce (a class table "</span>
             <span class="s2">"that drops a key of the one it replaces, or TOML the scanner cannot split "</span>
             <span class="s2">"safely); restate the whole class table in the patch"</span>
+        <span class="p">)</span>
+    <span class="c1"># A patch carries rules and classes only: anything else ([[narrow]], [[snapshot]],</span>
+    <span class="c1"># extends, drop...) must come out as it went in, or the scanner lost a table</span>
+    <span class="n">untouched</span> <span class="o">=</span> <span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">base</span><span class="p">)</span> <span class="o">|</span> <span class="nb">set</span><span class="p">(</span><span class="n">got</span><span class="p">))</span> <span class="o">-</span> <span class="p">{</span><span class="s2">"rule"</span><span class="p">,</span> <span class="s2">"classes"</span><span class="p">}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">same</span><span class="p">(</span><span class="n">a</span><span class="p">:</span> <span class="nb">object</span><span class="p">,</span> <span class="n">b</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>  <span class="c1"># by text: a `nan` is never equal to itself</span>
+        <span class="k">return</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="nb">str</span><span class="p">)</span> <span class="o">==</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span>
+            <span class="n">b</span><span class="p">,</span> <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="nb">str</span>
+        <span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">changed</span> <span class="o">:=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">untouched</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">same</span><span class="p">(</span><span class="n">base</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">),</span> <span class="n">got</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">))):</span>
+        <span class="k">raise</span> <span class="n">PatchError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"the merged text changes </span><span class="si">{</span><span class="n">changed</span><span class="si">}</span><span class="s2">, which a patch never touches (TOML the "</span>
+            <span class="s2">"scanner cannot split safely); nothing was written"</span>
         <span class="p">)</span>
     <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">table</span> <span class="ow">in</span> <span class="p">(</span><span class="n">base</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"classes"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="n">gate</span> <span class="o">=</span> <span class="n">table</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"requires_flag"</span><span class="p">)</span>

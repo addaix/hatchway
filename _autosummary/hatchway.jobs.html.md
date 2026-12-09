@@ -21,12 +21,13 @@ so a test asserts on the commands and the files without a real `launchctl` or `s
 
 ### Functions
 
-| [`load_user_job`](#hatchway.jobs.load_user_job)(name, units, \*[, unit, ...])   | Write `units` (path -> text) and load the job; say how, or `None` when nothing here can.   |
-|------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------|
+| [`load_user_job`](#hatchway.jobs.load_user_job)(name, units, \*[, unit, ...])   | Write `units` (path -> text, each replaced atomically, mode 0600) and load the job; say how, or `None` when nothing here can.   |
+|------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------|
 
 ### hatchway.jobs.load_user_job(name, units, \*, unit='', restart=False, platform=None, run=<function run>, which=<function which>, uid=<built-in function getuid>)
 
-Write `units` (path -> text) and load the job; say how, or `None` when nothing here can.
+Write `units` (path -> text, each replaced atomically, mode 0600) and load the job; say
+how, or `None` when nothing here can.
 
 On macOS the first path is the launchd plist: any old job of that label is booted out, then
 the plist is bootstrapped into `gui/<uid>`. Elsewhere, with `systemctl` on the path, the

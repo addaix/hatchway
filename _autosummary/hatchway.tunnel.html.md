@@ -10,7 +10,7 @@ a launchd agent (macOS) or a systemd user unit (Linux), the way `hatchway schedu
 for the snapshot, and reports whether the far end is listening.
 
 Anyone who can log in on the server can reach this machine’s whole sshd through that port, so
-the protection is the confined key (forced command, `restrict`), not the port. The far end binds loopback only (never `GatewayPorts`); what can be done through
+the protection is the confined key (forced command, `restrict`), not the port. The far end asks for loopback only; a server whose sshd says `GatewayPorts yes` binds every address anyway, which `tunnel_status` reports as `exposed`. What can be done through
 the tunnel is still only what the confined key’s forced command allows, and the key line
 should carry `from="127.0.0.1,::1"` (`hatchway authorize --from 127.0.0.1,::1`), since
 that is where a connection through the tunnel appears to come from.
@@ -57,8 +57,12 @@ The ssh command that holds the tunnel: loopback on both ends.
 
 Whether the job is installed here and whether the far end is listening on `server` (`None`: unknown).
 
-The far end is probed over ssh (`nc -z 127.0.0.1 PORT` on the server, batch mode): the
-tunnel being up and something accepting on its loopback port are one fact.
+One ssh login (batch mode) asks the server both questions, so a name that resolves to
+several machines cannot answer them from two: `nc -z 127.0.0.1 PORT` (the tunnel being up
+and something accepting on its loopback port are one fact), then its listening sockets
+(`ss`, else `netstat`), which say where the port is bound: `exposed` is True beyond
+loopback, `None` when they could not be read (unknown, never safe). Without `nc` there
+the sockets also say whether it listens; with neither, `listening` is `None`.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)

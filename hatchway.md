@@ -1,4 +1,4 @@
-> built 2026-12-09 22:55 UTC from 7b80000 (main) · hatchway 0.0.68. Details: build_info.json
+> built 2026-12-09 23:20 UTC from 7958d1f (main) · hatchway 0.0.69. Details: build_info.json
 
 # index.html.md
 
@@ -128,9 +128,9 @@ Only patterns may be narrowed (a rule’s positional pattern and its value flags
 
 ## A reverse tunnel for a machine nobody can reach
 
-A laptop behind NAT, or a server that is not on your tailnet, can still serve the gate to a server’s MCP transport: `hatchway tunnel --to SERVER --port 2222` writes and loads a launchd agent (macOS) or a systemd user unit (Linux) that keeps `ssh -N -R 127.0.0.1:2222:127.0.0.1:22 SERVER` up (restarted after 30 s if it drops; on Linux it runs while you are logged in, so run `loginctl enable-linger $USER` to keep it after logout, and run `ssh SERVER true` once by hand first: the job is non-interactive, so an unknown host key or a passphrase-locked key makes it fail silently every 30 s). `--status` says whether the job is installed here and whether the far end is listening on the server (needs `nc` there; `null` means it could not tell); `--remove` stops it and deletes its files; `--dry-run` prints the files and changes nothing.
+A laptop behind NAT, or a server that is not on your tailnet, can still serve the gate to a server’s MCP transport: `hatchway tunnel --to SERVER --port 2222` writes and loads a launchd agent (macOS) or a systemd user unit (Linux) that keeps `ssh -N -R 127.0.0.1:2222:127.0.0.1:22 SERVER` up (restarted after 30 s if it drops; on Linux it runs while you are logged in, so run `loginctl enable-linger $USER` to keep it after logout, and run `ssh SERVER true` once by hand first: the job is non-interactive, so an unknown host key or a passphrase-locked key makes it fail silently every 30 s). `--status` says whether the job is installed here, whether the far end is listening on the server (`nc` there, else its socket list; `null` means it could not tell), where it is bound (`bound`, from `ss` or `netstat` on the server) and whether that reaches beyond loopback (`exposed`); it exits 1 when the far end is down, exposed, or listening where the binding could not be read. `--remove` stops it and deletes its files; `--dry-run` prints the files and changes nothing, after the same checks the install makes. The install refuses an ssh host entry that adds its own forwards, or sets `ClearAllForwardings yes`, `Tunnel` or `ForkAfterAuthentication yes`, and one `ssh -G` cannot read (read with the ssh the job runs and its options; the job never shares a master connection): use another alias, or `user@host`.
 
-Security: the server end binds loopback only, never a public interface (keep `GatewayPorts` off in the server’s `sshd_config`; `sshd -T | grep -i gatewayports` shows it), but anyone who can log in on the server can open that port, and it reaches this machine’s whole sshd, not only the gate: what protects you is the confined key (`restrict`, the forced command), not the port, and no other key or password login should work for that account. `from=127.0.0.1,::1` limits the key to connections that start on this machine, which is where a tunnelled connection comes from. Authorise the key for the tunnel’s source address, which is loopback on the server: `hatchway authorize KEY --agent NAME --from 127.0.0.1,::1`. Do not enable `GatewayPorts` on the server.
+Security: the tunnel asks the server to bind loopback only, which the server honours unless its `sshd_config` has `GatewayPorts yes` (`sshd -T | grep -i gatewayports` shows it; `--status` reports it as `exposed`), but anyone who can log in on the server can open that port, and it reaches this machine’s whole sshd, not only the gate: what protects you is the confined key (`restrict`, the forced command), not the port, and no other key or password login should work for that account. `from=127.0.0.1,::1` limits the key to connections that start on this machine, which is where a tunnelled connection comes from. Authorise the key for the tunnel’s source address, which is loopback on the server: `hatchway authorize KEY --agent NAME --from 127.0.0.1,::1`. Do not enable `GatewayPorts` on the server.
 
 ## Changing a private profile
 
@@ -1214,12 +1214,13 @@ so a test asserts on the commands and the files without a real `launchctl` or `s
 
 ### Functions
 
-| [`load_user_job`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.load_user_job)(name, units, \*[, unit, ...])   | Write `units` (path -> text) and load the job; say how, or `None` when nothing here can.   |
-|------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------|
+| [`load_user_job`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.load_user_job)(name, units, \*[, unit, ...])   | Write `units` (path -> text, each replaced atomically, mode 0600) and load the job; say how, or `None` when nothing here can.   |
+|------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------|
 
 ### hatchway.jobs.load_user_job(name, units, \*, unit='', restart=False, platform=None, run=<function run>, which=<function which>, uid=<built-in function getuid>)
 
-Write `units` (path -> text) and load the job; say how, or `None` when nothing here can.
+Write `units` (path -> text, each replaced atomically, mode 0600) and load the job; say
+how, or `None` when nothing here can.
 
 On macOS the first path is the launchd plist: any old job of that label is booted out, then
 the plist is bootstrapped into `gui/<uid>`. Elsewhere, with `systemctl` on the path, the
@@ -1953,7 +1954,7 @@ a launchd agent (macOS) or a systemd user unit (Linux), the way `hatchway schedu
 for the snapshot, and reports whether the far end is listening.
 
 Anyone who can log in on the server can reach this machine’s whole sshd through that port, so
-the protection is the confined key (forced command, `restrict`), not the port. The far end binds loopback only (never `GatewayPorts`); what can be done through
+the protection is the confined key (forced command, `restrict`), not the port. The far end asks for loopback only; a server whose sshd says `GatewayPorts yes` binds every address anyway, which `tunnel_status` reports as `exposed`. What can be done through
 the tunnel is still only what the confined key’s forced command allows, and the key line
 should carry `from="127.0.0.1,::1"` (`hatchway authorize --from 127.0.0.1,::1`), since
 that is where a connection through the tunnel appears to come from.
@@ -2000,8 +2001,12 @@ The ssh command that holds the tunnel: loopback on both ends.
 
 Whether the job is installed here and whether the far end is listening on `server` (`None`: unknown).
 
-The far end is probed over ssh (`nc -z 127.0.0.1 PORT` on the server, batch mode): the
-tunnel being up and something accepting on its loopback port are one fact.
+One ssh login (batch mode) asks the server both questions, so a name that resolves to
+several machines cannot answer them from two: `nc -z 127.0.0.1 PORT` (the tunnel being up
+and something accepting on its loopback port are one fact), then its listening sockets
+(`ss`, else `netstat`), which say where the port is bound: `exposed` is True beyond
+loopback, `None` when they could not be read (unknown, never safe). Without `nc` there
+the sockets also say whether it listens; with neither, `listening` is `None`.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
@@ -2020,7 +2025,7 @@ tunnel being up and something accepting on its loopback port are one fact.
 
 # About this build
 
-This documentation was built on **2026-12-09 22:55 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/7b80000cb319c906640fc5ed7fec5e34d1f248ed"><code>7b80000</code></a> on branch <code>main</code>, for **hatchway 0.0.68** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-09 23:20 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/7958d1f1c8d22f4707c7b67071e75c590f3b24e0"><code>7958d1f</code></a> on branch <code>main</code>, for **hatchway 0.0.69** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2029,7 +2034,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/7b80000cb319c906640fc5ed7fec5e34d1f248ed"><code>7b80000cb319c906640fc5ed7fec5e34d1f248ed</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/7958d1f1c8d22f4707c7b67071e75c590f3b24e0"><code>7958d1f1c8d22f4707c7b67071e75c590f3b24e0</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -2040,9 +2045,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48424940489">48424940489</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48429244520">48429244520</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>7b80000cb319c906640fc5ed7fec5e34d1f248ed</code> (in the history of the built commit) |
+| Event commit | <code>7958d1f1c8d22f4707c7b67071e75c590f3b24e0</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -2067,13 +2072,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.68/">0.0.68</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.69/">0.0.69</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 7b80000cb319c906640fc5ed7fec5e34d1f248ed
+git checkout 7958d1f1c8d22f4707c7b67071e75c590f3b24e0
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
