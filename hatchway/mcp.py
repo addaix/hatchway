@@ -505,7 +505,7 @@ def _gather(
     finally:
         pool.shutdown(wait=False, cancel_futures=True)  # a late part is not waited for
     for f in pending:
-        answers[futures[f]] = Result(LATE, "", f"no answer within {deadline:.0f}s")
+        answers[futures[f]] = Result(LATE, "", f"no answer within {deadline:g}s")
     return answers
 
 
@@ -531,6 +531,23 @@ def _check_combinator_args(runners: Mapping[str, Runner], none_status: int) -> N
             f"{sorted(RESERVED_STATUSES)}), so a machine "
             "that could not answer would read as 'not here': give the command's own status"
         )
+
+
+def _unchecked_status(
+    unchecked: Sequence[Result],
+    *,
+    none_status: int,
+    is_down: Callable[[Result], bool],
+    missing: bool = False,
+) -> int:
+    """The status of an answer some machines could not give: :data:`LATE` when one may still
+    be running, :data:`UNREACHABLE` when every one was down, else the first one's own (1 when
+    that is ``none_status`` without the command's words: never read as "not here")."""
+    if missing or any(r.status == LATE for r in unchecked):
+        return LATE
+    if all(is_down(r) for r in unchecked):
+        return UNREACHABLE
+    return 1 if unchecked[0].status == none_status else unchecked[0].status
 
 
 def _part_line(
@@ -561,6 +578,7 @@ def first_to_accept(
     runners: Mapping[str, Runner],
     *,
     none_status: int,
+    is_none: Callable[[Result], bool] | None = None,
     is_down: Callable[[Result], bool] = unreachable,
     is_refusal: Callable[[Result], bool] = _is_refusal,
     deadline: float = DFLT_FAN_OUT_DEADLINE,
@@ -596,26 +614,33 @@ def first_to_accept(
         answers = _gather(runners, request, deadline=deadline, enough=lambda r: r.status == 0)
         if winner := next((r for r in answers.values() if r.status == 0), None):
             return winner
+
+        def is_not_here(r: Result) -> bool:
+            return r.status == none_status and (is_none is None or is_none(r))
+
         lines = [
             _part_line(
-                n, answers[n], is_down=is_down, is_refusal=is_refusal, none_status=none_status
+                n,
+                answers[n],
+                is_down=is_down,
+                is_refusal=is_refusal,
+                none_status=none_status if is_not_here(answers[n]) else None,
             )
             for n in names
             if n in answers
         ]
-        unanswered = [
-            answers[n] for n in names if n in answers and answers[n].status != none_status
-        ]
+        unchecked = [answers[n] for n in names if n in answers and not is_not_here(answers[n])]
         if any(is_refusal(r) for r in answers.values()):
             status = REFUSED
-        elif not unanswered and len(answers) == len(names):
+        elif not unchecked and len(answers) == len(names):
             status = none_status
-        elif any(r.status == LATE for r in unanswered) or len(answers) < len(names):
-            status = LATE  # it may still be running there
-        elif all(is_down(r) for r in unanswered):
-            status = UNREACHABLE  # "nowhere" would be a guess, and nothing ran there
-        else:
-            status = unanswered[0].status
+        else:  # one could not answer: "nowhere" would be a guess
+            status = _unchecked_status(
+                unchecked,
+                none_status=none_status,
+                is_down=is_down,
+                missing=len(answers) < len(names),
+            )
         return Result(status, "", "No machine took it:\n" + "".join(lines))
 
     return run
@@ -633,7 +658,7 @@ def probe_then_send(
     confirms: Callable[[str, Result], bool] | None = None,
     ambiguous_status: int = REFUSED,
     probe_deadline: float = DFLT_FAN_OUT_DEADLINE,
-    send_deadline: float = GATE_TIMEOUT_S,
+    send_deadline: float | None = None,
 ) -> Runner:
     """For a request exactly one machine may carry out (it changes something): ask every
     machine the read-only ``probe(request)`` at once (exit 0: "it is here"), then send the
@@ -657,9 +682,11 @@ def probe_then_send(
     several yeses or a single yes beside an unchecked machine is ``ambiguous_status``
     (default a refusal: the caller must narrow the request, say by naming the machine
     through :func:`routed_runner`); no yes is ``none_status``, or a refusal when every
-    machine refused. A send that does not answer within ``send_deadline`` is :data:`LATE`
-    with a note that it may have run (it is not stopped), so the caller does not repeat it
-    blindly. The target may move between the probe and the send: the send then fails with
+    machine refused. With no yes and a machine that could not be checked, the status says
+    which way (:data:`LATE`, :data:`UNREACHABLE` or its own failure), never ``none_status``.
+    The send waits for its runner, whose own timeout applies; a ``send_deadline`` answers
+    :data:`LATE` after that many seconds instead, with a note that it may still run there
+    (it is not stopped), so the caller does not repeat it blindly. The target may move between the probe and the send: the send then fails with
     the command's own error.
 
     >>> sent = []
@@ -713,7 +740,7 @@ def probe_then_send(
                     answers[n],
                     is_down=is_down,
                     is_refusal=is_refusal,
-                    none_status=none_status,
+                    none_status=none_status if n in checked else None,
                 )
                 if answers[n].status != 0
                 else f"[{n}] said yes" + ("" if n in yes else ", for something else") + "\n"
@@ -722,12 +749,14 @@ def probe_then_send(
 
         if len(yes) == 1 and not others:
             (name,) = yes
+            if send_deadline is None:  # the runner's own timeout: nothing left running
+                return runners[name](request)
             result = _gather({name: runners[name]}, request, deadline=send_deadline)[name]
             if result.status == LATE:
                 return Result(
                     LATE,
                     "",
-                    f"[{name}] sent, and no answer within {send_deadline:.0f}s: it may have "
+                    f"[{name}] sent, and no answer within {send_deadline:g}s: it may still "
                     "run there; check before sending it again\n",
                 )
             return result
@@ -739,9 +768,15 @@ def probe_then_send(
                 "Nothing was sent: one machine said yes, but another could not be checked:\n"
             )
             return Result(ambiguous_status, "", head + lines(yes + others))
+        if not others:
+            return Result(none_status, "", "No machine has it:\n" + lines(names))
         if all(is_refusal(answers[n]) for n in names):
             return Result(REFUSED, "", "Every machine refused:\n" + lines(names))
-        return Result(none_status, "", "No machine has it:\n" + lines(names))
+        head = "Nothing was sent: no machine said yes, and not every one could be checked:\n"
+        status = _unchecked_status(
+            [answers[n] for n in others], none_status=none_status, is_down=is_down
+        )
+        return Result(status, "", head + lines(names))
 
     return run
 

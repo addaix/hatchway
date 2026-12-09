@@ -258,7 +258,7 @@ def test_fan_out_deadline_cache_and_refusal():
     t0 = _time.monotonic()
     got = fan_out({"a": fast, "b": slow}, deadline=0.3, ttl=0)("x")
     assert _time.monotonic() - t0 < 1.5  # the late part is not waited for
-    assert got.out == "[a] n=1\n[b] (failed, exit 124: no answer within 0s)\n"
+    assert got.out == "[a] n=1\n[b] (failed, exit 124: no answer within 0.3s)\n"
 
     now = [100.0]
     cached = fan_out({"a": fast}, ttl=30, clock=lambda: now[0])
@@ -1124,6 +1124,10 @@ def test_probe_then_send_sends_only_to_the_one_machine_that_has_it():
         ({"a": True, "b": "refused"}, 126, "another could not be checked"),
         ({"a": False, "b": False}, 3, "No machine has it"),
         ({"a": "refused", "b": "refused"}, 126, "Every machine refused"),
+        # no yes, and one could not answer: never "no machine has it"
+        ({"a": False, "b": "down"}, 255, "not every one could be checked"),
+        ({"a": "down", "b": "down"}, 255, "not every one could be checked"),
+        ({"a": False, "b": "refused"}, 126, "not every one could be checked"),
     ],
 )
 def test_probe_then_send_sends_nothing_unless_exactly_one_machine_is_sure(
@@ -1186,7 +1190,7 @@ def test_a_send_that_runs_late_says_it_may_have_run():
     result = probe_then_send(
         {"a": slow_sender}, probe=_probe, probe_match=["has"], none_status=3, send_deadline=0.1
     )("tell x")
-    assert result.status == LATE and "may have run" in result.err
+    assert result.status == LATE and "may still run" in result.err
 
 
 def test_first_to_accept_answers_with_the_first_yes_without_waiting_for_the_rest():
@@ -1353,6 +1357,7 @@ def test_is_none_asks_for_more_than_the_status():
         is_none=lambda r: "not here" in r.err,
     )("tell x")
     assert sent == [] and "could not be checked" in result.err
+    assert result.status == 126  # ambiguous: a yes beside an unchecked machine
 
 
 def test_first_to_accept_never_says_nowhere_when_a_part_may_still_run():
@@ -1374,3 +1379,71 @@ def test_first_to_accept_never_says_nowhere_when_a_part_may_still_run():
     assert first_to_accept({"a": gone, "b": down}, none_status=3)("x").status == UNREACHABLE
     usage = lambda r: Result(2, "", "usage: x [-h]")
     assert first_to_accept({"a": gone, "b": usage}, none_status=3)("x").status == 2
+
+
+def test_a_late_probe_beside_a_yes_sends_nothing_and_no_probe_says_nowhere():
+    import time as _time
+
+    from hatchway.mcp import LATE, probe_then_send
+
+    sent = []
+
+    def slow(request):
+        _time.sleep(1)
+        return Result(3, "", "not here")
+
+    yes = {"a": _machine("a", has=True, sent=sent), "b": slow}
+    send = probe_then_send(
+        yes, probe=_probe, probe_match=["has"], none_status=3, probe_deadline=0.2
+    )
+    assert send("tell x").status == 126 and sent == []
+    none = {"a": _machine("a", has=False, sent=sent), "b": slow}
+    send = probe_then_send(
+        none, probe=_probe, probe_match=["has"], none_status=3, probe_deadline=0.2
+    )
+    assert send("tell x").status == LATE and sent == []
+
+
+def test_the_send_waits_for_its_runner_by_default():
+    """No deadline of its own: a long write is not abandoned (and then repeated) at a fixed time."""
+    import threading
+
+    from hatchway.mcp import probe_then_send
+
+    threads = []
+
+    def machine(request):
+        if request.startswith("has "):
+            return Result(0, "", "")
+        threads.append(threading.current_thread())
+        return Result(0, "done", "")
+
+    send = probe_then_send({"a": machine}, probe=_probe, probe_match=["has"], none_status=3)
+    assert send("tell x").out == "done" and threads == [threading.current_thread()]
+
+
+def test_first_to_accept_is_none_asks_for_more_than_the_status():
+    from hatchway.mcp import first_to_accept
+
+    machines = {"a": lambda r: Result(3, "", "not here"), "b": lambda r: Result(3, "", "boom")}
+    result = first_to_accept(machines, none_status=3, is_none=lambda r: r.err == "not here")(
+        "x"
+    )
+    # b's 3 without the command's words is a failure, so the answer is not "not here"
+    assert result.status == 1 and "[b] failed, exit 3: boom" in result.err
+    assert first_to_accept(machines, none_status=3)("x").status == 3
+
+
+def test_a_status_is_none_rejects_never_reads_as_no_machine_has_it():
+    from hatchway.mcp import probe_then_send
+
+    machines = {"a": lambda r: Result(3, "", "boom"), "b": lambda r: Result(3, "", "not here")}
+    result = probe_then_send(
+        machines,
+        probe=_probe,
+        probe_match=["has"],
+        none_status=3,
+        is_none=lambda r: r.err == "not here",
+    )("tell x")
+    assert result.status == 1 and "not every one could be checked" in result.err
+    assert "[a] failed, exit 3: boom" in result.err
