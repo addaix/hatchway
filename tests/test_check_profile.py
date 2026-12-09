@@ -104,8 +104,9 @@ def test_a_rule_that_only_changes_a_pattern_is_still_a_copy_but_says_so(world):
     )
 
 
-def test_a_restated_pattern_that_widens_is_never_called_a_narrowing(world):
-    """``.*`` admits more than the bundled pattern: the finding must not reassure the reader."""
+def test_the_wording_never_calls_a_restated_pattern_a_narrowing(world):
+    """``.*`` admits more than the bundled pattern. No regular expressions are compared, so this
+    pins the wording only: the finding must not reassure the reader."""
     settings, folder = world
     _private(
         folder,
@@ -217,3 +218,33 @@ def test_a_copy_that_drops_a_reject_is_a_hard_difference():
         ],
     }
     assert _differences(Rule.from_dict(base), Rule.from_dict(guarded)) == ["value_flags"]
+
+
+def test_an_identical_copy_never_says_only_patterns_differ(world):
+    settings, folder = world
+    _private(folder, BUNDLED.replace('name = "claude-ai"', 'name = "mine"'))
+    for f in check_profile("mine", settings=settings):
+        assert "only patterns differ" not in f.message
+
+
+def test_two_rules_with_one_match_are_reported_as_the_load_refuses_them(world):
+    settings, folder = world
+    _private(
+        folder,
+        'extends = "claude-ai"\n'
+        '[[rule]]\ntool = "a"\nmatch = ["zz", "x"]\nargv = ["true"]\n'
+        '[[rule]]\ntool = "b"\nmatch = ["zz", "x"]\nargv = ["false"]\n',
+    )
+    found = [
+        f for f in check_profile("mine", settings=settings) if f.kind == "duplicate-match"
+    ]
+    assert [f.rule for f in found] == ["zz x"] and "refused" in found[0].message
+    with pytest.raises(ValueError, match="more than one rule has the match"):
+        load_profile("mine", settings=settings)
+
+
+def test_a_rule_the_load_refuses_for_another_reason_is_reported_not_raised(world):
+    settings, folder = world
+    _private(folder, '[[rule]]\ntool = "all"\nmatch = []\nargv = ["true"]\n')
+    [finding] = check_profile("mine", settings=settings)
+    assert finding.kind == "invalid" and "non-empty" in finding.message

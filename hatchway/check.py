@@ -31,7 +31,7 @@ from hatchway.config import (
     contributed_profile_dirs,
     profile_path,
 )
-from hatchway.policy import DuplicateFlagName, Rule
+from hatchway.policy import DuplicateFlagName, Rule, repeated_matches
 
 #: ``rule`` fields that hold patterns: listed apart, since a restated pattern may narrow the
 #: bundled rule (what a private profile is for) or widen it, which this check cannot tell.
@@ -48,7 +48,9 @@ class Finding:
 
     profile: str
     rule: str
-    kind: str  # "shadows", "drops-class", "duplicate-name", or "narrows" (informational)
+    #: "shadows", "drops-class", "duplicate-name", "duplicate-match", "invalid", or
+    #: "narrows" (informational)
+    kind: str
     message: str
 
     @property
@@ -148,6 +150,9 @@ def check_profile(
         ) as e:  # the refusal the profile gets at load, reported here too
             found.append(Finding(path.stem, label, "duplicate-name", str(e)))
             continue
+        except ValueError as e:  # any other refusal at load (an empty match, a bad flag list)
+            found.append(Finding(path.stem, label, "invalid", str(e)))
+            continue
         for ref_d in (r for r in references if _same_rule(own_d, r)):
             ref = Rule.from_dict(ref_d)
             diff = _differences(own, ref)
@@ -161,7 +166,7 @@ def check_profile(
                     f"redefines a bundled rule, {how} it: a later fix to the bundled rule will not reach this machine"
                     + (
                         ""
-                        if hard
+                        if hard or not diff
                         else "; only patterns differ, and a restated pattern can widen the rule as "
                         "well as narrow it: a [[narrow]] table keeps the bundled pattern too, so it "
                         "only narrows, and keeps the fixes"
@@ -178,6 +183,16 @@ def check_profile(
                     )
                 )
             break  # one reference is enough: the first found is what it shadows
+    found += [
+        Finding(
+            path.stem,
+            " ".join(m),
+            "duplicate-match",
+            "more than one rule of this file has this match: the profile is refused when it "
+            "loads (only the first would ever decide a request); keep one",
+        )
+        for m in repeated_matches(r.get("match", ()) for r in raw if isinstance(r, dict))
+    ]
     found += _narrow_findings(path.stem, parsed.get("narrow", ()))
     return found
 
