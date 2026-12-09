@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=86ab457a"></script>
+    <script src="../_static/documentation_options.js?v=6eb1e6b8"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.67" />
+  <meta name="docsearch:version" content="0.0.68" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -839,7 +839,9 @@ answers like <code class="docutils literal notranslate"><span class="pre">refuse
 <p><code class="docutils literal notranslate"><span class="pre">rule_for(words)</span></code> is the rule the gate will pick for the request (<a class="reference internal" href="#hatchway.mcp.mk_tools" title="hatchway.mcp.mk_tools"><code class="xref py py-func docutils literal notranslate"><span class="pre">mk_tools()</span></code></a>
 fills it with the profile’s <code class="docutils literal notranslate"><span class="pre">rule_for</span></code>): a call it decides with another rule is
 refused, since the tool’s positional values could otherwise spell a longer rule (a read
-tool’s <code class="docutils literal notranslate"><span class="pre">[&quot;close&quot;,</span> <span class="pre">&quot;5&quot;]</span></code> running <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">issue</span> <span class="pre">close</span></code>) whose class is not served here.</p>
+tool’s <code class="docutils literal notranslate"><span class="pre">[&quot;close&quot;,</span> <span class="pre">&quot;5&quot;]</span></code> running <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">issue</span> <span class="pre">close</span></code>) whose class is not served here.
+The deciding gate checks the same with its own profile: the call carries <code class="docutils literal notranslate"><span class="pre">rule.match</span></code>
+to the runner (<code class="docutils literal notranslate"><span class="pre">_EXPECT</span></code>), which hands it to the gate.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Callable</span></code></a></span></p>
@@ -896,10 +898,14 @@ every machine and about one store from one: <code class="docutils literal notran
 <p>The request travels as the remote command, which sshd hands to the forced command as
 <code class="docutils literal notranslate"><span class="pre">$SSH_ORIGINAL_COMMAND</span></code>; it is never run by a remote shell.</p>
 <p><code class="docutils literal notranslate"><span class="pre">mark=True</span></code> leads the request with a marker word (<code class="xref py py-func docutils literal notranslate"><span class="pre">hatchway.gate.mark_request()</span></code>)
-carrying <code class="docutils literal notranslate"><span class="pre">via</span></code> and the sanitised <code class="docutils literal notranslate"><span class="pre">client</span></code> of the call, so the far gate logs them as
-<a class="reference internal" href="#hatchway.mcp.local_runner" title="hatchway.mcp.local_runner"><code class="xref py py-func docutils literal notranslate"><span class="pre">local_runner()</span></code></a> does (<code class="docutils literal notranslate"><span class="pre">auth=</span></code> versus <code class="docutils literal notranslate"><span class="pre">claimed=</span></code>); it is data, never a decision
-input. Off by default: a far gate older than this release does not know the word and
-would refuse every request, so turn it on once the far side is updated.</p>
+carrying <code class="docutils literal notranslate"><span class="pre">via</span></code> and the sanitised <code class="docutils literal notranslate"><span class="pre">client</span></code> of the call, so the far gate logs them (as
+<code class="docutils literal notranslate"><span class="pre">relayed_client</span></code>: over SSH a label is only claimed), and the <code class="docutils literal notranslate"><span class="pre">match</span></code> of the rule the
+tool was built from, so the far gate refuses a request its own profile would decide with
+another rule (a longer rule only the far profile has). The label is data, never a
+decision input; the rule can only refuse. Off by default: a far gate older than the
+marker does not know the word and would refuse every request, so turn it on once the
+far side is updated (a gate with the marker but older than its rule part logs the rule as
+part of the label and does not check it).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>], <a class="reference internal" href="#hatchway.mcp.Result" title="hatchway.mcp.Result"><code class="xref py py-class docutils literal notranslate"><span class="pre">Result</span></code></a>]</span></p>

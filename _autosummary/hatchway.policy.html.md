@@ -150,13 +150,26 @@ The reason of the first `reject` pattern found in `value`, else ‘’.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### hatchway.policy.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None)
+### hatchway.policy.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, expect=())
 
 Decide what to do with `request` (the agent’s command line, as SSH hands it).
 
 `flags_present` names the flag files that exist (a gated class needs its flag);
 `dispatch_roots` are the directories a `path_under_roots` value must sit in;
 `roots` maps a file rule’s `root` name to a directory.
+
+`expect` (a rule’s `match`, sent by an MCP server with the request) refuses a request
+this profile decides with any other rule, longer or shorter: a tool built from one
+machine’s copy of a rule cannot reach a longer rule only the deciding machine’s profile
+has, nor run under a broader rule when that profile lacks the tool’s own. It can only
+refuse; left empty, nothing changes.
+
+```pycon
+>>> q = Profile.from_dict({"rule": [{"match": ["gh", "issue"], "argv": ["gh", "issue"]},
+...     {"match": ["gh", "issue", "close"], "argv": ["gh", "issue", "close"]}]})
+>>> decide("gh issue close 5", q, expect=["gh", "issue"]).reason
+"this machine decides the request with another rule than the tool's 'gh issue'"
+```
 
 ```pycon
 >>> p = Profile.from_dict({"rule": [

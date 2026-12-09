@@ -328,6 +328,8 @@ answers like `refuse` ([`mk_tools()`](#hatchway.mcp.mk_tools) fills it with [`co
 fills it with the profile’s `rule_for`): a call it decides with another rule is
 refused, since the tool’s positional values could otherwise spell a longer rule (a read
 tool’s `["close", "5"]` running `gh issue close`) whose class is not served here.
+The deciding gate checks the same with its own profile: the call carries `rule.match`
+to the runner (`_EXPECT`), which hands it to the gate.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)
@@ -380,10 +382,14 @@ The request travels as the remote command, which sshd hands to the forced comman
 `$SSH_ORIGINAL_COMMAND`; it is never run by a remote shell.
 
 `mark=True` leads the request with a marker word (`hatchway.gate.mark_request()`)
-carrying `via` and the sanitised `client` of the call, so the far gate logs them as
-[`local_runner()`](#hatchway.mcp.local_runner) does (`auth=` versus `claimed=`); it is data, never a decision
-input. Off by default: a far gate older than this release does not know the word and
-would refuse every request, so turn it on once the far side is updated.
+carrying `via` and the sanitised `client` of the call, so the far gate logs them (as
+`relayed_client`: over SSH a label is only claimed), and the `match` of the rule the
+tool was built from, so the far gate refuses a request its own profile would decide with
+another rule (a longer rule only the far profile has). The label is data, never a
+decision input; the rule can only refuse. Off by default: a far gate older than the
+marker does not know the word and would refuse every request, so turn it on once the
+far side is updated (a gate with the marker but older than its rule part logs the rule as
+part of the label and does not check it).
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](#hatchway.mcp.Result)]
