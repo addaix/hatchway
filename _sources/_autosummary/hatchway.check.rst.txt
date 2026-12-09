@@ -8,8 +8,9 @@ hatchway.check
 
    .. autosummary::
    
-      NARROWABLE
+      PATTERN_FIELDS
       INFORMATIONAL
+      REFUSED_AT_LOAD
    
    .. rubric:: Functions
 

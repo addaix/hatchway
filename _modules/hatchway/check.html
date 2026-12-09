@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=22d3c163"></script>
+    <script src="../../_static/documentation_options.js?v=86ab457a"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.66" />
+  <meta name="docsearch:version" content="0.0.67" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -721,9 +721,12 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">rule of the same ``tool`` (else the same ``match``) in the reference profiles, which are the</span>
 <span class="sd">ones installed packages contribute and the bundled ones, and reports what differs.</span>
 
-<span class="sd">A reference profile is never checked against itself; a rule whose only differences are the</span>
-<span class="sd">patterns a private profile is allowed to narrow (``positional_pattern``, a value flag's</span>
-<span class="sd">``pattern``) is still reported, as a copy that will not follow fixes, but says so.</span>
+<span class="sd">A reference profile is never checked against itself; a rule whose only differences are its</span>
+<span class="sd">patterns (``positional_pattern``, a value flag's ``pattern``) is still reported, as a copy that</span>
+<span class="sd">will not follow fixes, and says so. Whether a restated pattern narrows the bundled one or widens</span>
+<span class="sd">it is not decided here (no regular-expression comparison is): it is labelled ``(pattern)``, and</span>
+<span class="sd">the finding points at ``[[narrow]]``, which keeps the bundled pattern beside the new one and so</span>
+<span class="sd">can only narrow.</span>
 
 <span class="sd">&gt;&gt;&gt; Finding("p", "read_issue", "shadows", "restates a bundled rule").line()</span>
 <span class="sd">'p: read_issue: shadows: restates a bundled rule'</span>
@@ -742,14 +745,17 @@ window.runMermaid = runMermaid;</script>
     <span class="n">contributed_profile_dirs</span><span class="p">,</span>
     <span class="n">profile_path</span><span class="p">,</span>
 <span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">DuplicateFlagName</span><span class="p">,</span> <span class="n">Rule</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">DuplicateFlagName</span><span class="p">,</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">is_match</span><span class="p">,</span> <span class="n">repeated_matches</span>
 
-<span class="c1">#: ``rule`` fields a private profile may narrow without losing the bundled behaviour.</span>
-<span class="n">NARROWABLE</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"positional_pattern"</span><span class="p">,</span> <span class="s2">"positional_also"</span><span class="p">})</span>
+<span class="c1">#: ``rule`` fields that hold patterns: listed apart, since a restated pattern may narrow the</span>
+<span class="c1">#: bundled rule (what a private profile is for) or widen it, which this check cannot tell.</span>
+<span class="n">PATTERN_FIELDS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"positional_pattern"</span><span class="p">,</span> <span class="s2">"positional_also"</span><span class="p">})</span>
 
 
 <span class="c1">#: Finding kinds that report what a profile does without calling it a problem.</span>
 <span class="n">INFORMATIONAL</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"narrows"</span><span class="p">})</span>
+<span class="c1">#: Finding kinds the profile is refused for when it loads: the gate would refuse every request.</span>
+<span class="n">REFUSED_AT_LOAD</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"duplicate-name"</span><span class="p">,</span> <span class="s2">"duplicate-match"</span><span class="p">,</span> <span class="s2">"invalid"</span><span class="p">})</span>
 
 
 <div class="viewcode-block" id="Finding">
@@ -760,8 +766,15 @@ window.runMermaid = runMermaid;</script>
 
     <span class="n">profile</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">rule</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="n">kind</span><span class="p">:</span> <span class="nb">str</span>  <span class="c1"># "shadows", "drops-class", "duplicate-name", or "narrows" (informational)</span>
+    <span class="c1">#: "shadows", "drops-class", "duplicate-name", "duplicate-match", "invalid", or</span>
+    <span class="c1">#: "narrows" (informational)</span>
+    <span class="n">kind</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">message</span><span class="p">:</span> <span class="nb">str</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">refused_at_load</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The profile does not load at all, so ``check-profile`` fails even without ``--strict``."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">kind</span> <span class="ow">in</span> <span class="n">REFUSED_AT_LOAD</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">informational</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -798,11 +811,11 @@ window.runMermaid = runMermaid;</script>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_differences</span><span class="p">(</span><span class="n">own</span><span class="p">:</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">reference</span><span class="p">:</span> <span class="n">Rule</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Names of the fields in which two rules differ, the narrowable ones last."""</span>
+<span class="w">    </span><span class="sd">"""Names of the fields in which two rules differ, the pattern ones last, marked ``(pattern)``."""</span>
     <span class="n">names</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span>
         <span class="n">f</span>
         <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">Rule</span><span class="o">.</span><span class="n">__dataclass_fields__</span>
-        <span class="k">if</span> <span class="n">f</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">"value_flags"</span><span class="p">,</span> <span class="s2">"help"</span><span class="p">,</span> <span class="o">*</span><span class="n">NARROWABLE</span><span class="p">}</span>
+        <span class="k">if</span> <span class="n">f</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">"value_flags"</span><span class="p">,</span> <span class="s2">"help"</span><span class="p">,</span> <span class="o">*</span><span class="n">PATTERN_FIELDS</span><span class="p">}</span>
         <span class="ow">and</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">own</span><span class="p">,</span> <span class="n">f</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">reference</span><span class="p">,</span> <span class="n">f</span><span class="p">)</span>
     <span class="p">)</span>
     <span class="n">own_flags</span> <span class="o">=</span> <span class="p">{</span><span class="n">v</span><span class="o">.</span><span class="n">names</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">own</span><span class="o">.</span><span class="n">value_flags</span><span class="p">}</span>
@@ -823,8 +836,8 @@ window.runMermaid = runMermaid;</script>
         <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">own_flags</span>
     <span class="p">):</span>
         <span class="n">names</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"value_flags"</span><span class="p">)</span>
-    <span class="n">narrowed</span> <span class="o">=</span> <span class="p">[</span><span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">NARROWABLE</span> <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">own</span><span class="p">,</span> <span class="n">f</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">reference</span><span class="p">,</span> <span class="n">f</span><span class="p">)]</span>
-    <span class="n">narrowed</span> <span class="o">+=</span> <span class="p">[</span>
+    <span class="n">patterns</span> <span class="o">=</span> <span class="p">[</span><span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">PATTERN_FIELDS</span> <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">own</span><span class="p">,</span> <span class="n">f</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">reference</span><span class="p">,</span> <span class="n">f</span><span class="p">)]</span>
+    <span class="n">patterns</span> <span class="o">+=</span> <span class="p">[</span>
         <span class="s2">"value_flags[pattern]"</span>
         <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">own_flags</span>
         <span class="k">if</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">ref_flags</span>
@@ -832,7 +845,7 @@ window.runMermaid = runMermaid;</script>
         <span class="o">!=</span> <span class="p">(</span><span class="n">ref_flags</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">pattern</span><span class="p">,</span> <span class="n">ref_flags</span><span class="p">[</span><span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">also</span><span class="p">)</span>
     <span class="p">]</span>
     <span class="k">return</span> <span class="p">[(</span><span class="s2">"class"</span> <span class="k">if</span> <span class="n">n</span> <span class="o">==</span> <span class="s2">"klass"</span> <span class="k">else</span> <span class="n">n</span><span class="p">)</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span>
-        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2"> (narrowing)"</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">narrowed</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2"> (pattern)"</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">patterns</span>
     <span class="p">]</span>
 
 
@@ -855,7 +868,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">references</span> <span class="o">=</span> <span class="n">_reference_rules</span><span class="p">(</span><span class="n">skip</span><span class="o">=</span><span class="n">path</span><span class="p">)</span>
     <span class="n">found</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">for</span> <span class="n">own_d</span> <span class="ow">in</span> <span class="n">raw</span><span class="p">:</span>
-        <span class="n">label</span> <span class="o">=</span> <span class="n">own_d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tool"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">own_d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"match"</span><span class="p">,</span> <span class="p">()))</span>
+        <span class="n">label</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">own_d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tool"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="n">own_d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"match"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">())))</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">own</span> <span class="o">=</span> <span class="n">Rule</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">own_d</span><span class="p">)</span>
         <span class="k">except</span> <span class="p">(</span>
@@ -863,10 +876,13 @@ window.runMermaid = runMermaid;</script>
         <span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># the refusal the profile gets at load, reported here too</span>
             <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Finding</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="n">label</span><span class="p">,</span> <span class="s2">"duplicate-name"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">)))</span>
             <span class="k">continue</span>
+        <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># any other refusal at load (an empty match, a bad flag list)</span>
+            <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Finding</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="n">label</span><span class="p">,</span> <span class="s2">"invalid"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">)))</span>
+            <span class="k">continue</span>
         <span class="k">for</span> <span class="n">ref_d</span> <span class="ow">in</span> <span class="p">(</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">references</span> <span class="k">if</span> <span class="n">_same_rule</span><span class="p">(</span><span class="n">own_d</span><span class="p">,</span> <span class="n">r</span><span class="p">)):</span>
             <span class="n">ref</span> <span class="o">=</span> <span class="n">Rule</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">ref_d</span><span class="p">)</span>
             <span class="n">diff</span> <span class="o">=</span> <span class="n">_differences</span><span class="p">(</span><span class="n">own</span><span class="p">,</span> <span class="n">ref</span><span class="p">)</span>
-            <span class="n">hard</span> <span class="o">=</span> <span class="p">[</span><span class="n">d</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">diff</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">d</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">"(narrowing)"</span><span class="p">)]</span>
+            <span class="n">hard</span> <span class="o">=</span> <span class="p">[</span><span class="n">d</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">diff</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">d</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">"(pattern)"</span><span class="p">)]</span>
             <span class="n">how</span> <span class="o">=</span> <span class="s2">"an identical copy of"</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">diff</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"differs from (</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">diff</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span>
             <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
                 <span class="n">Finding</span><span class="p">(</span>
@@ -874,7 +890,13 @@ window.runMermaid = runMermaid;</script>
                     <span class="n">label</span><span class="p">,</span>
                     <span class="s2">"shadows"</span><span class="p">,</span>
                     <span class="sa">f</span><span class="s2">"redefines a bundled rule, </span><span class="si">{</span><span class="n">how</span><span class="si">}</span><span class="s2"> it: a later fix to the bundled rule will not reach this machine"</span>
-                    <span class="o">+</span> <span class="p">(</span><span class="s2">""</span> <span class="k">if</span> <span class="n">hard</span> <span class="k">else</span> <span class="s2">"; only narrowing patterns differ"</span><span class="p">),</span>
+                    <span class="o">+</span> <span class="p">(</span>
+                        <span class="s2">""</span>
+                        <span class="k">if</span> <span class="n">hard</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">diff</span>
+                        <span class="k">else</span> <span class="s2">"; only patterns differ, and a restated pattern can widen the rule as "</span>
+                        <span class="s2">"well as narrow it: a [[narrow]] table keeps the bundled pattern too, so it "</span>
+                        <span class="s2">"only narrows, and keeps the fixes"</span>
+                    <span class="p">),</span>
                 <span class="p">)</span>
             <span class="p">)</span>
             <span class="k">if</span> <span class="s2">"class"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">own_d</span> <span class="ow">and</span> <span class="n">ref</span><span class="o">.</span><span class="n">klass</span> <span class="o">!=</span> <span class="s2">"read"</span><span class="p">:</span>
@@ -887,6 +909,18 @@ window.runMermaid = runMermaid;</script>
                     <span class="p">)</span>
                 <span class="p">)</span>
             <span class="k">break</span>  <span class="c1"># one reference is enough: the first found is what it shadows</span>
+    <span class="n">found</span> <span class="o">+=</span> <span class="p">[</span>
+        <span class="n">Finding</span><span class="p">(</span>
+            <span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span>
+            <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">m</span><span class="p">),</span>
+            <span class="s2">"duplicate-match"</span><span class="p">,</span>
+            <span class="s2">"more than one rule of this file has this match: the profile is refused when it "</span>
+            <span class="s2">"loads (only the first would ever decide a request); keep one"</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">repeated_matches</span><span class="p">(</span>
+            <span class="n">r</span><span class="p">[</span><span class="s2">"match"</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">raw</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">is_match</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"match"</span><span class="p">))</span>
+        <span class="p">)</span>
+    <span class="p">]</span>
     <span class="n">found</span> <span class="o">+=</span> <span class="n">_narrow_findings</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="n">parsed</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"narrow"</span><span class="p">,</span> <span class="p">()))</span>
     <span class="k">return</span> <span class="n">found</span></div>
 

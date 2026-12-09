@@ -18,6 +18,8 @@ hatchway.policy
       describe
       duplicate_flag_names
       fullmatches
+      is_match
+      repeated_matches
    
    .. rubric:: Classes
 

@@ -1,4 +1,4 @@
-> built 2026-12-08 12:37 UTC from 5f3a91d (main) · hatchway 0.0.66. Details: build_info.json
+> built 2026-12-09 22:40 UTC from 69f5ea0 (main) · hatchway 0.0.67. Details: build_info.json
 
 # index.html.md
 
@@ -20,7 +20,7 @@ It is the “reach in” half of connecting an outside agent to the tools on you
 
 ## What you get
 
-- **An allowlist as data.** A rule names the words the agent sends, the command that actually runs (with fixed arguments the agent cannot remove, such as `--no-verify`), and exactly which flags and names it may add. Names are checked against a pattern and passed after `--`, so they can never be read as options. Shell characters are refused outright. A value flag given twice (`--note a --note b`) is refused: the target command might keep the first value, the last, or both, and the profile’s author checked only one. A flag without a value (`-q`) may repeat. A rule that carries the same flag name twice (two value flags sharing a name, or a name that is both a flag and a value flag) is refused when the profile loads, and `hatchway check-profile` reports it.
+- **An allowlist as data.** A rule names the words the agent sends, the command that actually runs (with fixed arguments the agent cannot remove, such as `--no-verify`), and exactly which flags and names it may add. Names are checked against a pattern and passed after `--`, so they can never be read as options. Shell characters are refused outright. A value flag given twice (`--note a --note b`) is refused: the target command might keep the first value, the last, or both, and the profile’s author checked only one. A flag without a value (`-q`) may repeat. A rule that carries the same flag name twice (two value flags sharing a name, or a name that is both a flag and a value flag) is refused when the profile loads, and `hatchway check-profile` reports it in a private profile (and exits 1); so are two rules of one file with the same `match` (only the first would ever decide a request) and a `match` that is not a non-empty list of non-empty words (an empty one would prefix every request).
 - **A confined key.** `hatchway authorize` writes one `authorized_keys` line with `command="hatchway gate --agent NAME"`, `restrict` (no shell, no port, agent or X11 forwarding, no pty), and `from=` set to what you pass as `--from`: the agent’s own address (what `tailscale ip -4` prints on its machine), so the key works from that one machine even if sshd is reachable elsewhere. `--from tailnet` admits every node of the tailnet (shared-in devices too) and `--anywhere` removes the restriction; both are warned about, and the command refuses to run without one of the three. `hatchway check-keys` lists the gate’s lines in `authorized_keys` that admit more than one machine. It keeps every other line, backs the file up first, and is idempotent. `hatchway revoke --agent NAME` takes it out.
 - **A log of every call** in `~/.local/share/hatchway/calls.jsonl`: when, which agent, from where, what was asked, allowed or refused, exit status. Never the output. `hatchway log` shows the tail.
 - **Gated classes.** A rule can belong to a class that stays off until a flag file exists. The bundled profile’s `dispatch` class (starting a Claude Code session) needs both `~/.config/hatchway/allow-dispatch` and a list of directories it may start sessions in.
@@ -260,9 +260,12 @@ class. [`check_profile()`](_autosummary/hatchway.check.html.md#hatchway.check.ch
 rule of the same `tool` (else the same `match`) in the reference profiles, which are the
 ones installed packages contribute and the bundled ones, and reports what differs.
 
-A reference profile is never checked against itself; a rule whose only differences are the
-patterns a private profile is allowed to narrow (`positional_pattern`, a value flag’s
-`pattern`) is still reported, as a copy that will not follow fixes, but says so.
+A reference profile is never checked against itself; a rule whose only differences are its
+patterns (`positional_pattern`, a value flag’s `pattern`) is still reported, as a copy that
+will not follow fixes, and says so. Whether a restated pattern narrows the bundled one or widens
+it is not decided here (no regular-expression comparison is): it is labelled `(pattern)`, and
+the finding points at `[[narrow]]`, which keeps the bundled pattern beside the new one and so
+can only narrow.
 
 ```pycon
 >>> Finding("p", "read_issue", "shadows", "restates a bundled rule").line()
@@ -271,9 +274,10 @@ patterns a private profile is allowed to narrow (`positional_pattern`, a value f
 
 ### Module Attributes
 
-| [`NARROWABLE`](_autosummary/hatchway.check.html.md#hatchway.check.NARROWABLE)    | `rule` fields a private profile may narrow without losing the bundled behaviour.   |
-|----------------------------------------------------------------|------------------------------------------------------------------------------------|
-| [`INFORMATIONAL`](_autosummary/hatchway.check.html.md#hatchway.check.INFORMATIONAL) | Finding kinds that report what a profile does without calling it a problem.        |
+| [`PATTERN_FIELDS`](_autosummary/hatchway.check.html.md#hatchway.check.PATTERN_FIELDS)   | listed apart, since a restated pattern may narrow the bundled rule (what a private profile is for) or widen it, which this check cannot tell.   |
+|-------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`INFORMATIONAL`](_autosummary/hatchway.check.html.md#hatchway.check.INFORMATIONAL)    | Finding kinds that report what a profile does without calling it a problem.                                                                     |
+| [`REFUSED_AT_LOAD`](_autosummary/hatchway.check.html.md#hatchway.check.REFUSED_AT_LOAD)  | the gate would refuse every request.                                                                                                            |
 
 ### Functions
 
@@ -295,13 +299,33 @@ One thing a profile file does that its reader should know about.
 
 Said for the reader’s benefit; neither `--strict` nor a load warning counts it.
 
+#### kind *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)*
+
+“shadows”, “drops-class”, “duplicate-name”, “duplicate-match”, “invalid”, or
+“narrows” (informational)
+
+#### *property* refused_at_load *: [bool](https://docs.python.org/3/builtins/functions.html#bool)*
+
+The profile does not load at all, so `check-profile` fails even without `--strict`.
+
 ### hatchway.check.INFORMATIONAL *= frozenset({'narrows'})*
 
 Finding kinds that report what a profile does without calling it a problem.
 
-### hatchway.check.NARROWABLE *= frozenset({'positional_also', 'positional_pattern'})*
+### hatchway.check.PATTERN_FIELDS *= frozenset({'positional_also', 'positional_pattern'})*
 
-`rule` fields a private profile may narrow without losing the bundled behaviour.
+listed apart, since a restated pattern may narrow the
+bundled rule (what a private profile is for) or widen it, which this check cannot tell.
+
+* **Type:**
+  `rule` fields that hold patterns
+
+### hatchway.check.REFUSED_AT_LOAD *= frozenset({'duplicate-match', 'duplicate-name', 'invalid'})*
+
+the gate would refuse every request.
+
+* **Type:**
+  Finding kinds the profile is refused for when it loads
 
 ### hatchway.check.check_profile(name_or_path=None, , settings=None)
 
@@ -1683,6 +1707,8 @@ False
 | [`describe`](_autosummary/hatchway.policy.html.md#hatchway.policy.describe)(profile)                                    | One line per rule, for the `help` answer an agent gets.                                       |
 | [`duplicate_flag_names`](_autosummary/hatchway.policy.html.md#hatchway.policy.duplicate_flag_names)(flags, value_flags)             | The first name that appears twice among a rule's `flags` and its value flags' names, else ''. |
 | [`fullmatches`](_autosummary/hatchway.policy.html.md#hatchway.policy.fullmatches)(pattern, value[, also])                  | Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowings).           |
+| [`is_match`](_autosummary/hatchway.policy.html.md#hatchway.policy.is_match)(match)                                      | Whether `match` is what a rule's `match` must be: a non-empty list of non-empty strings.      |
+| [`repeated_matches`](_autosummary/hatchway.policy.html.md#hatchway.policy.repeated_matches)(matches)                            | Each `match` that appears more than once, in the order of its second appearance.              |
 
 ### Classes
 
@@ -1854,6 +1880,32 @@ Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowing
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
+### hatchway.policy.is_match(match)
+
+Whether `match` is what a rule’s `match` must be: a non-empty list of non-empty strings.
+
+```pycon
+>>> [is_match(m) for m in (["gh", "issue"], [], [""], [1], "gh", [["x"]])]
+[True, False, False, False, False, False]
+```
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+### hatchway.policy.repeated_matches(matches)
+
+Each `match` that appears more than once, in the order of its second appearance.
+
+```pycon
+>>> repeated_matches([["a"], ["a", "b"], ["a"], ["c"], ["a"]])
+[('a',)]
+>>> repeated_matches([["a"], ["a", "b"]])
+[]
+```
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]]
+
 
 # _autosummary/hatchway.tunnel.html.md
 
@@ -1936,16 +1988,18 @@ tunnel being up and something accepting on its loopback port are one fact.
 
 # About this build
 
-This documentation was built on **2026-12-08 12:37 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/5f3a91d4eacd5c7b416116bb644a8d1318db3e8e"><code>5f3a91d</code></a> on branch <code>main</code>, for **hatchway 0.0.66** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-09 22:40 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/69f5ea005e9fdc58772433901d34d2aa2ad06b24"><code>69f5ea0</code></a> on branch <code>main</code>, for **hatchway 0.0.67** (from <code>pyproject.toml</code>).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.67) is behind the latest release on PyPI (0.0.68): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/5f3a91d4eacd5c7b416116bb644a8d1318db3e8e"><code>5f3a91d4eacd5c7b416116bb644a8d1318db3e8e</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/69f5ea005e9fdc58772433901d34d2aa2ad06b24"><code>69f5ea005e9fdc58772433901d34d2aa2ad06b24</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1956,9 +2010,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48061159737">48061159737</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48422362230">48422362230</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>5f3a91d4eacd5c7b416116bb644a8d1318db3e8e</code> (in the history of the built commit) |
+| Event commit | <code>69f5ea005e9fdc58772433901d34d2aa2ad06b24</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1983,13 +2037,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.66/">0.0.66</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.68/">0.0.68</a>, newer than the documented version (0.0.67).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 5f3a91d4eacd5c7b416116bb644a8d1318db3e8e
+git checkout 69f5ea005e9fdc58772433901d34d2aa2ad06b24
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

@@ -33,6 +33,8 @@ False
 | [`describe`](#hatchway.policy.describe)(profile)                                    | One line per rule, for the `help` answer an agent gets.                                       |
 | [`duplicate_flag_names`](#hatchway.policy.duplicate_flag_names)(flags, value_flags)             | The first name that appears twice among a rule's `flags` and its value flags' names, else ''. |
 | [`fullmatches`](#hatchway.policy.fullmatches)(pattern, value[, also])                  | Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowings).           |
+| [`is_match`](#hatchway.policy.is_match)(match)                                      | Whether `match` is what a rule's `match` must be: a non-empty list of non-empty strings.      |
+| [`repeated_matches`](#hatchway.policy.repeated_matches)(matches)                            | Each `match` that appears more than once, in the order of its second appearance.              |
 
 ### Classes
 
@@ -203,3 +205,29 @@ Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowing
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+### hatchway.policy.is_match(match)
+
+Whether `match` is what a rule’s `match` must be: a non-empty list of non-empty strings.
+
+```pycon
+>>> [is_match(m) for m in (["gh", "issue"], [], [""], [1], "gh", [["x"]])]
+[True, False, False, False, False, False]
+```
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+### hatchway.policy.repeated_matches(matches)
+
+Each `match` that appears more than once, in the order of its second appearance.
+
+```pycon
+>>> repeated_matches([["a"], ["a", "b"], ["a"], ["c"], ["a"]])
+[('a',)]
+>>> repeated_matches([["a"], ["a", "b"]])
+[]
+```
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]]

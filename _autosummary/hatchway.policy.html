@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=22d3c163"></script>
+    <script src="../_static/documentation_options.js?v=86ab457a"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.66" />
+  <meta name="docsearch:version" content="0.0.67" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -439,6 +439,12 @@ files exist, which directories dispatch may use), so it is tested without a shel
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.policy.fullmatches" title="hatchway.policy.fullmatches"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fullmatches</span></code></a>(pattern, value[, also])</p></td>
 <td><p>Whether <code class="docutils literal notranslate"><span class="pre">value</span></code> fullmatches <code class="docutils literal notranslate"><span class="pre">pattern</span></code> and every pattern of <code class="docutils literal notranslate"><span class="pre">also</span></code> (the narrowings).</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.is_match" title="hatchway.policy.is_match"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_match</span></code></a>(match)</p></td>
+<td><p>Whether <code class="docutils literal notranslate"><span class="pre">match</span></code> is what a rule's <code class="docutils literal notranslate"><span class="pre">match</span></code> must be: a non-empty list of non-empty strings.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.policy.repeated_matches" title="hatchway.policy.repeated_matches"><code class="xref py py-obj docutils literal notranslate"><span class="pre">repeated_matches</span></code></a>(matches)</p></td>
+<td><p>Each <code class="docutils literal notranslate"><span class="pre">match</span></code> that appears more than once, in the order of its second appearance.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -669,6 +675,38 @@ both boolean and value lets <code class="docutils literal notranslate"><span cla
 </dl>
 </dd></dl>
 
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.policy.is_match">
+<span class="sig-prename descclassname"><span class="pre">hatchway.policy.</span></span><span class="sig-name descname"><span class="pre">is_match</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">match</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/policy.html#is_match"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.policy.is_match" title="Link to this definition">#</a></dt>
+<dd><p>Whether <code class="docutils literal notranslate"><span class="pre">match</span></code> is what a rule’s <code class="docutils literal notranslate"><span class="pre">match</span></code> must be: a non-empty list of non-empty strings.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="p">[</span><span class="n">is_match</span><span class="p">(</span><span class="n">m</span><span class="p">)</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="p">([</span><span class="s2">"gh"</span><span class="p">,</span> <span class="s2">"issue"</span><span class="p">],</span> <span class="p">[],</span> <span class="p">[</span><span class="s2">""</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="s2">"gh"</span><span class="p">,</span> <span class="p">[[</span><span class="s2">"x"</span><span class="p">]])]</span>
+<span class="go">[True, False, False, False, False, False]</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.policy.repeated_matches">
+<span class="sig-prename descclassname"><span class="pre">hatchway.policy.</span></span><span class="sig-name descname"><span class="pre">repeated_matches</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">matches</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/policy.html#repeated_matches"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.policy.repeated_matches" title="Link to this definition">#</a></dt>
+<dd><p>Each <code class="docutils literal notranslate"><span class="pre">match</span></code> that appears more than once, in the order of its second appearance.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">repeated_matches</span><span class="p">([[</span><span class="s2">"a"</span><span class="p">],</span> <span class="p">[</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">],</span> <span class="p">[</span><span class="s2">"a"</span><span class="p">],</span> <span class="p">[</span><span class="s2">"c"</span><span class="p">],</span> <span class="p">[</span><span class="s2">"a"</span><span class="p">]])</span>
+<span class="go">[('a',)]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">repeated_matches</span><span class="p">([[</span><span class="s2">"a"</span><span class="p">],</span> <span class="p">[</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">]])</span>
+<span class="go">[]</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/constants.html#Ellipsis" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">...</span></code></a>]]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
 </section>
 
 
@@ -740,6 +778,8 @@ both boolean and value lets <code class="docutils literal notranslate"><span cla
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.describe"><code class="docutils literal notranslate"><span class="pre">describe()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.duplicate_flag_names"><code class="docutils literal notranslate"><span class="pre">duplicate_flag_names()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.fullmatches"><code class="docutils literal notranslate"><span class="pre">fullmatches()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.is_match"><code class="docutils literal notranslate"><span class="pre">is_match()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.repeated_matches"><code class="docutils literal notranslate"><span class="pre">repeated_matches()</span></code></a></li>
 </ul>
   </nav></div>
 
