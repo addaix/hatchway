@@ -437,8 +437,9 @@ def decide(
     ``roots`` maps a file rule's ``root`` name to a directory.
 
     ``expect`` (a rule's ``match``, sent by an MCP server with the request) refuses a request
-    this profile decides with any other rule: a tool built from one machine's copy of a
-    rule cannot reach a longer rule only the deciding machine's profile has. It can only
+    this profile decides with any other rule, longer or shorter: a tool built from one
+    machine's copy of a rule cannot reach a longer rule only the deciding machine's profile
+    has, nor run under a broader rule when that profile lacks the tool's own. It can only
     refuse; left empty, nothing changes.
 
     >>> q = Profile.from_dict({"rule": [{"match": ["gh", "issue"], "argv": ["gh", "issue"]},
@@ -462,6 +463,8 @@ def decide(
     rule = profile.rule_for(tokens)
     if rule is None:
         return _refuse(request, f"no rule allows {' '.join(tokens[:2])[:60]!r}")
+    if isinstance(expect, str):  # a string would be read as its characters: refuse it all
+        raise TypeError("expect is a rule's match: a sequence of words, not a string")
     if expect and tuple(expect) != rule.match:
         return _refuse(
             request,

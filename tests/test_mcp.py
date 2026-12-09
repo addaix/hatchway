@@ -432,7 +432,9 @@ def test_the_bundled_dispatch_class_needs_the_mcp_flag_and_the_listening_one_doe
     assert load_profile("beaconry").classes["alerts_write"]["mcp"] == "on"
 
 
-def test_the_gate_logs_that_a_call_came_over_mcp_and_who_said_it_was(tmp_path, monkeypatch):
+def test_the_gate_logs_that_a_call_came_over_mcp_and_who_said_it_was(
+    tmp_path, monkeypatch, off_sshd
+):
     import json
 
     from hatchway.gate import gate
@@ -906,7 +908,7 @@ def test_the_expected_rule_lets_the_request_it_names_through(tmp_path):
     assert gate(marked, agent="ssh", profile=_longer_rule_profile(), settings=settings) == 0
 
 
-def test_the_gate_reads_the_local_runners_expected_rule(tmp_path, monkeypatch):
+def test_the_gate_reads_the_local_runners_expected_rule(tmp_path, monkeypatch, off_sshd):
     from hatchway.gate import REFUSED, gate
 
     (tmp_path / "c").mkdir()
@@ -978,3 +980,77 @@ def test_fan_out_parts_see_the_calls_client_and_expected_rule():
         m._EXPECT.reset(tokens[1])
         m._CLIENT.reset(tokens[0])
     assert seen == [("id=x", ("ol",))] * 2
+
+
+@pytest.fixture
+def off_sshd(monkeypatch):
+    """The test process as the gate run by local_runner: no SSH_CONNECTION."""
+    monkeypatch.delenv("SSH_CONNECTION", raising=False)
+
+
+def test_a_far_profile_with_only_a_broader_rule_refuses_too(tmp_path, off_sshd):
+    """Profiles that drift apart refuse; they never run something else."""
+    from hatchway.policy import Profile
+
+    broad = Profile.from_dict(
+        {"rule": [{"match": ["gh"], "argv": ["echo"], "max_positional": 3}]}
+    )
+    assert decide("gh issue view", broad).allowed
+    d = decide("gh issue view", broad, expect=["gh", "issue", "view"])
+    assert not d.allowed and "not the expected" in d.reason
+
+
+def test_expect_given_as_a_string_is_a_programming_error():
+    with pytest.raises(TypeError, match="not a string"):
+        decide("do it", _write_profile(), expect="do it")
+
+
+@pytest.mark.parametrize(
+    "word", ["HATCHWAY-MARK:mcp:x:other=1", "HATCHWAY-MARK:mcp:" + "a" * 2000]
+)
+def test_an_unreadable_marker_is_refused_with_a_reason_that_says_so(tmp_path, word, off_sshd):
+    import json
+
+    from hatchway.gate import REFUSED, gate
+
+    settings = Settings(config_dir=tmp_path / "c", data_dir=tmp_path / "d")
+    assert (
+        gate(f"{word} do it", agent="ssh", profile=_write_profile(), settings=settings)
+        == REFUSED
+    )
+    record = json.loads((tmp_path / "d" / "calls.jsonl").read_text().splitlines()[-1])
+    assert "marker word this gate cannot read" in record["reason"]
+
+
+def test_behind_sshd_the_runners_environment_is_never_believed(tmp_path, monkeypatch):
+    """A server's AcceptEnv or a key's environment= could set them: a claimed auth= stays out."""
+    import json
+
+    from hatchway.gate import gate
+
+    monkeypatch.setenv("SSH_CONNECTION", "10.0.0.9 5000 10.0.0.1 22")
+    monkeypatch.setenv("HATCHWAY_VIA", "mcp")
+    monkeypatch.setenv("HATCHWAY_CLIENT", "auth=claude-ai-connector")
+    monkeypatch.setenv("HATCHWAY_EXPECT", "not this")
+    (tmp_path / "c").mkdir()
+    (tmp_path / "c" / "allow-w").touch()
+    settings = Settings(config_dir=tmp_path / "c", data_dir=tmp_path / "d")
+    far = _longer_rule_profile()
+    assert gate("gh issue view abc", agent="ssh", profile=far, settings=settings) == 0
+    record = json.loads((tmp_path / "d" / "calls.jsonl").read_text().splitlines()[-1])
+    assert "client" not in record and "via" not in record and "expect" not in record
+
+
+def test_local_runner_passes_the_gate_no_ssh_variable(monkeypatch):
+    import hatchway.mcp as m
+
+    seen = {}
+    monkeypatch.setattr(
+        m,
+        "_run_gate",
+        lambda argv, *, env, timeout, busy_retries: seen.update(env) or Result(0, "", ""),
+    )
+    monkeypatch.setenv("SSH_CONNECTION", "10.0.0.9 5000 10.0.0.1 22")
+    monkeypatch.setenv("SSH_CLIENT", "10.0.0.9 5000 22")
+    m.local_runner()("crowsnest triage")
+    assert not [k for k in seen if k.startswith("SSH_") and k != "SSH_ORIGINAL_COMMAND"]

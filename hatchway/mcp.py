@@ -299,7 +299,13 @@ def local_runner(
 
     def run(request: str) -> Result:
         env = {
-            **{k: v for k, v in os.environ.items() if k not in (CLIENT_ENV, EXPECT_ENV)},
+            # never an inherited label or rule, and no SSH_*: a server started from an ssh
+            # login must not make the gate take its call for one that came through sshd
+            **{
+                k: v
+                for k, v in os.environ.items()
+                if k not in (CLIENT_ENV, EXPECT_ENV) and not k.startswith("SSH_")
+            },
             "SSH_ORIGINAL_COMMAND": request,
             VIA_ENV: "mcp",
         }

@@ -326,11 +326,30 @@ def split_mark(request: str) -> tuple[str, str, str]:
     return parse_mark(request)[:3]
 
 
+def _unreadable_mark(request: str) -> Decision | None:
+    """A refusal that says why, for a marker word this gate could not read (else ``None``).
+
+    >>> _unreadable_mark("HATCHWAY-MARK:mcp:x:other=1 ol").reason[:38]
+    'a marker word this gate cannot read (o'
+    >>> _unreadable_mark("ol") is None
+    True
+    """
+    if not request.startswith(MARK_PREFIX):
+        return None
+    return Decision(
+        False,
+        request[:200],
+        f"a marker word this gate cannot read (over {MARK_MAX_CHARS} characters, or a part "
+        "this release does not know): update this gate, or turn the marker off",
+    )
+
+
 def _expect_from_env() -> tuple[str, ...]:
     """The rule :func:`hatchway.mcp.local_runner` says its tool expects (``$HATCHWAY_EXPECT``).
 
-    Behind sshd the agent cannot set it (``AcceptEnv`` passes ``LANG`` and ``LC_*`` at
-    most), and it can only refuse. Unreadable: ``()``, as if absent.
+    Read only off sshd (:func:`gate` skips it when ``SSH_CONNECTION`` is set: a server's
+    ``AcceptEnv`` or a key's ``environment=`` could pass it), and it can only refuse.
+    Unreadable: ``()``, as if absent.
     """
     import shlex
 
@@ -355,7 +374,10 @@ def gate(
         profile = load_profile(profile or settings.profile, settings=settings)
     mark = parse_mark(request)
     request = mark.request
-    expect = mark.expect or _expect_from_env()
+    # Behind sshd the environment is the connection's (AcceptEnv, a key's environment=), so
+    # what local_runner puts there is only believed off sshd; over SSH the marker carries it.
+    local = "SSH_CONNECTION" not in os.environ
+    expect = mark.expect or (_expect_from_env() if local else ())
     started = time.time()
     record = {
         "ts": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -363,7 +385,7 @@ def gate(
         "from": (os.environ.get("SSH_CLIENT") or "local").split(" ")[0],
         "request": request[:500],
     }
-    if os.environ.get("HATCHWAY_VIA") == "mcp":  # set by hatchway.mcp.local_runner
+    if local and os.environ.get("HATCHWAY_VIA") == "mcp":  # set by hatchway.mcp.local_runner
         record["via"] = "mcp"
         if client := printable(os.environ.get("HATCHWAY_CLIENT", "")):
             record["client"] = client
@@ -379,7 +401,7 @@ def gate(
         sys.stdout.write("\n".join(describe(profile)) + "\n")
         log_call({**record, "decision": "help", "status": 0}, settings=settings)
         return 0
-    decision = decide(
+    decision = _unreadable_mark(request) or decide(
         request,
         profile,
         flags_present=settings.flags_present(),
