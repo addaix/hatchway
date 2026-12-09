@@ -39,7 +39,8 @@ def load_user_job(
     which: Callable = shutil.which,
     uid: Callable[[], int] = os.getuid,
 ) -> str | None:
-    """Write ``units`` (path -> text) and load the job; say how, or ``None`` when nothing here can.
+    """Write ``units`` (path -> text, each replaced atomically, mode 0600) and load the job; say
+    how, or ``None`` when nothing here can.
 
     On macOS the first path is the launchd plist: any old job of that label is booted out, then
     the plist is bootstrapped into ``gui/<uid>``. Elsewhere, with ``systemctl`` on the path, the
@@ -48,10 +49,12 @@ def load_user_job(
     already be running with the old text. Returns ``launchd gui/<uid>/<name>`` or
     ``systemd --user <unit>``; ``None`` (files written, nothing loaded) without launchd or systemd.
     """
+    from hatchway.snapshot import write_atomic
+
     for path, text in units.items():
-        p = Path(path)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text)
+        # replaced whole: launchd or systemd reading the file mid-write never sees half a job
+        # through a link to its target, as a plain write would, rather than over the link
+        write_atomic(Path(path).resolve(), text)
     if (platform or sys.platform) == "darwin":
         domain = f"gui/{uid()}"
         run(["launchctl", "bootout", f"{domain}/{name}"], capture_output=True, check=False)

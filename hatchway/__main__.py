@@ -504,7 +504,26 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
         _print(res)
-        return 0 if not args.status or res["listening"] else 1
+        if not args.status:
+            return 0
+        if res.get("exposed"):
+            print(
+                f"hatchway: the far end listens beyond loopback ({', '.join(res['bound'])}): "
+                "the server's sshd has `GatewayPorts yes`, so anyone who reaches the server "
+                "reaches this machine's sshd; set it to `no` or `clientspecified` there",
+                file=sys.stderr,
+            )
+            return 1
+        if res["listening"] and res.get("exposed") is None:
+            print(
+                "hatchway: the far end listens, but the server's sockets could not be read "
+                "(no `ss` or `netstat` there, or its login shell refused the command), so "
+                "whether it is reachable beyond loopback is unknown: check `GatewayPorts` "
+                "there (`sshd -T | grep -i gatewayports`)",
+                file=sys.stderr,
+            )
+            return 1
+        return 0 if res["listening"] else 1
     if args.cmd == "install-skills":
         from hatchway.install import install_skills
 
