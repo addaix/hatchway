@@ -1229,9 +1229,7 @@ def test_the_combinators_carry_the_calls_context_to_every_machine():
     def part(request):
         seen.append((request.split()[0], m._EXPECT.get()))
         if request.startswith("has "):
-            return (
-                Result(0, "", "") if "here" in m._CLIENT.get() else Result(3, "", "not here")
-            )
+            return Result(0, "", "")  # the one machine has it: the request is sent
         return Result(0, "ok", "")
 
     token = m._EXPECT.set(("tell",))
@@ -1245,10 +1243,10 @@ def test_the_combinators_carry_the_calls_context_to_every_machine():
     finally:
         m._EXPECT.reset(token)
     # the probe expects its own (read) rule, the request the caller's
-    assert seen == [("has", ("has",))] or seen == [("has", ("has",)), ("tell", ("tell",))]
+    assert seen == [("has", ("has",)), ("tell", ("tell",))]
 
 
-@pytest.mark.parametrize("status", [0, 1, 75, 124, 126, 255])
+@pytest.mark.parametrize("status", [0, 1, 2, 75, 124, 126, 127, 255])
 def test_a_none_status_that_means_something_else_on_the_way_is_refused(status):
     """A machine that was down, late, refused or raised must never read as "not here"."""
     from hatchway.mcp import first_to_accept, probe_then_send
@@ -1336,3 +1334,43 @@ def test_probe_then_send_works_under_a_real_tool_and_gate():
         )
     }
     assert tools["tell"](name="x") == "told on b" and sent == ["b"]
+
+
+def test_is_none_asks_for_more_than_the_status():
+    """A status equal to none_status without the command's own words is not "not here"."""
+    from hatchway.mcp import probe_then_send
+
+    sent = []
+    machines = {
+        "a": lambda r: Result(3, "", "some other failure"),
+        "b": _machine("b", has=True, sent=sent),
+    }
+    result = probe_then_send(
+        machines,
+        probe=_probe,
+        probe_match=["has"],
+        none_status=3,
+        is_none=lambda r: "not here" in r.err,
+    )("tell x")
+    assert sent == [] and "could not be checked" in result.err
+
+
+def test_first_to_accept_never_says_nowhere_when_a_part_may_still_run():
+    import time as _time
+
+    from hatchway.mcp import LATE, UNREACHABLE, first_to_accept
+
+    gone = lambda r: Result(3, "", "not here")  # noqa: E731
+    down = lambda r: Result(UNREACHABLE, "", "ssh: connect to host b: timed out")  # noqa: E731
+
+    def slow(r):
+        _time.sleep(1)
+        return Result(3, "", "not here")
+
+    assert (
+        first_to_accept({"a": gone, "b": slow}, none_status=3, deadline=0.2)("x").status
+        == LATE
+    )
+    assert first_to_accept({"a": gone, "b": down}, none_status=3)("x").status == UNREACHABLE
+    usage = lambda r: Result(2, "", "usage: x [-h]")  # noqa: E731
+    assert first_to_accept({"a": gone, "b": usage}, none_status=3)("x").status == 2

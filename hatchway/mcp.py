@@ -513,9 +513,12 @@ def _is_refusal(result: Result) -> bool:
     return result.status == REFUSED
 
 
-#: exit statuses that already mean something on the way to a machine (ok, a part that raised,
-#: busy, late or timed out, refused, unreachable): never a command's own "not here"
-RESERVED_STATUSES = frozenset({0, 1, BUSY, LATE, REFUSED, UNREACHABLE})
+#: exit statuses that already mean something on the way to a machine, never a command's own
+#: "not here": ok, a part that raised or failed (1), a usage error (2, as argparse exits on
+#: a machine running another version), busy, late or timed out, refused, a command that is
+#: not installed (127, as the gate says), unreachable. It must hold every status the gate
+#: (``run_decision``) and the runners can produce on their own.
+RESERVED_STATUSES = frozenset({0, 1, 2, BUSY, LATE, REFUSED, 127, UNREACHABLE})
 
 
 def _check_combinator_args(runners: Mapping[str, Runner], none_status: int) -> None:
@@ -524,7 +527,8 @@ def _check_combinator_args(runners: Mapping[str, Runner], none_status: int) -> N
     if none_status in RESERVED_STATUSES:
         raise ValueError(
             f"none_status={none_status} also means something else on the way (ok, failed, "
-            f"busy, late, refused or unreachable: {sorted(RESERVED_STATUSES)}), so a machine "
+            f"usage, busy, late, refused, not installed or unreachable: "
+            f"{sorted(RESERVED_STATUSES)}), so a machine "
             "that could not answer would read as 'not here': give the command's own status"
         )
 
@@ -567,7 +571,10 @@ def first_to_accept(
     When none accepts, one answer names each machine and why (its own last line: "not here"
     for ``none_status``, the command's exit status for "I do not have it"). Its status is
     ``none_status`` only when every machine said so; a refusal when any part refused; else
-    :data:`UNREACHABLE`, since a machine that could not answer may be the one that has it.
+    :data:`LATE` when a part may still be running, :data:`UNREACHABLE` when every other part
+    was down, or the first failing part's own status: never ``none_status``, since a machine
+    that could not answer may be the one that has it. Each runner must be one machine (not a
+    :func:`fan_out` or :func:`with_fallback`, whose status may hide a part that was down).
     ``none_status`` must be the command's own (:data:`RESERVED_STATUSES` are refused). Every
     machine runs the request, so never use it for one that changes something
     (:func:`probe_then_send`); a part past ``deadline`` is not waited for, but keeps running.
@@ -596,12 +603,19 @@ def first_to_accept(
             for n in names
             if n in answers
         ]
+        unanswered = [
+            answers[n] for n in names if n in answers and answers[n].status != none_status
+        ]
         if any(is_refusal(r) for r in answers.values()):
             status = REFUSED
-        elif all(n in answers and answers[n].status == none_status for n in names):
+        elif not unanswered and len(answers) == len(names):
             status = none_status
-        else:  # one could not answer: "nowhere" would be a guess
-            status = UNREACHABLE
+        elif any(r.status == LATE for r in unanswered) or len(answers) < len(names):
+            status = LATE  # it may still be running there
+        elif all(is_down(r) for r in unanswered):
+            status = UNREACHABLE  # "nowhere" would be a guess, and nothing ran there
+        else:
+            status = unanswered[0].status
         return Result(status, "", "No machine took it:\n" + "".join(lines))
 
     return run
@@ -613,6 +627,7 @@ def probe_then_send(
     probe: Callable[[str], str],
     probe_match: Sequence[str],
     none_status: int,
+    is_none: Callable[[Result], bool] | None = None,
     is_down: Callable[[Result], bool] = unreachable,
     is_refusal: Callable[[Result], bool] = _is_refusal,
     confirms: Callable[[str, Result], bool] | None = None,
@@ -626,9 +641,14 @@ def probe_then_send(
 
     ``probe_match`` is the ``match`` of the read rule that serves the probe: the probe goes
     out expecting that rule, as an MCP tool's call expects its own (a gate refuses a request
-    it would decide with another), so it reaches a machine as that read or not at all; the
-    request itself keeps the caller's expected rule. ``none_status`` is the probe command's
-    own "not here" (:data:`RESERVED_STATUSES` are refused when this is built).
+    it would decide with another), so it reaches a machine as that read or not at all (over
+    ssh, only with ``ssh_runner(mark=True)``: unmarked, no rule travels); the request itself
+    keeps the caller's expected rule. ``none_status`` is the probe command's own "not here"
+    (:data:`RESERVED_STATUSES` are refused when this is built); ``is_none(answer)`` can ask
+    for more than the status (say, the command's own words on stderr). Each runner must be
+    one machine: a :func:`fan_out` or :func:`with_fallback` part may report a status that
+    hides a machine it could not reach. Build the probe from the same words the request
+    names, or check the yes with ``confirms``.
 
     Sent only when exactly one machine said yes and every other one was checked (it said
     ``none_status``): a machine that could not be checked (down, late, refused, failed, or a
@@ -651,8 +671,8 @@ def probe_then_send(
     ...         return Result(0, f"done on {name}", "")
     ...     return run
     >>> send = probe_then_send({"a": machine("a", False), "b": machine("b", True)},
-    ...                        probe=lambda r: "has " + r.split()[-1], probe_match=["has"],
-    ...                        none_status=3)
+    ...                        probe=lambda r: "has " + r.split(maxsplit=1)[1],
+    ...                        probe_match=["has"], none_status=3)
     >>> send("tell x").out, sent
     ('done on b', ['b'])
     >>> both = probe_then_send({"a": machine("a", True), "b": machine("b", True)},
@@ -680,6 +700,7 @@ def probe_then_send(
             n
             for n in names
             if answers[n].status == none_status
+            and (is_none is None or is_none(answers[n]))
             and not is_down(answers[n])
             and not is_refusal(answers[n])
         ]
