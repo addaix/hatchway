@@ -317,3 +317,14 @@ def test_a_fooled_scanner_that_drops_a_narrow_or_snapshot_table_is_refused(monke
     merged, _ = apply_mod.merge_text(current, patch)
     with pytest.raises(PatchError, match=r"changes \['narrow', 'snapshot'\]"):
         apply_mod._check_against_the_real_merge(current, patch, merged)
+
+
+def test_a_nan_in_an_untouched_table_does_not_refuse_every_patch(tmp_path):
+    from hatchway.apply import _check_against_the_real_merge, merge_text
+
+    current = (
+        '[mcp]\nweight = nan\n\n[[rule]]\nmatch = ["tool", "one"]\nargv = ["tool", "one"]\n'
+    )
+    patch = '[[rule]]\nmatch = ["tool", "one"]\nargv = ["tool", "one", "-q"]\n'
+    merged, _ = merge_text(current, patch)
+    _check_against_the_real_merge(current, patch, merged)  # no PatchError

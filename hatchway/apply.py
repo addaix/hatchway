@@ -196,7 +196,13 @@ def _check_against_the_real_merge(current: str, patch: str, merged_text: str) ->
     # A patch carries rules and classes only: anything else ([[narrow]], [[snapshot]],
     # extends, drop...) must come out as it went in, or the scanner lost a table
     untouched = (set(base) | set(got)) - {"rule", "classes"}
-    if changed := sorted(k for k in untouched if base.get(k) != got.get(k)):
+
+    def same(a: object, b: object) -> bool:  # by text: a `nan` is never equal to itself
+        return json.dumps(a, sort_keys=True, default=str) == json.dumps(
+            b, sort_keys=True, default=str
+        )
+
+    if changed := sorted(k for k in untouched if not same(base.get(k), got.get(k))):
         raise PatchError(
             f"the merged text changes {changed}, which a patch never touches (TOML the "
             "scanner cannot split safely); nothing was written"

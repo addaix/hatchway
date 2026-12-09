@@ -46,6 +46,8 @@ SSH_OPTIONS = (
     "-o", "ExitOnForwardFailure=yes",
     "-o", "ServerAliveInterval=30",
     "-o", "ServerAliveCountMax=3",
+    # never through a shared master connection: the forward must live and die with this job
+    "-o", "ControlPath=none",
 )  # fmt: skip
 THROTTLE_S = 30
 
@@ -112,7 +114,12 @@ def _refuse_other_server(units: Mapping[str, str], server: str) -> None:
 FORWARD_KEYS = ("localforward", "remoteforward", "dynamicforward")
 #: ssh_config keys whose value, unless the one given, changes what the tunnel's connection opens
 #: (``clearallforwardings yes`` drops the tunnel's own ``-R`` too; ``tunnel`` opens a tun device)
-EXPECTED_SETTINGS = {"clearallforwardings": "no", "tunnel": "false"}
+#: (``forkafterauthentication yes`` takes the connection out of the job's control)
+EXPECTED_SETTINGS = {
+    "clearallforwardings": "no",
+    "tunnel": "false",
+    "forkafterauthentication": "no",
+}
 
 
 def config_forwards(
@@ -123,13 +130,23 @@ def config_forwards(
 
     The job cannot switch these off without also clearing its own ``-R``, so they are found here
     and refused instead. ``ssh`` is the binary the job runs, since another one may read another
-    system configuration. ``[]`` when ``ssh -G`` cannot say.
+    system configuration; it reads the configuration with the job's own options. A configuration
+    ``ssh -G`` cannot read is refused (``ValueError``): what it would add is unknown.
     """
+    argv = [ssh, "-G", *SSH_OPTIONS, server]
     try:
-        p = run([ssh, "-G", server], capture_output=True, text=True, check=False, timeout=20)
-    except (OSError, subprocess.SubprocessError):
-        return []
-    out = p.stdout if p.returncode == 0 and isinstance(p.stdout, str) else ""
+        p = run(argv, capture_output=True, text=True, check=False, timeout=20)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise ValueError(
+            f"cannot read the ssh configuration for {server!r}: {error}"
+        ) from None
+    if p.returncode != 0:
+        said = (p.stderr or "").strip().splitlines()[-1:] if isinstance(p.stderr, str) else []
+        raise ValueError(
+            f"cannot read the ssh configuration for {server!r} "
+            f"(`ssh -G` exit {p.returncode}{': ' + said[0] if said else ''})"
+        )
+    out = p.stdout if isinstance(p.stdout, str) else ""
     found = []
     for line in out.splitlines():
         key, _, value = line.strip().partition(" ")
@@ -308,36 +325,25 @@ def tunnel_status(
 ) -> dict:
     """Whether the job is installed here and whether the far end is listening on ``server`` (``None``: unknown).
 
-    The far end is probed over ssh (``nc -z 127.0.0.1 PORT`` on the server, batch mode): the
-    tunnel being up and something accepting on its loopback port are one fact. The server's
-    listening sockets (``ss``, else ``netstat``) say where it is bound: ``exposed`` is True when
-    beyond loopback, ``None`` when they could not be read (unknown, never safe). Without ``nc``
-    there, they also say whether it listens.
+    One ssh login (batch mode) asks the server both questions, so a name that resolves to
+    several machines cannot answer them from two: ``nc -z 127.0.0.1 PORT`` (the tunnel being up
+    and something accepting on its loopback port are one fact), then its listening sockets
+    (``ss``, else ``netstat``), which say where the port is bound: ``exposed`` is True beyond
+    loopback, ``None`` when they could not be read (unknown, never safe). Without ``nc`` there
+    the sockets also say whether it listens; with neither, ``listening`` is ``None``.
     """
     _check(server, port, DFLT_LOCAL_PORT)
     plat = _platform(platform)
     installed = [
         p for p in tunnel_units(server, port, home=home, platform=plat) if Path(p).exists()
     ]
-    probe = [
-        "ssh",
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        f"ConnectTimeout={timeout}",
-        server,
-        f"nc -z 127.0.0.1 {port}",
-    ]
-    try:
-        code = run(probe, capture_output=True, timeout=timeout + 10, check=False).returncode
-    except (OSError, subprocess.SubprocessError):
-        code = 255
-    # 127: no `nc` on the server; 255: ssh itself failed: the answer is unknown, not "no"
-    listening = True if code == 0 else (None if code in (127, 255) else False)
-    sockets = _far_sockets(server, run=run, timeout=timeout) if listening is not False else ""
+    said = _far_probe(server, port, run=run, timeout=timeout).splitlines()
+    sockets = "\n".join(line for line in said if line.strip() != LISTENING_MARK)
     bound = far_binds(sockets, port)
-    if listening is None and code == 127 and sockets.strip():
-        listening = bool(bound)  # no `nc` there, but its socket list answers the question
+    if LISTENING_MARK in (line.strip() for line in said):
+        listening = True
+    else:  # no `nc` there, or it said no: the socket list answers, when there is one
+        listening = bool(bound) if sockets.strip() else None
     return {
         "installed": bool(installed),
         "files": installed,
@@ -373,15 +379,22 @@ def is_loopback(address: str) -> bool:
 
 
 #: The server's listening sockets: ``ss`` on Linux, ``netstat`` elsewhere (run by its login shell).
-FAR_SOCKETS_COMMAND = "ss -Hltn 2>/dev/null || netstat -an 2>/dev/null"
+FAR_SOCKETS_COMMAND = "ss -ltn 2>/dev/null || netstat -an 2>/dev/null"
+#: The line the far probe prints when ``nc`` reached the port.
+LISTENING_MARK = "hatchway:listening"
 
 
-def _far_sockets(server: str, *, run: Callable, timeout: int) -> str:
-    """What the server says it listens on (``""``: unknown)."""
+def far_probe_command(port: int) -> str:
+    """The one command :func:`tunnel_status` runs on the server (by its login shell)."""
+    return f"nc -z 127.0.0.1 {int(port)} && echo {LISTENING_MARK}; {FAR_SOCKETS_COMMAND}"
+
+
+def _far_probe(server: str, port: int, *, run: Callable, timeout: int) -> str:
+    """What the server says to :func:`far_probe_command` (``""``: ssh could not ask)."""
     argv = ["ssh", "-o", "BatchMode=yes", "-o", f"ConnectTimeout={timeout}", server]
     try:
         p = run(
-            [*argv, FAR_SOCKETS_COMMAND],
+            [*argv, far_probe_command(port)],
             capture_output=True,
             text=True,
             timeout=timeout + 10,
@@ -389,7 +402,8 @@ def _far_sockets(server: str, *, run: Callable, timeout: int) -> str:
         )
     except (OSError, subprocess.SubprocessError):
         return ""
-    return p.stdout if p.returncode == 0 and isinstance(p.stdout, str) else ""
+    # the exit status is the socket listing's; ssh's own failure (255) prints nothing to stdout
+    return p.stdout if isinstance(p.stdout, str) else ""
 
 
 def far_binds(sockets: str, port: int) -> list[str]:

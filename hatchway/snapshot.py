@@ -11,6 +11,7 @@ folder somewhere private (a local directory, or ``host:path`` through rsync).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -33,7 +34,8 @@ def write_atomic(path: Path, text: str) -> None:
         os.chmod(tmp, 0o600)
         os.replace(tmp, path)
     except BaseException:
-        Path(tmp).unlink(missing_ok=True)  # our own temporary file, never the target
+        with contextlib.suppress(OSError):  # the write's own error is the one to report
+            Path(tmp).unlink(missing_ok=True)  # our own temporary file, never the target
         raise
 
 
