@@ -85,10 +85,10 @@ def test_a_redefined_rule_with_an_old_argv_is_reported_with_what_differs(world):
     [finding] = check_profile("mine", settings=settings)
     assert (finding.kind, finding.rule) == ("shadows", "read_issue")
     assert "argv" in finding.message and "later fix" in finding.message
-    assert "only narrowing" not in finding.message
+    assert "only patterns differ" not in finding.message
 
 
-def test_a_rule_that_only_narrows_a_pattern_is_still_a_copy_but_says_so(world):
+def test_a_rule_that_only_changes_a_pattern_is_still_a_copy_but_says_so(world):
     settings, folder = world
     _private(
         folder,
@@ -98,9 +98,23 @@ def test_a_rule_that_only_narrows_a_pattern_is_still_a_copy_but_says_so(world):
     )
     [finding] = check_profile("mine", settings=settings)
     assert (
-        "positional_pattern (narrowing)" in finding.message
-        and "only narrowing" in finding.message
+        "positional_pattern (pattern)" in finding.message
+        and "only patterns differ" in finding.message
+        and "[[narrow]]" in finding.message
     )
+
+
+def test_a_restated_pattern_that_widens_is_never_called_a_narrowing(world):
+    """``.*`` admits more than the bundled pattern: the finding must not reassure the reader."""
+    settings, folder = world
+    _private(
+        folder,
+        'extends = "claude-ai"\n[[rule]]\ntool = "read_issue"\nmatch = ["gh", "issue", "view"]\n'
+        'argv = ["gh", "issue", "view", "--json", "title,body"]\nclass = "read"\n'
+        "positional_pattern = '.*'\n",
+    )
+    [finding] = check_profile("mine", settings=settings)
+    assert "narrowing" not in finding.message and "can widen" in finding.message
 
 
 def test_a_restated_rule_without_its_class_falls_back_to_read_and_is_reported(world):
@@ -190,7 +204,7 @@ def test_a_duplicate_name_in_a_rule_that_shadows_a_bundled_one_is_reported_not_a
 
 def test_a_copy_that_drops_a_reject_is_a_hard_difference():
     """A value flag's ``reject`` refuses some values; a copy without it lets them through,
-    so it is never "only narrowing"."""
+    so it is never "only patterns differ"."""
     from hatchway.check import _differences
     from hatchway.policy import Rule
 

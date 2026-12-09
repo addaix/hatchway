@@ -272,6 +272,16 @@ class Rule:
         return next((v for v in self.value_flags if name in v.names), None)
 
 
+def _repeated_match(rules: Sequence[Rule]) -> tuple[str, ...]:
+    """The first ``match`` two of ``rules`` share, else ``()``."""
+    seen: set[tuple[str, ...]] = set()
+    for r in rules:
+        if r.match in seen:
+            return r.match
+        seen.add(r.match)
+    return ()
+
+
 @dataclass(frozen=True)
 class Profile:
     """A named set of rules plus the gating of their classes."""
@@ -291,6 +301,13 @@ class Profile:
     @classmethod
     def from_dict(cls, d: Mapping, *, name: str = "") -> Profile:
         rules = tuple(Rule.from_dict(r) for r in d.get("rule", ()))
+        if twice := _repeated_match(rules):
+            # rule_for keeps the first, so the second never decides a request: its tool is
+            # served and then always refused, and its class or argv silently does nothing
+            raise ValueError(
+                f"profile {d.get('name', name)!r}: two rules have the match {list(twice)!r}; "
+                "keep one (a profile that extends another replaces a rule by its match)"
+            )
         classes = _checked_classes(d.get("classes", {}))
         undeclared = sorted({r.klass for r in rules} - set(classes) - {"read"})
         if undeclared:

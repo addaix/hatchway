@@ -327,6 +327,41 @@ def test_distinct_flag_names_load_unchanged():
     ]
 
 
+@pytest.mark.parametrize("second_tool", ["close_it", "view_it"])
+def test_two_rules_with_one_match_are_refused_at_load(second_tool):
+    """The second would never decide a request (``rule_for`` keeps the first), so its tool,
+    class or argv would silently do nothing: refused, whatever the tool names."""
+    rules = [
+        {"match": ["gh", "issue", "view"], "argv": ["gh", "issue", "view"], "tool": "view_it"},
+        {
+            "match": ["gh", "issue", "view"],
+            "argv": ["gh", "issue", "close"],
+            "tool": second_tool,
+        },
+    ]
+    with pytest.raises(
+        ValueError, match=r"two rules have the match \['gh', 'issue', 'view'\]"
+    ):
+        Profile.from_dict({"name": "p", "rule": rules})
+
+
+def test_rules_whose_matches_only_share_a_prefix_load():
+    """A longer match under a shorter one is the normal shape (``gh issue`` and ``gh issue view``)."""
+    rules = [
+        {"match": ["gh", "issue"], "argv": ["gh", "issue"]},
+        {"match": ["gh", "issue", "view"], "argv": ["gh", "issue", "view"]},
+    ]
+    profile = Profile.from_dict({"rule": rules})
+    assert profile.rule_for(["gh", "issue", "view", "5"]).match == ("gh", "issue", "view")
+
+
+def test_every_bundled_profile_loads_with_no_repeated_match():
+    from hatchway.config import BUNDLED_PROFILES
+
+    for path in sorted(BUNDLED_PROFILES.glob("*.toml")):
+        load_profile(str(path))  # a repeated match would raise
+
+
 def test_flags_must_be_a_list_of_strings():
     with pytest.raises(ValueError, match="flags must be a list of strings"):
         Profile.from_dict({"rule": [{"match": ["cmd"], "argv": ["cmd"], "flags": "--quiet"}]})
