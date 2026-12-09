@@ -222,8 +222,9 @@ class Rule:
         if kind not in ("exec", "file"):
             raise ValueError(f"rule {d.get('match')!r}: unknown kind {kind!r}")
         match = d.get("match")
-        if not isinstance(match, (list, tuple)) or not match:
-            # an empty match prefixes every request: a catch-all no profile means to write
+        if not is_match(match):
+            # an empty match (or an empty word) prefixes every request: a catch-all no profile
+            # means to write; a word that is not a string never matches a request at all
             raise ValueError(f"rule {match!r}: match must be a non-empty list of words")
         if kind == "exec" and not d.get("argv"):
             raise ValueError(f"rule {d.get('match')!r}: an exec rule needs argv")
@@ -274,6 +275,19 @@ class Rule:
 
     def value_flag(self, name: str) -> ValueFlag | None:
         return next((v for v in self.value_flags if name in v.names), None)
+
+
+def is_match(match) -> bool:
+    """Whether ``match`` is what a rule's ``match`` must be: a non-empty list of non-empty strings.
+
+    >>> [is_match(m) for m in (["gh", "issue"], [], [""], [1], "gh", [["x"]])]
+    [True, False, False, False, False, False]
+    """
+    return (
+        isinstance(match, (list, tuple))
+        and bool(match)
+        and all(isinstance(w, str) and w for w in match)
+    )
 
 
 def repeated_matches(matches: Iterable[Sequence[str]]) -> list[tuple[str, ...]]:

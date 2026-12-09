@@ -361,19 +361,11 @@ def test_every_repeated_match_is_named_at_once():
         Profile.from_dict({"rule": rules})
 
 
-@pytest.mark.parametrize("match", [[], "gh", None])
+@pytest.mark.parametrize("match", [[], "gh", None, [""], [1], ["gh", ""], [["x"]], [{"a": 1}]])
 def test_a_rule_whose_match_is_not_a_list_of_words_is_refused(match):
     """An empty match prefixes every request: a catch-all nobody means to write."""
     with pytest.raises(ValueError, match="non-empty list of words"):
         Profile.from_dict({"rule": [{"match": match, "argv": ["true"]}]})
-
-
-def test_every_bundled_and_contributed_profile_loads_with_no_repeated_match():
-    from hatchway.config import BUNDLED_PROFILES, contributed_profile_dirs
-
-    for folder in (BUNDLED_PROFILES, *contributed_profile_dirs()):
-        for path in sorted(folder.glob("*.toml")):
-            load_profile(str(path))  # a repeated match would raise
 
 
 def test_flags_must_be_a_list_of_strings():

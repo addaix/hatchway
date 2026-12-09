@@ -248,3 +248,25 @@ def test_a_rule_the_load_refuses_for_another_reason_is_reported_not_raised(world
     _private(folder, '[[rule]]\ntool = "all"\nmatch = []\nargv = ["true"]\n')
     [finding] = check_profile("mine", settings=settings)
     assert finding.kind == "invalid" and "non-empty" in finding.message
+
+
+@pytest.mark.parametrize("match", ['[["x"]]', "[1]", '[""]'])
+def test_a_match_that_is_not_words_is_reported_and_fails_the_check(world, match):
+    """Reported as ``invalid`` (never a traceback), and never counted as a repeated match."""
+    settings, folder = world
+    _private(
+        folder,
+        f'[[rule]]\nmatch = {match}\nargv = ["true"]\n[[rule]]\nmatch = {match}\nargv = ["true"]\n',
+    )
+    found = check_profile("mine", settings=settings)
+    assert {f.kind for f in found} == {"invalid"}
+    assert main(["check-profile", "mine"]) == 1  # the gate would refuse it: not a pass
+
+
+def test_check_profile_fails_without_strict_on_a_profile_that_does_not_load(world):
+    _, folder = world
+    _private(
+        folder,
+        '[[rule]]\nmatch = ["zz"]\nargv = ["true"]\n[[rule]]\nmatch = ["zz"]\nargv = ["true"]\n',
+    )
+    assert main(["check-profile", "mine"]) == 1

@@ -564,6 +564,8 @@ def main(argv: list[str] | None = None) -> int:
 
         findings = check_profile(args.name, settings=settings)
         _print("\n".join(f.line() for f in findings) or "no findings")
+        if any(f.refused_at_load for f in findings):
+            return 1  # the gate would refuse every request: never a pass, strict or not
         return 1 if args.strict and any(not f.informational for f in findings) else 0
     if args.cmd == "log":
         path = settings.data_dir / "calls.jsonl"

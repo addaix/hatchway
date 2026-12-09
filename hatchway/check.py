@@ -31,7 +31,7 @@ from hatchway.config import (
     contributed_profile_dirs,
     profile_path,
 )
-from hatchway.policy import DuplicateFlagName, Rule, repeated_matches
+from hatchway.policy import DuplicateFlagName, Rule, is_match, repeated_matches
 
 #: ``rule`` fields that hold patterns: listed apart, since a restated pattern may narrow the
 #: bundled rule (what a private profile is for) or widen it, which this check cannot tell.
@@ -40,6 +40,8 @@ PATTERN_FIELDS = frozenset({"positional_pattern", "positional_also"})
 
 #: Finding kinds that report what a profile does without calling it a problem.
 INFORMATIONAL = frozenset({"narrows"})
+#: Finding kinds the profile is refused for when it loads: the gate would refuse every request.
+REFUSED_AT_LOAD = frozenset({"duplicate-name", "duplicate-match", "invalid"})
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,11 @@ class Finding:
     #: "narrows" (informational)
     kind: str
     message: str
+
+    @property
+    def refused_at_load(self) -> bool:
+        """The profile does not load at all, so ``check-profile`` fails even without ``--strict``."""
+        return self.kind in REFUSED_AT_LOAD
 
     @property
     def informational(self) -> bool:
@@ -142,7 +149,7 @@ def check_profile(
     references = _reference_rules(skip=path)
     found: list[Finding] = []
     for own_d in raw:
-        label = own_d.get("tool") or " ".join(own_d.get("match", ()))
+        label = str(own_d.get("tool") or " ".join(map(str, own_d.get("match") or ())))
         try:
             own = Rule.from_dict(own_d)
         except (
@@ -191,7 +198,9 @@ def check_profile(
             "more than one rule of this file has this match: the profile is refused when it "
             "loads (only the first would ever decide a request); keep one",
         )
-        for m in repeated_matches(r.get("match", ()) for r in raw if isinstance(r, dict))
+        for m in repeated_matches(
+            r["match"] for r in raw if isinstance(r, dict) and is_match(r.get("match"))
+        )
     ]
     found += _narrow_findings(path.stem, parsed.get("narrow", ()))
     return found
