@@ -363,7 +363,7 @@ def test_a_job_file_is_written_private_and_through_a_link(tmp_path):
 def test_a_config_ssh_cannot_read_is_refused_not_installed(tmp_path):
     """``ssh -G`` failing (e.g. an option this ssh does not know) never reads as "no forwards"."""
     run = SshG(
-        "", returncode=255, err="Cannot fork into background without a command to execute."
+        "", returncode=255, err="/x/config: line 3: Bad configuration option: usekeychain"
     )
     with pytest.raises(
         ValueError, match="cannot read the ssh configuration.*Bad configuration option"
