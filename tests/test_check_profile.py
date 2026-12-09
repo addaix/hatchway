@@ -85,10 +85,10 @@ def test_a_redefined_rule_with_an_old_argv_is_reported_with_what_differs(world):
     [finding] = check_profile("mine", settings=settings)
     assert (finding.kind, finding.rule) == ("shadows", "read_issue")
     assert "argv" in finding.message and "later fix" in finding.message
-    assert "only narrowing" not in finding.message
+    assert "only patterns differ" not in finding.message
 
 
-def test_a_rule_that_only_narrows_a_pattern_is_still_a_copy_but_says_so(world):
+def test_a_rule_that_only_changes_a_pattern_is_still_a_copy_but_says_so(world):
     settings, folder = world
     _private(
         folder,
@@ -98,9 +98,24 @@ def test_a_rule_that_only_narrows_a_pattern_is_still_a_copy_but_says_so(world):
     )
     [finding] = check_profile("mine", settings=settings)
     assert (
-        "positional_pattern (narrowing)" in finding.message
-        and "only narrowing" in finding.message
+        "positional_pattern (pattern)" in finding.message
+        and "only patterns differ" in finding.message
+        and "[[narrow]]" in finding.message
     )
+
+
+def test_the_wording_never_calls_a_restated_pattern_a_narrowing(world):
+    """``.*`` admits more than the bundled pattern. No regular expressions are compared, so this
+    pins the wording only: the finding must not reassure the reader."""
+    settings, folder = world
+    _private(
+        folder,
+        'extends = "claude-ai"\n[[rule]]\ntool = "read_issue"\nmatch = ["gh", "issue", "view"]\n'
+        'argv = ["gh", "issue", "view", "--json", "title,body"]\nclass = "read"\n'
+        "positional_pattern = '.*'\n",
+    )
+    [finding] = check_profile("mine", settings=settings)
+    assert "narrowing" not in finding.message and "can widen" in finding.message
 
 
 def test_a_restated_rule_without_its_class_falls_back_to_read_and_is_reported(world):
@@ -190,7 +205,7 @@ def test_a_duplicate_name_in_a_rule_that_shadows_a_bundled_one_is_reported_not_a
 
 def test_a_copy_that_drops_a_reject_is_a_hard_difference():
     """A value flag's ``reject`` refuses some values; a copy without it lets them through,
-    so it is never "only narrowing"."""
+    so it is never "only patterns differ"."""
     from hatchway.check import _differences
     from hatchway.policy import Rule
 
@@ -203,3 +218,55 @@ def test_a_copy_that_drops_a_reject_is_a_hard_difference():
         ],
     }
     assert _differences(Rule.from_dict(base), Rule.from_dict(guarded)) == ["value_flags"]
+
+
+def test_an_identical_copy_never_says_only_patterns_differ(world):
+    settings, folder = world
+    _private(folder, BUNDLED.replace('name = "claude-ai"', 'name = "mine"'))
+    for f in check_profile("mine", settings=settings):
+        assert "only patterns differ" not in f.message
+
+
+def test_two_rules_with_one_match_are_reported_as_the_load_refuses_them(world):
+    settings, folder = world
+    _private(
+        folder,
+        'extends = "claude-ai"\n'
+        '[[rule]]\ntool = "a"\nmatch = ["zz", "x"]\nargv = ["true"]\n'
+        '[[rule]]\ntool = "b"\nmatch = ["zz", "x"]\nargv = ["false"]\n',
+    )
+    found = [
+        f for f in check_profile("mine", settings=settings) if f.kind == "duplicate-match"
+    ]
+    assert [f.rule for f in found] == ["zz x"] and "refused" in found[0].message
+    with pytest.raises(ValueError, match="more than one rule has the match"):
+        load_profile("mine", settings=settings)
+
+
+def test_a_rule_the_load_refuses_for_another_reason_is_reported_not_raised(world):
+    settings, folder = world
+    _private(folder, '[[rule]]\ntool = "all"\nmatch = []\nargv = ["true"]\n')
+    [finding] = check_profile("mine", settings=settings)
+    assert finding.kind == "invalid" and "non-empty" in finding.message
+
+
+@pytest.mark.parametrize("match", ['[["x"]]', "[1]", '[""]'])
+def test_a_match_that_is_not_words_is_reported_and_fails_the_check(world, match):
+    """Reported as ``invalid`` (never a traceback), and never counted as a repeated match."""
+    settings, folder = world
+    _private(
+        folder,
+        f'[[rule]]\nmatch = {match}\nargv = ["true"]\n[[rule]]\nmatch = {match}\nargv = ["true"]\n',
+    )
+    found = check_profile("mine", settings=settings)
+    assert {f.kind for f in found} == {"invalid"}
+    assert main(["check-profile", "mine"]) == 1  # the gate would refuse it: not a pass
+
+
+def test_check_profile_fails_without_strict_on_a_profile_that_does_not_load(world):
+    _, folder = world
+    _private(
+        folder,
+        '[[rule]]\nmatch = ["zz"]\nargv = ["true"]\n[[rule]]\nmatch = ["zz"]\nargv = ["true"]\n',
+    )
+    assert main(["check-profile", "mine"]) == 1

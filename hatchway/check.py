@@ -7,9 +7,12 @@ class. :func:`check_profile` finds both: for each rule a profile file defines it
 rule of the same ``tool`` (else the same ``match``) in the reference profiles, which are the
 ones installed packages contribute and the bundled ones, and reports what differs.
 
-A reference profile is never checked against itself; a rule whose only differences are the
-patterns a private profile is allowed to narrow (``positional_pattern``, a value flag's
-``pattern``) is still reported, as a copy that will not follow fixes, but says so.
+A reference profile is never checked against itself; a rule whose only differences are its
+patterns (``positional_pattern``, a value flag's ``pattern``) is still reported, as a copy that
+will not follow fixes, and says so. Whether a restated pattern narrows the bundled one or widens
+it is not decided here (no regular-expression comparison is): it is labelled ``(pattern)``, and
+the finding points at ``[[narrow]]``, which keeps the bundled pattern beside the new one and so
+can only narrow.
 
 >>> Finding("p", "read_issue", "shadows", "restates a bundled rule").line()
 'p: read_issue: shadows: restates a bundled rule'
@@ -28,14 +31,17 @@ from hatchway.config import (
     contributed_profile_dirs,
     profile_path,
 )
-from hatchway.policy import DuplicateFlagName, Rule
+from hatchway.policy import DuplicateFlagName, Rule, is_match, repeated_matches
 
-#: ``rule`` fields a private profile may narrow without losing the bundled behaviour.
-NARROWABLE = frozenset({"positional_pattern", "positional_also"})
+#: ``rule`` fields that hold patterns: listed apart, since a restated pattern may narrow the
+#: bundled rule (what a private profile is for) or widen it, which this check cannot tell.
+PATTERN_FIELDS = frozenset({"positional_pattern", "positional_also"})
 
 
 #: Finding kinds that report what a profile does without calling it a problem.
 INFORMATIONAL = frozenset({"narrows"})
+#: Finding kinds the profile is refused for when it loads: the gate would refuse every request.
+REFUSED_AT_LOAD = frozenset({"duplicate-name", "duplicate-match", "invalid"})
 
 
 @dataclass(frozen=True)
@@ -44,8 +50,15 @@ class Finding:
 
     profile: str
     rule: str
-    kind: str  # "shadows", "drops-class", "duplicate-name", or "narrows" (informational)
+    #: "shadows", "drops-class", "duplicate-name", "duplicate-match", "invalid", or
+    #: "narrows" (informational)
+    kind: str
     message: str
+
+    @property
+    def refused_at_load(self) -> bool:
+        """The profile does not load at all, so ``check-profile`` fails even without ``--strict``."""
+        return self.kind in REFUSED_AT_LOAD
 
     @property
     def informational(self) -> bool:
@@ -81,11 +94,11 @@ def _same_rule(own: dict, reference: dict) -> bool:
 
 
 def _differences(own: Rule, reference: Rule) -> list[str]:
-    """Names of the fields in which two rules differ, the narrowable ones last."""
+    """Names of the fields in which two rules differ, the pattern ones last, marked ``(pattern)``."""
     names = sorted(
         f
         for f in Rule.__dataclass_fields__
-        if f not in {"value_flags", "help", *NARROWABLE}
+        if f not in {"value_flags", "help", *PATTERN_FIELDS}
         and getattr(own, f) != getattr(reference, f)
     )
     own_flags = {v.names: v for v in own.value_flags}
@@ -106,8 +119,8 @@ def _differences(own: Rule, reference: Rule) -> list[str]:
         for n in own_flags
     ):
         names.append("value_flags")
-    narrowed = [f for f in NARROWABLE if getattr(own, f) != getattr(reference, f)]
-    narrowed += [
+    patterns = [f for f in PATTERN_FIELDS if getattr(own, f) != getattr(reference, f)]
+    patterns += [
         "value_flags[pattern]"
         for n in own_flags
         if n in ref_flags
@@ -115,7 +128,7 @@ def _differences(own: Rule, reference: Rule) -> list[str]:
         != (ref_flags[n].pattern, ref_flags[n].also)
     ]
     return [("class" if n == "klass" else n) for n in names] + [
-        f"{n} (narrowing)" for n in narrowed
+        f"{n} (pattern)" for n in patterns
     ]
 
 
@@ -136,7 +149,7 @@ def check_profile(
     references = _reference_rules(skip=path)
     found: list[Finding] = []
     for own_d in raw:
-        label = own_d.get("tool") or " ".join(own_d.get("match", ()))
+        label = str(own_d.get("tool") or " ".join(map(str, own_d.get("match") or ())))
         try:
             own = Rule.from_dict(own_d)
         except (
@@ -144,10 +157,13 @@ def check_profile(
         ) as e:  # the refusal the profile gets at load, reported here too
             found.append(Finding(path.stem, label, "duplicate-name", str(e)))
             continue
+        except ValueError as e:  # any other refusal at load (an empty match, a bad flag list)
+            found.append(Finding(path.stem, label, "invalid", str(e)))
+            continue
         for ref_d in (r for r in references if _same_rule(own_d, r)):
             ref = Rule.from_dict(ref_d)
             diff = _differences(own, ref)
-            hard = [d for d in diff if not d.endswith("(narrowing)")]
+            hard = [d for d in diff if not d.endswith("(pattern)")]
             how = "an identical copy of" if not diff else f"differs from ({', '.join(diff)})"
             found.append(
                 Finding(
@@ -155,7 +171,13 @@ def check_profile(
                     label,
                     "shadows",
                     f"redefines a bundled rule, {how} it: a later fix to the bundled rule will not reach this machine"
-                    + ("" if hard else "; only narrowing patterns differ"),
+                    + (
+                        ""
+                        if hard or not diff
+                        else "; only patterns differ, and a restated pattern can widen the rule as "
+                        "well as narrow it: a [[narrow]] table keeps the bundled pattern too, so it "
+                        "only narrows, and keeps the fixes"
+                    ),
                 )
             )
             if "class" not in own_d and ref.klass != "read":
@@ -168,6 +190,18 @@ def check_profile(
                     )
                 )
             break  # one reference is enough: the first found is what it shadows
+    found += [
+        Finding(
+            path.stem,
+            " ".join(m),
+            "duplicate-match",
+            "more than one rule of this file has this match: the profile is refused when it "
+            "loads (only the first would ever decide a request); keep one",
+        )
+        for m in repeated_matches(
+            r["match"] for r in raw if isinstance(r, dict) and is_match(r.get("match"))
+        )
+    ]
     found += _narrow_findings(path.stem, parsed.get("narrow", ()))
     return found
 

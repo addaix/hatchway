@@ -23,7 +23,7 @@ from __future__ import annotations
 import re
 import shlex
 import string
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -221,6 +221,11 @@ class Rule:
         kind = d.get("kind", "exec")
         if kind not in ("exec", "file"):
             raise ValueError(f"rule {d.get('match')!r}: unknown kind {kind!r}")
+        match = d.get("match")
+        if not is_match(match):
+            # an empty match (or an empty word) prefixes every request: a catch-all no profile
+            # means to write; a word that is not a string never matches a request at all
+            raise ValueError(f"rule {match!r}: match must be a non-empty list of words")
         if kind == "exec" and not d.get("argv"):
             raise ValueError(f"rule {d.get('match')!r}: an exec rule needs argv")
         flags = d.get("flags", ())
@@ -272,6 +277,36 @@ class Rule:
         return next((v for v in self.value_flags if name in v.names), None)
 
 
+def is_match(match) -> bool:
+    """Whether ``match`` is what a rule's ``match`` must be: a non-empty list of non-empty strings.
+
+    >>> [is_match(m) for m in (["gh", "issue"], [], [""], [1], "gh", [["x"]])]
+    [True, False, False, False, False, False]
+    """
+    return (
+        isinstance(match, (list, tuple))
+        and bool(match)
+        and all(isinstance(w, str) and w for w in match)
+    )
+
+
+def repeated_matches(matches: Iterable[Sequence[str]]) -> list[tuple[str, ...]]:
+    """Each ``match`` that appears more than once, in the order of its second appearance.
+
+    >>> repeated_matches([["a"], ["a", "b"], ["a"], ["c"], ["a"]])
+    [('a',)]
+    >>> repeated_matches([["a"], ["a", "b"]])
+    []
+    """
+    seen: set[tuple[str, ...]] = set()
+    repeated: list[tuple[str, ...]] = []
+    for m in map(tuple, matches):
+        if m in seen and m not in repeated:
+            repeated.append(m)
+        seen.add(m)
+    return repeated
+
+
 @dataclass(frozen=True)
 class Profile:
     """A named set of rules plus the gating of their classes."""
@@ -291,6 +326,14 @@ class Profile:
     @classmethod
     def from_dict(cls, d: Mapping, *, name: str = "") -> Profile:
         rules = tuple(Rule.from_dict(r) for r in d.get("rule", ()))
+        if twice := repeated_matches(r.match for r in rules):
+            # rule_for keeps the first, so a later one never decides a request: its tool is
+            # served and then always refused, and its class or argv silently does nothing
+            raise ValueError(
+                f"profile {d.get('name', name)!r}: more than one rule has the match "
+                f"{', '.join(repr(list(m)) for m in twice)}; keep one of each (a profile that "
+                "extends another replaces a rule by its match)"
+            )
         classes = _checked_classes(d.get("classes", {}))
         undeclared = sorted({r.klass for r in rules} - set(classes) - {"read"})
         if undeclared:
