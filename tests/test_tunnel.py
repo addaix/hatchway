@@ -80,12 +80,13 @@ def test_install_writes_the_unit_and_issues_the_systemd_commands(tmp_path):
     res = tunnel.install_tunnel(
         "host", 2222, home=tmp_path, platform="linux", run=run, which=lambda n: f"/usr/bin/{n}"
     )
-    assert [c[2] for c in run.calls] == [
+    assert run.calls[0] == ["ssh", "-G", "host"]  # the alias's own forwards, looked up first
+    assert [c[2] for c in run.calls[1:]] == [
         "daemon-reload",
         "enable",
         "restart",
     ]  # restart: a changed unit must take effect
-    assert "io.github.hatchway.tunnel-host-2222.service" in run.calls[1][-1]
+    assert "io.github.hatchway.tunnel-host-2222.service" in run.calls[2][-1]
     assert all(__import__("pathlib").Path(f).is_file() for f in res["files"])
 
 
@@ -94,7 +95,7 @@ def test_install_on_macos_boots_out_then_bootstraps(tmp_path):
     tunnel.install_tunnel(
         "host", 2222, home=tmp_path, platform="darwin", run=run, which=lambda n: "/usr/bin/ssh"
     )
-    assert [c[1] for c in run.calls] == ["bootout", "bootstrap"]
+    assert [c[1] for c in run.calls] == ["-G", "bootout", "bootstrap"]
 
 
 def test_remove_stops_the_job_and_deletes_only_its_files(tmp_path):
@@ -207,3 +208,67 @@ def test_a_job_for_another_server_with_the_same_label_is_never_replaced_or_remov
     assert installed_server(path) == "me@host"
     install_tunnel("me@host", 2222, **kw)  # the same server again: replaced, as before
     assert remove_tunnel("me@host", 2222, home=tmp_path, platform=platform, run=run)["removed"]
+
+
+class SshG(FakeRun):
+    """``ssh -G`` answers with ``config``; every other command succeeds silently."""
+
+    def __init__(self, config):
+        super().__init__(0)
+        self.config = config
+
+    def __call__(self, argv, **kw):
+        self.calls.append(list(argv))
+        out = self.config if list(argv[:2]) == ["ssh", "-G"] else ""
+        return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
+
+
+def test_an_alias_that_adds_its_own_forwards_is_refused_and_nothing_is_written(tmp_path):
+    run = SshG("hostname h\nremoteforward 9000 localhost:9000\nuser me\n")
+    with pytest.raises(ValueError, match="remoteforward 9000"):
+        tunnel.install_tunnel(
+            "alias", 2222, home=tmp_path, platform="linux", run=run, which=lambda n: n
+        )
+    assert run.calls == [["ssh", "-G", "alias"]] and not list(tmp_path.rglob("*.service"))
+
+
+def test_an_alias_without_forwards_installs():
+    assert tunnel.config_forwards("h", run=SshG("hostname h\nuser me\nport 22\n")) == []
+
+
+class Far(FakeRun):
+    """The server: ``nc`` answers ``listening``; the socket listing answers ``sockets``."""
+
+    def __init__(self, sockets, listening=0):
+        super().__init__(listening)
+        self.sockets = sockets
+
+    def __call__(self, argv, **kw):
+        self.calls.append(list(argv))
+        if argv[-1] == tunnel.FAR_SOCKETS_COMMAND:
+            return subprocess.CompletedProcess(argv, 0, stdout=self.sockets, stderr="")
+        return subprocess.CompletedProcess(argv, self.returncode)
+
+
+@pytest.mark.parametrize(
+    "sockets,exposed",
+    [
+        ("LISTEN 0 128 127.0.0.1:2222 0.0.0.0:*\n", False),
+        ("LISTEN 0 128 0.0.0.0:2222 0.0.0.0:*\nLISTEN 0 128 [::]:2222 [::]:*\n", True),
+        ("tcp4 0 0 *.2222 *.* LISTEN\n", True),
+        ("", None),  # no ss or netstat there: unknown, never "safe"
+    ],
+)
+def test_status_says_whether_the_far_end_listens_beyond_loopback(tmp_path, sockets, exposed):
+    res = tunnel.tunnel_status("host", 2222, home=tmp_path, platform="linux", run=Far(sockets))
+    assert res["listening"] is True and res["exposed"] is exposed
+
+
+def test_status_exits_1_when_the_far_end_is_exposed(capsys, monkeypatch):
+    monkeypatch.setattr(
+        tunnel,
+        "tunnel_status",
+        lambda *a, **k: {"listening": True, "exposed": True, "bound": ["0.0.0.0"]},
+    )
+    assert main(["tunnel", "--to", "host", "--status"]) == 1
+    assert "GatewayPorts" in capsys.readouterr().err

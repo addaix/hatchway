@@ -58,10 +58,49 @@ def _sections(text: str) -> tuple[str, list[tuple[str, str]]]:
             sections[-1][1].append(line)
         else:
             preamble.append(line)
-        for quote in ('"""', "'''"):
-            if line.count(quote) % 2:
-                inside = "" if inside == quote else (inside or quote)
+        inside = _open_string_after(line, inside)
     return "".join(preamble), [(name, "".join(lines)) for name, lines in sections]
+
+
+_TRIPLES = ('"""', "'''")
+
+
+def _open_string_after(line: str, inside: str = "") -> str:
+    r"""The multi-line string (a triple quote) still open at the end of ``line``, or ``""``.
+
+    A real scan, not a count: a quote inside another string or a comment opens nothing.
+
+    >>> q = '"' * 3
+    >>> _open_string_after("x = '" + q + "'"), _open_string_after("x = 1  # " + q)
+    ('', '')
+    >>> _open_string_after("help = " + q + "first line") == q
+    True
+    >>> _open_string_after("last line" + q, q), _open_string_after("a \\" + q + " b", q) == q
+    ('', True)
+    """
+    i, n = 0, len(line)
+    while i < n:
+        if inside:
+            if inside == _TRIPLES[0] and line[i] == "\\":
+                i += 2  # an escaped character never closes a basic string
+            elif line.startswith(inside, i):
+                inside, i = "", i + 3
+            else:
+                i += 1
+            continue
+        c = line[i]
+        if c == "#":
+            break  # a comment runs to the end of the line
+        if line.startswith(_TRIPLES, i):
+            inside, i = line[i : i + 3], i + 3
+        elif c in "\"'":  # a one-line string: skip past its closing quote
+            j = i + 1
+            while j < n and line[j] != c:
+                j += 2 if c == '"' and line[j] == "\\" else 1
+            i = j + 1
+        else:
+            i += 1
+    return inside
 
 
 def _match_of(table_text: str) -> tuple[str, ...]:
