@@ -464,6 +464,221 @@ DFLT_FAN_OUT_TTL = 30.0
 LATE = 124
 
 
+def _gather(
+    runners: Mapping[str, Runner],
+    request: str,
+    *,
+    deadline: float,
+    enough: Callable[[Result], bool] | None = None,
+) -> dict[str, Result]:
+    """Every runner's answer to ``request``, asked at once, by name.
+
+    A part still running after ``deadline`` seconds is :data:`LATE` (not waited for: it may
+    still run on its machine); one that raised is a failure (exit 1). With ``enough``, the
+    gathering stops at the first answer for which it holds, and the parts not yet in are left
+    out. Each part runs in a copy of the caller's context: the runners read the call's client
+    and expected rule from context variables, which a pool thread does not inherit.
+    """
+    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+
+    def ask(name: str) -> Result:
+        try:
+            return runners[name](request)
+        except Exception as e:  # noqa: BLE001 -- a broken part is a missing part, not a failed call
+            return Result(1, "", f"{type(e).__name__}: {e}")
+
+    pool = ThreadPoolExecutor(max_workers=max(len(runners), 1))
+    futures = {pool.submit(copy_context().run, ask, n): n for n in runners}
+    answers: dict[str, Result] = {}
+    pending, end = set(futures), time.monotonic() + deadline
+    try:
+        while pending:
+            done, pending = wait(
+                pending, timeout=max(0.0, end - time.monotonic()), return_when=FIRST_COMPLETED
+            )
+            if not done:
+                break
+            for f in done:
+                answers[futures[f]] = f.result()
+                if enough is not None and enough(answers[futures[f]]):
+                    return answers
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)  # a late part is not waited for
+    for f in pending:
+        answers[futures[f]] = Result(LATE, "", f"no answer within {deadline:.0f}s")
+    return answers
+
+
+def _is_refusal(result: Result) -> bool:
+    return result.status == REFUSED
+
+
+def _part_line(
+    name: str,
+    result: Result,
+    *,
+    is_down: Callable[[Result], bool],
+    is_refusal: Callable[[Result], bool],
+    none_status: int | None = None,
+) -> str:
+    """``[name] why``: the part's own last line, after what kind of answer it was."""
+    lines = (result.err.strip() or result.out.strip()).splitlines()
+    said = lines[-1][-200:] if lines else ""
+    if none_status is not None and result.status == none_status:
+        why = said or "not here"
+    elif is_down(result):
+        why = f"did not answer: {said}" if said else "did not answer"
+    elif result.status == LATE:
+        why = said or "did not answer in time"
+    elif is_refusal(result):
+        why = said if said.startswith("refused") else f"refused: {said}".rstrip(": ")
+    else:
+        why = f"failed, exit {result.status}: {said}".rstrip(": ")
+    return f"[{name}] {why}\n"
+
+
+def first_to_accept(
+    runners: Mapping[str, Runner],
+    *,
+    none_status: int,
+    is_down: Callable[[Result], bool] = unreachable,
+    is_refusal: Callable[[Result], bool] = _is_refusal,
+    deadline: float = DFLT_FAN_OUT_DEADLINE,
+) -> Runner:
+    """For reads only: ask every runner at once and answer with the first exit 0, as soon as
+    it comes (a record only one machine holds: which one does not matter to the caller).
+
+    When none accepts, one answer names each machine and why (its own last line: "not here"
+    for ``none_status``, the command's exit status for "I do not have it"); its status is a
+    refusal when ``is_refusal`` holds for any part, else ``none_status``. Every machine runs
+    the request, so never use it for one that changes something (:func:`probe_then_send`).
+
+    >>> here = lambda r: Result(0, "found", "")
+    >>> gone = lambda r: Result(3, "", "no job x on this machine")
+    >>> first_to_accept({"a": gone, "b": here}, none_status=3)("job x").out
+    'found'
+    >>> r = first_to_accept({"a": gone, "b": gone}, none_status=3)("job x")
+    >>> print(r.status, r.err, end="")
+    3 No machine took it:
+    [a] no job x on this machine
+    [b] no job x on this machine
+    """
+    names = list(runners)
+
+    def run(request: str) -> Result:
+        answers = _gather(runners, request, deadline=deadline, enough=lambda r: r.status == 0)
+        if winner := next((r for r in answers.values() if r.status == 0), None):
+            return winner
+        lines = [
+            _part_line(
+                n, answers[n], is_down=is_down, is_refusal=is_refusal, none_status=none_status
+            )
+            for n in names
+            if n in answers
+        ]
+        refused = any(is_refusal(r) for r in answers.values())
+        return Result(
+            REFUSED if refused else none_status, "", "No machine took it:\n" + "".join(lines)
+        )
+
+    return run
+
+
+def probe_then_send(
+    runners: Mapping[str, Runner],
+    *,
+    probe: Callable[[str], str],
+    none_status: int,
+    is_down: Callable[[Result], bool] = unreachable,
+    is_refusal: Callable[[Result], bool] = _is_refusal,
+    confirms: Callable[[str, Result], bool] | None = None,
+    ambiguous_status: int = REFUSED,
+    probe_deadline: float = DFLT_FAN_OUT_DEADLINE,
+    send_deadline: float = GATE_TIMEOUT_S,
+) -> Runner:
+    """For a request exactly one machine may carry out (it changes something): ask every
+    machine the read-only ``probe(request)`` at once (exit 0: "it is here"), then send the
+    request to the one that said yes, and to no other.
+
+    Sent only when exactly one machine said yes and every other one was checked (it said
+    ``none_status``): a machine that could not be checked (down, late, refused, failed, or a
+    yes ``confirms(request, answer)`` rejects) may be the one, so a single yes beside it is
+    not enough. Otherwise nothing is sent and the answer names each machine and why:
+    several yeses or a single yes beside an unchecked machine is ``ambiguous_status``
+    (default a refusal: the caller must narrow the request, say by naming the machine
+    through :func:`routed_runner`); no yes is ``none_status``, or a refusal when every
+    machine refused. A send that does not answer within ``send_deadline`` is :data:`LATE`
+    with a note that it may have run, so the caller does not repeat it blindly.
+
+    >>> sent = []
+    >>> def machine(name, has):
+    ...     def run(request):
+    ...         if request.startswith("has "):
+    ...             return Result(0 if has else 3, "", "" if has else "not here")
+    ...         sent.append(name)
+    ...         return Result(0, f"done on {name}", "")
+    ...     return run
+    >>> send = probe_then_send({"a": machine("a", False), "b": machine("b", True)},
+    ...                        probe=lambda r: "has " + r.split()[-1], none_status=3)
+    >>> send("tell x").out, sent
+    ('done on b', ['b'])
+    >>> both = probe_then_send({"a": machine("a", True), "b": machine("b", True)},
+    ...                        probe=lambda r: "has x", none_status=3)
+    >>> r = both("tell x"); r.status, r.err.splitlines()[0], sent
+    (126, 'Nothing was sent: more than one machine said yes:', ['b'])
+    """
+    names = list(runners)
+
+    def run(request: str) -> Result:
+        answers = _gather(runners, probe(request), deadline=probe_deadline)
+        yes = [
+            n
+            for n in names
+            if answers[n].status == 0 and (confirms is None or confirms(request, answers[n]))
+        ]
+        checked = [n for n in names if answers[n].status == none_status]
+        others = [n for n in names if n not in yes and n not in checked]
+
+        def lines(which: list[str]) -> str:
+            return "".join(
+                _part_line(
+                    n,
+                    answers[n],
+                    is_down=is_down,
+                    is_refusal=is_refusal,
+                    none_status=none_status,
+                )
+                if answers[n].status != 0
+                else f"[{n}] said yes" + ("" if n in yes else ", for something else") + "\n"
+                for n in which
+            )
+
+        if len(yes) == 1 and not others:
+            (name,) = yes
+            result = _gather({name: runners[name]}, request, deadline=send_deadline)[name]
+            if result.status == LATE:
+                return Result(
+                    LATE,
+                    "",
+                    f"[{name}] sent, and no answer within {send_deadline:.0f}s: it may have "
+                    "run there; check before sending it again\n",
+                )
+            return result
+        if len(yes) > 1:
+            head = "Nothing was sent: more than one machine said yes:\n"
+            return Result(ambiguous_status, "", head + lines(yes + others))
+        if yes:
+            head = (
+                "Nothing was sent: one machine said yes, but another could not be checked:\n"
+            )
+            return Result(ambiguous_status, "", head + lines(yes + others))
+        if all(is_refusal(answers[n]) for n in names):
+            return Result(REFUSED, "", "Every machine refused:\n" + lines(names))
+        return Result(none_status, "", "No machine has it:\n" + lines(names))
+
+    return run
+
+
 def fan_out(
     runners: Mapping[str, Runner],
     *,
@@ -496,29 +711,12 @@ def fan_out(
     [tw] busy  a
     [mac] (did not answer: ssh: connect to host x: Operation timed out)
     """
-    from concurrent.futures import ThreadPoolExecutor
-    from concurrent.futures import wait as _wait
-
     names = list(runners)
     cache: dict[str, tuple[float, Result]] = {}
 
-    def ask(name: str, request: str) -> Result:
-        try:
-            return runners[name](request)
-        except Exception as e:  # noqa: BLE001 -- a broken part is a missing part, not a failed call
-            return Result(1, "", f"{type(e).__name__}: {e}")
-
     def gather(request: str) -> list[Result]:
-        pool = ThreadPoolExecutor(max_workers=max(len(names), 1))
-        # each part in a copy of the caller's context: the runners read the call's client
-        # and expected rule from context variables, which a pool thread does not inherit
-        futures = [pool.submit(copy_context().run, ask, n, request) for n in names]
-        _wait(futures, timeout=deadline)
-        pool.shutdown(wait=False, cancel_futures=True)  # a late part is not waited for
-        return [
-            f.result() if f.done() else Result(LATE, "", f"no answer within {deadline:.0f}s")
-            for f in futures
-        ]
+        answers = _gather(runners, request, deadline=deadline)
+        return [answers[n] for n in names]
 
     def merge(results: list[Result]) -> Result:
         parts, missing = [], []
