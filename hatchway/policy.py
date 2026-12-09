@@ -428,6 +428,7 @@ def decide(
     flags_present: frozenset[str] = frozenset(),
     dispatch_roots: Sequence[str | Path] = (),
     roots: Mapping[str, str | Path] | None = None,
+    expect: Sequence[str] = (),
 ) -> Decision:
     """Decide what to do with ``request`` (the agent's command line, as SSH hands it).
 
@@ -435,11 +436,25 @@ def decide(
     ``dispatch_roots`` are the directories a ``path_under_roots`` value must sit in;
     ``roots`` maps a file rule's ``root`` name to a directory.
 
+    ``expect`` (a rule's ``match``, sent by an MCP server with the request) refuses a request
+    this profile decides with any other rule, longer or shorter: a tool built from one
+    machine's copy of a rule cannot reach a longer rule only the deciding machine's profile
+    has, nor run under a broader rule when that profile lacks the tool's own. It can only
+    refuse; left empty, nothing changes.
+
+    >>> q = Profile.from_dict({"rule": [{"match": ["gh", "issue"], "argv": ["gh", "issue"]},
+    ...     {"match": ["gh", "issue", "close"], "argv": ["gh", "issue", "close"]}]})
+    >>> decide("gh issue close 5", q, expect=["gh", "issue"]).reason
+    "this machine decides the request with another rule than the tool's 'gh issue'"
+
     >>> p = Profile.from_dict({"rule": [
     ...     {"match": ["snapshot"], "kind": "file", "root": "out"}]})
     >>> decide("snapshot ../../.ssh/id_ed25519", p, roots={"out": "/tmp/o"}).allowed
     False
     """
+    if isinstance(expect, str):  # a string would be read as its characters
+        raise TypeError("expect is a rule's match: a sequence of words, not a string")
+    expect = tuple(expect)  # once: a generator is not used up by the check and the reason
     if len(request) > MAX_REQUEST_CHARS:
         return _refuse(request[:200], "request too long")
     try:
@@ -451,6 +466,14 @@ def decide(
     rule = profile.rule_for(tokens)
     if rule is None:
         return _refuse(request, f"no rule allows {' '.join(tokens[:2])[:60]!r}")
+    if expect and tuple(expect) != rule.match:
+        # the reason goes back to the caller: it names the tool's rule, never this profile's
+        return _refuse(
+            request,
+            f"this machine decides the request with another rule than the tool's "
+            f"{' '.join(expect)[:60]!r}",
+            rule,
+        )
     gate = profile.classes.get(rule.klass, {})
     needed = gate.get("requires_flag")
     if needed and needed not in flags_present:

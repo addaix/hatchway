@@ -308,8 +308,9 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument(
         "--mark",
         action="store_true",
-        help="with --ssh: mark each request so the far gate logs via=mcp and the client "
-        "(the far gate must know the marker, or it refuses every request)",
+        help="with --ssh: mark each request so the far gate logs via=mcp and the claimed "
+        "client, and refuses a call its own profile decides with another rule than the "
+        "tool's (the far gate must know the marker, or it refuses every request)",
     )
     m.add_argument(
         "--classes",
