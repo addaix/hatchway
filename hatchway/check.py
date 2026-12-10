@@ -75,16 +75,33 @@ def _reference_dirs() -> list[Path]:
 
 
 def _reference_rules(*, skip: Path) -> list[dict]:
-    """Every rule of the contributed and bundled profiles, except those of the file ``skip``."""
+    """Every rule of the contributed and bundled profiles, except those of the file ``skip``.
+
+    A broken reference profile, or a broken rule in one, is not this profile's finding: it
+    is left out (checking that profile by name reports it).
+    """
+
+    def loads(r) -> bool:
+        try:
+            Rule.from_dict(r)
+        except Exception:  # noqa: BLE001 - any refusal: not a reference
+            return False
+        return True
+
     rules: list[dict] = []
     for d in _reference_dirs():
         for path in sorted(d.glob("*.toml")):
             if path.resolve() == skip.resolve():
                 continue
             try:
-                rules += tomllib.loads(path.read_text()).get("rule", ())
-            except (OSError, tomllib.TOMLDecodeError):
-                continue  # a broken reference profile is not this profile's finding
+                found = tomllib.loads(path.read_text()).get("rule", [])
+            except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+                continue
+            rules += (
+                [r for r in found if isinstance(r, dict) and loads(r)]
+                if isinstance(found, list)
+                else []
+            )
     return rules
 
 
@@ -148,9 +165,10 @@ def check_profile(
         parsed = tomllib.loads(path.read_text())
     except tomllib.TOMLDecodeError as e:
         return [Finding(path.stem, "(profile)", "invalid", f"not valid TOML: {e}")]
-    except (OSError, UnicodeDecodeError) as e:  # missing, unreadable, a folder, not text
+    except (OSError, UnicodeDecodeError, ValueError) as e:
+        # missing, unreadable, a folder, not text, a name two packages contribute
         stem = Path(str(name_or_path)).stem
-        return [Finding(stem, "(profile)", "invalid", f"cannot be read: {_reason(e)}")]
+        return [Finding(stem, "(profile)", "invalid", f"cannot be opened: {_reason(e)}")]
     is_reference = path.parent in _reference_dirs()
     raw = parsed.get("rule", [])
     found: list[Finding] = []

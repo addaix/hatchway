@@ -404,7 +404,7 @@ def test_a_profile_that_cannot_be_read_is_invalid_not_a_traceback(world):
     assert (finding.kind, finding.rule) == ("invalid", "(profile)")
     (folder / "dir.toml").mkdir()
     [finding] = check_profile(str(folder / "dir.toml"), settings=settings)
-    assert finding.kind == "invalid" and "cannot be read" in finding.message
+    assert finding.kind == "invalid" and "cannot be opened" in finding.message
 
 
 def test_a_contributed_profile_only_the_load_refuses_is_reported(world, tmp_path):
@@ -419,3 +419,25 @@ def test_a_contributed_profile_only_the_load_refuses_is_reported(world, tmp_path
         "invalid",
         "(profile)",
     ) and "nope" in finding.message
+
+
+def test_a_broken_contributed_profile_does_not_break_checking_another(world, tmp_path):
+    settings, folder = world
+    profiles = tmp_path / "site" / "fakeprod" / "profiles"
+    (profiles / "broken.toml").write_text('[rule]\nmatch = ["zz"]\nargv = ["x"]\n')
+    (profiles / "worse.toml").write_text(
+        '[[rule]]\nmatch = ["yy"]\nargv = ["x"]\nvalue_flags = 5\n'
+    )
+    (profiles / "binary.toml").write_bytes(b"\xff\xfe")
+    _private(folder, '[[rule]]\ntool = "t"\nmatch = ["zz"]\nargv = ["true"]\n')
+    assert check_profile("mine", settings=settings) == []
+    assert load_profile("mine", settings=settings, check=True).warnings == ()
+
+
+@pytest.mark.parametrize("rule", ["{}", '""'])
+def test_a_rule_that_is_not_an_array_is_refused_by_the_load_too(world, rule):
+    settings, folder = world
+    _private(folder, f"rule = {rule}\n")
+    with pytest.raises(ValueError, match=r"\[\[rule\]\]"):
+        load_profile("mine", settings=settings)
+    assert main(["check-profile", "mine"]) == 1

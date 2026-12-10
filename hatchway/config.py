@@ -486,6 +486,10 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
             + (f" (cycle: {chain})" if len(seen) else "")
         )
     d = tomllib.loads(path.read_text())
+    if not isinstance(d.get("rule", []), list):  # `[rule]` (a table) or `rule = ""`
+        raise ValueError(  # noqa: TRY004 - a profile refusal: callers catch ValueError
+            f"profile {path.stem!r}: `rule` must be an array of tables: write [[rule]]"
+        )
     d.setdefault("name", path.stem)
     base_names = d.pop("extends", None)
     if not base_names:
