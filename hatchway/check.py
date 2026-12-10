@@ -145,7 +145,10 @@ def check_profile(
     name_or_path = name_or_path or (settings.profile if settings else DFLT_PROFILE)
     path = profile_path(name_or_path, settings=settings)
     is_reference = path.parent in _reference_dirs()
-    parsed = tomllib.loads(path.read_text())
+    try:
+        parsed = tomllib.loads(path.read_text())
+    except tomllib.TOMLDecodeError as e:
+        return [Finding(path.stem, "(profile)", "invalid", f"not valid TOML: {e}")]
     raw = parsed.get("rule", [])
     found: list[Finding] = []
     if not isinstance(raw, list):  # `[rule]` written as a table, not `[[rule]]`
@@ -165,7 +168,8 @@ def check_profile(
                 Finding(path.stem, repr(own_d), "invalid", "a rule must be a table ([[rule]])")
             )
             continue
-        label = str(own_d.get("tool") or " ".join(map(str, own_d.get("match") or ())))
+        m = own_d.get("match")
+        label = str(own_d.get("tool") or (" ".join(m) if is_match(m) else repr(m)))
         try:
             own = Rule.from_dict(own_d)
         except (

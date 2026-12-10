@@ -434,6 +434,9 @@ def _refuse_loosened_mcp(base: dict, d: dict, classes: dict) -> None:
 
 def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
     """``d`` over ``base``: its rules replace a base rule with the same ``match``; its ``[[narrow]]`` tables then narrow rules by ``tool``."""
+    if not isinstance(d.get("rule", []), list):
+        # a profile refusal, as every other one is: callers catch ValueError
+        raise ValueError("`rule` must be an array of tables: write [[rule]]")  # noqa: TRY004
     for r in d.get("rule", ()):  # before the matches go into a set: say why, not "unhashable"
         if not isinstance(r, dict) or not is_match(r.get("match")):
             what = r.get("tool") or r.get("match") if isinstance(r, dict) else r
@@ -513,8 +516,9 @@ def load_profile(
 
     ``check=True`` also fills :attr:`Profile.warnings` with what
     :func:`hatchway.check.check_profile` finds (a rule redefined from a bundled one, a class
-    dropped). It is for long-lived callers that can say so (the MCP server, ``setup``), not
-    the gate, which is a new process per request and must not pay for it or print it.
+    dropped, or a refusal at load, which loads the profile a second time). It is for
+    long-lived callers that can say so (the MCP server, ``setup``), not the gate, which is
+    a new process per request and must not pay for it or print it.
     """
     path = profile_path(name_or_path, settings=settings)
     profile = Profile.from_dict(_profile_dict(name_or_path, settings=settings), name=path.stem)

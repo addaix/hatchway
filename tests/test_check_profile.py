@@ -347,3 +347,29 @@ def test_a_contributed_profile_is_still_checked_for_what_refuses_it(world, tmp_p
     )
     found = check_profile("claude-ai", settings=settings)
     assert [f.kind for f in found] == ["duplicate-match"]
+
+
+@pytest.mark.parametrize("match", ["5", "true", '"zz"'])
+def test_a_scalar_match_is_invalid_not_a_traceback(world, match):
+    settings, folder = world
+    _private(folder, f'[[rule]]\nmatch = {match}\nargv = ["true"]\n')
+    found = check_profile("mine", settings=settings)
+    assert found and all(f.kind == "invalid" for f in found)
+
+
+def test_a_profile_that_is_not_toml_is_invalid_not_a_traceback(world):
+    settings, folder = world
+    _private(folder, "[[rule]\n")
+    [finding] = check_profile("mine", settings=settings)
+    assert (finding.kind, finding.rule) == (
+        "invalid",
+        "(profile)",
+    ) and "TOML" in finding.message
+    assert main(["check-profile", "mine"]) == 1
+
+
+def test_a_rule_table_under_extends_says_to_write_an_array(world):
+    settings, folder = world
+    _private(folder, 'extends = "claude-ai"\n[rule]\nmatch = ["zz"]\nargv = ["true"]\n')
+    with pytest.raises(ValueError, match=r"write \[\[rule\]\]"):
+        load_profile("mine", settings=settings)
