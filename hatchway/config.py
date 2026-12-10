@@ -36,7 +36,7 @@ from functools import lru_cache
 from importlib import metadata, util
 from pathlib import Path
 
-from hatchway.policy import MCP_MODES, Profile, Rule
+from hatchway.policy import MCP_MODES, Profile, Rule, is_match
 
 DFLT_PROFILE = "claude-fleet"
 DFLT_TIMEOUT = 120
@@ -434,6 +434,13 @@ def _refuse_loosened_mcp(base: dict, d: dict, classes: dict) -> None:
 
 def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
     """``d`` over ``base``: its rules replace a base rule with the same ``match``; its ``[[narrow]]`` tables then narrow rules by ``tool``."""
+    if not isinstance(d.get("rule", []), list):
+        # a profile refusal, as every other one is: callers catch ValueError
+        raise ValueError("`rule` must be an array of tables: write [[rule]]")  # noqa: TRY004
+    for r in d.get("rule", ()):  # before the matches go into a set: say why, not "unhashable"
+        if not isinstance(r, dict) or not is_match(r.get("match")):
+            what = r.get("tool") or r.get("match") if isinstance(r, dict) else r
+            raise ValueError(f"rule {what!r}: match must be a non-empty list of words")
     own = {tuple(r["match"]) for r in d.get("rule", ())}
     classes = {
         # per class, merged: a profile that extends another can add a gate, never drop one
@@ -479,6 +486,10 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
             + (f" (cycle: {chain})" if len(seen) else "")
         )
     d = tomllib.loads(path.read_text())
+    if not isinstance(d.get("rule", []), list):  # `[rule]` (a table) or `rule = ""`
+        raise ValueError(  # noqa: TRY004 - a profile refusal: callers catch ValueError
+            f"profile {path.stem!r}: `rule` must be an array of tables: write [[rule]]"
+        )
     d.setdefault("name", path.stem)
     base_names = d.pop("extends", None)
     if not base_names:
@@ -509,8 +520,9 @@ def load_profile(
 
     ``check=True`` also fills :attr:`Profile.warnings` with what
     :func:`hatchway.check.check_profile` finds (a rule redefined from a bundled one, a class
-    dropped). It is for long-lived callers that can say so (the MCP server, ``setup``), not
-    the gate, which is a new process per request and must not pay for it or print it.
+    dropped, or a refusal at load, which loads the profile a second time). It is for
+    long-lived callers that can say so (the MCP server, ``setup``), not the gate, which is
+    a new process per request and must not pay for it or print it.
     """
     path = profile_path(name_or_path, settings=settings)
     profile = Profile.from_dict(_profile_dict(name_or_path, settings=settings), name=path.stem)
