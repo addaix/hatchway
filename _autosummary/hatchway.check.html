@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=8d9581ea"></script>
+    <script src="../_static/documentation_options.js?v=ba6d0b80"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.71" />
+  <meta name="docsearch:version" content="0.0.72" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -433,7 +433,7 @@ can only narrow.</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.check.check_profile" title="hatchway.check.check_profile"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check_profile</span></code></a>([name_or_path, settings])</p></td>
-<td><p>What the profile file <code class="docutils literal notranslate"><span class="pre">name_or_path</span></code> (default: the configured one) does to the rules it shadows.</p></td>
+<td><p>What the profile file <code class="docutils literal notranslate"><span class="pre">name_or_path</span></code> (default: the configured one) does to the rules it shadows, and whether it loads at all.</p></td>
 </tr>
 </tbody>
 </table>
@@ -507,8 +507,10 @@ bundled rule (what a private profile is for) or widen it, which this check canno
 <dl class="py function">
 <dt class="sig sig-object py" id="hatchway.check.check_profile">
 <span class="sig-prename descclassname"><span class="pre">hatchway.check.</span></span><span class="sig-name descname"><span class="pre">check_profile</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name_or_path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">settings</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/check.html#check_profile"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.check.check_profile" title="Link to this definition">#</a></dt>
-<dd><p>What the profile file <code class="docutils literal notranslate"><span class="pre">name_or_path</span></code> (default: the configured one) does to the rules it shadows.</p>
-<p>A profile that is itself contributed or bundled has nothing to shadow and gives <code class="docutils literal notranslate"><span class="pre">[]</span></code>.</p>
+<dd><p>What the profile file <code class="docutils literal notranslate"><span class="pre">name_or_path</span></code> (default: the configured one) does to the rules it
+shadows, and whether it loads at all.</p>
+<p>A profile that is itself contributed or bundled has nothing to shadow, but is still
+checked for what would refuse it (and so every profile that extends it).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference internal" href="#hatchway.check.Finding" title="hatchway.check.Finding"><code class="xref py py-class docutils literal notranslate"><span class="pre">Finding</span></code></a>]</span></p>

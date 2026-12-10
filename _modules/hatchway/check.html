@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=8d9581ea"></script>
+    <script src="../../_static/documentation_options.js?v=ba6d0b80"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.71" />
+  <meta name="docsearch:version" content="0.0.72" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -743,6 +743,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">DFLT_PROFILE</span><span class="p">,</span>
     <span class="n">Settings</span><span class="p">,</span>
     <span class="n">contributed_profile_dirs</span><span class="p">,</span>
+    <span class="n">load_profile</span><span class="p">,</span>
     <span class="n">profile_path</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">DuplicateFlagName</span><span class="p">,</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">is_match</span><span class="p">,</span> <span class="n">repeated_matches</span>
@@ -791,16 +792,33 @@ window.runMermaid = runMermaid;</script>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_reference_rules</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">skip</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Every rule of the contributed and bundled profiles, except those of the file ``skip``."""</span>
+<span class="w">    </span><span class="sd">"""Every rule of the contributed and bundled profiles, except those of the file ``skip``.</span>
+
+<span class="sd">    A broken reference profile, or a broken rule in one, is not this profile's finding: it</span>
+<span class="sd">    is left out (checking that profile by name reports it).</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">loads</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">Rule</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">r</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - any refusal: not a reference</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="k">return</span> <span class="kc">True</span>
+
     <span class="n">rules</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">_reference_dirs</span><span class="p">():</span>
         <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">"*.toml"</span><span class="p">)):</span>
             <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="o">==</span> <span class="n">skip</span><span class="o">.</span><span class="n">resolve</span><span class="p">():</span>
                 <span class="k">continue</span>
             <span class="k">try</span><span class="p">:</span>
-                <span class="n">rules</span> <span class="o">+=</span> <span class="n">tomllib</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">())</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="p">())</span>
-            <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="n">tomllib</span><span class="o">.</span><span class="n">TOMLDecodeError</span><span class="p">):</span>
-                <span class="k">continue</span>  <span class="c1"># a broken reference profile is not this profile's finding</span>
+                <span class="n">found</span> <span class="o">=</span> <span class="n">tomllib</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">())</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="p">[])</span>
+            <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">UnicodeDecodeError</span><span class="p">,</span> <span class="n">tomllib</span><span class="o">.</span><span class="n">TOMLDecodeError</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="n">rules</span> <span class="o">+=</span> <span class="p">(</span>
+                <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">found</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">loads</span><span class="p">(</span><span class="n">r</span><span class="p">)]</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span>
+                <span class="k">else</span> <span class="p">[]</span>
+            <span class="p">)</span>
     <span class="k">return</span> <span class="n">rules</span>
 
 
@@ -854,21 +872,44 @@ window.runMermaid = runMermaid;</script>
 <span class="k">def</span><span class="w"> </span><span class="nf">check_profile</span><span class="p">(</span>
     <span class="n">name_or_path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">settings</span><span class="p">:</span> <span class="n">Settings</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""What the profile file ``name_or_path`` (default: the configured one) does to the rules it shadows.</span>
+<span class="w">    </span><span class="sd">"""What the profile file ``name_or_path`` (default: the configured one) does to the rules it</span>
+<span class="sd">    shadows, and whether it loads at all.</span>
 
-<span class="sd">    A profile that is itself contributed or bundled has nothing to shadow and gives ``[]``.</span>
+<span class="sd">    A profile that is itself contributed or bundled has nothing to shadow, but is still</span>
+<span class="sd">    checked for what would refuse it (and so every profile that extends it).</span>
 <span class="sd">    """</span>
-    <span class="n">path</span> <span class="o">=</span> <span class="n">profile_path</span><span class="p">(</span>
-        <span class="n">name_or_path</span> <span class="ow">or</span> <span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">profile</span> <span class="k">if</span> <span class="n">settings</span> <span class="k">else</span> <span class="n">DFLT_PROFILE</span><span class="p">),</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span>
-    <span class="p">)</span>
-    <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">parent</span> <span class="ow">in</span> <span class="n">_reference_dirs</span><span class="p">():</span>
-        <span class="k">return</span> <span class="p">[]</span>
-    <span class="n">parsed</span> <span class="o">=</span> <span class="n">tomllib</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">())</span>
-    <span class="n">raw</span> <span class="o">=</span> <span class="n">parsed</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="p">())</span>
-    <span class="n">references</span> <span class="o">=</span> <span class="n">_reference_rules</span><span class="p">(</span><span class="n">skip</span><span class="o">=</span><span class="n">path</span><span class="p">)</span>
+    <span class="n">name_or_path</span> <span class="o">=</span> <span class="n">name_or_path</span> <span class="ow">or</span> <span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">profile</span> <span class="k">if</span> <span class="n">settings</span> <span class="k">else</span> <span class="n">DFLT_PROFILE</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">path</span> <span class="o">=</span> <span class="n">profile_path</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
+        <span class="n">parsed</span> <span class="o">=</span> <span class="n">tomllib</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">())</span>
+    <span class="k">except</span> <span class="n">tomllib</span><span class="o">.</span><span class="n">TOMLDecodeError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">Finding</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="s2">"(profile)"</span><span class="p">,</span> <span class="s2">"invalid"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"not valid TOML: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)]</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">UnicodeDecodeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="c1"># missing, unreadable, a folder, not text, a name two packages contribute</span>
+        <span class="n">stem</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">))</span><span class="o">.</span><span class="n">stem</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">Finding</span><span class="p">(</span><span class="n">stem</span><span class="p">,</span> <span class="s2">"(profile)"</span><span class="p">,</span> <span class="s2">"invalid"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"cannot be opened: </span><span class="si">{</span><span class="n">_reason</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)]</span>
+    <span class="n">is_reference</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">parent</span> <span class="ow">in</span> <span class="n">_reference_dirs</span><span class="p">()</span>
+    <span class="n">raw</span> <span class="o">=</span> <span class="n">parsed</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="p">[])</span>
     <span class="n">found</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>  <span class="c1"># `[rule]` written as a table, not `[[rule]]`</span>
+        <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+            <span class="n">Finding</span><span class="p">(</span>
+                <span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span>
+                <span class="s2">"rule"</span><span class="p">,</span>
+                <span class="s2">"invalid"</span><span class="p">,</span>
+                <span class="s2">"`rule` must be an array of tables: write [[rule]]"</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+        <span class="n">raw</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">references</span> <span class="o">=</span> <span class="p">[]</span> <span class="k">if</span> <span class="n">is_reference</span> <span class="k">else</span> <span class="n">_reference_rules</span><span class="p">(</span><span class="n">skip</span><span class="o">=</span><span class="n">path</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">own_d</span> <span class="ow">in</span> <span class="n">raw</span><span class="p">:</span>
-        <span class="n">label</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">own_d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tool"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="n">own_d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"match"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">())))</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">own_d</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">Finding</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="nb">repr</span><span class="p">(</span><span class="n">own_d</span><span class="p">),</span> <span class="s2">"invalid"</span><span class="p">,</span> <span class="s2">"a rule must be a table ([[rule]])"</span><span class="p">)</span>
+            <span class="p">)</span>
+            <span class="k">continue</span>
+        <span class="n">m</span> <span class="o">=</span> <span class="n">own_d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"match"</span><span class="p">)</span>
+        <span class="n">label</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">own_d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tool"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span><span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">m</span><span class="p">)</span> <span class="k">if</span> <span class="n">is_match</span><span class="p">(</span><span class="n">m</span><span class="p">)</span> <span class="k">else</span> <span class="nb">repr</span><span class="p">(</span><span class="n">m</span><span class="p">)))</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">own</span> <span class="o">=</span> <span class="n">Rule</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">own_d</span><span class="p">)</span>
         <span class="k">except</span> <span class="p">(</span>
@@ -876,8 +917,9 @@ window.runMermaid = runMermaid;</script>
         <span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># the refusal the profile gets at load, reported here too</span>
             <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Finding</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="n">label</span><span class="p">,</span> <span class="s2">"duplicate-name"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">)))</span>
             <span class="k">continue</span>
-        <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># any other refusal at load (an empty match, a bad flag list)</span>
-            <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Finding</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="n">label</span><span class="p">,</span> <span class="s2">"invalid"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">)))</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - any other refusal at load (an empty match,</span>
+            <span class="c1"># a bad flag list, a wrong type, a pattern that does not compile): a finding</span>
+            <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Finding</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="n">label</span><span class="p">,</span> <span class="s2">"invalid"</span><span class="p">,</span> <span class="n">_reason</span><span class="p">(</span><span class="n">e</span><span class="p">)))</span>
             <span class="k">continue</span>
         <span class="k">for</span> <span class="n">ref_d</span> <span class="ow">in</span> <span class="p">(</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">references</span> <span class="k">if</span> <span class="n">_same_rule</span><span class="p">(</span><span class="n">own_d</span><span class="p">,</span> <span class="n">r</span><span class="p">)):</span>
             <span class="n">ref</span> <span class="o">=</span> <span class="n">Rule</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">ref_d</span><span class="p">)</span>
@@ -922,8 +964,25 @@ window.runMermaid = runMermaid;</script>
         <span class="p">)</span>
     <span class="p">]</span>
     <span class="n">found</span> <span class="o">+=</span> <span class="n">_narrow_findings</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="n">parsed</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"narrow"</span><span class="p">,</span> <span class="p">()))</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">refused_at_load</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">found</span><span class="p">):</span>
+        <span class="c1"># what refuses the profile above a single rule (a class, a base, a narrow, a gate)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">load_profile</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - every refusal is a finding, never a traceback</span>
+            <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">Finding</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="s2">"(profile)"</span><span class="p">,</span> <span class="s2">"invalid"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"refused at load: </span><span class="si">{</span><span class="n">_reason</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="p">)</span>
     <span class="k">return</span> <span class="n">found</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_reason</span><span class="p">(</span><span class="n">e</span><span class="p">:</span> <span class="ne">BaseException</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""An exception as a reader wants it: the message, named by type when it is not a ValueError.</span>
+
+<span class="sd">    &gt;&gt;&gt; _reason(ValueError("bad")), _reason(KeyError("names"))</span>
+<span class="sd">    ('bad', "KeyError: 'names'")</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_narrow_findings</span><span class="p">(</span><span class="n">profile</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">narrows</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]:</span>
@@ -932,10 +991,12 @@ window.runMermaid = runMermaid;</script>
     <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">narrows</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">narrows</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="k">else</span> <span class="p">():</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
             <span class="k">continue</span>
+        <span class="n">flags</span> <span class="o">=</span> <span class="n">n</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"value_flags"</span><span class="p">,</span> <span class="p">[])</span>
         <span class="n">what</span> <span class="o">=</span> <span class="p">([</span><span class="s2">"positional_pattern"</span><span class="p">]</span> <span class="k">if</span> <span class="s2">"positional_pattern"</span> <span class="ow">in</span> <span class="n">n</span> <span class="k">else</span> <span class="p">[])</span> <span class="o">+</span> <span class="p">[</span>
-            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">'/'</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">v</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'names'</span><span class="p">,</span><span class="w"> </span><span class="p">()))</span><span class="si">}</span><span class="s2"> pattern"</span>
-            <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">n</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"value_flags"</span><span class="p">,</span> <span class="p">())</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">'/'</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">str</span><span class="p">,</span><span class="w"> </span><span class="n">names</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">isinstance</span><span class="p">(</span><span class="n">names</span><span class="p">,</span><span class="w"> </span><span class="nb">list</span><span class="p">)</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">[</span><span class="n">names</span><span class="p">]))</span><span class="si">}</span><span class="s2"> pattern"</span>
+            <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="p">(</span><span class="n">flags</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">flags</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="k">else</span> <span class="p">[])</span>
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">names</span> <span class="ow">in</span> <span class="p">[</span><span class="n">v</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"names"</span><span class="p">,</span> <span class="p">[])]</span>
         <span class="p">]</span>
         <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
             <span class="n">Finding</span><span class="p">(</span>

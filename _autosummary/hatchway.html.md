@@ -210,8 +210,9 @@ The profile, with `extends` resolved.
 
 `check=True` also fills [`Profile.warnings`](#hatchway.Profile.warnings) with what
 [`hatchway.check.check_profile()`](hatchway.check.html.md#hatchway.check.check_profile) finds (a rule redefined from a bundled one, a class
-dropped). It is for long-lived callers that can say so (the MCP server, `setup`), not
-the gate, which is a new process per request and must not pay for it or print it.
+dropped, or a refusal at load, which loads the profile a second time). It is for
+long-lived callers that can say so (the MCP server, `setup`), not the gate, which is
+a new process per request and must not pay for it or print it.
 
 * **Return type:**
   [`Profile`](hatchway.policy.html.md#hatchway.policy.Profile)

@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=8d9581ea"></script>
+    <script src="../_static/documentation_options.js?v=ba6d0b80"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.71" />
+  <meta name="docsearch:version" content="0.0.72" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -684,8 +684,9 @@ Rows are those of <code class="xref py py-func docutils literal notranslate"><sp
 <dd><p>The profile, with <code class="docutils literal notranslate"><span class="pre">extends</span></code> resolved.</p>
 <p><code class="docutils literal notranslate"><span class="pre">check=True</span></code> also fills <a class="reference internal" href="#hatchway.Profile.warnings" title="hatchway.Profile.warnings"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Profile.warnings</span></code></a> with what
 <a class="reference internal" href="hatchway.check.html#hatchway.check.check_profile" title="hatchway.check.check_profile"><code class="xref py py-func docutils literal notranslate"><span class="pre">hatchway.check.check_profile()</span></code></a> finds (a rule redefined from a bundled one, a class
-dropped). It is for long-lived callers that can say so (the MCP server, <code class="docutils literal notranslate"><span class="pre">setup</span></code>), not
-the gate, which is a new process per request and must not pay for it or print it.</p>
+dropped, or a refusal at load, which loads the profile a second time). It is for
+long-lived callers that can say so (the MCP server, <code class="docutils literal notranslate"><span class="pre">setup</span></code>), not the gate, which is
+a new process per request and must not pay for it or print it.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference internal" href="hatchway.policy.html#hatchway.policy.Profile" title="hatchway.policy.Profile"><code class="xref py py-class docutils literal notranslate"><span class="pre">Profile</span></code></a></span></p>

@@ -1,4 +1,4 @@
-> built 2026-12-09 23:43 UTC from f46bd7d (main) · hatchway 0.0.71. Details: build_info.json
+> built 2026-12-10 01:00 UTC from f722983 (main) · hatchway 0.0.72. Details: build_info.json
 
 # index.html.md
 
@@ -281,8 +281,8 @@ can only narrow.
 
 ### Functions
 
-| [`check_profile`](_autosummary/hatchway.check.html.md#hatchway.check.check_profile)([name_or_path, settings])   | What the profile file `name_or_path` (default: the configured one) does to the rules it shadows.   |
-|--------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
+| [`check_profile`](_autosummary/hatchway.check.html.md#hatchway.check.check_profile)([name_or_path, settings])   | What the profile file `name_or_path` (default: the configured one) does to the rules it shadows, and whether it loads at all.   |
+|--------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------|
 
 ### Classes
 
@@ -329,9 +329,11 @@ the gate would refuse every request.
 
 ### hatchway.check.check_profile(name_or_path=None, , settings=None)
 
-What the profile file `name_or_path` (default: the configured one) does to the rules it shadows.
+What the profile file `name_or_path` (default: the configured one) does to the rules it
+shadows, and whether it loads at all.
 
-A profile that is itself contributed or bundled has nothing to shadow and gives `[]`.
+A profile that is itself contributed or bundled has nothing to shadow, but is still
+checked for what would refuse it (and so every profile that extends it).
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Finding`](_autosummary/hatchway.check.html.md#hatchway.check.Finding)]
@@ -514,8 +516,9 @@ The profile, with `extends` resolved.
 
 `check=True` also fills `Profile.warnings` with what
 [`hatchway.check.check_profile()`](_autosummary/hatchway.check.html.md#hatchway.check.check_profile) finds (a rule redefined from a bundled one, a class
-dropped). It is for long-lived callers that can say so (the MCP server, `setup`), not
-the gate, which is a new process per request and must not pay for it or print it.
+dropped, or a refusal at load, which loads the profile a second time). It is for
+long-lived callers that can say so (the MCP server, `setup`), not the gate, which is
+a new process per request and must not pay for it or print it.
 
 * **Return type:**
   [`Profile`](_autosummary/hatchway.policy.html.md#hatchway.policy.Profile)
@@ -943,8 +946,9 @@ The profile, with `extends` resolved.
 
 `check=True` also fills [`Profile.warnings`](_autosummary/hatchway.html.md#hatchway.Profile.warnings) with what
 [`hatchway.check.check_profile()`](_autosummary/hatchway.check.html.md#hatchway.check.check_profile) finds (a rule redefined from a bundled one, a class
-dropped). It is for long-lived callers that can say so (the MCP server, `setup`), not
-the gate, which is a new process per request and must not pay for it or print it.
+dropped, or a refusal at load, which loads the profile a second time). It is for
+long-lived callers that can say so (the MCP server, `setup`), not the gate, which is
+a new process per request and must not pay for it or print it.
 
 * **Return type:**
   [`Profile`](_autosummary/hatchway.policy.html.md#hatchway.policy.Profile)
@@ -2121,7 +2125,7 @@ the sockets also say whether it listens; with neither, `listening` is `None`.
 
 # About this build
 
-This documentation was built on **2026-12-09 23:43 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/f46bd7d8edd662f7a91108a0e542ca642a035996"><code>f46bd7d</code></a> on branch <code>main</code>, for **hatchway 0.0.71** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-10 01:00 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/f7229834037f5c9df85f824b76cfdd6d4b5091d8"><code>f722983</code></a> on branch <code>main</code>, for **hatchway 0.0.72** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2130,7 +2134,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/f46bd7d8edd662f7a91108a0e542ca642a035996"><code>f46bd7d8edd662f7a91108a0e542ca642a035996</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/f7229834037f5c9df85f824b76cfdd6d4b5091d8"><code>f7229834037f5c9df85f824b76cfdd6d4b5091d8</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -2141,9 +2145,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48432775741">48432775741</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48444330899">48444330899</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>f46bd7d8edd662f7a91108a0e542ca642a035996</code> (in the history of the built commit) |
+| Event commit | <code>f7229834037f5c9df85f824b76cfdd6d4b5091d8</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -2168,13 +2172,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.71/">0.0.71</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.72/">0.0.72</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout f46bd7d8edd662f7a91108a0e542ca642a035996
+git checkout f7229834037f5c9df85f824b76cfdd6d4b5091d8
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

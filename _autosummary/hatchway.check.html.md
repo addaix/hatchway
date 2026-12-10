@@ -30,8 +30,8 @@ can only narrow.
 
 ### Functions
 
-| [`check_profile`](#hatchway.check.check_profile)([name_or_path, settings])   | What the profile file `name_or_path` (default: the configured one) does to the rules it shadows.   |
-|--------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
+| [`check_profile`](#hatchway.check.check_profile)([name_or_path, settings])   | What the profile file `name_or_path` (default: the configured one) does to the rules it shadows, and whether it loads at all.   |
+|--------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------|
 
 ### Classes
 
@@ -78,9 +78,11 @@ the gate would refuse every request.
 
 ### hatchway.check.check_profile(name_or_path=None, , settings=None)
 
-What the profile file `name_or_path` (default: the configured one) does to the rules it shadows.
+What the profile file `name_or_path` (default: the configured one) does to the rules it
+shadows, and whether it loads at all.
 
-A profile that is itself contributed or bundled has nothing to shadow and gives `[]`.
+A profile that is itself contributed or bundled has nothing to shadow, but is still
+checked for what would refuse it (and so every profile that extends it).
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Finding`](#hatchway.check.Finding)]
