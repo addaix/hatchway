@@ -143,12 +143,15 @@ def check_profile(
     checked for what would refuse it (and so every profile that extends it).
     """
     name_or_path = name_or_path or (settings.profile if settings else DFLT_PROFILE)
-    path = profile_path(name_or_path, settings=settings)
-    is_reference = path.parent in _reference_dirs()
     try:
+        path = profile_path(name_or_path, settings=settings)
         parsed = tomllib.loads(path.read_text())
     except tomllib.TOMLDecodeError as e:
         return [Finding(path.stem, "(profile)", "invalid", f"not valid TOML: {e}")]
+    except (OSError, UnicodeDecodeError) as e:  # missing, unreadable, a folder, not text
+        stem = Path(str(name_or_path)).stem
+        return [Finding(stem, "(profile)", "invalid", f"cannot be read: {_reason(e)}")]
+    is_reference = path.parent in _reference_dirs()
     raw = parsed.get("rule", [])
     found: list[Finding] = []
     if not isinstance(raw, list):  # `[rule]` written as a table, not `[[rule]]`
@@ -177,8 +180,8 @@ def check_profile(
         ) as e:  # the refusal the profile gets at load, reported here too
             found.append(Finding(path.stem, label, "duplicate-name", str(e)))
             continue
-        except (ValueError, TypeError, KeyError, AttributeError) as e:
-            # any other refusal at load (an empty match, a bad flag list, a wrong type)
+        except Exception as e:  # noqa: BLE001 - any other refusal at load (an empty match,
+            # a bad flag list, a wrong type, a pattern that does not compile): a finding
             found.append(Finding(path.stem, label, "invalid", _reason(e)))
             continue
         for ref_d in (r for r in references if _same_rule(own_d, r)):
@@ -250,10 +253,12 @@ def _narrow_findings(profile: str, narrows) -> list[Finding]:
     for n in narrows if isinstance(narrows, list) else ():
         if not isinstance(n, dict):
             continue
+        flags = n.get("value_flags", [])
         what = (["positional_pattern"] if "positional_pattern" in n else []) + [
-            f"{'/'.join(v.get('names', ()))} pattern"
-            for v in n.get("value_flags", ())
+            f"{'/'.join(map(str, names if isinstance(names, list) else [names]))} pattern"
+            for v in (flags if isinstance(flags, list) else [])
             if isinstance(v, dict)
+            for names in [v.get("names", [])]
         ]
         found.append(
             Finding(

@@ -330,6 +330,7 @@ def test_rules_that_are_not_tables_are_invalid_not_a_crash(world, body):
     _private(folder, body)
     found = check_profile("mine", settings=settings)
     assert found and found[0].kind == "invalid"
+    assert main(["check-profile", "mine"]) == 1
 
 
 def test_a_match_that_is_not_words_under_extends_says_why(world):
@@ -373,3 +374,48 @@ def test_a_rule_table_under_extends_says_to_write_an_array(world):
     _private(folder, 'extends = "claude-ai"\n[rule]\nmatch = ["zz"]\nargv = ["true"]\n')
     with pytest.raises(ValueError, match=r"write \[\[rule\]\]"):
         load_profile("mine", settings=settings)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '[[rule]]\nmatch = ["zz"]\nargv = ["true"]\npositional_also = ["("]\n',
+        (
+            '[[rule]]\nmatch = ["zz"]\nargv = ["true"]\n[[rule.value_flags]]\nnames = ["--x"]\n'
+            '[[rule.value_flags.reject]]\npattern = "("\nreason = "r"\n'
+        ),
+        'extends = "claude-ai"\n[[narrow]]\ntool = "read_issue"\nvalue_flags = 1\n',
+        'extends = "claude-ai"\n[[narrow]]\ntool = "read_issue"\n[[narrow.value_flags]]\nnames = 1\npattern = "x"\n',
+        'extends = "claude-ai"\n[[narrow]]\ntool = "read_issue"\n[[narrow.value_flags]]\nnames = [1]\npattern = "x"\n',
+    ],
+)
+def test_a_bad_pattern_or_narrow_shape_is_a_finding_not_a_traceback(world, body):
+    settings, folder = world
+    _private(folder, body)
+    found = check_profile("mine", settings=settings)
+    assert any(f.kind == "invalid" for f in found)
+    assert main(["check-profile", "mine"]) == 1
+
+
+def test_a_profile_that_cannot_be_read_is_invalid_not_a_traceback(world):
+    settings, folder = world
+    (folder / "mine.toml").write_bytes(b"\xff\xfe\x00")
+    [finding] = check_profile("mine", settings=settings)
+    assert (finding.kind, finding.rule) == ("invalid", "(profile)")
+    (folder / "dir.toml").mkdir()
+    [finding] = check_profile(str(folder / "dir.toml"), settings=settings)
+    assert finding.kind == "invalid" and "cannot be read" in finding.message
+
+
+def test_a_contributed_profile_only_the_load_refuses_is_reported(world, tmp_path):
+    """Its rules each pass, but a class has no table: only the real load says so."""
+    settings, _ = world
+    bad = tmp_path / "site" / "fakeprod" / "profiles" / "claude-ai.toml"
+    bad.write_text(
+        BUNDLED + '[[rule]]\ntool = "x"\nmatch = ["zz"]\nargv = ["x"]\nclass = "nope"\n'
+    )
+    [finding] = check_profile("claude-ai", settings=settings)
+    assert (finding.kind, finding.rule) == (
+        "invalid",
+        "(profile)",
+    ) and "nope" in finding.message
