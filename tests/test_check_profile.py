@@ -12,6 +12,7 @@ from hatchway.config import PROFILES_ENTRY_POINT_GROUP
 
 BUNDLED = """
 name = "claude-ai"
+[classes.write]
 [[rule]]
 tool = "read_issue"
 match = ["gh", "issue", "view"]
@@ -165,7 +166,16 @@ def test_the_command_prints_the_findings_and_strict_makes_them_an_exit_status(wo
 
 
 def test_each_narrow_table_is_an_informational_finding(tmp_path, monkeypatch):
-    (tmp_path / "base.toml").write_text(BUNDLED)
+    # a base whose rules take what the narrows narrow, so the profile loads
+    base = BUNDLED.replace(
+        "positional_pattern = '^[0-9]+$'\n",
+        "positional_pattern = '^[0-9]+$'\nmax_positional = 1\n",
+    )
+    base = base.replace(
+        'argv = ["gh", "issue", "close"]\n',
+        'argv = ["gh", "issue", "close"]\n[[rule.value_flags]]\nnames = ["--x"]\npattern = "[a-z]+"\n',
+    )
+    (tmp_path / "base.toml").write_text(base)
     own = tmp_path / "mine.toml"
     own.write_text(
         f'extends = "{tmp_path / "base.toml"}"\n'
@@ -270,3 +280,70 @@ def test_check_profile_fails_without_strict_on_a_profile_that_does_not_load(worl
         '[[rule]]\nmatch = ["zz"]\nargv = ["true"]\n[[rule]]\nmatch = ["zz"]\nargv = ["true"]\n',
     )
     assert main(["check-profile", "mine"]) == 1
+
+
+# --- #93: every load refusal is a finding, never "no findings" or a traceback ----------
+
+
+@pytest.mark.parametrize(
+    "body, says",
+    [
+        # a class with no table: refused above the single rule
+        ('[[rule]]\nmatch = ["zz"]\nargv = ["true"]\nclass = "wx"\n', "wx"),
+        # a narrow naming a tool the base does not have
+        (
+            'extends = "claude-ai"\n[[narrow]]\ntool = "nope"\npositional_pattern = "^1$"\n',
+            "nope",
+        ),
+    ],
+)
+def test_a_profile_refused_above_the_rule_is_reported_and_fails(world, body, says):
+    settings, folder = world
+    _private(folder, body)
+    with pytest.raises(ValueError):
+        load_profile("mine", settings=settings)
+    found = [f for f in check_profile("mine", settings=settings) if f.kind == "invalid"]
+    assert [f.rule for f in found] == ["(profile)"] and says in found[0].message
+    assert main(["check-profile", "mine"]) == 1
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "max_positional = [1]\n",
+        "value_flags = [1]\n",
+        "reply = 1\n",
+        '[[rule.value_flags]]\npattern = "a"\n',  # no `names`
+    ],
+)
+def test_a_rule_of_the_wrong_shape_is_invalid_not_a_traceback(world, extra):
+    settings, folder = world
+    _private(folder, f'[[rule]]\ntool = "t"\nmatch = ["zz"]\nargv = ["true"]\n{extra}')
+    found = check_profile("mine", settings=settings)
+    assert found and all(f.kind == "invalid" for f in found)
+    assert main(["check-profile", "mine"]) == 1
+
+
+@pytest.mark.parametrize("body", ["rule = [1]\n", '[rule]\nmatch = ["zz"]\nargv = ["true"]\n'])
+def test_rules_that_are_not_tables_are_invalid_not_a_crash(world, body):
+    settings, folder = world
+    _private(folder, body)
+    found = check_profile("mine", settings=settings)
+    assert found and found[0].kind == "invalid"
+
+
+def test_a_match_that_is_not_words_under_extends_says_why(world):
+    settings, folder = world
+    _private(folder, 'extends = "claude-ai"\n[[rule]]\nmatch = [["x"]]\nargv = ["true"]\n')
+    with pytest.raises(ValueError, match="non-empty list of words"):
+        load_profile("mine", settings=settings)
+
+
+def test_a_contributed_profile_is_still_checked_for_what_refuses_it(world, tmp_path):
+    settings, _ = world
+    bad = tmp_path / "site" / "fakeprod" / "profiles" / "claude-ai.toml"
+    bad.write_text(
+        BUNDLED + '[[rule]]\ntool = "again"\nmatch = ["gh", "issue", "view"]\nargv = ["x"]\n'
+    )
+    found = check_profile("claude-ai", settings=settings)
+    assert [f.kind for f in found] == ["duplicate-match"]

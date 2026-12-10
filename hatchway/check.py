@@ -29,6 +29,7 @@ from hatchway.config import (
     DFLT_PROFILE,
     Settings,
     contributed_profile_dirs,
+    load_profile,
     profile_path,
 )
 from hatchway.policy import DuplicateFlagName, Rule, is_match, repeated_matches
@@ -135,20 +136,35 @@ def _differences(own: Rule, reference: Rule) -> list[str]:
 def check_profile(
     name_or_path: str | None = None, *, settings: Settings | None = None
 ) -> list[Finding]:
-    """What the profile file ``name_or_path`` (default: the configured one) does to the rules it shadows.
+    """What the profile file ``name_or_path`` (default: the configured one) does to the rules it
+    shadows, and whether it loads at all.
 
-    A profile that is itself contributed or bundled has nothing to shadow and gives ``[]``.
+    A profile that is itself contributed or bundled has nothing to shadow, but is still
+    checked for what would refuse it (and so every profile that extends it).
     """
-    path = profile_path(
-        name_or_path or (settings.profile if settings else DFLT_PROFILE), settings=settings
-    )
-    if path.parent in _reference_dirs():
-        return []
+    name_or_path = name_or_path or (settings.profile if settings else DFLT_PROFILE)
+    path = profile_path(name_or_path, settings=settings)
+    is_reference = path.parent in _reference_dirs()
     parsed = tomllib.loads(path.read_text())
-    raw = parsed.get("rule", ())
-    references = _reference_rules(skip=path)
+    raw = parsed.get("rule", [])
     found: list[Finding] = []
+    if not isinstance(raw, list):  # `[rule]` written as a table, not `[[rule]]`
+        found.append(
+            Finding(
+                path.stem,
+                "rule",
+                "invalid",
+                "`rule` must be an array of tables: write [[rule]]",
+            )
+        )
+        raw = []
+    references = [] if is_reference else _reference_rules(skip=path)
     for own_d in raw:
+        if not isinstance(own_d, dict):
+            found.append(
+                Finding(path.stem, repr(own_d), "invalid", "a rule must be a table ([[rule]])")
+            )
+            continue
         label = str(own_d.get("tool") or " ".join(map(str, own_d.get("match") or ())))
         try:
             own = Rule.from_dict(own_d)
@@ -157,8 +173,9 @@ def check_profile(
         ) as e:  # the refusal the profile gets at load, reported here too
             found.append(Finding(path.stem, label, "duplicate-name", str(e)))
             continue
-        except ValueError as e:  # any other refusal at load (an empty match, a bad flag list)
-            found.append(Finding(path.stem, label, "invalid", str(e)))
+        except (ValueError, TypeError, KeyError, AttributeError) as e:
+            # any other refusal at load (an empty match, a bad flag list, a wrong type)
+            found.append(Finding(path.stem, label, "invalid", _reason(e)))
             continue
         for ref_d in (r for r in references if _same_rule(own_d, r)):
             ref = Rule.from_dict(ref_d)
@@ -203,7 +220,24 @@ def check_profile(
         )
     ]
     found += _narrow_findings(path.stem, parsed.get("narrow", ()))
+    if not any(f.refused_at_load for f in found):
+        # what refuses the profile above a single rule (a class, a base, a narrow, a gate)
+        try:
+            load_profile(name_or_path, settings=settings)
+        except Exception as e:  # noqa: BLE001 - every refusal is a finding, never a traceback
+            found.append(
+                Finding(path.stem, "(profile)", "invalid", f"refused at load: {_reason(e)}")
+            )
     return found
+
+
+def _reason(e: BaseException) -> str:
+    """An exception as a reader wants it: the message, named by type when it is not a ValueError.
+
+    >>> _reason(ValueError("bad")), _reason(KeyError("names"))
+    ('bad', "KeyError: 'names'")
+    """
+    return str(e) if isinstance(e, ValueError) else f"{type(e).__name__}: {e}"
 
 
 def _narrow_findings(profile: str, narrows) -> list[Finding]:

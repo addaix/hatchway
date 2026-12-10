@@ -36,7 +36,7 @@ from functools import lru_cache
 from importlib import metadata, util
 from pathlib import Path
 
-from hatchway.policy import MCP_MODES, Profile, Rule
+from hatchway.policy import MCP_MODES, Profile, Rule, is_match
 
 DFLT_PROFILE = "claude-fleet"
 DFLT_TIMEOUT = 120
@@ -434,6 +434,10 @@ def _refuse_loosened_mcp(base: dict, d: dict, classes: dict) -> None:
 
 def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
     """``d`` over ``base``: its rules replace a base rule with the same ``match``; its ``[[narrow]]`` tables then narrow rules by ``tool``."""
+    for r in d.get("rule", ()):  # before the matches go into a set: say why, not "unhashable"
+        if not isinstance(r, dict) or not is_match(r.get("match")):
+            what = r.get("tool") or r.get("match") if isinstance(r, dict) else r
+            raise ValueError(f"rule {what!r}: match must be a non-empty list of words")
     own = {tuple(r["match"]) for r in d.get("rule", ())}
     classes = {
         # per class, merged: a profile that extends another can add a gate, never drop one
