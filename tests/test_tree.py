@@ -118,7 +118,7 @@ def test_a_symlink_that_stays_inside_is_followed(world):
 
 def test_lists_roots_with_no_path(world):
     status, text = served("files list", world)
-    assert status == 0 and text.startswith(f"PP  {world['pp']}")
+    assert status == 0 and text.startswith("PP  ")
 
 
 def test_listing_leaves_out_hidden_and_refused_entries(world):
@@ -149,21 +149,25 @@ def test_listing_is_capped(world):
     for i in range(12):
         (world["pp"] / f"many{i:02}.md").write_text("x")
     s = Settings.from_mapping(
-        {"trees": {"files": {"roots": {"PP": str(world["pp"])}, "max_entries": 5}}},
+        {
+            "trees": {
+                "files": {"roots": {"PP": str(world["pp"])}, "deny": [], "max_entries": 5}
+            }
+        },
         config_dir=world["tmp"] / "cfg",
         data_dir=world["tmp"] / "data",
     )
     d = decide("files list PP", PROFILE, trees=s.trees)
     got = []
     run_decision(d, settings=s, out=got.append)
-    assert "more entries not listed]" in got[0]
+    assert "[more than 5 entries: the rest are not listed]" in got[0]
     assert len(got[0].splitlines()) <= 1 + 5 + 2
 
 
 def test_a_long_file_is_cut_and_says_so(world):
     (world["pp"] / "big.md").write_text("a" * 100)
     s = Settings.from_mapping(
-        {"trees": {"files": {"roots": {"PP": str(world["pp"])}, "max_bytes": 10}}},
+        {"trees": {"files": {"roots": {"PP": str(world["pp"])}, "deny": [], "max_bytes": 10}}},
         config_dir=world["tmp"] / "cfg",
         data_dir=world["tmp"] / "data",
     )
@@ -257,7 +261,7 @@ def test_no_tree_configured_refuses_everything(tmp_path):
 def test_the_floor_cannot_be_removed_by_config(world):
     # a config has no key that loosens the floor: unknown keys fail the load
     with pytest.raises(ValueError):
-        Tree.from_mapping({"roots": {"PP": str(world["pp"])}, "allow": ["*.pem"]})
+        Tree.from_mapping({"roots": {"PP": str(world["pp"])}, "deny": [], "allow": ["*.pem"]})
 
 
 @pytest.mark.parametrize(
@@ -279,11 +283,13 @@ def test_malformed_tree_rules_fail_the_load(rule):
     "cfg",
     [
         {"roots": {}},
+        {"roots": {"PP": "/tmp"}},  # deny must be stated, even as []
         {"roots": {"PP": "relative/path"}},
         {"roots": {"../x": "/tmp"}},
         {"roots": {"PP": "/tmp"}, "deny": "*.md"},
-        {"roots": {"PP": "/tmp"}, "max_bytes": 0},
-        {"roots": {"PP": "/tmp"}, "max_bytes": 10**12},
+        {"roots": {"PP": "/tmp"}, "deny": [""]},
+        {"roots": {"PP": "/tmp"}, "deny": [], "max_bytes": 0},
+        {"roots": {"PP": "/tmp"}, "deny": [], "max_bytes": 10**12},
     ],
 )
 def test_malformed_tree_config_fails(cfg):
@@ -313,3 +319,91 @@ def test_every_call_is_logged(world, capsys):
     assert rows[1]["argv"] == [str(world["pp"] / "work/notes/plan.md")]
     assert rows[1]["status"] == 0
     assert rows[2]["request"] == "files read PP/.env"
+
+
+# -- the independent reviews' attacks (case folding, hard links, markers, own files) -----
+
+
+@pytest.mark.parametrize(
+    "request_",
+    [
+        "files read PP/Clients/acme/brief.md",  # a case variant of a denied folder
+        "files read PP/CLIENTS/acme/brief.md",
+        "files list PP/Clients/acme",
+        "files read PP/pkg/client_\u017fecret.json",  # long s: APFS folds it to s
+        "files read PP/pkg/id_r\u017fa",
+        "files read PP/pkg/Server.PEM",
+        "files read PP/pkg/pa\u017f\u017fwords.txt",
+        "files read PP/pkg/\ufb01rebase-adminsdk-x.json",  # the fi ligature
+        "files read PP/pkg/cookies.txt",
+        "files read PP/pkg/auth.json",
+        "files read PP//etc/passwd",
+    ],
+)
+def test_case_and_unicode_variants_are_refused(world, request_):
+    (world["pp"] / "pkg/passwords.txt").write_text("x\n")
+    (world["pp"] / "pkg/cookies.txt").write_text("x\n")
+    (world["pp"] / "pkg/auth.json").write_text("{}\n")
+    (world["pp"] / "pkg/firebase-adminsdk-x.json").write_text("{}\n")
+    status, _ = served(request_, world)
+    assert status == REFUSED, request_
+
+
+def test_an_absolute_case_variant_of_a_denied_folder_is_refused(world):
+    p = str(world["pp"] / "CLIENTS/acme/brief.md")
+    assert served(f"files read {p}", world)[0] == REFUSED
+
+
+def test_a_hard_link_under_an_innocent_name_is_refused(world, capsys):
+    os.link(world["outside"] / "secret.txt", world["pp"] / "readme.txt")
+    assert served("files read PP/readme.txt", world) == (REFUSED, "")
+    assert "hard link" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "-----BEGIN " + "OPENSSH PRIVATE KEY-----\nabc\n",  # split: no scanner reads a fixture as a key
+        "notes\n-----BEGIN " + "RSA PRIVATE KEY-----\n",
+        '{"type": "service_account", "private_key": "x"}',
+        "[default]\naws_secret_access_key = abc\n",
+        "token: ghp_" + "a" * 36 + "\n",
+        "AGE-SECRET-" + "KEY-1QQQ\n",
+    ],
+)
+def test_a_text_holding_key_material_is_refused_whatever_its_name(world, text, capsys):
+    (world["pp"] / "notes.md").write_text(text)
+    assert served("files read PP/notes.md", world) == (REFUSED, "")
+    assert "private key or a token" in capsys.readouterr().err
+
+
+def test_the_gate_s_own_config_and_records_are_refused_inside_a_root(world):
+    pp = world["pp"]
+    s = Settings.from_mapping(
+        {"trees": {"files": {"roots": {"PP": str(pp)}, "deny": []}}},
+        config_dir=pp / "hw-config",
+        data_dir=pp / "hw-data",
+    )
+    for d in ("hw-config", "hw-data"):
+        (pp / d).mkdir()
+        (pp / d / "calls.jsonl").write_text("{}\n")
+        got = decide(f"files read PP/{d}/calls.jsonl", PROFILE, trees=s.served_trees())
+        assert not got.allowed, d
+        got = decide(f"files read PP/{d.upper()}/calls.jsonl", PROFILE, trees=s.served_trees())
+        assert not got.allowed, d
+
+
+def test_a_long_symlink_chain_is_refused_not_raised(world):
+    pp = world["pp"]
+    (pp / "l0").symlink_to("work/notes/plan.md")
+    for i in range(1, 3000):
+        (pp / f"l{i}").symlink_to(f"l{i - 1}")
+    d = ask("files read PP/l2999", world)  # must not raise, whatever it decides
+    if d.allowed:
+        assert served("files read PP/l2999", world) == (0, "# the plan\n")
+
+
+def test_answers_never_name_the_absolute_path(world):
+    for request_ in ("files list PP/work", "files list PP"):  # the roots list names the roots
+        status, text = served(request_, world)
+        assert status == 0 and str(world["tmp"]) not in text, request_

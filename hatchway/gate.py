@@ -18,6 +18,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -189,7 +190,15 @@ def _run_tree(decision: Decision, *, settings: Settings, out: Callable[[str], ob
     The path was checked when it was decided; opening it again here never follows a
     symlink, so a path changed in between is refused (exit ``REFUSED``), never served.
     """
-    tree = settings.trees[decision.rule.tree]
+    tree = settings.served_trees()[decision.rule.tree]
+
+    def stop(signum, frame):
+        raise TreeRefusal(f"stopped after {settings.timeout}s")
+
+    timed = threading.current_thread() is threading.main_thread()
+    if timed:  # a read that blocks (a network mount, a file still downloading) is stopped
+        before = signal.signal(signal.SIGALRM, stop)
+        signal.alarm(max(1, int(settings.timeout)))
     try:
         if decision.reason == "tree-roots":
             text = list_roots(tree)
@@ -200,6 +209,10 @@ def _run_tree(decision: Decision, *, settings: Settings, out: Callable[[str], ob
     except TreeRefusal as e:
         sys.stderr.write(f"hatchway: refused: {e}\n")
         return REFUSED
+    finally:
+        if timed:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, before)
     try:
         out(text)
     except BrokenPipeError:
@@ -462,7 +475,7 @@ def gate(
         flags_present=settings.flags_present(),
         dispatch_roots=settings.dispatch_roots,
         roots=settings.all_roots(),
-        trees=settings.trees,
+        trees=settings.served_trees(),
         expect=expect,
         expect_class=expect_class,
     )

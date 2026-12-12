@@ -5,7 +5,7 @@ machine's ``config.toml`` names, and nowhere else::
 
     [trees.files]
     roots = { PP = "~/projects" }          # name -> folder; nothing is served without one
-    deny = ["~/projects/clients", "*recordings*"]   # added to the built-in floor
+    deny = ["~/projects/clients", "*recordings*"]   # required: [] is a decision too
     max_bytes = 524288                     # a read is cut there, and says so
     max_entries = 500                      # a listing is cut there, and says so
 
@@ -15,17 +15,23 @@ the caps are the machine's, in one place (its config), never the profile's.
 What keeps a request inside, in order:
 
 1. **The words.** A path is absolute, ``~/...``, or starts with a root's name (``PP/...``,
-   also ``$PP/...``); a ``..`` part is refused outright.
+   also ``$PP/...``); a ``..`` part or an empty part (``a//b``) is refused outright.
 2. **The canonical path.** The path is resolved (every symlink followed) and both the path as
    asked and the path it resolves to must lie under a root. A symlink inside a root that leads
    out of every root is refused, whatever it is called.
 3. **The deny list**, checked on the path as asked and on the path it resolves to: a built-in
    floor that a config cannot remove (any hidden part such as ``.env``, ``.git``, ``.ssh``; key,
-   certificate, credential, token and secret files), plus the config's own entries.
+   certificate, credential, token, cookie and secret files), plus the config's own entries.
+   Names are compared by a caseless key (Unicode case folding and normalisation), the way a
+   case-insensitive file system (APFS, NTFS) compares them, so ``Clients`` or ``ſecret`` (long
+   s) cannot slip past ``clients`` or ``*secret*``.
 4. **The open.** The resolved path is opened one part at a time from ``/`` with
    ``O_NOFOLLOW``, so a part swapped for a symlink after the check is refused rather than
-   followed. Only a regular file is read, never a FIFO or a device, and a file with a NUL byte
-   in its first block is refused as binary.
+   followed. Where the system says which path an open file has (``F_GETPATH`` on macOS,
+   ``/proc/self/fd`` on Linux), that on-disk spelling is checked again. Only a regular file on
+   the root's own device is read: never a FIFO, a device, a mount, a file with other names (a
+   hard link, which could be a secret under an innocent name), a binary, or a text holding a
+   private key or a token.
 
 Nothing here writes, runs or creates anything. The gate logs every request, as for any rule.
 
@@ -33,7 +39,7 @@ Nothing here writes, runs or creates anything. The gate logs every request, as f
 >>> d = Path(tempfile.mkdtemp()).resolve()
 >>> _ = (d / "notes.md").write_text("hello")
 >>> _ = (d / ".env").write_text("SECRET=1")
->>> t = Tree.from_mapping({"roots": {"PP": str(d)}})
+>>> t = Tree.from_mapping({"roots": {"PP": str(d)}, "deny": []})
 >>> read_text(locate("PP/notes.md", t), t)
 'hello'
 >>> locate("PP/.env", t)
@@ -46,9 +52,12 @@ from __future__ import annotations
 
 import fnmatch
 import os
+import re
 import stat
+import sys
+import unicodedata
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
@@ -61,13 +70,17 @@ MAX_MAX_ENTRIES = 10_000
 BINARY_PROBE = 8192
 #: What a tree path may look like as a word: printable, no control characters, bounded.
 DFLT_TREE_PATTERN = r"[^\x00-\x1f\x7f]{1,1024}"
-#: The floor: names (matched without case, on every part of a path) that are never served,
+#: The floor: names (matched by caseless key, on every part of a path) that are never served,
 #: whatever the config says. Hidden parts (``.env``, ``.git``, ``.ssh``) are refused separately.
 DENY_FLOOR = (
+    # keys and certificates
     "*.pem",
     "*.key",
     "*.p12",
     "*.pfx",
+    "*.p8",
+    "*.der",
+    "*.asc",
     "*.jks",
     "*.keystore",
     "*.kdbx",
@@ -77,12 +90,17 @@ DENY_FLOOR = (
     "*.agekey",
     "key.txt",
     "keys.txt",
+    "*.keychain*",
+    "*.mobileprovision",
+    "authkey_*",
+    "wallet.dat",
     "id_rsa*",
     "id_dsa*",
     "id_ecdsa*",
     "id_ed25519*",
     "authorized_keys",
     "known_hosts",
+    # secrets, credentials, tokens
     "*secret*",
     "*credential*",
     "*password*",
@@ -102,11 +120,58 @@ DENY_FLOOR = (
     "*.netrc",
     "*.pypirc",
     "*.npmrc",
+    "*htpasswd*",
+    "rclone.conf",
     "service-account*.json",
+    "firebase-adminsdk*",
+    "kubeconfig*",
+    "*.kubeconfig",
+    "*.tfstate*",
+    "*.tfvars",
+    # session state: a cookie jar or a saved browser login is the account itself
+    "*cookie*",
+    "*.har",
+    "auth.json",
+    "*storage*state*",
+)
+#: Text that marks a private key or a live token: a file holding one is never served, whatever
+#: its name (a copy, a rename, a hard link the name checks cannot see).
+SECRET_MARKERS = re.compile(
+    rb"-{5}BEGIN [A-Z0-9 ]*PRIVATE KEY-{5}|BEGIN PGP PRIVATE KEY|AGE-SECRET-KEY-1"
+    rb'|"private_key"\s*:|aws_secret_access_key\s*=|"refresh_token"\s*:|client-key-data:'
+    rb"|\bghp_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}|\bsk-ant-[A-Za-z0-9_-]{20,}"
+    rb"|\bAKIA[0-9A-Z]{16}\b|\bxox[abpr]-[A-Za-z0-9-]{10,}"
 )
 OUTSIDE = "outside the allowed folders (a listing with no path names them)"
 HIDDEN = "hidden files and folders are never served"
 DENIED = "this file or folder is never served (secrets, keys and private folders)"
+UNREADABLE = "this path cannot be resolved"
+_F_GETPATH = 50  # macOS fcntl: the path of an open file, as the file system spells it
+
+
+def key(name: str) -> str:
+    """A name as a case-insensitive file system compares it: folded and normalised.
+
+    >>> key("Client_ſecret.JSON") == key("client_secret.json")
+    True
+    >>> key("STRASSE") == key("straße")
+    True
+    """
+    return unicodedata.normalize("NFD", unicodedata.normalize("NFD", name).casefold())
+
+
+def _keyed(path: Path) -> tuple[str, ...]:
+    return tuple(key(p) for p in path.parts)
+
+
+def _under_k(path: Path, base: Path) -> bool:
+    """``path`` is ``base`` or below it, compared by caseless key."""
+    kp, kb = _keyed(path), _keyed(base)
+    return kp[: len(kb)] == kb
+
+
+def _glob(name: str, pattern: str) -> bool:
+    return fnmatch.fnmatchcase(key(name), key(pattern))
 
 
 def _expand(p: str) -> Path:
@@ -135,6 +200,9 @@ class Tree:
     def from_mapping(cls, d: Mapping, *, name: str = DFLT_TREE) -> Tree:
         """Read ``[trees.NAME]``; anything malformed raises, so the gate fails closed.
 
+        ``deny`` must be stated, even as ``[]``: private folders are left out by a decision,
+        never served by an omission.
+
         >>> Tree.from_mapping({"roots": {}})
         Traceback (most recent call last):
         ...
@@ -157,14 +225,18 @@ class Tree:
             if not given.is_absolute():
                 raise ValueError(f"{where} roots.{rname}: {path!r} is not absolute")
             made.append(Root(rname, Path(os.path.normpath(given)), given.resolve()))
-        deny = d.get("deny", [])
+        if "deny" not in d:
+            raise ValueError(
+                f"{where} deny must be stated: the private folders to leave out, or [] for none"
+            )
+        deny = d["deny"]
         if not isinstance(deny, list) or not all(isinstance(x, str) and x for x in deny):
             raise ValueError(f"{where} deny must be a list of non-empty strings")
 
-        def cap(key: str, dflt: int, ceiling: int) -> int:
-            v = d.get(key, dflt)
+        def cap(k: str, dflt: int, ceiling: int) -> int:
+            v = d.get(k, dflt)
             if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= ceiling:
-                raise ValueError(f"{where} {key} must be a whole number from 1 to {ceiling}")
+                raise ValueError(f"{where} {k} must be a whole number from 1 to {ceiling}")
             return v
 
         return cls(
@@ -173,6 +245,10 @@ class Tree:
             max_bytes=cap("max_bytes", DFLT_MAX_BYTES, MAX_MAX_BYTES),
             max_entries=cap("max_entries", DFLT_MAX_ENTRIES, MAX_MAX_ENTRIES),
         )
+
+    def guarding(self, *paths: str | Path) -> Tree:
+        """This tree with ``paths`` (the gate's own config and records) denied as well."""
+        return replace(self, deny=self.deny + tuple(str(p) for p in paths))
 
 
 def trees_from_config(d: Mapping) -> dict[str, Tree]:
@@ -191,7 +267,7 @@ class Located:
 
     @property
     def shown(self) -> str:
-        """``ROOT/rel``: how the path is named back to the agent."""
+        """``ROOT/rel``: how the path is named back to the agent (never the absolute path)."""
         rel = self.real.relative_to(self.root.real)
         return self.root.name + ("" if rel == Path(".") else f"/{rel.as_posix()}")
 
@@ -211,7 +287,24 @@ def _parts_hit(parts: Sequence[str], pattern: str) -> bool:
     pat = [p for p in PurePosixPath(pattern).parts if p != "/"]
     if not pat or len(pat) > len(parts):
         return False
-    return all(fnmatch.fnmatchcase(a.lower(), b.lower()) for a, b in zip(parts, pat))
+    return all(_glob(a, b) for a, b in zip(parts, pat, strict=False))
+
+
+def _bad_parts(parts: Sequence[str], deny: Sequence[str]) -> str:
+    if any(p.startswith(".") for p in parts):
+        return HIDDEN
+    for pattern in DENY_FLOOR:
+        if any(_glob(p, pattern) for p in parts):
+            return DENIED
+    for entry in deny:
+        if entry.startswith(("/", "~")):
+            continue  # absolute entries are checked on the whole path
+        if "/" in entry:
+            if _parts_hit(parts, entry):
+                return DENIED
+        elif any(_glob(p, entry) for p in parts):
+            return DENIED
+    return ""
 
 
 def denial(path: Path, root: Root, *, deny: Sequence[str] = ()) -> str:
@@ -219,14 +312,15 @@ def denial(path: Path, root: Root, *, deny: Sequence[str] = ()) -> str:
 
     The floor is checked on every part below the root; a config entry is a name glob (no
     ``/``: any part), a path glob relative to every root (``clients/*``), or an absolute
-    folder (``~/projects/clients``) that the path must not be in.
+    folder (``~/projects/clients``) that the path must not be in. Every comparison is by
+    caseless key.
 
     >>> r = Root("PP", Path("/p"), Path("/p"))
     >>> denial(Path("/p/a/.git/config"), r)
     'hidden files and folders are never served'
     >>> denial(Path("/p/a/server.KEY"), r)
     'this file or folder is never served (secrets, keys and private folders)'
-    >>> denial(Path("/p/clients/x/notes.md"), r, deny=["clients"])
+    >>> denial(Path("/p/Clients/x/notes.md"), r, deny=["/p/clients"])
     'this file or folder is never served (secrets, keys and private folders)'
     >>> denial(Path("/p/a/notes.md"), r, deny=["/p/clients", "*recordings*"])
     ''
@@ -237,21 +331,17 @@ def denial(path: Path, root: Root, *, deny: Sequence[str] = ()) -> str:
             break
     else:
         return OUTSIDE
-    if any(p.startswith(".") for p in parts):
-        return HIDDEN
-    for pattern in DENY_FLOOR:
-        if any(fnmatch.fnmatchcase(p.lower(), pattern) for p in parts):
-            return DENIED
+    if why := _bad_parts(parts, deny):
+        return why
     for entry in deny:
         if entry.startswith(("/", "~")):
             target = Path(os.path.normpath(_expand(entry)))
-            if _under(path, target) or _under(path, target.resolve()):
+            try:
+                resolved = target.resolve()
+            except (OSError, RuntimeError):
+                resolved = target
+            if _under_k(path, target) or _under_k(path, resolved):
                 return DENIED
-        elif "/" in entry:
-            if _parts_hit(parts, entry):
-                return DENIED
-        elif any(fnmatch.fnmatchcase(p.lower(), entry.lower()) for p in parts):
-            return DENIED
     return ""
 
 
@@ -262,6 +352,8 @@ def _asked(arg: str, roots: Sequence[Root]) -> Path | str:
         return "an empty path"
     if "\x00" in arg:
         return "the path carries a NUL byte"
+    if "//" in arg:
+        return "an empty part ('//') is never allowed in a path"
     if any(p == ".." for p in PurePosixPath(arg).parts):
         return "'..' is never allowed in a path"
     if arg.startswith("~"):
@@ -273,7 +365,7 @@ def _asked(arg: str, roots: Sequence[Root]) -> Path | str:
         return Path(os.path.normpath(arg))
     head, _, rest = arg.partition("/")
     named = [r for r in roots if r.name == head] or [
-        r for r in roots if r.name.lower() == head.lower()
+        r for r in roots if key(r.name) == key(head)
     ]
     if len(named) != 1:
         names = ", ".join(r.name for r in roots)
@@ -281,12 +373,17 @@ def _asked(arg: str, roots: Sequence[Root]) -> Path | str:
     return Path(os.path.normpath(named[0].given / rest)) if rest else named[0].given
 
 
+def _root_refusal(root: Root) -> str:
+    """A root whose folder is hidden or a secret is served by no request (a repointed link)."""
+    return _bad_parts(root.real.parts[1:], ())
+
+
 def locate(arg: str, tree: Tree) -> Located | str:
     """Check the path ``arg`` names against ``tree``: a :class:`Located`, or why not.
 
     Both the path as asked and the path it resolves to must lie under a root and pass the
     deny list; a path that does not exist is refused like one outside (nothing about the
-    machine's files outside the roots is said).
+    machine's files outside the roots is said). Never raises for anything the path holds.
     """
     asked = _asked(arg, tree.roots)
     if isinstance(asked, str):
@@ -298,15 +395,55 @@ def locate(arg: str, tree: Tree) -> Located | str:
         return OUTSIDE
     if why := denial(asked, root_asked, deny=tree.deny):
         return why
-    real = Path(os.path.realpath(asked))
+    try:
+        real = Path(os.path.realpath(asked))
+        exists = os.path.lexists(real)
+    except (OSError, RecursionError, RuntimeError, ValueError):
+        return UNREADABLE
     root = _root_of(real, tree.roots, attr="real")
     if root is None:
         return OUTSIDE
-    if why := denial(real, root, deny=tree.deny):
+    if why := _root_refusal(root) or denial(real, root, deny=tree.deny):
         return why
-    if not os.path.lexists(real):
+    if not exists:
         return f"nothing at {arg[:80]!r}"
     return Located(root, real)
+
+
+class TreeRefusal(Exception):
+    """A located path that still cannot be served (it changed, or it is not text)."""
+
+
+def _fd_path(fd: int) -> Path | None:
+    """The path the system gives an open file, spelled as on disk, where it can say."""
+    try:
+        if sys.platform == "darwin":
+            import fcntl
+
+            raw = fcntl.fcntl(fd, _F_GETPATH, b"\0" * 1024)
+            return Path(os.fsdecode(raw.split(b"\0", 1)[0]))
+        if sys.platform.startswith("linux"):
+            return Path(os.readlink(f"/proc/self/fd/{fd}"))
+    except OSError:
+        return None
+    return None
+
+
+def _recheck(fd: int, located: Located, tree: Tree) -> None:
+    """Check the open file's own path and device again; raise :class:`TreeRefusal` if not ok."""
+    ondisk = _fd_path(fd)
+    if ondisk is not None:
+        root = _root_of(ondisk, tree.roots, attr="real")
+        if root is None:
+            raise TreeRefusal(OUTSIDE)
+        if why := denial(ondisk, root, deny=tree.deny):
+            raise TreeRefusal(why)
+    try:
+        root_dev = os.stat(located.root.real).st_dev
+    except OSError:
+        raise TreeRefusal(UNREADABLE) from None
+    if os.fstat(fd).st_dev != root_dev:
+        raise TreeRefusal(f"{located.shown} is on another device (a mount): not served")
 
 
 def _open_nofollow(path: Path, *, directory: bool) -> int:
@@ -334,10 +471,6 @@ def _open_nofollow(path: Path, *, directory: bool) -> int:
         raise
 
 
-class TreeRefusal(Exception):
-    """A located path that still cannot be served (it changed, or it is not text)."""
-
-
 def read_text(located: Located | str, tree: Tree) -> str:
     """The text of one regular file, cut at ``tree.max_bytes`` with a line saying so."""
     if isinstance(located, str):
@@ -354,6 +487,9 @@ def read_text(located: Located | str, tree: Tree) -> str:
             raise TreeRefusal(f"{located.shown} is a folder: list it instead")
         if not stat.S_ISREG(st.st_mode):
             raise TreeRefusal(f"{located.shown} is not a regular file")
+        if st.st_nlink > 1:
+            raise TreeRefusal(f"{located.shown} has other names (a hard link): not served")
+        _recheck(fd, located, tree)
         os.set_blocking(fd, True)
         with os.fdopen(fd, "rb", closefd=False) as f:
             data = f.read(tree.max_bytes + 1)
@@ -361,6 +497,8 @@ def read_text(located: Located | str, tree: Tree) -> str:
         os.close(fd)
     if b"\x00" in data[:BINARY_PROBE]:
         raise TreeRefusal(f"{located.shown} is a binary file ({st.st_size} bytes): not shown")
+    if SECRET_MARKERS.search(data):
+        raise TreeRefusal(f"{located.shown} holds what looks like a private key or a token")
     text = data[: tree.max_bytes].decode("utf-8", errors="replace")
     if len(data) > tree.max_bytes:
         text += f"\n[cut at {tree.max_bytes} of {st.st_size} bytes]\n"
@@ -372,8 +510,9 @@ def _stamp(st: os.stat_result) -> str:
 
 
 def list_dir(located: Located | str, tree: Tree) -> str:
-    """One line per entry of a folder (``d``/``f``/``l``, time, size, name); never follows a
-    link, and leaves out hidden and refused entries, saying how many."""
+    """One line per entry of a folder (``d``/``f``/``l``, time, size, name), cut at
+    ``tree.max_entries``; never follows a link, and leaves out hidden and refused entries,
+    saying how many."""
     if isinstance(located, str):
         raise TreeRefusal(located)
     try:
@@ -382,39 +521,48 @@ def list_dir(located: Located | str, tree: Tree) -> str:
         raise TreeRefusal(f"{located.shown} is a file: read it instead") from None
     except OSError as e:
         raise TreeRefusal(f"{located.shown} cannot be opened ({e.strerror})") from None
-    rows, left_out = [], 0
+    rows, left_out, more = [], 0, False
     try:
-        names = sorted(os.listdir(fd), key=str.lower)
-        for name in names:
-            path = located.real / name
-            if denial(path, located.root, deny=tree.deny):
-                left_out += 1
-                continue
-            try:
-                st = os.stat(name, dir_fd=fd, follow_symlinks=False)
-            except OSError:
-                continue
-            if stat.S_ISLNK(st.st_mode):
-                rows.append(f"l  {_stamp(st)}  {'-':>9}  {name}@")
-            elif stat.S_ISDIR(st.st_mode):
-                rows.append(f"d  {_stamp(st)}  {'-':>9}  {name}/")
-            elif stat.S_ISREG(st.st_mode):
-                rows.append(f"f  {_stamp(st)}  {st.st_size:>9}  {name}")
+        _recheck(fd, located, tree)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                if len(rows) >= tree.max_entries:
+                    more = True
+                    break
+                if denial(located.real / entry.name, located.root, deny=tree.deny):
+                    left_out += 1
+                    continue
+                try:
+                    st = entry.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                if stat.S_ISLNK(st.st_mode):
+                    rows.append((entry.name, f"l  {_stamp(st)}  {'-':>9}  {entry.name}@"))
+                elif stat.S_ISDIR(st.st_mode):
+                    rows.append((entry.name, f"d  {_stamp(st)}  {'-':>9}  {entry.name}/"))
+                elif stat.S_ISREG(st.st_mode):
+                    rows.append(
+                        (entry.name, f"f  {_stamp(st)}  {st.st_size:>9}  {entry.name}")
+                    )
     finally:
         os.close(fd)
-    head = [f"{located.shown}  ({located.real})"]
-    shown = rows[: tree.max_entries]
+    shown = [line for _, line in sorted(rows, key=lambda r: r[0].lower())]
     tail = []
-    if len(rows) > len(shown):
-        tail.append(f"[and {len(rows) - len(shown)} more entries not listed]")
+    if more:
+        tail.append(f"[more than {tree.max_entries} entries: the rest are not listed]")
     if left_out:
         tail.append(f"[{left_out} hidden or refused entries not listed]")
-    return "\n".join(head + (shown or ["(empty)"]) + tail) + "\n"
+    return "\n".join([located.shown, *(shown or ["(empty)"]), *tail]) + "\n"
+
+
+def _home_relative(p: Path) -> str:
+    home = Path.home()
+    return f"~/{p.relative_to(home).as_posix()}" if _under(p, home) and p != home else str(p)
 
 
 def list_roots(tree: Tree) -> str:
     """The folders this tree serves, by name: what a path may start with."""
     return (
-        "\n".join(f"{r.name}  {r.given}" for r in tree.roots)
-        + "\n(a path is NAME/sub/folder, or an absolute path under one of these)\n"
+        "\n".join(f"{r.name}  {_home_relative(r.given)}" for r in tree.roots)
+        + "\n(a path is NAME/sub/folder, or a path under one of these, ~/ or absolute)\n"
     )

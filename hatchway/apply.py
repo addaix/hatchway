@@ -241,7 +241,7 @@ def _verdicts(
             flags_present=flags,
             dispatch_roots=settings.dispatch_roots,
             roots=settings.all_roots(),
-            trees=settings.trees,
+            trees=settings.served_trees(),
         )
         if decision.allowed != want_allowed:
             wrong.append(

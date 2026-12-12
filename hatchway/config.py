@@ -136,6 +136,11 @@ class Settings:
         """File-rule roots: ``out`` (the snapshot) always, plus the configured ones."""
         return {"out": str(self.out_dir), **self.roots}
 
+    def served_trees(self) -> dict[str, Tree]:
+        """The configured trees, each also refusing the gate's own config and records."""
+        guard = (self.config_dir, self.data_dir)
+        return {name: t.guarding(*guard) for name, t in self.trees.items()}
+
     def flags_present(self) -> frozenset[str]:
         d = self.config_dir
         if not d.is_dir():
