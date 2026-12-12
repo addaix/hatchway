@@ -71,6 +71,12 @@ def _str_list(value: object, where: str, what: str = "strings") -> tuple[str, ..
     return tuple(value)
 
 
+def _bad(message: str) -> ValueError:
+    """The error of a profile value of the wrong type: a ``ValueError``, as every load error is
+    (a ``TypeError`` would slip past the loaders' ``except ValueError``)."""
+    return ValueError(message)
+
+
 def _bool(d: Mapping, key: str, where: str, default: bool = False) -> bool:
     """``d[key]`` when it is a real boolean, else a ``ValueError`` naming ``where``.
 
@@ -78,7 +84,7 @@ def _bool(d: Mapping, key: str, where: str, default: bool = False) -> bool:
     """
     value = d.get(key, default)
     if not isinstance(value, bool):
-        raise ValueError(f"{where}: {key} must be true or false (not quoted), got {value!r:.60}")  # noqa: TRY004
+        raise _bad(f"{where}: {key} must be true or false (not quoted), got {value!r:.60}")
     return value
 
 
@@ -86,7 +92,7 @@ def _text(d: Mapping, key: str, where: str, default: str = "") -> str:
     """``d[key]`` when it is a string, else a ``ValueError`` naming ``where``."""
     value = d.get(key, default)
     if not isinstance(value, str):
-        raise ValueError(f"{where}: {key} must be a string, got {value!r:.60}")  # noqa: TRY004
+        raise _bad(f"{where}: {key} must be a string, got {value!r:.60}")
     return value
 
 
