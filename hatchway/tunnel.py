@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -144,7 +145,8 @@ def config_forwards(
         said = (p.stderr or "").strip().splitlines()[-1:] if isinstance(p.stderr, str) else []
         raise ValueError(
             f"cannot read the ssh configuration for {server!r} "
-            f"(`ssh -G` exit {p.returncode}{': ' + said[0] if said else ''})"
+            f"(`ssh -G` exit {p.returncode}{': ' + said[0] if said else ''}; "
+            "an ssh before OpenSSH 6.8 or Dropbear has no `-G`, and so cannot be checked)"
         )
     out = p.stdout if isinstance(p.stdout, str) else ""
     found = []
@@ -246,6 +248,28 @@ def _uid() -> int:
     return os.getuid()
 
 
+def _cancel_old_master(
+    server: str, port: int, local_port: int, *, ssh: str, run: Callable
+) -> None:
+    """Ask a shared master connection (``ControlMaster auto``) to drop this tunnel's forward.
+
+    A job installed before ``ControlPath=none`` may have left a master holding the server's
+    port, which makes the new job fail ``ExitOnForwardFailure`` every restart. Nothing to
+    cancel is the usual case, so the result is ignored.
+    """
+    forward = f"127.0.0.1:{port}:127.0.0.1:{local_port}"
+    try:
+        run(
+            [ssh, "-O", "cancel", "-R", forward, server],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=20,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def install_tunnel(
     server: str,
     port: int,
@@ -270,6 +294,7 @@ def install_tunnel(
     if dry_run:
         return {"dry_run": True, "files": units}
     name = label(server, port)
+    _cancel_old_master(server, port, local_port, ssh=ssh, run=run)
     loaded = load_user_job(
         name, units, unit=f"{name}.service", restart=True, platform=plat, run=run, which=which
     )
@@ -290,8 +315,11 @@ def remove_tunnel(
     home: str | Path | None = None,
     platform: str | None = None,
     run: Callable = subprocess.run,
+    local_port: int = DFLT_LOCAL_PORT,
+    ssh: str | None = None,
+    which: Callable = shutil.which,
 ) -> dict:
-    """Stop and delete the job that listens on ``port``."""
+    """Stop and delete the job that listens on ``port`` (and free a shared master's forward)."""
     plat = _platform(platform)
     units = tunnel_units(server, port, home=home, platform=plat)
     present = [p for p in units if Path(p).exists()]
@@ -311,6 +339,9 @@ def remove_tunnel(
         Path(path).unlink()
     if plat != "darwin" and present:
         run(["systemctl", "--user", "daemon-reload"], capture_output=True, check=False)
+    _cancel_old_master(
+        server, port, local_port, ssh=ssh or which("ssh") or "/usr/bin/ssh", run=run
+    )
     return {"removed": present}
 
 
@@ -322,6 +353,8 @@ def tunnel_status(
     platform: str | None = None,
     run: Callable = subprocess.run,
     timeout: int = 20,
+    ssh: str | None = None,
+    which: Callable = shutil.which,
 ) -> dict:
     """Whether the job is installed here and whether the far end is listening on ``server`` (``None``: unknown).
 
@@ -331,6 +364,10 @@ def tunnel_status(
     (``ss``, else ``netstat``), which say where the port is bound: ``exposed`` is True beyond
     loopback, ``None`` when they could not be read (unknown, never safe). Without ``nc`` there
     the sockets also say whether it listens; with neither, ``listening`` is ``None``.
+
+    The ssh configuration is read again (the job reads ``~/.ssh/config`` on each restart, so a
+    forward added since the install, or one under ``Match exec``, shows up only now):
+    ``config_forwards`` lists what it adds, and ``config_error`` says why it could not be read.
     """
     _check(server, port, DFLT_LOCAL_PORT)
     plat = _platform(platform)
@@ -338,15 +375,30 @@ def tunnel_status(
         p for p in tunnel_units(server, port, home=home, platform=plat) if Path(p).exists()
     ]
     said = _far_probe(server, port, run=run, timeout=timeout).splitlines()
-    sockets = "\n".join(line for line in said if line.strip() != LISTENING_MARK)
+    marks = {line.strip() for line in said}
+    listed = SOCKETS_MARK in marks  # a banner on stdout is not a socket listing
+    sockets = (
+        "\n".join(line for line in said if line.strip() not in (LISTENING_MARK, SOCKETS_MARK))
+        if listed
+        else ""
+    )
     bound = far_binds(sockets, port)
-    if LISTENING_MARK in (line.strip() for line in said):
+    if LISTENING_MARK in marks:
         listening = True
     else:  # no `nc` there, or it said no: the socket list answers, when there is one
-        listening = bool(bound) if sockets.strip() else None
+        listening = bool(bound) if listed else None
+    config_forwards_found, config_error = [], None
+    try:
+        config_forwards_found = config_forwards(
+            server, ssh=ssh or which("ssh") or "/usr/bin/ssh", run=run
+        )
+    except ValueError as error:
+        config_error = str(error)
     return {
         "installed": bool(installed),
         "files": installed,
+        "config_forwards": config_forwards_found,
+        "config_error": config_error,
         "listening": listening,
         # True: the far sshd bound the port beyond loopback (`GatewayPorts yes` overrides the
         # 127.0.0.1 the tunnel asks for), so anyone who reaches the server reaches this sshd
@@ -379,14 +431,28 @@ def is_loopback(address: str) -> bool:
 
 
 #: The server's listening sockets: ``ss`` on Linux, ``netstat`` elsewhere (run by its login shell).
-FAR_SOCKETS_COMMAND = "ss -ltn 2>/dev/null || netstat -an 2>/dev/null"
+FAR_SOCKETS_COMMAND = "{ ss -ltn 2>/dev/null || netstat -an 2>/dev/null; }"
 #: The line the far probe prints when ``nc`` reached the port.
 LISTENING_MARK = "hatchway:listening"
+#: The line the far probe prints after a socket listing that succeeded: without it, whatever
+#: else came out (a login banner) is not a listing.
+SOCKETS_MARK = "hatchway:sockets"
 
 
 def far_probe_command(port: int) -> str:
-    """The one command :func:`tunnel_status` runs on the server (by its login shell)."""
-    return f"nc -z 127.0.0.1 {int(port)} && echo {LISTENING_MARK}; {FAR_SOCKETS_COMMAND}"
+    """The one command :func:`tunnel_status` runs on the server.
+
+    Its text is ``sh -c '...'``, so that any login shell (csh and tcsh read ``2>/dev/null``
+    differently) hands the script to a POSIX shell.
+
+    >>> far_probe_command(2222).startswith("sh -c ")
+    True
+    """
+    script = (
+        f"nc -z 127.0.0.1 {int(port)} && echo {LISTENING_MARK}; "
+        f"{FAR_SOCKETS_COMMAND} && echo {SOCKETS_MARK}"
+    )
+    return f"sh -c {shlex.quote(script)}"
 
 
 def _far_probe(server: str, port: int, *, run: Callable, timeout: int) -> str:

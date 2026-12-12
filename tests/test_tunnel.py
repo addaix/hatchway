@@ -84,12 +84,16 @@ def test_install_writes_the_unit_and_issues_the_systemd_commands(tmp_path):
     )
     # the alias's own forwards, looked up first, with the ssh the job will run
     assert run.calls[0] == ["/usr/bin/ssh", "-G", *tunnel.SSH_OPTIONS, "host"]
-    assert [c[2] for c in run.calls[1:]] == [
+    # then a master an older job left behind is asked to drop its forward (result ignored)
+    assert run.calls[1] == [
+        "/usr/bin/ssh", "-O", "cancel", "-R", "127.0.0.1:2222:127.0.0.1:22", "host"
+    ]  # fmt: skip
+    assert [c[2] for c in run.calls[2:]] == [
         "daemon-reload",
         "enable",
         "restart",
     ]  # restart: a changed unit must take effect
-    assert "io.github.hatchway.tunnel-host-2222.service" in run.calls[2][-1]
+    assert "io.github.hatchway.tunnel-host-2222.service" in run.calls[3][-1]
     assert all(__import__("pathlib").Path(f).is_file() for f in res["files"])
 
 
@@ -98,7 +102,7 @@ def test_install_on_macos_boots_out_then_bootstraps(tmp_path):
     tunnel.install_tunnel(
         "host", 2222, home=tmp_path, platform="darwin", run=run, which=lambda n: "/usr/bin/ssh"
     )
-    assert [c[1] for c in run.calls] == ["-G", "bootout", "bootstrap"]
+    assert [c[1] for c in run.calls] == ["-G", "-O", "bootout", "bootstrap"]
 
 
 def test_remove_stops_the_job_and_deletes_only_its_files(tmp_path):
@@ -124,7 +128,8 @@ def test_status_asks_the_far_end_once_over_ssh(tmp_path):
     up = Far("LISTEN 0 128 127.0.0.1:2222 0.0.0.0:*\n")
     res = tunnel.tunnel_status("host", 2222, home=tmp_path, platform="linux", run=up)
     assert (res["listening"], res["exposed"]) == (True, False)
-    assert len(up.calls) == 1 and up.calls[0][-2:] == ["host", tunnel.far_probe_command(2222)]
+    probes = [c for c in up.calls if "-G" not in c]
+    assert len(probes) == 1 and probes[0][-2:] == ["host", tunnel.far_probe_command(2222)]
     # nc said no and the socket list does not show the port: down
     down = Far("LISTEN 0 128 127.0.0.1:22 0.0.0.0:*\n", listening=False)
     assert (
@@ -247,7 +252,11 @@ class Far(FakeRun):
 
     def __call__(self, argv, **kw):
         self.calls.append(list(argv))
+        if "-G" in argv:  # the config check: nothing added
+            return subprocess.CompletedProcess(argv, 0, stdout="port 22\n", stderr="")
         out = (tunnel.LISTENING_MARK + "\n" if self.listening else "") + self.sockets
+        if self.sockets:  # a listing that succeeded ends with its mark
+            out += ("" if out.endswith("\n") else "\n") + tunnel.SOCKETS_MARK + "\n"
         return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
 
 
@@ -400,3 +409,72 @@ def test_a_failed_atomic_write_leaves_the_target_and_no_temporary(tmp_path, monk
     assert target.read_text() == "old" and [p.name for p in tmp_path.iterdir()] == [
         "x.service"
     ]
+
+
+def test_a_banner_on_stdout_is_not_a_socket_listing(tmp_path):
+    class Banner(Far):
+        def __call__(self, argv, **kw):
+            res = super().__call__(argv, **kw)
+            if "-G" not in argv:
+                res.stdout = "Welcome, LISTEN 0 1 0.0.0.0:2222 here\n" + res.stdout
+            return res
+
+    # neither nc nor ss/netstat there: the banner alone must read as unknown, not as down
+    res = tunnel.tunnel_status(
+        "h", 2222, home=tmp_path, platform="linux", run=Banner("", listening=False)
+    )
+    assert (res["listening"], res["exposed"]) == (None, None)
+
+
+def test_status_reads_the_ssh_configuration_again_and_exits_1_on_a_forward(
+    tmp_path, capsys, monkeypatch
+):
+    class Fwd(Far):
+        def __call__(self, argv, **kw):
+            if "-G" in argv:
+                return subprocess.CompletedProcess(
+                    argv, 0, stdout="localforward 8080 x:80\n", stderr=""
+                )
+            return super().__call__(argv, **kw)
+
+    res = tunnel.tunnel_status(
+        "h", 2222, home=tmp_path, platform="linux", run=Fwd("LISTEN 0 1 127.0.0.1:2222 *:*")
+    )
+    assert res["config_forwards"] == ["localforward 8080 x:80"] and res["listening"] is True
+    monkeypatch.setattr(tunnel, "tunnel_status", lambda *a, **k: res)
+    assert main(["tunnel", "--to", "h", "--status"]) == 1
+    assert "ssh configuration" in capsys.readouterr().err
+
+
+def test_an_unreadable_configuration_is_reported_in_status_not_raised(tmp_path):
+    res = tunnel.tunnel_status("h", 2222, home=tmp_path, platform="linux", run=FakeRun(255))
+    assert res["config_forwards"] == [] and "cannot read" in res["config_error"]
+    assert "6.8" in res["config_error"]  # names the likely cause
+
+
+def test_the_probe_runs_in_a_posix_shell_whatever_the_login_shell(tmp_path):
+    """The probe text, run by a real shell with stub ``nc`` and ``ss`` on its PATH."""
+    import os
+    import shutil
+
+    sh = shutil.which("sh")
+    if not sh:
+        pytest.skip("no sh")
+    for name, body in (("nc", "exit 0"), ("ss", "echo 'LISTEN 0 1 127.0.0.1:2222 *:*'")):
+        stub = tmp_path / name
+        stub.write_text(f"#!{sh}\n{body}\n")
+        stub.chmod(0o755)
+    cmd = tunnel.far_probe_command(2222)
+    env = {"PATH": f"{tmp_path}:/usr/bin:/bin"}
+    out = subprocess.run(
+        [sh, "-c", cmd], capture_output=True, text=True, env=env, check=False
+    ).stdout.split("\n")
+    assert tunnel.LISTENING_MARK in out and tunnel.SOCKETS_MARK in out
+    # without ss or netstat there: no sockets mark, so no listing
+    (tmp_path / "ss").unlink()
+    env["PATH"] = str(tmp_path)  # only the nc stub (and shell builtins)
+    out = subprocess.run(
+        [sh, "-c", cmd], capture_output=True, text=True, env=env, check=False
+    ).stdout.split("\n")
+    assert tunnel.SOCKETS_MARK not in out
+    assert os.path.basename(cmd.split()[0]) == "sh"
