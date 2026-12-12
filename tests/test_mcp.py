@@ -937,7 +937,7 @@ def test_the_gate_reads_the_local_runners_expected_rule(tmp_path, monkeypatch, o
 def test_a_marker_part_the_gate_cannot_read_leaves_the_word_to_be_refused(word):
     from hatchway.gate import parse_mark
 
-    assert parse_mark(f"{word} ol") == (f"{word} ol", "", "", ())
+    assert parse_mark(f"{word} ol") == (f"{word} ol", "", "", (), "")
 
 
 def test_a_long_label_is_shortened_but_the_expected_rule_is_kept():
@@ -1541,3 +1541,144 @@ def test_a_composite_may_be_a_part_of_a_fan_out():
     import hatchway.mcp as m
 
     m.fan_out({"a": _composites()["fan_out"]})
+
+# --- the expected rule's class (#97) --------------------------------------------------
+
+
+def _far_class_profile(klass):
+    """The far machine's copy of a ``gh issue view`` rule, filed under ``klass``."""
+    from hatchway.policy import Profile
+
+    return Profile.from_dict(
+        {
+            "classes": {"w": {}},
+            "rule": [
+                {
+                    "match": ["gh", "issue", "view"],
+                    "argv": ["echo"],
+                    "class": klass,
+                    "max_positional": 1,
+                }
+            ],
+        }
+    )
+
+
+def test_a_far_profile_cannot_serve_the_rule_under_another_class():
+    far = _far_class_profile("w")
+    kw = {"expect": ["gh", "issue", "view"]}
+    assert decide("gh issue view 5", far, expect_class="w", **kw).allowed
+    d = decide("gh issue view 5", far, expect_class="read", **kw)
+    assert not d.allowed and "another class than the tool's 'read'" in d.reason
+    assert "'w'" not in d.reason  # the far class is never named to the caller
+    assert decide("gh issue view 5", far, **kw).allowed  # left empty, nothing changes
+
+
+def test_a_tool_tells_its_runner_its_class_and_resets_it():
+    import hatchway.mcp as m
+    from hatchway.policy import Profile
+
+    seen = []
+
+    def run(request):
+        seen.append(m._EXPECT_CLASS.get())
+        return Result(0, "ok", "")
+
+    profile = Profile.from_dict(
+        {
+            "classes": {"w": {}},
+            "rule": [{"match": ["do", "it"], "argv": ["echo"], "class": "w"}],
+        }
+    )
+    (tool,) = mk_tools(profile, runner=run, classes=("w",))
+    tool()
+    assert seen == ["w"] and m._EXPECT_CLASS.get() == ""
+
+
+def test_a_marker_carries_the_class_and_the_gate_refuses_another(tmp_path):
+    import json
+
+    from hatchway.gate import REFUSED, gate, mark_request, parse_mark
+
+    marked = mark_request("gh issue view 5", "x", expect=["gh", "issue", "view"], klass="read")
+    assert parse_mark(marked).klass == "read"
+    settings = Settings(config_dir=tmp_path / "c", data_dir=tmp_path / "d")
+    far = _far_class_profile("w")
+    assert gate(marked, agent="ssh", profile=far, settings=settings) == REFUSED
+    ok = mark_request("gh issue view 5", "x", expect=["gh", "issue", "view"], klass="w")
+    assert gate(ok, agent="ssh", profile=far, settings=settings) == 0
+    record = json.loads((tmp_path / "d" / "calls.jsonl").read_text().splitlines()[-1])
+    assert record["expect_class"] == "w"
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        "HATCHWAY-MARK:mcp:x:class=",  # an empty class
+        "HATCHWAY-MARK:mcp:x:class=%20",  # a blank one
+        "HATCHWAY-MARK:mcp:x:class=a:class=b",  # a part given twice
+    ],
+)
+def test_a_class_part_the_gate_cannot_read_leaves_the_word_to_be_refused(word):
+    from hatchway.gate import Mark, parse_mark
+
+    assert parse_mark(f"{word} ol") == Mark(f"{word} ol")
+
+
+def test_a_long_label_is_shortened_but_the_class_is_kept():
+    from hatchway.gate import MARK_MAX_CHARS, mark_request, parse_mark
+
+    marked = mark_request("ol", "a" * 5000, expect=["ol"], klass="read")
+    assert len(marked.partition(" ")[0]) <= MARK_MAX_CHARS
+    assert parse_mark(marked).klass == "read"
+
+
+def test_the_gate_reads_the_local_runners_class_off_sshd_only(tmp_path, monkeypatch, off_sshd):
+    from hatchway.gate import REFUSED, gate
+
+    settings = Settings(config_dir=tmp_path / "c", data_dir=tmp_path / "d")
+    far = _far_class_profile("w")
+    monkeypatch.setenv("HATCHWAY_CLASS", "read")
+    assert gate("gh issue view 5", agent="mcp", profile=far, settings=settings) == REFUSED
+    monkeypatch.setenv("SSH_CONNECTION", "10.0.0.9 5000 10.0.0.1 22")  # behind sshd: ignored
+    assert gate("gh issue view 5", agent="mcp", profile=far, settings=settings) == 0
+
+
+def test_local_runner_hands_the_class_to_the_gate_and_never_an_inherited_one(monkeypatch):
+    import hatchway.mcp as m
+
+    seen = {}
+    monkeypatch.setattr(
+        m,
+        "_run_gate",
+        lambda argv, *, env, timeout, busy_retries: seen.update(env) or Result(0, "", ""),
+    )
+    monkeypatch.setenv("HATCHWAY_CLASS", "inherited")
+    m.local_runner()("ol")
+    assert "HATCHWAY_CLASS" not in seen
+    token = m._EXPECT_CLASS.set("w")
+    try:
+        m.local_runner()("ol")
+    finally:
+        m._EXPECT_CLASS.reset(token)
+    assert seen["HATCHWAY_CLASS"] == "w"
+
+
+def test_the_probe_of_probe_then_send_is_not_held_to_the_requests_class():
+    import hatchway.mcp as m
+
+    seen = []
+
+    def run(request):
+        seen.append(m._EXPECT_CLASS.get())
+        return Result(0, "", "")
+
+    send = m.probe_then_send(
+        {"a": run}, probe=lambda r: "has x", probe_match=["has"], none_status=3
+    )
+    token = m._EXPECT_CLASS.set("w")
+    try:
+        send("tell x")
+    finally:
+        m._EXPECT_CLASS.reset(token)
+    assert seen == ["read", "w"]  # the probe is a read; the request keeps its class
