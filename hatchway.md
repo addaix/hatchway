@@ -1,4 +1,4 @@
-> built 2026-12-12 11:28 UTC from ef7ec75 (main) · hatchway 0.0.77. Details: build_info.json
+> built 2026-12-12 11:52 UTC from 526fcf5 (main) · hatchway 0.0.78. Details: build_info.json
 
 # index.html.md
 
@@ -2488,16 +2488,18 @@ forward added since the install, or one under `Match exec`, shows up only now):
 
 # About this build
 
-This documentation was built on **2026-12-12 11:28 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/ef7ec756691f90f4ffd286d5289ebad23d98b378"><code>ef7ec75</code></a> on branch <code>main</code>, for **hatchway 0.0.77** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-12 11:52 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/526fcf5becf0064cd133fc45919e7cbfa10a88e2"><code>526fcf5</code></a> on branch <code>main</code>, for **hatchway 0.0.78** (from <code>pyproject.toml</code>).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.78) is behind the latest release on PyPI (0.0.79): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/ef7ec756691f90f4ffd286d5289ebad23d98b378"><code>ef7ec756691f90f4ffd286d5289ebad23d98b378</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/526fcf5becf0064cd133fc45919e7cbfa10a88e2"><code>526fcf5becf0064cd133fc45919e7cbfa10a88e2</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -2508,9 +2510,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48968578642">48968578642</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48970749484">48970749484</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>ef7ec756691f90f4ffd286d5289ebad23d98b378</code> (in the history of the built commit) |
+| Event commit | <code>526fcf5becf0064cd133fc45919e7cbfa10a88e2</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -2535,13 +2537,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.77/">0.0.77</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.79/">0.0.79</a>, newer than the documented version (0.0.78).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout ef7ec756691f90f4ffd286d5289ebad23d98b378
+git checkout 526fcf5becf0064cd133fc45919e7cbfa10a88e2
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
