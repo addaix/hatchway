@@ -295,6 +295,8 @@ MARK_MAX_CHARS = 1024
 EXPECT_ENV = "HATCHWAY_EXPECT"
 #: The same for the rule's ``class`` (see :func:`decide`'s ``expect_class``).
 CLASS_ENV = "HATCHWAY_CLASS"
+#: The same for the MCP mode the tool serves the rule in (see :func:`decide`'s ``expect_mode``).
+MODE_ENV = "HATCHWAY_MODE"
 
 
 class Mark(NamedTuple):
@@ -305,10 +307,16 @@ class Mark(NamedTuple):
     client: str = ""
     expect: tuple[str, ...] = ()
     klass: str = ""
+    mode: str = ""
 
 
 def mark_request(
-    request: str, client: str = "", *, expect: Sequence[str] = (), klass: str = ""
+    request: str,
+    client: str = "",
+    *,
+    expect: Sequence[str] = (),
+    klass: str = "",
+    mode: str = "",
 ) -> str:
     """``request`` led by a marker word saying it came over MCP, from which ``client``, and
     for the rule whose ``match`` is ``expect``, for the far gate (:func:`parse_mark`): a request
@@ -318,7 +326,8 @@ def mark_request(
     separates them). ``via`` and ``client`` are log data, never a decision input; ``expect``
     and ``klass`` (the class of that rule) can only refuse (:func:`hatchway.policy.decide`).
     A gate that predates ``expect`` reads it as part of the client label and logs it; one
-    that predates ``klass`` refuses a word that carries it, so send it only to an updated gate.
+    that predates ``klass`` or ``mode`` (the MCP mode the tool serves the rule in) refuses a word
+    that carries it, so send it only to an updated gate.
 
     >>> mark_request("ol", "auth=a b")
     'HATCHWAY-MARK:mcp:auth%3Da%20b ol'
@@ -332,12 +341,17 @@ def mark_request(
     'HATCHWAY-MARK:mcp:x:class=read gh issue view 5'
     >>> parse_mark(_).klass
     'read'
+    >>> mark_request("gh issue close 5", "x", klass="w", mode="confirm")
+    'HATCHWAY-MARK:mcp:x:class=w:mode=confirm gh issue close 5'
+    >>> parse_mark(_).mode
+    'confirm'
     """
     import shlex
     from urllib.parse import quote
 
     tail = f":expect={quote(shlex.join(expect), safe='')}" if expect else ""
     tail += f":class={quote(klass, safe='')}" if klass else ""
+    tail += f":mode={quote(mode, safe='')}" if mode else ""
 
     def word(label: str) -> str:
         return f"{MARK_PREFIX}mcp:{quote(label, safe='')}{tail}"
@@ -353,7 +367,7 @@ def parse_mark(request: str) -> Mark:
     """The marker word taken off the front of ``request``, if any.
 
     >>> parse_mark("crowsnest --brief")
-    Mark(request='crowsnest --brief', via='', client='', expect=(), klass='')
+    Mark(request='crowsnest --brief', via='', client='', expect=(), klass='', mode='')
     >>> parse_mark("HATCHWAY-MARK:bogus ol").request  # not a marker this gate knows: left to be refused
     'HATCHWAY-MARK:bogus ol'
     >>> parse_mark("HATCHWAY-MARK:mcp:x:expect=%22 ol").request  # an unreadable expect: left too
@@ -367,7 +381,7 @@ def parse_mark(request: str) -> Mark:
         return Mark(request)
     label, *parts = word[len(MARK_PREFIX) + 4 :].split(":")
     expect: tuple[str, ...] = ()
-    klass = ""
+    klass = mode = ""
     for part in parts:  # each a key=value; a key this gate does not know: not its marker
         key, _, value = part.partition("=")
         if key == "expect" and not expect:
@@ -379,9 +393,11 @@ def parse_mark(request: str) -> Mark:
                 return Mark(request)
         elif key == "class" and not klass and unquote(value).strip():
             klass = unquote(value)
+        elif key == "mode" and not mode and unquote(value).strip():
+            mode = unquote(value)
         else:
             return Mark(request)
-    return Mark(rest.lstrip(), "mcp", printable(unquote(label)), expect, klass)
+    return Mark(rest.lstrip(), "mcp", printable(unquote(label)), expect, klass, mode)
 
 
 def split_mark(request: str) -> tuple[str, str, str]:
@@ -432,6 +448,12 @@ def _class_from_env() -> str:
     return os.environ.get(CLASS_ENV, "").strip()
 
 
+def _mode_from_env() -> str:
+    """The MCP mode :func:`hatchway.mcp.local_runner` says its tool serves the rule in
+    (``$HATCHWAY_MODE``); read under the same rules as :func:`_expect_from_env`."""
+    return os.environ.get(MODE_ENV, "").strip()
+
+
 def gate(
     request: str | None = None,
     *,
@@ -452,6 +474,7 @@ def gate(
     local = "SSH_CONNECTION" not in os.environ
     expect = mark.expect or (_expect_from_env() if local else ())
     expect_class = mark.klass or (_class_from_env() if local else "")
+    expect_mode = mark.mode or (_mode_from_env() if local else "")
     started = time.time()
     record = {
         "ts": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -473,6 +496,8 @@ def gate(
         record["expect"] = printable(" ".join(expect), limit=200)
     if expect_class:
         record["expect_class"] = printable(expect_class, limit=80)
+    if expect_mode:
+        record["expect_mode"] = printable(expect_mode, limit=80)
     if request.strip() in HELP_WORDS:
         sys.stdout.write("\n".join(describe(profile)) + "\n")
         log_call({**record, "decision": "help", "status": 0}, settings=settings)
@@ -491,6 +516,8 @@ def gate(
             trees=settings.served_trees(),
             expect=expect,
             expect_class=expect_class,
+            expect_mode=expect_mode,
+            mcp_default=settings.mcp_default,
         )
     except _Stopped:
         decision = Decision(

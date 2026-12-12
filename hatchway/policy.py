@@ -430,6 +430,20 @@ class Decision:
         return self.rule.klass if self.rule else ""
 
 
+def effective_mcp_mode(rule: Rule, profile: Profile, *, default: str = "on") -> str:
+    """How ``rule`` may be reached over MCP: ``on`` (a ``read`` rule always), ``confirm``,
+    ``flag`` or ``off``; ``default`` (the machine's ``[mcp] default``) when its class says nothing.
+
+    >>> p = Profile.from_dict({"classes": {"w": {"mcp": "confirm"}},
+    ...     "rule": [{"match": ["x"], "argv": ["x"], "class": "w"}]})
+    >>> effective_mcp_mode(p.rules[0], p)
+    'confirm'
+    """
+    if rule.klass == "read":
+        return "on"
+    return profile.classes.get(rule.klass, {}).get("mcp", default)
+
+
 def _refuse(request: str, reason: str, rule: Rule | None = None) -> Decision:
     return Decision(False, request, reason, rule)
 
@@ -486,6 +500,8 @@ def decide(
     trees: Mapping[str, Tree] | None = None,
     expect: Sequence[str] = (),
     expect_class: str = "",
+    expect_mode: str = "",
+    mcp_default: str = "on",
 ) -> Decision:
     """Decide what to do with ``request`` (the agent's command line, as SSH hands it).
 
@@ -500,6 +516,10 @@ def decide(
     machine's copy of a rule cannot reach a longer rule only the deciding machine's profile
     has, nor run under a broader rule when that profile lacks the tool's own. It can only
     refuse; left empty, nothing changes.
+
+    ``expect_mode`` (the mode the tool serves that rule in, :func:`effective_mcp_mode` of the tool's
+    machine) refuses a request whose rule this profile reaches over MCP in another mode, with
+    ``mcp_default`` (this machine's ``[mcp] default``) standing for a class that says nothing.
 
     ``expect_class`` (the class of that rule, sent the same way) refuses a request this profile
     decides with the same ``match`` under another class: an MCP mode (``flag``, ``confirm``,
@@ -544,6 +564,24 @@ def decide(
             request,
             f"this machine decides the request under another class than the tool's "
             f"{expect_class[:60]!r}",
+            rule,
+        )
+    if expect_mode and expect_mode != effective_mcp_mode(rule, profile, default=mcp_default):
+        # a far profile may keep the class name and set another `mcp` mode, or the machine's
+        # `[mcp] default` may differ: the tool was built to serve it under a mode that is not
+        # the one this machine would give it
+        return _refuse(
+            request,
+            f"this machine reaches the request over MCP in another mode than the tool's "
+            f"{expect_mode[:60]!r} (restart the MCP server if its settings changed)",
+            rule,
+        )
+    if expect_mode == "flag" and f"allow-mcp-{rule.klass}" not in flags_present:
+        # both sides say `flag`: this machine's own switch counts too, not only the server's
+        return _refuse(
+            request,
+            f"class {rule.klass!r} is switched off over MCP on this machine "
+            f"(flag 'allow-mcp-{rule.klass}' absent)",
             rule,
         )
     gate = profile.classes.get(rule.klass, {})
