@@ -1,4 +1,4 @@
-> built 2026-12-12 10:57 UTC from a707439 (main) · hatchway 0.0.76. Details: build_info.json
+> built 2026-12-12 11:28 UTC from ef7ec75 (main) · hatchway 0.0.77. Details: build_info.json
 
 # index.html.md
 
@@ -105,6 +105,28 @@ roots = ["~/projects"]            # where a gated spawn may start a session
 [snapshot]
 to = ""                           # optional private copy: a local dir or host:path
 ```
+
+## Reading folders: the `tree` rule kind
+
+A rule of kind `tree` lets the agent list a folder or read a text file anywhere under folders this machine names, read-only, and nowhere else. The rule says only what it does; the folders, a deny list and the caps are the machine’s, in its `config.toml`:
+
+```toml
+# in a profile
+[[rule]]
+match = ["files", "read"]
+kind = "tree"
+action = "read"          # or "list" (with no path: the folders themselves)
+tree = "files"           # the config table below (default "files")
+
+# in config.toml
+[trees.files]
+roots = { PP = "~/projects" }        # a path is PP/sub/file, $PP/sub/file, or absolute
+deny = ["~/projects/clients", "*recordings*"]
+max_bytes = 524288                   # a longer file is cut, and says so
+max_entries = 500
+```
+
+With no `[trees.NAME]` table every tree rule is refused. A path is refused when it contains `..`; when the path as asked or the path it resolves to lies outside every root (so a symlink that leads out is refused, whatever it is called); when either has a hidden part (`.env`, `.git`, `.ssh`) or a name on the built-in floor (keys and certificates, `id_*`, `*secret*`, `*credential*`, `*password*`, token files, `*.env`); and when the config’s own `deny` names it (a name glob, a path glob below a root, or an absolute folder). The config can add to the floor, never remove from it. The file is then opened one part at a time with `O_NOFOLLOW`, so a folder swapped for a symlink after the check is refused, not followed; only a regular text file is read (no FIFO, device or binary). A listing never follows a link and leaves out hidden and refused entries, saying how many. Every call is logged like any other.
 
 ## Gates and `extends`
 
@@ -424,6 +446,9 @@ timeout = 120                 # seconds before a command is stopped
 ledger = "~/.local/share/crowsnest/ledger"
 [dispatch]
 roots = ["~/projects"]        # where a dispatch (spawn) may start a session
+[trees.files]                 # folders a tree rule may list and read (hatchway.tree)
+roots = { PP = "~/projects" }
+deny = ["~/projects/clients"] # added to the built-in floor (keys, secrets, hidden files)
 [snapshot]
 to = ""                       # optional extra copy: a local dir or host:path (rsync)
 ```
@@ -478,7 +503,7 @@ Each entry point names a package (`module`) whose folder holds `*.toml` profiles
 bosun = "bosun_fleet.data.profiles"
 ```
 
-### *class* hatchway.config.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), snapshot_to='', mcp_default='on', config_dir=config_dir(), data_dir=data_dir())
+### *class* hatchway.config.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), trees=dict(), snapshot_to='', mcp_default='on', config_dir=config_dir(), data_dir=data_dir())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -495,6 +520,20 @@ File-rule roots: `out` (the snapshot) always, plus the configured ones.
 
 how a class that does not say `mcp` is reached over MCP (`config.toml` `[mcp] default`):
 `on` (the long-standing behaviour) or `flag` (needs `allow-mcp-NAME`)
+
+#### served_trees()
+
+The configured trees, each also refusing the gate’s own config and records.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Tree`](_autosummary/hatchway.tree.html.md#hatchway.tree.Tree)]
+
+#### trees *: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [Tree](_autosummary/hatchway.tree.html.md#hatchway.tree.Tree)]*
+
+the folders each tree rule may read, parsed (a bad table raises)
+
+* **Type:**
+  `[trees.NAME]`
 
 ### hatchway.config.contributed_profile_dirs(group='hatchway.profiles')
 
@@ -775,11 +814,15 @@ False
 | [`Rule`](_autosummary/hatchway.html.md#hatchway.Rule)(match[, argv, kind, klass, flags, ...])      | One allowed command shape.                                                |
 | [`Settings`](_autosummary/hatchway.html.md#hatchway.Settings)([profile, path, timeout, ...])           | The resolved configuration the gate and the snapshot run with.            |
 
-### *class* hatchway.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None)
+### *class* hatchway.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None, located=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 What the gate does with a request: run `argv`, print `path`, or refuse.
+
+#### located *: [object](https://docs.python.org/3/builtins/functions.html#object)* *= None*
+
+a `tree` rule’s checked path (`tree.Located`), carried to the gate that opens it
 
 ### *class* hatchway.Profile(rules, classes=dict(), name='', snapshot=(), instructions='', serve=(), warnings=())
 
@@ -804,14 +847,16 @@ reading only). A profile made for one purpose (`listening`) says so here.
 what [`hatchway.check.check_profile()`](_autosummary/hatchway.check.html.md#hatchway.check.check_profile) found when the profile was loaded with
 `check=True` (one line each); empty otherwise. Never consulted by a decision.
 
-### *class* hatchway.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=(), positional_also=())
+### *class* hatchway.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=(), positional_also=(), tree='', action='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 One allowed command shape.
 
-`kind` is `exec` (run `argv` plus the checked extras) or `file` (print one
-file, named by the single positional argument, from the directory `root`).
+`kind` is `exec` (run `argv` plus the checked extras), `file` (print one
+file, named by the single positional argument, from the directory `root`) or `tree`
+(`action` `list` or `read`: a folder or a text file anywhere under the folders the
+machine’s config names for the tree `tree`; see [`hatchway.tree`](_autosummary/hatchway.tree.html.md#module-hatchway.tree)).
 `klass` groups rules for gating: a class listed in the profile’s `[classes]`
 table with `requires_flag` is refused until that flag file exists.
 
@@ -831,7 +876,14 @@ an argument must fullmatch every one too
 * **Type:**
   narrowings of `positional_pattern` (`[[narrow]]`)
 
-### *class* hatchway.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), snapshot_to='', mcp_default='on', config_dir=config_dir(), data_dir=data_dir())
+#### tree *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)* *= ''*
+
+the configured tree (`[trees.NAME]`) and `list` or `read`
+
+* **Type:**
+  a `tree` rule
+
+### *class* hatchway.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), trees=dict(), snapshot_to='', mcp_default='on', config_dir=config_dir(), data_dir=data_dir())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -849,6 +901,20 @@ File-rule roots: `out` (the snapshot) always, plus the configured ones.
 how a class that does not say `mcp` is reached over MCP (`config.toml` `[mcp] default`):
 `on` (the long-standing behaviour) or `flag` (needs `allow-mcp-NAME`)
 
+#### served_trees()
+
+The configured trees, each also refusing the gate’s own config and records.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Tree`](_autosummary/hatchway.tree.html.md#hatchway.tree.Tree)]
+
+#### trees *: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [Tree](_autosummary/hatchway.tree.html.md#hatchway.tree.Tree)]*
+
+the folders each tree rule may read, parsed (a bad table raises)
+
+* **Type:**
+  `[trees.NAME]`
+
 ### hatchway.authorize(public_key, , agent, profile=None, from_='100.64.0.0/10,fd7a:115c:a1e0::/48', authorized_keys='~/.ssh/authorized_keys', replace=False, dry_run=False, settings=None)
 
 Add (or confirm) the gate’s line for `public_key`, keeping every other line.
@@ -862,13 +928,15 @@ rather than defaulting; this function keeps the tailnet range as its default.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, expect=(), expect_class='')
+### hatchway.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, trees=None, expect=(), expect_class='')
 
 Decide what to do with `request` (the agent’s command line, as SSH hands it).
 
 `flags_present` names the flag files that exist (a gated class needs its flag);
 `dispatch_roots` are the directories a `path_under_roots` value must sit in;
-`roots` maps a file rule’s `root` name to a directory.
+`roots` maps a file rule’s `root` name to a directory; `trees` maps a tree rule’s
+`tree` name to its configured [`Tree`](_autosummary/hatchway.tree.html.md#hatchway.tree.Tree) (none: every tree rule is
+refused).
 
 `expect` (a rule’s `match`, sent by an MCP server with the request) refuses a request
 this profile decides with any other rule, longer or shorter: a tool built from one
@@ -992,6 +1060,7 @@ Run every snapshot request once; return the index that was written.
 | [`jobs`](_autosummary/hatchway.jobs.html.md#module-hatchway.jobs)           | Write a per-user launchd agent or systemd user unit and load it: the one place that does.            |
 | [`mcp`](_autosummary/hatchway.mcp.html.md#module-hatchway.mcp)             | The second transport: a profile served as MCP tools, one tool per rule.                              |
 | [`policy`](_autosummary/hatchway.policy.html.md#module-hatchway.policy)       | The allowlist: which command lines an outside agent may run, decided without running anything.       |
+| [`tree`](_autosummary/hatchway.tree.html.md#module-hatchway.tree)           | Read-only access to allowlisted folder trees: the `tree` rule kind.                                  |
 | [`tunnel`](_autosummary/hatchway.tunnel.html.md#module-hatchway.tunnel)       | Keep a reverse tunnel up, so a server can reach this machine's gate through loopback.                |
 
 
@@ -1862,11 +1931,15 @@ False
 | [`DuplicateFlagName`](_autosummary/hatchway.policy.html.md#hatchway.policy.DuplicateFlagName)   | A rule names the same flag twice (see [`duplicate_flag_names()`](_autosummary/hatchway.policy.html.md#hatchway.policy.duplicate_flag_names)).   |
 |----------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------|
 
-### *class* hatchway.policy.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None)
+### *class* hatchway.policy.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None, located=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 What the gate does with a request: run `argv`, print `path`, or refuse.
+
+#### located *: [object](https://docs.python.org/3/builtins/functions.html#object)* *= None*
+
+a `tree` rule’s checked path (`tree.Located`), carried to the gate that opens it
 
 ### *exception* hatchway.policy.DuplicateFlagName
 
@@ -1905,14 +1978,16 @@ reading only). A profile made for one purpose (`listening`) says so here.
 what [`hatchway.check.check_profile()`](_autosummary/hatchway.check.html.md#hatchway.check.check_profile) found when the profile was loaded with
 `check=True` (one line each); empty otherwise. Never consulted by a decision.
 
-### *class* hatchway.policy.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=(), positional_also=())
+### *class* hatchway.policy.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=(), positional_also=(), tree='', action='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 One allowed command shape.
 
-`kind` is `exec` (run `argv` plus the checked extras) or `file` (print one
-file, named by the single positional argument, from the directory `root`).
+`kind` is `exec` (run `argv` plus the checked extras), `file` (print one
+file, named by the single positional argument, from the directory `root`) or `tree`
+(`action` `list` or `read`: a folder or a text file anywhere under the folders the
+machine’s config names for the tree `tree`; see [`hatchway.tree`](_autosummary/hatchway.tree.html.md#module-hatchway.tree)).
 `klass` groups rules for gating: a class listed in the profile’s `[classes]`
 table with `requires_flag` is refused until that flag file exists.
 
@@ -1931,6 +2006,13 @@ an argument must fullmatch every one too
 
 * **Type:**
   narrowings of `positional_pattern` (`[[narrow]]`)
+
+#### tree *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)* *= ''*
+
+the configured tree (`[trees.NAME]`) and `list` or `read`
+
+* **Type:**
+  a `tree` rule
 
 ### *class* hatchway.policy.ValueFlag(names, pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', free=False, path_under_roots=False, required=False, reject=(), also=())
 
@@ -1963,13 +2045,15 @@ The reason of the first `reject` pattern found in `value`, else ‘’.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### hatchway.policy.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, expect=(), expect_class='')
+### hatchway.policy.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, trees=None, expect=(), expect_class='')
 
 Decide what to do with `request` (the agent’s command line, as SSH hands it).
 
 `flags_present` names the flag files that exist (a gated class needs its flag);
 `dispatch_roots` are the directories a `path_under_roots` value must sit in;
-`roots` maps a file rule’s `root` name to a directory.
+`roots` maps a file rule’s `root` name to a directory; `trees` maps a tree rule’s
+`tree` name to its configured [`Tree`](_autosummary/hatchway.tree.html.md#hatchway.tree.Tree) (none: every tree rule is
+refused).
 
 `expect` (a rule’s `match`, sent by an MCP server with the request) refuses a request
 this profile decides with any other rule, longer or shorter: a tool built from one
@@ -2065,6 +2149,256 @@ Each `match` that appears more than once, in the order of its second appearance.
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]]
 
 
+# _autosummary/hatchway.tree.html.md
+
+# hatchway.tree
+
+Read-only access to allowlisted folder trees: the `tree` rule kind.
+
+A `tree` rule lets an agent list a folder or read a text file anywhere under the folders a
+machine’s `config.toml` names, and nowhere else:
+
+```default
+[trees.files]
+roots = { PP = "~/projects" }          # name -> folder; nothing is served without one
+deny = ["~/projects/clients", "*recordings*"]   # required: [] is a decision too
+max_bytes = 524288                     # a read is cut there, and says so
+max_entries = 500                      # a listing is cut there, and says so
+```
+
+The rule names the tree and the action (`list` or `read`); the folders, the deny list and
+the caps are the machine’s, in one place (its config), never the profile’s.
+
+What keeps a request inside, in order:
+
+1. **The words.** A path is absolute, `~/...`, or starts with a root’s name (`PP/...`,
+   also `$PP/...`); a `..` part or an empty part (`a//b`) is refused outright.
+2. **The canonical path.** The path is resolved (every symlink followed) and both the path as
+   asked and the path it resolves to must lie under a root. A symlink inside a root that leads
+   out of every root is refused, whatever it is called.
+3. **The deny list**, checked on the path as asked and on the path it resolves to: a built-in
+   floor that a config cannot remove (any hidden part such as `.env`, `.git`, `.ssh`; key,
+   certificate, credential, token, cookie and secret files), plus the config’s own entries.
+   Names are compared by a caseless key (Unicode case folding and normalisation), the way a
+   case-insensitive file system (APFS, NTFS) compares them, so `Clients` or `ſecret` (long
+   s) cannot slip past `clients` or `*secret*`.
+4. **The open.** The resolved path is opened one part at a time from `/` with
+   `O_NOFOLLOW`, so a part swapped for a symlink after the check is refused rather than
+   followed. Where the system says which path an open file has (`F_GETPATH` on macOS,
+   `/proc/self/fd` on Linux), that on-disk spelling is checked again. Only a regular file on
+   the root’s own device is read: never a FIFO, a device, a mount, a file with other names (a
+   hard link, which could be a secret under an innocent name), a binary, or a text holding a
+   private key or a token.
+
+Nothing here writes, runs or creates anything. The gate logs every request, as for any rule.
+
+```pycon
+>>> import tempfile, os
+>>> d = Path(tempfile.mkdtemp()).resolve()
+>>> _ = (d / "notes.md").write_text("hello")
+>>> _ = (d / ".env").write_text("SECRET=1")
+>>> t = Tree.from_mapping({"roots": {"PP": str(d)}, "deny": []})
+>>> read_text(locate("PP/notes.md", t), t)
+'hello'
+>>> locate("PP/.env", t)
+'hidden files and folders are never served'
+>>> locate("/etc/passwd", t)
+'outside the allowed folders (a listing with no path names them)'
+```
+
+### Module Attributes
+
+| [`BINARY_PROBE`](_autosummary/hatchway.tree.html.md#hatchway.tree.BINARY_PROBE)      | Bytes looked at for a NUL byte, the sign of a binary file.                                                        |
+|--------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------|
+| [`DFLT_TREE_PATTERN`](_autosummary/hatchway.tree.html.md#hatchway.tree.DFLT_TREE_PATTERN) | printable, no control characters, bounded.                                                                        |
+| [`DENY_FLOOR`](_autosummary/hatchway.tree.html.md#hatchway.tree.DENY_FLOOR)        | names (matched by caseless key, on every part of a path) that are never served, whatever the config says.         |
+| [`SECRET_MARKERS`](_autosummary/hatchway.tree.html.md#hatchway.tree.SECRET_MARKERS)    | a file holding one is never served, whatever its name (a copy, a rename, a hard link the name checks cannot see). |
+
+### Functions
+
+| [`denial`](_autosummary/hatchway.tree.html.md#hatchway.tree.denial)(path, root, \*[, deny])   | Why `path` (under `root`) is never served, or `""`.                                                                                                                          |
+|-----------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`key`](_autosummary/hatchway.tree.html.md#hatchway.tree.key)(name)                        | A name as a case-insensitive file system compares it: folded and normalised.                                                                                                 |
+| [`list_dir`](_autosummary/hatchway.tree.html.md#hatchway.tree.list_dir)(located, tree)          | One line per entry of a folder (`d`/`f`/`l`, time, size, name), cut at `tree.max_entries`; never follows a link, and leaves out hidden and refused entries, saying how many. |
+| [`list_roots`](_autosummary/hatchway.tree.html.md#hatchway.tree.list_roots)(tree)                 | The folders this tree serves, by name: what a path may start with.                                                                                                           |
+| [`locate`](_autosummary/hatchway.tree.html.md#hatchway.tree.locate)(arg, tree)                | Check the path `arg` names against `tree`: a [`Located`](_autosummary/hatchway.tree.html.md#hatchway.tree.Located), or why not.                                                           |
+| [`read_text`](_autosummary/hatchway.tree.html.md#hatchway.tree.read_text)(located, tree)         | The text of one regular file, cut at `tree.max_bytes` with a line saying so.                                                                                                 |
+| [`trees_from_config`](_autosummary/hatchway.tree.html.md#hatchway.tree.trees_from_config)(d)             | Every `[trees.NAME]` table of a config, parsed.                                                                                                                              |
+
+### Classes
+
+| [`Located`](_autosummary/hatchway.tree.html.md#hatchway.tree.Located)(root, real)                         | A path the checks let through: its root, and its resolved path (no symlink in it).   |
+|----------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
+| [`Root`](_autosummary/hatchway.tree.html.md#hatchway.tree.Root)(name, given, real)                     | One allowed folder: its name, the folder as configured and where it resolves.        |
+| [`Tree`](_autosummary/hatchway.tree.html.md#hatchway.tree.Tree)(roots[, deny, max_bytes, max_entries]) | One configured tree: its roots, the deny entries added to the floor, and the caps.   |
+
+### Exceptions
+
+| [`TreeRefusal`](_autosummary/hatchway.tree.html.md#hatchway.tree.TreeRefusal)   | A located path that still cannot be served (it changed, or it is not text).   |
+|----------------------------------------------------------------|-------------------------------------------------------------------------------|
+
+### hatchway.tree.BINARY_PROBE *= 8192*
+
+Bytes looked at for a NUL byte, the sign of a binary file.
+
+### hatchway.tree.DENY_FLOOR *= ('\*.pem', '\*.key', '\*.p12', '\*.pfx', '\*.p8', '\*.der', '\*.asc', '\*.jks', '\*.keystore', '\*.kdbx', '\*.gpg', '\*.ppk', '\*.ovpn', '\*.agekey', 'key.txt', 'keys.txt', '\*.keychain\*', '\*.mobileprovision', 'authkey_\*', 'wallet.dat', 'id_rsa\*', 'id_dsa\*', 'id_ecdsa\*', 'id_ed25519\*', 'authorized_keys', 'known_hosts', '\*secret\*', '\*credential\*', '\*password\*', '\*passwd\*', '\*apikey\*', '\*api_key\*', '\*api-key\*', '\*token\*.json', '\*tokens\*', '\*.token', 'token', 'token.txt', '\*_token', '\*-token', '\*.env', 'env.local', '\*.netrc', '\*.pypirc', '\*.npmrc', '\*htpasswd\*', 'rclone.conf', 'service-account\*.json', 'firebase-adminsdk\*', 'kubeconfig\*', '\*.kubeconfig', '\*.tfstate\*', '\*.tfvars', '\*cookie\*', '\*.har', 'auth.json', '\*storage\*state\*')*
+
+names (matched by caseless key, on every part of a path) that are never served,
+whatever the config says. Hidden parts (`.env`, `.git`, `.ssh`) are refused separately.
+
+* **Type:**
+  The floor
+
+### hatchway.tree.DFLT_TREE_PATTERN *= '[^\\\\x00-\\\\x1f\\\\x7f]{1,1024}'*
+
+printable, no control characters, bounded.
+
+* **Type:**
+  What a tree path may look like as a word
+
+### *class* hatchway.tree.Located(root, real)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+A path the checks let through: its root, and its resolved path (no symlink in it).
+
+#### *property* shown *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)*
+
+how the path is named back to the agent (never the absolute path).
+
+* **Type:**
+  `ROOT/rel`
+
+### *class* hatchway.tree.Root(name, given, real)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+One allowed folder: its name, the folder as configured and where it resolves.
+
+### hatchway.tree.SECRET_MARKERS *= re.compile(b'-{5}BEGIN [A-Z0-9 ]\*PRIVATE KEY-{5}|BEGIN PGP PRIVATE KEY|AGE-SECRET-KEY-1|"private_key"\\\\s\*:|aws_secret_access_key\\\\s\*=|"refresh_token"\\\\s\*:|client-key-data:|\\\\bghp_[A-Za-z0-9]{30,}|\\\\bgithub_pat_[)*
+
+a file holding one is never served, whatever
+its name (a copy, a rename, a hard link the name checks cannot see).
+
+* **Type:**
+  Text that marks a private key or a live token
+
+### *class* hatchway.tree.Tree(roots, deny=(), max_bytes=524288, max_entries=500)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+One configured tree: its roots, the deny entries added to the floor, and the caps.
+
+#### *classmethod* from_mapping(d, , name='files')
+
+Read `[trees.NAME]`; anything malformed raises, so the gate fails closed.
+
+`deny` must be stated, even as `[]`: private folders are left out by a decision,
+never served by an omission.
+
+```pycon
+>>> Tree.from_mapping({"roots": {}})
+Traceback (most recent call last):
+...
+ValueError: [trees.files] roots must name at least one folder: {NAME = "path"}
+```
+
+* **Return type:**
+  [`Tree`](_autosummary/hatchway.tree.html.md#hatchway.tree.Tree)
+
+#### guarding(\*paths)
+
+This tree with `paths` (the gate’s own config and records) denied as well.
+
+* **Return type:**
+  [`Tree`](_autosummary/hatchway.tree.html.md#hatchway.tree.Tree)
+
+### *exception* hatchway.tree.TreeRefusal
+
+Bases: [`Exception`](https://docs.python.org/3/builtins/exceptions.html#Exception)
+
+A located path that still cannot be served (it changed, or it is not text).
+
+### hatchway.tree.denial(path, root, , deny=())
+
+Why `path` (under `root`) is never served, or `""`.
+
+The floor is checked on every part below the root; a config entry is a name glob (no
+`/`: any part), a path glob relative to every root (`clients/*`), or an absolute
+folder (`~/projects/clients`) that the path must not be in. Every comparison is by
+caseless key.
+
+```pycon
+>>> r = Root("PP", Path("/p"), Path("/p"))
+>>> denial(Path("/p/a/.git/config"), r)
+'hidden files and folders are never served'
+>>> denial(Path("/p/a/server.KEY"), r)
+'this file or folder is never served (secrets, keys and private folders)'
+>>> denial(Path("/p/Clients/x/notes.md"), r, deny=["/p/clients"])
+'this file or folder is never served (secrets, keys and private folders)'
+>>> denial(Path("/p/a/notes.md"), r, deny=["/p/clients", "*recordings*"])
+''
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### hatchway.tree.key(name)
+
+A name as a case-insensitive file system compares it: folded and normalised.
+
+```pycon
+>>> key("Client_ſecret.JSON") == key("client_secret.json")
+True
+>>> key("STRASSE") == key("straße")
+True
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### hatchway.tree.list_dir(located, tree)
+
+One line per entry of a folder (`d`/`f`/`l`, time, size, name), cut at
+`tree.max_entries`; never follows a link, and leaves out hidden and refused entries,
+saying how many.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### hatchway.tree.list_roots(tree)
+
+The folders this tree serves, by name: what a path may start with.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### hatchway.tree.locate(arg, tree)
+
+Check the path `arg` names against `tree`: a [`Located`](_autosummary/hatchway.tree.html.md#hatchway.tree.Located), or why not.
+
+Both the path as asked and the path it resolves to must lie under a root and pass the
+deny list; a path that does not exist is refused like one outside (nothing about the
+machine’s files outside the roots is said). Never raises for anything the path holds.
+
+* **Return type:**
+  [`Located`](_autosummary/hatchway.tree.html.md#hatchway.tree.Located) | [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### hatchway.tree.read_text(located, tree)
+
+The text of one regular file, cut at `tree.max_bytes` with a line saying so.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### hatchway.tree.trees_from_config(d)
+
+Every `[trees.NAME]` table of a config, parsed.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Tree`](_autosummary/hatchway.tree.html.md#hatchway.tree.Tree)]
+
+
 # _autosummary/hatchway.tunnel.html.md
 
 # hatchway.tunnel
@@ -2154,7 +2488,7 @@ forward added since the install, or one under `Match exec`, shows up only now):
 
 # About this build
 
-This documentation was built on **2026-12-12 10:57 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/a7074395eb68ff83eb96406ab458f0a9329dc2a9"><code>a707439</code></a> on branch <code>main</code>, for **hatchway 0.0.76** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-12 11:28 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/ef7ec756691f90f4ffd286d5289ebad23d98b378"><code>ef7ec75</code></a> on branch <code>main</code>, for **hatchway 0.0.77** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2163,7 +2497,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/a7074395eb68ff83eb96406ab458f0a9329dc2a9"><code>a7074395eb68ff83eb96406ab458f0a9329dc2a9</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/ef7ec756691f90f4ffd286d5289ebad23d98b378"><code>ef7ec756691f90f4ffd286d5289ebad23d98b378</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -2174,9 +2508,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48965715417">48965715417</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48968578642">48968578642</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>a7074395eb68ff83eb96406ab458f0a9329dc2a9</code> (in the history of the built commit) |
+| Event commit | <code>ef7ec756691f90f4ffd286d5289ebad23d98b378</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -2201,13 +2535,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.76/">0.0.76</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.77/">0.0.77</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout a7074395eb68ff83eb96406ab458f0a9329dc2a9
+git checkout ef7ec756691f90f4ffd286d5289ebad23d98b378
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

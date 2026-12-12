@@ -39,11 +39,15 @@ False
 | [`Rule`](#hatchway.Rule)(match[, argv, kind, klass, flags, ...])      | One allowed command shape.                                                |
 | [`Settings`](#hatchway.Settings)([profile, path, timeout, ...])           | The resolved configuration the gate and the snapshot run with.            |
 
-### *class* hatchway.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None)
+### *class* hatchway.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None, located=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 What the gate does with a request: run `argv`, print `path`, or refuse.
+
+#### located *: [object](https://docs.python.org/3/builtins/functions.html#object)* *= None*
+
+a `tree` rule’s checked path (`tree.Located`), carried to the gate that opens it
 
 ### *class* hatchway.Profile(rules, classes=dict(), name='', snapshot=(), instructions='', serve=(), warnings=())
 
@@ -68,14 +72,16 @@ reading only). A profile made for one purpose (`listening`) says so here.
 what [`hatchway.check.check_profile()`](hatchway.check.html.md#hatchway.check.check_profile) found when the profile was loaded with
 `check=True` (one line each); empty otherwise. Never consulted by a decision.
 
-### *class* hatchway.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=(), positional_also=())
+### *class* hatchway.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=(), positional_also=(), tree='', action='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 One allowed command shape.
 
-`kind` is `exec` (run `argv` plus the checked extras) or `file` (print one
-file, named by the single positional argument, from the directory `root`).
+`kind` is `exec` (run `argv` plus the checked extras), `file` (print one
+file, named by the single positional argument, from the directory `root`) or `tree`
+(`action` `list` or `read`: a folder or a text file anywhere under the folders the
+machine’s config names for the tree `tree`; see [`hatchway.tree`](hatchway.tree.html.md#module-hatchway.tree)).
 `klass` groups rules for gating: a class listed in the profile’s `[classes]`
 table with `requires_flag` is refused until that flag file exists.
 
@@ -95,7 +101,14 @@ an argument must fullmatch every one too
 * **Type:**
   narrowings of `positional_pattern` (`[[narrow]]`)
 
-### *class* hatchway.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), snapshot_to='', mcp_default='on', config_dir=config_dir(), data_dir=data_dir())
+#### tree *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)* *= ''*
+
+the configured tree (`[trees.NAME]`) and `list` or `read`
+
+* **Type:**
+  a `tree` rule
+
+### *class* hatchway.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), trees=dict(), snapshot_to='', mcp_default='on', config_dir=config_dir(), data_dir=data_dir())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -113,6 +126,20 @@ File-rule roots: `out` (the snapshot) always, plus the configured ones.
 how a class that does not say `mcp` is reached over MCP (`config.toml` `[mcp] default`):
 `on` (the long-standing behaviour) or `flag` (needs `allow-mcp-NAME`)
 
+#### served_trees()
+
+The configured trees, each also refusing the gate’s own config and records.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Tree`](hatchway.tree.html.md#hatchway.tree.Tree)]
+
+#### trees *: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [Tree](hatchway.tree.html.md#hatchway.tree.Tree)]*
+
+the folders each tree rule may read, parsed (a bad table raises)
+
+* **Type:**
+  `[trees.NAME]`
+
 ### hatchway.authorize(public_key, , agent, profile=None, from_='100.64.0.0/10,fd7a:115c:a1e0::/48', authorized_keys='~/.ssh/authorized_keys', replace=False, dry_run=False, settings=None)
 
 Add (or confirm) the gate’s line for `public_key`, keeping every other line.
@@ -126,13 +153,15 @@ rather than defaulting; this function keeps the tailnet range as its default.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, expect=(), expect_class='')
+### hatchway.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, trees=None, expect=(), expect_class='')
 
 Decide what to do with `request` (the agent’s command line, as SSH hands it).
 
 `flags_present` names the flag files that exist (a gated class needs its flag);
 `dispatch_roots` are the directories a `path_under_roots` value must sit in;
-`roots` maps a file rule’s `root` name to a directory.
+`roots` maps a file rule’s `root` name to a directory; `trees` maps a tree rule’s
+`tree` name to its configured [`Tree`](hatchway.tree.html.md#hatchway.tree.Tree) (none: every tree rule is
+refused).
 
 `expect` (a rule’s `match`, sent by an MCP server with the request) refuses a request
 this profile decides with any other rule, longer or shorter: a tool built from one
@@ -256,4 +285,5 @@ Run every snapshot request once; return the index that was written.
 | [`jobs`](hatchway.jobs.html.md#module-hatchway.jobs)           | Write a per-user launchd agent or systemd user unit and load it: the one place that does.            |
 | [`mcp`](hatchway.mcp.html.md#module-hatchway.mcp)             | The second transport: a profile served as MCP tools, one tool per rule.                              |
 | [`policy`](hatchway.policy.html.md#module-hatchway.policy)       | The allowlist: which command lines an outside agent may run, decided without running anything.       |
+| [`tree`](hatchway.tree.html.md#module-hatchway.tree)           | Read-only access to allowlisted folder trees: the `tree` rule kind.                                  |
 | [`tunnel`](hatchway.tunnel.html.md#module-hatchway.tunnel)       | Keep a reverse tunnel up, so a server can reach this machine's gate through loopback.                |

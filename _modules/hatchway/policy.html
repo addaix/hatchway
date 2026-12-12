@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=461c1127"></script>
+    <script src="../../_static/documentation_options.js?v=e264953e"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.76" />
+  <meta name="docsearch:version" content="0.0.77" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -741,6 +741,8 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.tree</span><span class="w"> </span><span class="kn">import</span> <span class="n">DFLT_TREE</span><span class="p">,</span> <span class="n">DFLT_TREE_PATTERN</span><span class="p">,</span> <span class="n">Tree</span><span class="p">,</span> <span class="n">locate</span>
+
 <span class="n">DFLT_POSITIONAL_PATTERN</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}"</span>
 <span class="n">DFLT_FILE_PATTERN</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"[A-Za-z0-9][A-Za-z0-9._-]{0,127}"</span>
 <span class="n">MAX_REQUEST_CHARS</span> <span class="o">=</span> <span class="mi">8192</span>
@@ -936,8 +938,10 @@ window.runMermaid = runMermaid;</script>
 <span class="k">class</span><span class="w"> </span><span class="nc">Rule</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""One allowed command shape.</span>
 
-<span class="sd">    ``kind`` is ``exec`` (run ``argv`` plus the checked extras) or ``file`` (print one</span>
-<span class="sd">    file, named by the single positional argument, from the directory ``root``).</span>
+<span class="sd">    ``kind`` is ``exec`` (run ``argv`` plus the checked extras), ``file`` (print one</span>
+<span class="sd">    file, named by the single positional argument, from the directory ``root``) or ``tree``</span>
+<span class="sd">    (``action`` ``list`` or ``read``: a folder or a text file anywhere under the folders the</span>
+<span class="sd">    machine's config names for the tree ``tree``; see :mod:`hatchway.tree`).</span>
 <span class="sd">    ``klass`` groups rules for gating: a class listed in the profile's ``[classes]``</span>
 <span class="sd">    table with ``requires_flag`` is refused until that flag file exists.</span>
 
@@ -970,11 +974,14 @@ window.runMermaid = runMermaid;</script>
     <span class="n">tail</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
     <span class="c1">#: narrowings of ``positional_pattern`` (``[[narrow]]``): an argument must fullmatch every one too</span>
     <span class="n">positional_also</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
+    <span class="c1">#: a ``tree`` rule: the configured tree (``[trees.NAME]``) and ``list`` or ``read``</span>
+    <span class="n">tree</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="n">action</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
 
     <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">d</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Rule</span><span class="p">:</span>
         <span class="n">kind</span> <span class="o">=</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">,</span> <span class="s2">"exec"</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">kind</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"exec"</span><span class="p">,</span> <span class="s2">"file"</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"exec"</span><span class="p">,</span> <span class="s2">"file"</span><span class="p">,</span> <span class="s2">"tree"</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"rule </span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'match'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: unknown kind </span><span class="si">{</span><span class="n">kind</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
         <span class="n">match</span> <span class="o">=</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"match"</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">is_match</span><span class="p">(</span><span class="n">match</span><span class="p">):</span>
@@ -986,6 +993,18 @@ window.runMermaid = runMermaid;</script>
         <span class="n">tail</span> <span class="o">=</span> <span class="n">_str_list</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tail"</span><span class="p">,</span> <span class="p">()),</span> <span class="sa">f</span><span class="s2">"rule </span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'match'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: tail"</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"exec"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">argv</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"rule </span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'match'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: an exec rule needs argv"</span><span class="p">)</span>
+        <span class="n">action</span> <span class="o">=</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"action"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"tree"</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">action</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"read"</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"rule </span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'match'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: a tree rule's action is list or read"</span>
+                <span class="p">)</span>
+            <span class="k">if</span> <span class="n">argv</span> <span class="ow">or</span> <span class="n">tail</span> <span class="ow">or</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"value_flags"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"flags"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"stdin"</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"rule </span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'match'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: a tree rule takes one path and nothing else"</span>
+                <span class="p">)</span>
+        <span class="k">elif</span> <span class="n">action</span> <span class="ow">or</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tree"</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"rule </span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'match'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: action and tree are for a tree rule"</span><span class="p">)</span>
         <span class="n">flags</span> <span class="o">=</span> <span class="n">_str_list</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"flags"</span><span class="p">,</span> <span class="p">()),</span> <span class="sa">f</span><span class="s2">"rule </span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'match'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: flags"</span><span class="p">)</span>
         <span class="n">value_flags</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">ValueFlag</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"value_flags"</span><span class="p">,</span> <span class="p">()))</span>
         <span class="k">if</span> <span class="n">dup</span> <span class="o">:=</span> <span class="n">duplicate_flag_names</span><span class="p">(</span><span class="n">flags</span><span class="p">,</span> <span class="n">value_flags</span><span class="p">):</span>
@@ -1010,12 +1029,18 @@ window.runMermaid = runMermaid;</script>
             <span class="n">klass</span><span class="o">=</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"class"</span><span class="p">,</span> <span class="s2">"read"</span><span class="p">),</span>
             <span class="n">flags</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"flags"</span><span class="p">,</span> <span class="p">())),</span>
             <span class="n">value_flags</span><span class="o">=</span><span class="n">value_flags</span><span class="p">,</span>
-            <span class="n">max_positional</span><span class="o">=</span><span class="nb">int</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"max_positional"</span><span class="p">,</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"file"</span> <span class="k">else</span> <span class="mi">0</span><span class="p">)),</span>
-            <span class="n">min_positional</span><span class="o">=</span><span class="nb">int</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"min_positional"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)),</span>
+            <span class="n">max_positional</span><span class="o">=</span><span class="mi">1</span>
+            <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"tree"</span>
+            <span class="k">else</span> <span class="nb">int</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"max_positional"</span><span class="p">,</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"file"</span> <span class="k">else</span> <span class="mi">0</span><span class="p">)),</span>
+            <span class="n">min_positional</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span> <span class="k">if</span> <span class="n">action</span> <span class="o">==</span> <span class="s2">"read"</span> <span class="k">else</span> <span class="mi">0</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"tree"</span>
+            <span class="k">else</span> <span class="nb">int</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"min_positional"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)),</span>
             <span class="n">positional_pattern</span><span class="o">=</span><span class="n">_check_pattern</span><span class="p">(</span>
                 <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span>
                     <span class="s2">"positional_pattern"</span><span class="p">,</span>
-                    <span class="n">DFLT_FILE_PATTERN</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"file"</span> <span class="k">else</span> <span class="n">DFLT_POSITIONAL_PATTERN</span><span class="p">,</span>
+                    <span class="p">{</span><span class="s2">"file"</span><span class="p">:</span> <span class="n">DFLT_FILE_PATTERN</span><span class="p">,</span> <span class="s2">"tree"</span><span class="p">:</span> <span class="n">DFLT_TREE_PATTERN</span><span class="p">}</span><span class="o">.</span><span class="n">get</span><span class="p">(</span>
+                        <span class="n">kind</span><span class="p">,</span> <span class="n">DFLT_POSITIONAL_PATTERN</span>
+                    <span class="p">),</span>
                 <span class="p">),</span>
                 <span class="sa">f</span><span class="s2">"rule </span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'match'</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> positional_pattern"</span><span class="p">,</span>
             <span class="p">),</span>
@@ -1028,6 +1053,8 @@ window.runMermaid = runMermaid;</script>
             <span class="n">stdin</span><span class="o">=</span><span class="n">stdin</span><span class="p">,</span>
             <span class="n">reply</span><span class="o">=</span><span class="n">reply</span><span class="p">,</span>
             <span class="n">tail</span><span class="o">=</span><span class="n">tail</span><span class="p">,</span>
+            <span class="n">tree</span><span class="o">=</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tree"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">DFLT_TREE</span><span class="p">)</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"tree"</span> <span class="k">else</span> <span class="s2">""</span><span class="p">,</span>
+            <span class="n">action</span><span class="o">=</span><span class="n">action</span><span class="p">,</span>
         <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">value_flag</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ValueFlag</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
@@ -1141,6 +1168,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">argv</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
     <span class="n">path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="n">stdin</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="c1">#: a ``tree`` rule's checked path (``tree.Located``), carried to the gate that opens it</span>
+    <span class="n">located</span><span class="p">:</span> <span class="nb">object</span> <span class="o">=</span> <span class="kc">None</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">klass</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -1203,6 +1232,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">flags_present</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(),</span>
     <span class="n">dispatch_roots</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
     <span class="n">roots</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">trees</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tree</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">expect</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
     <span class="n">expect_class</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decision</span><span class="p">:</span>
@@ -1210,7 +1240,9 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    ``flags_present`` names the flag files that exist (a gated class needs its flag);</span>
 <span class="sd">    ``dispatch_roots`` are the directories a ``path_under_roots`` value must sit in;</span>
-<span class="sd">    ``roots`` maps a file rule's ``root`` name to a directory.</span>
+<span class="sd">    ``roots`` maps a file rule's ``root`` name to a directory; ``trees`` maps a tree rule's</span>
+<span class="sd">    ``tree`` name to its configured :class:`~hatchway.tree.Tree` (none: every tree rule is</span>
+<span class="sd">    refused).</span>
 
 <span class="sd">    ``expect`` (a rule's ``match``, sent by an MCP server with the request) refuses a request</span>
 <span class="sd">    this profile decides with any other rule, longer or shorter: a tool built from one</span>
@@ -1311,6 +1343,8 @@ window.runMermaid = runMermaid;</script>
                 <span class="k">continue</span>
             <span class="n">extras</span> <span class="o">+=</span> <span class="p">[</span><span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">]</span>
             <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"tree"</span> <span class="ow">and</span> <span class="n">tok</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"$"</span><span class="p">):</span>
+            <span class="n">tok</span> <span class="o">=</span> <span class="n">tok</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>  <span class="c1"># `$PP/x` names the root PP: the one place a `$` means nothing else</span>
         <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">c</span> <span class="ow">in</span> <span class="n">_SHELL_META</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">tok</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"argument </span><span class="si">{</span><span class="n">tok</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> carries shell characters"</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">fullmatches</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">positional_pattern</span><span class="p">,</span> <span class="n">tok</span><span class="p">,</span> <span class="n">rule</span><span class="o">.</span><span class="n">positional_also</span><span class="p">):</span>
@@ -1336,6 +1370,8 @@ window.runMermaid = runMermaid;</script>
             <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">vf</span><span class="o">.</span><span class="n">names</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2"> is required"</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"file"</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_decide_file</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">rule</span><span class="p">,</span> <span class="n">positional</span><span class="p">,</span> <span class="n">roots</span> <span class="ow">or</span> <span class="p">{})</span>
+    <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"tree"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_decide_tree</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">rule</span><span class="p">,</span> <span class="n">positional</span><span class="p">,</span> <span class="n">trees</span> <span class="ow">or</span> <span class="p">{})</span>
     <span class="c1"># Positionals go after `--` so a name can never be read as an option by the tool.</span>
     <span class="n">argv</span> <span class="o">=</span> <span class="n">rule</span><span class="o">.</span><span class="n">argv</span> <span class="o">+</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">extras</span><span class="p">)</span> <span class="o">+</span> <span class="p">((</span><span class="s2">"--"</span><span class="p">,</span> <span class="o">*</span><span class="n">positional</span><span class="p">)</span> <span class="k">if</span> <span class="n">positional</span> <span class="k">else</span> <span class="p">())</span> <span class="o">+</span> <span class="n">rule</span><span class="o">.</span><span class="n">tail</span>
     <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="s2">"allowed"</span><span class="p">,</span> <span class="n">rule</span><span class="p">,</span> <span class="n">argv</span><span class="p">,</span> <span class="n">stdin</span><span class="o">=</span><span class="n">stdin</span><span class="p">)</span></div>
@@ -1376,6 +1412,22 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="n">target</span><span class="o">.</span><span class="n">parent</span> <span class="o">!=</span> <span class="n">base</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">target</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
         <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"no file </span><span class="si">{</span><span class="n">name</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> under </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">root</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="s2">"file"</span><span class="p">,</span> <span class="n">rule</span><span class="p">,</span> <span class="n">path</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">target</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_decide_tree</span><span class="p">(</span>
+    <span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">positional</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">trees</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tree</span><span class="p">]</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decision</span><span class="p">:</span>
+    <span class="n">tree</span> <span class="o">=</span> <span class="n">trees</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">tree</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">tree</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"no folders are configured for tree </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">tree</span><span class="si">!r}</span><span class="s2"> here"</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">positional</span><span class="p">:</span>  <span class="c1"># list with no path: the roots themselves</span>
+        <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="s2">"tree-roots"</span><span class="p">,</span> <span class="n">rule</span><span class="p">,</span> <span class="n">path</span><span class="o">=</span><span class="s2">"(the tree's roots)"</span><span class="p">)</span>
+    <span class="n">located</span> <span class="o">=</span> <span class="n">locate</span><span class="p">(</span><span class="n">positional</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">tree</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">located</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">located</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span>
+        <span class="kc">True</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"tree-</span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">action</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">rule</span><span class="p">,</span> <span class="n">path</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">located</span><span class="o">.</span><span class="n">real</span><span class="p">),</span> <span class="n">located</span><span class="o">=</span><span class="n">located</span>
+    <span class="p">)</span>
 
 
 <div class="viewcode-block" id="describe">

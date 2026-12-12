@@ -17,9 +17,10 @@
 - [hatchway.jobs](_autosummary/hatchway.jobs.html.md): Write a per-user launchd agent or systemd user unit and load it: the one place that does.
 - [hatchway.mcp](_autosummary/hatchway.mcp.html.md): The second transport: a profile served as MCP tools, one tool per rule.
 - [hatchway.policy](_autosummary/hatchway.policy.html.md): The allowlist: which command lines an outside agent may run, decided without running anything.
+- [hatchway.tree](_autosummary/hatchway.tree.html.md): Read-only access to allowlisted folder trees: the &#96;tree&#96; rule kind.
 - [hatchway.tunnel](_autosummary/hatchway.tunnel.html.md): Keep a reverse tunnel up, so a server can reach this machine’s gate through loopback.
 - [For AI agents](ai-agents.html.md): &#96;hatchway&#96; ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-12 10:57 UTC&#42;&#42; from commit &lt;a href="https://github.com/add...
+- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-12 11:28 UTC&#42;&#42; from commit &lt;a href="https://github.com/add...
 
 ## Optional
 

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=461c1127"></script>
+    <script src="../../_static/documentation_options.js?v=e264953e"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.76" />
+  <meta name="docsearch:version" content="0.0.77" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -734,6 +734,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    ledger = "~/.local/share/crowsnest/ledger"</span>
 <span class="sd">    [dispatch]</span>
 <span class="sd">    roots = ["~/projects"]        # where a dispatch (spawn) may start a session</span>
+<span class="sd">    [trees.files]                 # folders a tree rule may list and read (hatchway.tree)</span>
+<span class="sd">    roots = { PP = "~/projects" }</span>
+<span class="sd">    deny = ["~/projects/clients"] # added to the built-in floor (keys, secrets, hidden files)</span>
 <span class="sd">    [snapshot]</span>
 <span class="sd">    to = ""                       # optional extra copy: a local dir or host:path (rsync)</span>
 <span class="sd">"""</span>
@@ -751,6 +754,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">MCP_MODES</span><span class="p">,</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">is_match</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.tree</span><span class="w"> </span><span class="kn">import</span> <span class="n">Tree</span><span class="p">,</span> <span class="n">trees_from_config</span>
 
 <span class="n">DFLT_PROFILE</span> <span class="o">=</span> <span class="s2">"claude-fleet"</span>
 <span class="n">DFLT_TIMEOUT</span> <span class="o">=</span> <span class="mi">120</span>
@@ -810,6 +814,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">busy_queue</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_BUSY_QUEUE</span>
     <span class="n">roots</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
     <span class="n">dispatch_roots</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="c1">#: ``[trees.NAME]``: the folders each tree rule may read, parsed (a bad table raises)</span>
+    <span class="n">trees</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tree</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
     <span class="n">snapshot_to</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="c1">#: how a class that does not say ``mcp`` is reached over MCP (``config.toml`` ``[mcp] default``):</span>
     <span class="c1">#: ``on`` (the long-standing behaviour) or ``flag`` (needs ``allow-mcp-NAME``)</span>
@@ -829,6 +835,7 @@ window.runMermaid = runMermaid;</script>
             <span class="p">),</span>
             <span class="n">roots</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"roots"</span><span class="p">,</span> <span class="p">{})),</span>
             <span class="n">dispatch_roots</span><span class="o">=</span><span class="nb">list</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"dispatch"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"roots"</span><span class="p">,</span> <span class="p">[])),</span>
+            <span class="n">trees</span><span class="o">=</span><span class="n">trees_from_config</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"trees"</span><span class="p">,</span> <span class="p">{})),</span>
             <span class="n">snapshot_to</span><span class="o">=</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"snapshot"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"to"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
             <span class="n">mcp_default</span><span class="o">=</span><span class="n">_mcp_default</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"mcp"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"default"</span><span class="p">,</span> <span class="s2">"on"</span><span class="p">)),</span>
         <span class="p">)</span>
@@ -846,6 +853,14 @@ window.runMermaid = runMermaid;</script>
     <span class="k">def</span><span class="w"> </span><span class="nf">all_roots</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""File-rule roots: ``out`` (the snapshot) always, plus the configured ones."""</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"out"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">out_dir</span><span class="p">),</span> <span class="o">**</span><span class="bp">self</span><span class="o">.</span><span class="n">roots</span><span class="p">}</span></div>
+
+
+<div class="viewcode-block" id="Settings.served_trees">
+<a class="viewcode-back" href="../../_autosummary/hatchway.config.html#hatchway.Settings.served_trees">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">served_trees</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tree</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The configured trees, each also refusing the gate's own config and records."""</span>
+        <span class="n">guard</span> <span class="o">=</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">config_dir</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">data_dir</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">t</span><span class="o">.</span><span class="n">guarding</span><span class="p">(</span><span class="o">*</span><span class="n">guard</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">t</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">trees</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">flags_present</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>

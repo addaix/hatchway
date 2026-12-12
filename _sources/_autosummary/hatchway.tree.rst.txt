@@ -1,0 +1,41 @@
+hatchway.tree
+=============
+
+.. automodule:: hatchway.tree
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      BINARY_PROBE
+      DFLT_TREE_PATTERN
+      DENY_FLOOR
+      SECRET_MARKERS
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      denial
+      key
+      list_dir
+      list_roots
+      locate
+      read_text
+      trees_from_config
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Located
+      Root
+      Tree
+   
+   .. rubric:: Exceptions
+
+   .. autosummary::
+   
+      TreeRefusal
+   

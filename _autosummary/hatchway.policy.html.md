@@ -49,11 +49,15 @@ False
 | [`DuplicateFlagName`](#hatchway.policy.DuplicateFlagName)   | A rule names the same flag twice (see [`duplicate_flag_names()`](#hatchway.policy.duplicate_flag_names)).   |
 |----------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------|
 
-### *class* hatchway.policy.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None)
+### *class* hatchway.policy.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None, located=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 What the gate does with a request: run `argv`, print `path`, or refuse.
+
+#### located *: [object](https://docs.python.org/3/builtins/functions.html#object)* *= None*
+
+a `tree` rule’s checked path (`tree.Located`), carried to the gate that opens it
 
 ### *exception* hatchway.policy.DuplicateFlagName
 
@@ -92,14 +96,16 @@ reading only). A profile made for one purpose (`listening`) says so here.
 what [`hatchway.check.check_profile()`](hatchway.check.html.md#hatchway.check.check_profile) found when the profile was loaded with
 `check=True` (one line each); empty otherwise. Never consulted by a decision.
 
-### *class* hatchway.policy.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=(), positional_also=())
+### *class* hatchway.policy.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=(), positional_also=(), tree='', action='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 One allowed command shape.
 
-`kind` is `exec` (run `argv` plus the checked extras) or `file` (print one
-file, named by the single positional argument, from the directory `root`).
+`kind` is `exec` (run `argv` plus the checked extras), `file` (print one
+file, named by the single positional argument, from the directory `root`) or `tree`
+(`action` `list` or `read`: a folder or a text file anywhere under the folders the
+machine’s config names for the tree `tree`; see [`hatchway.tree`](hatchway.tree.html.md#module-hatchway.tree)).
 `klass` groups rules for gating: a class listed in the profile’s `[classes]`
 table with `requires_flag` is refused until that flag file exists.
 
@@ -118,6 +124,13 @@ an argument must fullmatch every one too
 
 * **Type:**
   narrowings of `positional_pattern` (`[[narrow]]`)
+
+#### tree *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)* *= ''*
+
+the configured tree (`[trees.NAME]`) and `list` or `read`
+
+* **Type:**
+  a `tree` rule
 
 ### *class* hatchway.policy.ValueFlag(names, pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', free=False, path_under_roots=False, required=False, reject=(), also=())
 
@@ -150,13 +163,15 @@ The reason of the first `reject` pattern found in `value`, else ‘’.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### hatchway.policy.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, expect=(), expect_class='')
+### hatchway.policy.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, trees=None, expect=(), expect_class='')
 
 Decide what to do with `request` (the agent’s command line, as SSH hands it).
 
 `flags_present` names the flag files that exist (a gated class needs its flag);
 `dispatch_roots` are the directories a `path_under_roots` value must sit in;
-`roots` maps a file rule’s `root` name to a directory.
+`roots` maps a file rule’s `root` name to a directory; `trees` maps a tree rule’s
+`tree` name to its configured [`Tree`](hatchway.tree.html.md#hatchway.tree.Tree) (none: every tree rule is
+refused).
 
 `expect` (a rule’s `match`, sent by an MCP server with the request) refuses a request
 this profile decides with any other rule, longer or shorter: a tool built from one

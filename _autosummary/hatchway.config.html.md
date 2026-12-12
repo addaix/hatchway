@@ -23,6 +23,9 @@ timeout = 120                 # seconds before a command is stopped
 ledger = "~/.local/share/crowsnest/ledger"
 [dispatch]
 roots = ["~/projects"]        # where a dispatch (spawn) may start a session
+[trees.files]                 # folders a tree rule may list and read (hatchway.tree)
+roots = { PP = "~/projects" }
+deny = ["~/projects/clients"] # added to the built-in floor (keys, secrets, hidden files)
 [snapshot]
 to = ""                       # optional extra copy: a local dir or host:path (rsync)
 ```
@@ -77,7 +80,7 @@ Each entry point names a package (`module`) whose folder holds `*.toml` profiles
 bosun = "bosun_fleet.data.profiles"
 ```
 
-### *class* hatchway.config.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), snapshot_to='', mcp_default='on', config_dir=config_dir(), data_dir=data_dir())
+### *class* hatchway.config.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), trees=dict(), snapshot_to='', mcp_default='on', config_dir=config_dir(), data_dir=data_dir())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -94,6 +97,20 @@ File-rule roots: `out` (the snapshot) always, plus the configured ones.
 
 how a class that does not say `mcp` is reached over MCP (`config.toml` `[mcp] default`):
 `on` (the long-standing behaviour) or `flag` (needs `allow-mcp-NAME`)
+
+#### served_trees()
+
+The configured trees, each also refusing the gate’s own config and records.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Tree`](hatchway.tree.html.md#hatchway.tree.Tree)]
+
+#### trees *: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [Tree](hatchway.tree.html.md#hatchway.tree.Tree)]*
+
+the folders each tree rule may read, parsed (a bad table raises)
+
+* **Type:**
+  `[trees.NAME]`
 
 ### hatchway.config.contributed_profile_dirs(group='hatchway.profiles')
 

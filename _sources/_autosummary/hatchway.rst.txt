@@ -44,4 +44,5 @@
    jobs
    mcp
    policy
+   tree
    tunnel

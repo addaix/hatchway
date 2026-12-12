@@ -15,6 +15,7 @@
 - [hatchway.jobs](hatchway.jobs.html.md): Write a per-user launchd agent or systemd user unit and load it: the one place that does.
 - [hatchway.mcp](hatchway.mcp.html.md): The second transport: a profile served as MCP tools, one tool per rule.
 - [hatchway.policy](hatchway.policy.html.md): The allowlist: which command lines an outside agent may run, decided without running anything.
+- [hatchway.tree](hatchway.tree.html.md): Read-only access to allowlisted folder trees: the &#96;tree&#96; rule kind.
 - [hatchway.tunnel](hatchway.tunnel.html.md): Keep a reverse tunnel up, so a server can reach this machine’s gate through loopback.
 
 ## Optional

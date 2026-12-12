@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=461c1127"></script>
+    <script src="_static/documentation_options.js?v=e264953e"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.76" />
+  <meta name="docsearch:version" content="0.0.77" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -461,6 +461,26 @@ hatchway<span class="w"> </span>mcp<span class="w"> </span>--profile<span class=
 </pre></div>
 </div>
 </section>
+<section id="reading-folders-the-tree-rule-kind">
+<h2>Reading folders: the <code class="docutils literal notranslate"><span class="pre">tree</span></code> rule kind<a class="headerlink" href="#reading-folders-the-tree-rule-kind" title="Link to this heading">#</a></h2>
+<p>A rule of kind <code class="docutils literal notranslate"><span class="pre">tree</span></code> lets the agent list a folder or read a text file anywhere under folders this machine names, read-only, and nowhere else. The rule says only what it does; the folders, a deny list and the caps are the machine’s, in its <code class="docutils literal notranslate"><span class="pre">config.toml</span></code>:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="c1"># in a profile</span>
+<span class="k">[[rule]]</span>
+<span class="n">match</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"files"</span><span class="p">,</span><span class="w"> </span><span class="s2">"read"</span><span class="p">]</span>
+<span class="n">kind</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"tree"</span>
+<span class="n">action</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"read"</span><span class="w">          </span><span class="c1"># or "list" (with no path: the folders themselves)</span>
+<span class="n">tree</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"files"</span><span class="w">           </span><span class="c1"># the config table below (default "files")</span>
+
+<span class="c1"># in config.toml</span>
+<span class="k">[trees.files]</span>
+<span class="n">roots</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">PP</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"~/projects"</span><span class="w"> </span><span class="p">}</span><span class="w">        </span><span class="c1"># a path is PP/sub/file, $PP/sub/file, or absolute</span>
+<span class="n">deny</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"~/projects/clients"</span><span class="p">,</span><span class="w"> </span><span class="s2">"*recordings*"</span><span class="p">]</span>
+<span class="n">max_bytes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">524288</span><span class="w">                   </span><span class="c1"># a longer file is cut, and says so</span>
+<span class="n">max_entries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">500</span>
+</pre></div>
+</div>
+<p>With no <code class="docutils literal notranslate"><span class="pre">[trees.NAME]</span></code> table every tree rule is refused. A path is refused when it contains <code class="docutils literal notranslate"><span class="pre">..</span></code>; when the path as asked or the path it resolves to lies outside every root (so a symlink that leads out is refused, whatever it is called); when either has a hidden part (<code class="docutils literal notranslate"><span class="pre">.env</span></code>, <code class="docutils literal notranslate"><span class="pre">.git</span></code>, <code class="docutils literal notranslate"><span class="pre">.ssh</span></code>) or a name on the built-in floor (keys and certificates, <code class="docutils literal notranslate"><span class="pre">id_*</span></code>, <code class="docutils literal notranslate"><span class="pre">*secret*</span></code>, <code class="docutils literal notranslate"><span class="pre">*credential*</span></code>, <code class="docutils literal notranslate"><span class="pre">*password*</span></code>, token files, <code class="docutils literal notranslate"><span class="pre">*.env</span></code>); and when the config’s own <code class="docutils literal notranslate"><span class="pre">deny</span></code> names it (a name glob, a path glob below a root, or an absolute folder). The config can add to the floor, never remove from it. The file is then opened one part at a time with <code class="docutils literal notranslate"><span class="pre">O_NOFOLLOW</span></code>, so a folder swapped for a symlink after the check is refused, not followed; only a regular text file is read (no FIFO, device or binary). A listing never follows a link and leaves out hidden and refused entries, saying how many. Every call is logged like any other.</p>
+</section>
 <section id="gates-and-extends">
 <h2>Gates and <code class="docutils literal notranslate"><span class="pre">extends</span></code><a class="headerlink" href="#gates-and-extends" title="Link to this heading">#</a></h2>
 <p>A profile that extends another can add a gate (<code class="docutils literal notranslate"><span class="pre">requires_flag</span></code>) to an ungated class, never drop one, and never rename one: a gate’s name is fixed by the base, so the base’s flag file keeps unlocking the class. Restating the same name is fine; a different one is refused at load.</p>
@@ -522,7 +542,7 @@ hatchway<span class="w"> </span>connector<span class="w"> </span>...<span class=
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-12 10:57 UTC from <a href="https://github.com/addaix/hatchway/commit/a7074395eb68ff83eb96406ab458f0a9329dc2a9">a707439</a> (main) · hatchway 0.0.76 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-12 11:28 UTC from <a href="https://github.com/addaix/hatchway/commit/ef7ec756691f90f4ffd286d5289ebad23d98b378">ef7ec75</a> (main) · hatchway 0.0.77 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               
@@ -565,6 +585,7 @@ hatchway<span class="w"> </span>connector<span class="w"> </span>...<span class=
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-bundled-profile-claude-fleet">The bundled profile: <code class="docutils literal notranslate"><span class="pre">claude-fleet</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-second-transport-mcp">The second transport: MCP</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#configuration">Configuration</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reading-folders-the-tree-rule-kind">Reading folders: the <code class="docutils literal notranslate"><span class="pre">tree</span></code> rule kind</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#gates-and-extends">Gates and <code class="docutils literal notranslate"><span class="pre">extends</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#narrowing-a-rule">Narrowing a rule</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#a-reverse-tunnel-for-a-machine-nobody-can-reach">A reverse tunnel for a machine nobody can reach</a></li>

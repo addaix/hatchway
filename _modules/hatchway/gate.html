@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=461c1127"></script>
+    <script src="../../_static/documentation_options.js?v=e264953e"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.76" />
+  <meta name="docsearch:version" content="0.0.77" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -732,6 +732,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">signal</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Sequence</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
@@ -740,6 +741,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">Settings</span><span class="p">,</span> <span class="n">load_profile</span><span class="p">,</span> <span class="n">load_settings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decision</span><span class="p">,</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">decide</span><span class="p">,</span> <span class="n">describe</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.tree</span><span class="w"> </span><span class="kn">import</span> <span class="n">TreeRefusal</span><span class="p">,</span> <span class="n">list_dir</span><span class="p">,</span> <span class="n">list_roots</span><span class="p">,</span> <span class="n">read_text</span>
 
 <span class="n">REFUSED</span> <span class="o">=</span> <span class="mi">126</span>
 <span class="n">TIMED_OUT</span> <span class="o">=</span> <span class="mi">124</span>
@@ -896,6 +898,50 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span> <span class="k">if</span> <span class="n">rows</span> <span class="k">else</span> <span class="s2">"(empty)</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
 
 
+<span class="k">class</span><span class="w"> </span><span class="nc">_Stopped</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Raised by the alarm while a request is being decided."""</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_stopped</span><span class="p">(</span><span class="n">signum</span><span class="p">,</span> <span class="n">frame</span><span class="p">):</span>
+    <span class="k">raise</span> <span class="n">_Stopped</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_run_tree</span><span class="p">(</span><span class="n">decision</span><span class="p">:</span> <span class="n">Decision</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">settings</span><span class="p">:</span> <span class="n">Settings</span><span class="p">,</span> <span class="n">out</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">object</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""List the roots, list a folder or read a file, as the tree rule's decision says.</span>
+
+<span class="sd">    The path was checked when it was decided; opening it again here never follows a</span>
+<span class="sd">    symlink, so a path changed in between is refused (exit ``REFUSED``), never served.</span>
+<span class="sd">    """</span>
+    <span class="n">tree</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">served_trees</span><span class="p">()[</span><span class="n">decision</span><span class="o">.</span><span class="n">rule</span><span class="o">.</span><span class="n">tree</span><span class="p">]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">stop</span><span class="p">(</span><span class="n">signum</span><span class="p">,</span> <span class="n">frame</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">TreeRefusal</span><span class="p">(</span><span class="sa">f</span><span class="s2">"stopped after </span><span class="si">{</span><span class="n">settings</span><span class="o">.</span><span class="n">timeout</span><span class="si">}</span><span class="s2">s"</span><span class="p">)</span>
+
+    <span class="n">timed</span> <span class="o">=</span> <span class="n">threading</span><span class="o">.</span><span class="n">current_thread</span><span class="p">()</span> <span class="ow">is</span> <span class="n">threading</span><span class="o">.</span><span class="n">main_thread</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">timed</span><span class="p">:</span>  <span class="c1"># a read that blocks (a network mount, a file still downloading) is stopped</span>
+        <span class="n">before</span> <span class="o">=</span> <span class="n">signal</span><span class="o">.</span><span class="n">signal</span><span class="p">(</span><span class="n">signal</span><span class="o">.</span><span class="n">SIGALRM</span><span class="p">,</span> <span class="n">stop</span><span class="p">)</span>
+        <span class="n">signal</span><span class="o">.</span><span class="n">alarm</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">timeout</span><span class="p">)))</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">reason</span> <span class="o">==</span> <span class="s2">"tree-roots"</span><span class="p">:</span>
+            <span class="n">text</span> <span class="o">=</span> <span class="n">list_roots</span><span class="p">(</span><span class="n">tree</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">decision</span><span class="o">.</span><span class="n">reason</span> <span class="o">==</span> <span class="s2">"tree-list"</span><span class="p">:</span>
+            <span class="n">text</span> <span class="o">=</span> <span class="n">list_dir</span><span class="p">(</span><span class="n">decision</span><span class="o">.</span><span class="n">located</span><span class="p">,</span> <span class="n">tree</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">text</span> <span class="o">=</span> <span class="n">read_text</span><span class="p">(</span><span class="n">decision</span><span class="o">.</span><span class="n">located</span><span class="p">,</span> <span class="n">tree</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">TreeRefusal</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="sa">f</span><span class="s2">"hatchway: refused: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">REFUSED</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">timed</span><span class="p">:</span>
+            <span class="n">signal</span><span class="o">.</span><span class="n">alarm</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+            <span class="n">signal</span><span class="o">.</span><span class="n">signal</span><span class="p">(</span><span class="n">signal</span><span class="o">.</span><span class="n">SIGALRM</span><span class="p">,</span> <span class="n">before</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">out</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">BrokenPipeError</span><span class="p">:</span>
+        <span class="k">pass</span>
+    <span class="k">return</span> <span class="mi">0</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">run_decision</span><span class="p">(</span>
     <span class="n">decision</span><span class="p">:</span> <span class="n">Decision</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
@@ -910,6 +956,8 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">reason</span> <span class="o">==</span> <span class="s2">"file"</span><span class="p">:</span>
         <span class="n">out</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">decision</span><span class="o">.</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">))</span>
         <span class="k">return</span> <span class="mi">0</span>
+    <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">reason</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"tree-"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">_run_tree</span><span class="p">(</span><span class="n">decision</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">,</span> <span class="n">out</span><span class="o">=</span><span class="n">out</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="c1"># Its own process group, so a timeout stops the grandchildren (gh, claude) too.</span>
         <span class="n">proc</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">Popen</span><span class="p">(</span>
@@ -1145,15 +1193,29 @@ window.runMermaid = runMermaid;</script>
         <span class="n">sys</span><span class="o">.</span><span class="n">stdout</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">describe</span><span class="p">(</span><span class="n">profile</span><span class="p">))</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
         <span class="n">log_call</span><span class="p">({</span><span class="o">**</span><span class="n">record</span><span class="p">,</span> <span class="s2">"decision"</span><span class="p">:</span> <span class="s2">"help"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">:</span> <span class="mi">0</span><span class="p">},</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
         <span class="k">return</span> <span class="mi">0</span>
-    <span class="n">decision</span> <span class="o">=</span> <span class="n">_unreadable_mark</span><span class="p">(</span><span class="n">request</span><span class="p">)</span> <span class="ow">or</span> <span class="n">decide</span><span class="p">(</span>
-        <span class="n">request</span><span class="p">,</span>
-        <span class="n">profile</span><span class="p">,</span>
-        <span class="n">flags_present</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">flags_present</span><span class="p">(),</span>
-        <span class="n">dispatch_roots</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">dispatch_roots</span><span class="p">,</span>
-        <span class="n">roots</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">all_roots</span><span class="p">(),</span>
-        <span class="n">expect</span><span class="o">=</span><span class="n">expect</span><span class="p">,</span>
-        <span class="n">expect_class</span><span class="o">=</span><span class="n">expect_class</span><span class="p">,</span>
-    <span class="p">)</span>
+    <span class="n">timed</span> <span class="o">=</span> <span class="n">threading</span><span class="o">.</span><span class="n">current_thread</span><span class="p">()</span> <span class="ow">is</span> <span class="n">threading</span><span class="o">.</span><span class="n">main_thread</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">timed</span><span class="p">:</span>  <span class="c1"># deciding a tree path resolves it on disk, which a hung mount could stall</span>
+        <span class="n">before</span> <span class="o">=</span> <span class="n">signal</span><span class="o">.</span><span class="n">signal</span><span class="p">(</span><span class="n">signal</span><span class="o">.</span><span class="n">SIGALRM</span><span class="p">,</span> <span class="n">_stopped</span><span class="p">)</span>
+        <span class="n">signal</span><span class="o">.</span><span class="n">alarm</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">timeout</span><span class="p">)))</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">decision</span> <span class="o">=</span> <span class="n">_unreadable_mark</span><span class="p">(</span><span class="n">request</span><span class="p">)</span> <span class="ow">or</span> <span class="n">decide</span><span class="p">(</span>
+            <span class="n">request</span><span class="p">,</span>
+            <span class="n">profile</span><span class="p">,</span>
+            <span class="n">flags_present</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">flags_present</span><span class="p">(),</span>
+            <span class="n">dispatch_roots</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">dispatch_roots</span><span class="p">,</span>
+            <span class="n">roots</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">all_roots</span><span class="p">(),</span>
+            <span class="n">trees</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">served_trees</span><span class="p">(),</span>
+            <span class="n">expect</span><span class="o">=</span><span class="n">expect</span><span class="p">,</span>
+            <span class="n">expect_class</span><span class="o">=</span><span class="n">expect_class</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="n">_Stopped</span><span class="p">:</span>
+        <span class="n">decision</span> <span class="o">=</span> <span class="n">Decision</span><span class="p">(</span>
+            <span class="kc">False</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"stopped after </span><span class="si">{</span><span class="n">settings</span><span class="o">.</span><span class="n">timeout</span><span class="si">}</span><span class="s2">s while deciding"</span>
+        <span class="p">)</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">timed</span><span class="p">:</span>
+            <span class="n">signal</span><span class="o">.</span><span class="n">alarm</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+            <span class="n">signal</span><span class="o">.</span><span class="n">signal</span><span class="p">(</span><span class="n">signal</span><span class="o">.</span><span class="n">SIGALRM</span><span class="p">,</span> <span class="n">before</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">rule</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">decision</span><span class="o">.</span><span class="n">rule</span><span class="o">.</span><span class="n">stdin</span><span class="p">:</span>
         <span class="c1"># a rule whose text goes to stdin: that text is the agent's content, never logged,</span>
         <span class="c1"># allowed or refused</span>
