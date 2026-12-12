@@ -67,7 +67,7 @@ def _str_list(value: object, where: str, what: str = "strings") -> tuple[str, ..
     A bare string is refused: it would load as its characters.
     """
     if not isinstance(value, (list, tuple)) or not all(isinstance(v, str) for v in value):
-        raise ValueError(f"{where} must be a list of {what}, got {value!r}")
+        raise ValueError(f"{where} must be a list of {what}, got {value!r:.60}")
     return tuple(value)
 
 

@@ -113,10 +113,18 @@ def test_destructive_must_be_a_real_boolean(bad):
     assert Profile.from_dict({"classes": {"w": {"destructive": False}}}).classes["w"]
 
 
-def test_the_error_does_not_echo_a_long_value():
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda big: _profile(help=[big]),
+        lambda big: _flag(free=big),
+        lambda big: _profile(argv=big),
+        lambda big: _profile(max_positional=big),
+        lambda big: _profile(value_flags=big),
+        lambda big: Profile.from_dict({"serve": big}),
+    ],
+)
+def test_an_error_does_not_echo_a_long_value(build):
     with pytest.raises(ValueError) as e:
-        _profile(reply="x" * 5000 and 1)
-    big = "q" * 5000
-    with pytest.raises(ValueError) as e:
-        _profile(help=[big])
+        build("q" * 5000)
     assert len(str(e.value)) < 300
