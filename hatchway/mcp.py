@@ -306,7 +306,8 @@ def local_runner(
             **{
                 k: v
                 for k, v in os.environ.items()
-                if k not in (CLIENT_ENV, EXPECT_ENV, CLASS_ENV, MODE_ENV) and not k.startswith("SSH_")
+                if k not in (CLIENT_ENV, EXPECT_ENV, CLASS_ENV, MODE_ENV)
+                and not k.startswith("SSH_")
             },
             "SSH_ORIGINAL_COMMAND": request,
             VIA_ENV: "mcp",
