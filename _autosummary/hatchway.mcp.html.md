@@ -364,7 +364,7 @@ description starts with it and the instructions say to search for it
 ([`tagged()`](#hatchway.mcp.tagged)): a client that holds many tools offers some only through a tool
 search, which then finds all of these by one word.
 
-### hatchway.mcp.mk_tool(rule, , runner, max_chars=6000, tz=None, refuse=None, confirm=None, rule_for=None)
+### hatchway.mcp.mk_tool(rule, , runner, max_chars=6000, tz=None, refuse=None, confirm=None, rule_for=None, mode='')
 
 One callable for `rule`, with a real signature, so any MCP host can type it.
 
@@ -383,6 +383,10 @@ refused, since the tool’s positional values could otherwise spell a longer rul
 tool’s `["close", "5"]` running `gh issue close`) whose class is not served here.
 The deciding gate checks the same with its own profile: the call carries `rule.match`
 to the runner (`_EXPECT`), which hands it to the gate.
+
+`mode` (the MCP mode this tool serves the rule in, [`mcp_mode()`](#hatchway.mcp.mcp_mode) on this machine;
+[`mk_tools()`](#hatchway.mcp.mk_tools) fills it) travels the same way and the gate refuses a request its own
+profile and `[mcp] default` would reach in another mode. `""`: not sent.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)

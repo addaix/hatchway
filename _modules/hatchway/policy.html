@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=0a7e36fc"></script>
+    <script src="../../_static/documentation_options.js?v=ae06b2e5"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.78" />
+  <meta name="docsearch:version" content="0.0.79" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1177,6 +1177,23 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<div class="viewcode-block" id="effective_mcp_mode">
+<a class="viewcode-back" href="../../_autosummary/hatchway.policy.html#hatchway.effective_mcp_mode">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">effective_mcp_mode</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">default</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"on"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""How ``rule`` may be reached over MCP: ``on`` (a ``read`` rule always), ``confirm``,</span>
+<span class="sd">    ``flag`` or ``off``; ``default`` (the machine's ``[mcp] default``) when its class says nothing.</span>
+
+<span class="sd">    &gt;&gt;&gt; p = Profile.from_dict({"classes": {"w": {"mcp": "confirm"}},</span>
+<span class="sd">    ...     "rule": [{"match": ["x"], "argv": ["x"], "class": "w"}]})</span>
+<span class="sd">    &gt;&gt;&gt; effective_mcp_mode(p.rules[0], p)</span>
+<span class="sd">    'confirm'</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">klass</span> <span class="o">==</span> <span class="s2">"read"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"on"</span>
+    <span class="k">return</span> <span class="n">profile</span><span class="o">.</span><span class="n">classes</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"mcp"</span><span class="p">,</span> <span class="n">default</span><span class="p">)</span></div>
+
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decision</span><span class="p">:</span>
     <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">reason</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
 
@@ -1235,6 +1252,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">trees</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tree</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">expect</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
     <span class="n">expect_class</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+    <span class="n">expect_mode</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+    <span class="n">mcp_default</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"on"</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decision</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Decide what to do with ``request`` (the agent's command line, as SSH hands it).</span>
 
@@ -1249,6 +1268,10 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    machine's copy of a rule cannot reach a longer rule only the deciding machine's profile</span>
 <span class="sd">    has, nor run under a broader rule when that profile lacks the tool's own. It can only</span>
 <span class="sd">    refuse; left empty, nothing changes.</span>
+
+<span class="sd">    ``expect_mode`` (the mode the tool serves that rule in, :func:`effective_mcp_mode` of the tool's</span>
+<span class="sd">    machine) refuses a request whose rule this profile reaches over MCP in another mode, with</span>
+<span class="sd">    ``mcp_default`` (this machine's ``[mcp] default``) standing for a class that says nothing.</span>
 
 <span class="sd">    ``expect_class`` (the class of that rule, sent the same way) refuses a request this profile</span>
 <span class="sd">    decides with the same ``match`` under another class: an MCP mode (``flag``, ``confirm``,</span>
@@ -1293,6 +1316,24 @@ window.runMermaid = runMermaid;</script>
             <span class="n">request</span><span class="p">,</span>
             <span class="sa">f</span><span class="s2">"this machine decides the request under another class than the tool's "</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">expect_class</span><span class="p">[:</span><span class="mi">60</span><span class="p">]</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="n">rule</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">expect_mode</span> <span class="ow">and</span> <span class="n">expect_mode</span> <span class="o">!=</span> <span class="n">effective_mcp_mode</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="n">mcp_default</span><span class="p">):</span>
+        <span class="c1"># a far profile may keep the class name and set another `mcp` mode, or the machine's</span>
+        <span class="c1"># `[mcp] default` may differ: the tool was built to serve it under a mode that is not</span>
+        <span class="c1"># the one this machine would give it</span>
+        <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span>
+            <span class="n">request</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"this machine reaches the request over MCP in another mode than the tool's "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">expect_mode</span><span class="p">[:</span><span class="mi">60</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> (restart the MCP server if its settings changed)"</span><span class="p">,</span>
+            <span class="n">rule</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">expect_mode</span> <span class="o">==</span> <span class="s2">"flag"</span> <span class="ow">and</span> <span class="sa">f</span><span class="s2">"allow-mcp-</span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="si">}</span><span class="s2">"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">flags_present</span><span class="p">:</span>
+        <span class="c1"># both sides say `flag`: this machine's own switch counts too, not only the server's</span>
+        <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span>
+            <span class="n">request</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"class </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="si">!r}</span><span class="s2"> is switched off over MCP on this machine "</span>
+            <span class="sa">f</span><span class="s2">"(flag 'allow-mcp-</span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="si">}</span><span class="s2">' absent)"</span><span class="p">,</span>
             <span class="n">rule</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="n">gate</span> <span class="o">=</span> <span class="n">profile</span><span class="o">.</span><span class="n">classes</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="p">,</span> <span class="p">{})</span>

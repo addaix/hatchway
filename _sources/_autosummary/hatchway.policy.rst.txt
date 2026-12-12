@@ -17,6 +17,7 @@ hatchway.policy
       decide
       describe
       duplicate_flag_names
+      effective_mcp_mode
       fullmatches
       is_match
       repeated_matches

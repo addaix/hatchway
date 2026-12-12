@@ -153,7 +153,7 @@ rather than defaulting; this function keeps the tailnet range as its default.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, trees=None, expect=(), expect_class='')
+### hatchway.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, trees=None, expect=(), expect_class='', expect_mode='', mcp_default='on')
 
 Decide what to do with `request` (the agent’s command line, as SSH hands it).
 
@@ -168,6 +168,10 @@ this profile decides with any other rule, longer or shorter: a tool built from o
 machine’s copy of a rule cannot reach a longer rule only the deciding machine’s profile
 has, nor run under a broader rule when that profile lacks the tool’s own. It can only
 refuse; left empty, nothing changes.
+
+`expect_mode` (the mode the tool serves that rule in, `effective_mcp_mode()` of the tool’s
+machine) refuses a request whose rule this profile reaches over MCP in another mode, with
+`mcp_default` (this machine’s `[mcp] default`) standing for a class that says nothing.
 
 `expect_class` (the class of that rule, sent the same way) refuses a request this profile
 decides with the same `match` under another class: an MCP mode (`flag`, `confirm`,

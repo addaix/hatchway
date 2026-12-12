@@ -28,13 +28,14 @@ False
 
 ### Functions
 
-| [`decide`](#hatchway.policy.decide)(request, profile, \*[, flags_present, ...])   | Decide what to do with `request` (the agent's command line, as SSH hands it).                 |
-|-------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------|
-| [`describe`](#hatchway.policy.describe)(profile)                                    | One line per rule, for the `help` answer an agent gets.                                       |
-| [`duplicate_flag_names`](#hatchway.policy.duplicate_flag_names)(flags, value_flags)             | The first name that appears twice among a rule's `flags` and its value flags' names, else ''. |
-| [`fullmatches`](#hatchway.policy.fullmatches)(pattern, value[, also])                  | Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowings).           |
-| [`is_match`](#hatchway.policy.is_match)(match)                                      | Whether `match` is what a rule's `match` must be: a non-empty list of non-empty strings.      |
-| [`repeated_matches`](#hatchway.policy.repeated_matches)(matches)                            | Each `match` that appears more than once, in the order of its second appearance.              |
+| [`decide`](#hatchway.policy.decide)(request, profile, \*[, flags_present, ...])   | Decide what to do with `request` (the agent's command line, as SSH hands it).                                                                                       |
+|-------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`describe`](#hatchway.policy.describe)(profile)                                    | One line per rule, for the `help` answer an agent gets.                                                                                                             |
+| [`duplicate_flag_names`](#hatchway.policy.duplicate_flag_names)(flags, value_flags)             | The first name that appears twice among a rule's `flags` and its value flags' names, else ''.                                                                       |
+| [`effective_mcp_mode`](#hatchway.policy.effective_mcp_mode)(rule, profile, \*[, default])     | How `rule` may be reached over MCP: `on` (a `read` rule always), `confirm`, `flag` or `off`; `default` (the machine's `[mcp] default`) when its class says nothing. |
+| [`fullmatches`](#hatchway.policy.fullmatches)(pattern, value[, also])                  | Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowings).                                                                                 |
+| [`is_match`](#hatchway.policy.is_match)(match)                                      | Whether `match` is what a rule's `match` must be: a non-empty list of non-empty strings.                                                                            |
+| [`repeated_matches`](#hatchway.policy.repeated_matches)(matches)                            | Each `match` that appears more than once, in the order of its second appearance.                                                                                    |
 
 ### Classes
 
@@ -163,7 +164,7 @@ The reason of the first `reject` pattern found in `value`, else ‘’.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### hatchway.policy.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, trees=None, expect=(), expect_class='')
+### hatchway.policy.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, trees=None, expect=(), expect_class='', expect_mode='', mcp_default='on')
 
 Decide what to do with `request` (the agent’s command line, as SSH hands it).
 
@@ -178,6 +179,10 @@ this profile decides with any other rule, longer or shorter: a tool built from o
 machine’s copy of a rule cannot reach a longer rule only the deciding machine’s profile
 has, nor run under a broader rule when that profile lacks the tool’s own. It can only
 refuse; left empty, nothing changes.
+
+`expect_mode` (the mode the tool serves that rule in, [`effective_mcp_mode()`](#hatchway.policy.effective_mcp_mode) of the tool’s
+machine) refuses a request whose rule this profile reaches over MCP in another mode, with
+`mcp_default` (this machine’s `[mcp] default`) standing for a class that says nothing.
 
 `expect_class` (the class of that rule, sent the same way) refuses a request this profile
 decides with the same `match` under another class: an MCP mode (`flag`, `confirm`,
@@ -223,6 +228,21 @@ both boolean and value lets `--both --both=1` through), so a rule may not carry 
 '--both'
 >>> duplicate_flag_names(["-q"], [ValueFlag(("--a", "-a"))])
 ''
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### hatchway.policy.effective_mcp_mode(rule, profile, , default='on')
+
+How `rule` may be reached over MCP: `on` (a `read` rule always), `confirm`,
+`flag` or `off`; `default` (the machine’s `[mcp] default`) when its class says nothing.
+
+```pycon
+>>> p = Profile.from_dict({"classes": {"w": {"mcp": "confirm"}},
+...     "rule": [{"match": ["x"], "argv": ["x"], "class": "w"}]})
+>>> effective_mcp_mode(p.rules[0], p)
+'confirm'
 ```
 
 * **Return type:**
