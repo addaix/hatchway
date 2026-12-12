@@ -519,3 +519,55 @@ def test_remove_cancels_with_the_installed_local_port_and_dry_run_cancels_nothin
         run=lambda argv, **k: boom(argv) if "-O" in argv else FakeRun()(argv),
         **kw,
     )
+
+
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_status_reads_the_configuration_with_the_ssh_the_job_runs(tmp_path, platform):
+    """The unit names the ssh it runs; a different `ssh` first on PATH must not be asked."""
+    kw = {"home": tmp_path, "platform": platform, "which": lambda n: "/usr/bin/ssh"}
+    tunnel.install_tunnel("h", 2222, ssh="/opt/my ssh/ssh", run=FakeRun(), **kw)
+    seen = []
+
+    class Spy(Far):
+        def __call__(self, argv, **k):
+            seen.append(list(argv))
+            return super().__call__(argv, **k)
+
+    tunnel.tunnel_status("h", 2222, run=Spy("LISTEN 0 1 127.0.0.1:2222 *:*"), **kw)
+    assert any("-G" in a and a[0] == "/opt/my ssh/ssh" for a in seen), seen
+    # an explicit ssh wins over the unit's
+    seen.clear()
+    tunnel.tunnel_status("h", 2222, ssh="/x/ssh", run=Spy("LISTEN 0 1 127.0.0.1:2222 *:*"), **kw)
+    assert any("-G" in a and a[0] == "/x/ssh" for a in seen), seen
+
+
+def test_status_without_an_installed_unit_falls_back_to_the_path_ssh(tmp_path):
+    seen = []
+
+    class Spy(Far):
+        def __call__(self, argv, **k):
+            seen.append(list(argv))
+            return super().__call__(argv, **k)
+
+    tunnel.tunnel_status(
+        "h", 2222, home=tmp_path, platform="linux", which=lambda n: "/bin/which-ssh",
+        run=Spy("LISTEN 0 1 127.0.0.1:2222 *:*"),
+    )  # fmt: skip
+    assert any("-G" in a and a[0] == "/bin/which-ssh" for a in seen), seen
+
+
+@pytest.mark.parametrize("text", ["", "[Service]\nRestart=always\n", "ExecStart=\n"])
+def test_installed_ssh_of_an_unreadable_unit_is_none(tmp_path, text):
+    f = tmp_path / "u.service"
+    f.write_text(text)
+    assert tunnel.installed_ssh(f) is None
+    assert tunnel.installed_ssh(tmp_path / "missing.service") is None
+
+
+def test_a_solaris_netstat_listener_is_read_and_a_non_listener_is_not():
+    solaris = "      *.2222               *.*                0      0 128000      0 LISTEN"
+    assert tunnel.far_binds(solaris, 2222) == ["*"]
+    res = tunnel.tunnel_status(
+        "h", 2222, home="/nonexistent", platform="linux", run=Far(solaris, listening=False)
+    )
+    assert res["listening"] is True and res["exposed"] is True

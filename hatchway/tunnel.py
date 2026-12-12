@@ -102,6 +102,39 @@ def installed_server(path: str | Path) -> str | None:
         return None
 
 
+def installed_ssh(path: str | Path) -> str | None:
+    """The ssh program the tunnel job file at ``path`` runs, or ``None`` if it cannot be read.
+
+    The job runs the path written into it at install time, which may not be the ``ssh`` that
+    is first on a later ``PATH``; a status check reads the configuration with this one.
+
+    >>> import tempfile
+    >>> for platform in ("linux", "darwin"):
+    ...     with tempfile.TemporaryDirectory() as d:
+    ...         [(f, t)] = tunnel_units("me@host", 2222, home=d, platform=platform, ssh="/opt/my ssh/ssh").items()
+    ...         _ = Path(f).parent.mkdir(parents=True)
+    ...         _ = Path(f).write_text(t)
+    ...         print(installed_ssh(f))
+    /opt/my ssh/ssh
+    /opt/my ssh/ssh
+    """
+    path = Path(path)
+    try:
+        if path.suffix == ".plist":
+            import plistlib
+
+            return plistlib.loads(path.read_bytes())["ProgramArguments"][0] or None
+        m = re.search(r"^ExecStart=(.*)$", path.read_text(), re.MULTILINE)
+        if not m:
+            return None
+        import shlex
+
+        first = shlex.split(m.group(1))[0]  # systemd's quoting of a word is a shell's, here
+        return first.replace("%%", "%").replace("$$", "$") or None
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return None
+
+
 def _refuse_other_server(units: Mapping[str, str], server: str) -> None:
     for path in units:
         if Path(path).exists() and (other := installed_server(path)) != server:
@@ -401,6 +434,8 @@ def tunnel_status(
     else:  # no `nc` there, or it said no: the socket list answers, when there is one
         listening = bool(bound) if listed else None
     config_forwards_found, config_error = [], None
+    # the job runs the ssh written into its unit, so its configuration is read with that one
+    ssh = ssh or next(filter(None, map(installed_ssh, installed)), None)
     try:
         config_forwards_found = config_forwards(
             server, ssh=ssh or which("ssh") or "/usr/bin/ssh", run=run
@@ -499,6 +534,12 @@ def far_binds(sockets: str, port: int) -> list[str]:
     []
     >>> far_binds("unix 2 [ ACC ] STREAM LISTENING 123 /run/x.2222", 2222)
     []
+    >>> far_binds("      *.2222               *.*                0      0 128000      0 LISTEN", 2222)
+    ['*']
+    >>> far_binds("      127.0.0.1.2222       *.*                0      0 128000      0 LISTEN", 2222)
+    ['127.0.0.1']
+    >>> far_binds("      10.0.0.5.2222   10.0.0.9.5000   64000      0 128000      0 ESTABLISHED", 2222)
+    []
     """
     found = []
     for line in sockets.splitlines():
@@ -507,7 +548,10 @@ def far_binds(sockets: str, port: int) -> list[str]:
         # a unix socket's path may end in ".PORT" too
         if not words or "LISTEN" not in line.upper():
             continue
-        if not (words[0].upper() == "LISTEN" or words[0].lower().startswith("tcp")):
+        # Solaris and illumos `netstat -an` rows have no protocol word and end with the state:
+        # "      *.2222    *.*    0      0 128000      0 LISTEN"
+        solaris = words[-1].upper() == "LISTEN" and bool(re.search(r"[.:]\d+$", words[0]))
+        if not (words[0].upper() == "LISTEN" or words[0].lower().startswith("tcp") or solaris):
             continue
         for word in line.split():
             if m := re.fullmatch(rf"(.+)[.:]{port}", word):
