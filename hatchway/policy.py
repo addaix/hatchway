@@ -78,7 +78,7 @@ def _bool(d: Mapping, key: str, where: str, default: bool = False) -> bool:
     """
     value = d.get(key, default)
     if not isinstance(value, bool):
-        raise ValueError(f"{where}: {key} must be true or false (not quoted), got {value!r:.60}")
+        raise ValueError(f"{where}: {key} must be true or false (not quoted), got {value!r:.60}")  # noqa: TRY004
     return value
 
 
@@ -86,7 +86,7 @@ def _text(d: Mapping, key: str, where: str, default: str = "") -> str:
     """``d[key]`` when it is a string, else a ``ValueError`` naming ``where``."""
     value = d.get(key, default)
     if not isinstance(value, str):
-        raise ValueError(f"{where}: {key} must be a string, got {value!r:.60}")
+        raise ValueError(f"{where}: {key} must be a string, got {value!r:.60}")  # noqa: TRY004
     return value
 
 
