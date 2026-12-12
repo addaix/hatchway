@@ -537,7 +537,9 @@ def test_status_reads_the_configuration_with_the_ssh_the_job_runs(tmp_path, plat
     assert any("-G" in a and a[0] == "/opt/my ssh/ssh" for a in seen), seen
     # an explicit ssh wins over the unit's
     seen.clear()
-    tunnel.tunnel_status("h", 2222, ssh="/x/ssh", run=Spy("LISTEN 0 1 127.0.0.1:2222 *:*"), **kw)
+    tunnel.tunnel_status(
+        "h", 2222, ssh="/x/ssh", run=Spy("LISTEN 0 1 127.0.0.1:2222 *:*"), **kw
+    )
     assert any("-G" in a and a[0] == "/x/ssh" for a in seen), seen
 
 
