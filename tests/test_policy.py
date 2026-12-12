@@ -410,13 +410,22 @@ def test_an_argv_that_is_not_a_nonempty_list_of_strings_is_refused_at_load(argv)
         Rule.from_dict(_rule(argv=argv))
 
 
+@pytest.mark.parametrize("key, bad", [("tail", "--x"), ("tail", [1]), ("argv", "x"), ("flags", "-q")])
+def test_a_list_of_strings_field_given_a_bare_string_is_refused_for_a_file_rule_too(key, bad):
+    from hatchway.policy import Rule
+
+    with pytest.raises(ValueError, match=key):
+        Rule.from_dict({"match": ["f"], "kind": "file", "root": "r", key: bad})
+
+
 @pytest.mark.parametrize(
     "kw, field",
     [
         ({"positional_pattern": "("}, "positional_pattern"),
         ({"positional_pattern": 3}, "positional_pattern"),
         ({"positional_also": ["("]}, "positional_also"),
-        ({"value_flags": [{"names": ["--n"], "pattern": "("}]}, "pattern"),
+        ({"value_flags": [{"names": ["--n"], "pattern": "("}]}, r"value flag \('--n',\) pattern"),
+        ({"positional_pattern": "a{4294967296}"}, "positional_pattern"),
         ({"value_flags": [{"names": ["--n"], "reject": [{"pattern": "(", "reason": "r"}]}]}, "reject"),
     ],
 )
