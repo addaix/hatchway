@@ -26,6 +26,7 @@ from typing import NamedTuple
 
 from hatchway.config import Settings, load_profile, load_settings
 from hatchway.policy import Decision, Profile, decide, describe
+from hatchway.tree import TreeRefusal, list_dir, list_roots, read_text
 
 REFUSED = 126
 TIMED_OUT = 124
@@ -182,6 +183,30 @@ def _list_dir(path: str) -> str:
     return "\n".join(rows) + ("\n" if rows else "(empty)\n")
 
 
+def _run_tree(decision: Decision, *, settings: Settings, out: Callable[[str], object]) -> int:
+    """List the roots, list a folder or read a file, as the tree rule's decision says.
+
+    The path was checked when it was decided; opening it again here never follows a
+    symlink, so a path changed in between is refused (exit ``REFUSED``), never served.
+    """
+    tree = settings.trees[decision.rule.tree]
+    try:
+        if decision.reason == "tree-roots":
+            text = list_roots(tree)
+        elif decision.reason == "tree-list":
+            text = list_dir(decision.located, tree)
+        else:
+            text = read_text(decision.located, tree)
+    except TreeRefusal as e:
+        sys.stderr.write(f"hatchway: refused: {e}\n")
+        return REFUSED
+    try:
+        out(text)
+    except BrokenPipeError:
+        pass
+    return 0
+
+
 def run_decision(
     decision: Decision,
     *,
@@ -196,6 +221,8 @@ def run_decision(
     if decision.reason == "file":
         out(Path(decision.path).read_text(encoding="utf-8", errors="replace"))
         return 0
+    if decision.reason.startswith("tree-"):
+        return _run_tree(decision, settings=settings, out=out)
     try:
         # Its own process group, so a timeout stops the grandchildren (gh, claude) too.
         proc = subprocess.Popen(
@@ -435,6 +462,7 @@ def gate(
         flags_present=settings.flags_present(),
         dispatch_roots=settings.dispatch_roots,
         roots=settings.all_roots(),
+        trees=settings.trees,
         expect=expect,
         expect_class=expect_class,
     )
