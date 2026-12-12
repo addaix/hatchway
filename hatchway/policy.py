@@ -573,7 +573,15 @@ def decide(
         return _refuse(
             request,
             f"this machine reaches the request over MCP in another mode than the tool's "
-            f"{expect_mode[:60]!r}",
+            f"{expect_mode[:60]!r} (restart the MCP server if its settings changed)",
+            rule,
+        )
+    if expect_mode == "flag" and f"allow-mcp-{rule.klass}" not in flags_present:
+        # both sides say `flag`: this machine's own switch counts too, not only the server's
+        return _refuse(
+            request,
+            f"class {rule.klass!r} is switched off over MCP on this machine "
+            f"(flag 'allow-mcp-{rule.klass}' absent)",
             rule,
         )
     gate = profile.classes.get(rule.klass, {})

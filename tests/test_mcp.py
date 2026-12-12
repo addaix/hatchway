@@ -1707,8 +1707,9 @@ def test_a_far_profile_cannot_reach_the_rule_in_another_mcp_mode():
 
 def test_the_machines_mcp_default_counts_when_the_class_says_nothing():
     far = _far_mode_profile("")
-    assert decide("do it", far, expect_mode="flag", mcp_default="flag").allowed
-    assert not decide("do it", far, expect_mode="on", mcp_default="flag").allowed
+    on = frozenset({"allow-mcp-w"})
+    assert decide("do it", far, expect_mode="flag", mcp_default="flag", flags_present=on).allowed
+    assert not decide("do it", far, expect_mode="on", mcp_default="flag", flags_present=on).allowed
     assert decide("do it", far, expect_mode="on").allowed  # the default default is on
 
 
@@ -1821,3 +1822,74 @@ def test_the_mode_is_the_extended_profiles_not_the_bases():
     merged = Profile.from_dict(_merge_profiles(base, {"classes": {"w": {"mcp": "confirm"}}}))
     assert decide("do it", merged, expect_mode="confirm").allowed
     assert not decide("do it", merged, expect_mode="on").allowed  # a tool built from the base
+
+
+def test_a_flag_mode_also_needs_the_deciding_machines_own_mcp_flag():
+    far = _far_mode_profile("flag")
+    kw = {"expect": ["do", "it"], "expect_class": "w", "expect_mode": "flag"}
+    d = decide("do it", far, **kw)
+    assert not d.allowed and "allow-mcp-w" in d.reason
+    assert decide("do it", far, flags_present=frozenset({"allow-mcp-w"}), **kw).allowed
+
+
+def test_the_gate_uses_this_machines_mcp_default_for_a_class_that_states_no_mode(tmp_path):
+    from hatchway.gate import REFUSED, gate, mark_request
+
+    settings = Settings(config_dir=tmp_path / "c", data_dir=tmp_path / "d", mcp_default="confirm")
+    far = _far_mode_profile("")
+    kw = {"expect": ["do", "it"], "klass": "w"}
+    assert gate(mark_request("do it", "x", mode="on", **kw), agent="ssh", profile=far, settings=settings) == REFUSED
+    assert gate(mark_request("do it", "x", mode="confirm", **kw), agent="ssh", profile=far, settings=settings) == 0
+
+
+def test_the_probe_carries_on_and_the_send_carries_the_tools_mode():
+    import hatchway.mcp as m
+
+    seen = []
+
+    def run(request):
+        seen.append(m._EXPECT_MODE.get())
+        return Result(0, "", "")
+
+    send = m.probe_then_send(
+        {"a": run}, probe=lambda r: "has x", probe_match=["has"], none_status=3
+    )
+    token = m._EXPECT_MODE.set("confirm")
+    try:
+        send("tell x")
+    finally:
+        m._EXPECT_MODE.reset(token)
+    assert seen == ["on", "confirm"]
+
+
+def test_ssh_runner_with_mark_sends_the_mode_in_the_marker(monkeypatch):
+    import hatchway.mcp as m
+    from hatchway.gate import parse_mark
+
+    sent = []
+    monkeypatch.setattr(
+        m, "_run_gate", lambda argv, *, timeout, busy_retries, **k: sent.append(argv[-1]) or Result(0, "", "")
+    )
+    token = m._EXPECT_MODE.set("flag")
+    try:
+        m.ssh_runner("far", mark=True)("do it")
+    finally:
+        m._EXPECT_MODE.reset(token)
+    assert parse_mark(sent[0]).mode == "flag"
+
+
+def test_mk_tools_sends_the_machines_default_mode_for_a_class_that_states_none():
+    import hatchway.mcp as m
+
+    seen = []
+
+    def run(request):
+        seen.append(m._EXPECT_MODE.get())
+        return Result(0, "ok", "")
+
+    (tool,) = mk_tools(
+        _far_mode_profile(""), runner=run, classes=("w",), default_mode="confirm",
+        confirmer=lambda q: True,
+    )
+    tool()
+    assert seen == ["confirm"]
