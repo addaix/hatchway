@@ -294,7 +294,9 @@ def mark_request(
     def word(label: str) -> str:
         return f"{MARK_PREFIX}mcp:{quote(label, safe='')}{tail}"
 
-    while len(word(client)) > MARK_MAX_CHARS and client:  # shorten the label, never expect or class
+    while (
+        len(word(client)) > MARK_MAX_CHARS and client
+    ):  # shorten the label, never expect or class
         client = client[:-1]
     return f"{word(client)} {request}"  # still too long: refused by the far gate, never run
 
