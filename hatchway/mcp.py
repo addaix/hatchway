@@ -358,7 +358,10 @@ def ssh_runner(
 UNREACHABLE = 255  # what ssh exits with when it cannot connect
 
 
-#: the attribute that marks a runner as more than one machine (see :func:`_composite`)
+#: the attribute that marks a runner as more than one machine (see :func:`_composite`).
+#: A third-party composite sets it to ``True`` on its runner; a wrapper that hides a
+#: composite must copy it (``functools.wraps`` does), or the check does not see it.
+#: One machine reached two ways (``with_fallback`` on one host) may set it to ``False``.
 COMPOSITE_ATTR = "hatchway_composite"
 
 
@@ -537,10 +540,10 @@ def _check_combinator_args(runners: Mapping[str, Runner], none_status: int) -> N
     if not runners:
         raise ValueError("no runners: name at least one machine")
     for name, runner in runners.items():
-        if getattr(runner, COMPOSITE_ATTR, False):
+        if getattr(runner, COMPOSITE_ATTR, False) is True:  # `is`: a Mock has every attribute
             raise ValueError(
-                f"runner {name!r} is a fan_out, with_fallback, routed_runner, first_to_accept "
-                "or probe_then_send, not one machine: its status may hide a machine that was "
+                f"runner {name!r} is marked as several machines (a fan_out, with_fallback, "
+                "routed_runner, first_to_accept or probe_then_send), not one machine: its status may hide a machine that was "
                 "not checked, so give each machine its own runner"
             )
     if none_status in RESERVED_STATUSES:
@@ -613,7 +616,8 @@ def first_to_accept(
     was down, or the first failing part's own status: never ``none_status``, since a machine
     that could not answer may be the one that has it. Each runner must be one machine: a
     :func:`fan_out`, :func:`with_fallback` or :func:`routed_runner` (whose status may hide a part
-    that was down) is refused when this is built.
+    that was down) is refused when this is built
+    (a wrapper must keep the mark: :data:`COMPOSITE_ATTR`).
     ``none_status`` must be the command's own (:data:`RESERVED_STATUSES` are refused). Every
     machine runs the request, so never use it for one that changes something
     (:func:`probe_then_send`); a part past ``deadline`` is not waited for, but keeps running.
@@ -651,14 +655,8 @@ def first_to_accept(
             if n in answers
         ]
         unchecked = [answers[n] for n in names if n in answers and not is_not_here(answers[n])]
-        if any(r.status == LATE for r in answers.values()) or len(answers) < len(names):
-            # a part that may still be running outranks a refusal: the record may be on it
-            status = _unchecked_status(
-                unchecked,
-                none_status=none_status,
-                is_down=is_down,
-                missing=len(answers) < len(names),
-            )
+        if any(r.status == LATE for r in answers.values()):
+            status = LATE  # may still be running: it outranks a refusal (the record may be there)
         elif any(is_refusal(r) for r in answers.values()):
             status = REFUSED
         elif not unchecked and len(answers) == len(names):
@@ -701,8 +699,9 @@ def probe_then_send(
     (:data:`RESERVED_STATUSES` are refused when this is built); ``is_none(answer)`` can ask
     for more than the status (say, the command's own words on stderr). Each runner must be
     one machine: a :func:`fan_out`, :func:`with_fallback` or :func:`routed_runner` part may hide
-    a machine it could not reach, so it is refused when this is built. Build the probe from the same words the request
-    names, or check the yes with ``confirms``.
+    a machine it could not reach, so it is refused when this is built
+    (a wrapper must keep the mark: :data:`COMPOSITE_ATTR`). Build the probe from the same
+    words the request names, or check the yes with ``confirms``.
 
     Sent only when exactly one machine said yes and every other one was checked (it said
     ``none_status``): a machine that could not be checked (down, late, refused, failed, or a

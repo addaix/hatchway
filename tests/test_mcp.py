@@ -1504,12 +1504,40 @@ def test_a_plain_runner_and_the_ssh_and_local_runners_are_still_one_machine():
 
 
 def test_first_to_accept_says_late_before_refused_when_a_part_may_still_run():
-    import time
+    import threading
 
     import hatchway.mcp as m
 
     refused = lambda r: Result(126, "", "hatchway: refused: no rule")  # noqa: E731
-    slow = lambda r: (time.sleep(1.0), Result(0, "found", ""))[1]  # noqa: E731
-    result = m.first_to_accept({"a": refused, "b": slow}, none_status=3, deadline=0.2)("x")
+    release = threading.Event()
+    slow = lambda r: (release.wait(5), Result(0, "found", ""))[1]  # noqa: E731
+    try:
+        result = m.first_to_accept({"a": refused, "b": slow}, none_status=3, deadline=0.2)("x")
+    finally:
+        release.set()
     assert result.status == m.LATE
     assert "[a] refused" in result.err and "[b]" in result.err  # both kept in the text
+
+
+def test_a_mock_runner_is_one_machine_and_a_wrapped_composite_is_seen_only_with_wraps():
+    import functools
+    from unittest import mock
+
+    import hatchway.mcp as m
+
+    m.first_to_accept({"a": mock.MagicMock(return_value=Result(0, "", ""))}, none_status=3)
+    fan = _composites()["fan_out"]
+
+    @functools.wraps(fan)
+    def wrapped(request):
+        return fan(request)
+
+    with pytest.raises(ValueError, match="not one machine"):
+        m.first_to_accept({"a": wrapped}, none_status=3)
+    m.first_to_accept({"a": lambda r: fan(r)}, none_status=3)  # documented: the mark is lost
+
+
+def test_a_composite_may_be_a_part_of_a_fan_out():
+    import hatchway.mcp as m
+
+    m.fan_out({"a": _composites()["fan_out"]})
