@@ -1542,6 +1542,7 @@ def test_a_composite_may_be_a_part_of_a_fan_out():
 
     m.fan_out({"a": _composites()["fan_out"]})
 
+
 # --- the expected rule's class (#97) --------------------------------------------------
 
 

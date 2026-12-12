@@ -665,7 +665,9 @@ def first_to_accept(
         ]
         unchecked = [answers[n] for n in names if n in answers and not is_not_here(answers[n])]
         if any(r.status == LATE for r in answers.values()):
-            status = LATE  # may still be running: it outranks a refusal (the record may be there)
+            status = (
+                LATE  # may still be running: it outranks a refusal (the record may be there)
+            )
         elif any(is_refusal(r) for r in answers.values()):
             status = REFUSED
         elif not unchecked and len(answers) == len(names):
