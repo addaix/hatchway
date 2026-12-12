@@ -328,10 +328,16 @@ def remove_tunnel(
     _refuse_other_server(units, server)
     if dry_run:
         return {"dry_run": True, "would_remove": present}
-    # a cancel matches the whole forward, so use the local port the job was installed with
+    # a cancel matches the whole forward, so use the local port the job was installed with;
+    # the cancel is best effort, so a unit that cannot be read or holds a bad port never blocks
+    # the removal
     for path in present:
-        if m := re.search(rf"127\.0\.0\.1:{port}:127\.0\.0\.1:(\d+)", Path(path).read_text()):
-            local_port = int(m.group(1))
+        try:
+            m = re.search(rf"127\.0\.0\.1:{port}:127\.0\.0\.1:(\d+)", Path(path).read_text())
+            if m and 1 <= int(m.group(1)) <= 65535:
+                local_port = int(m.group(1))
+        except (OSError, ValueError):  # UnicodeDecodeError is a ValueError
+            pass
     _check(server, port, local_port)
     name = label(server, port)
     if plat == "darwin":
