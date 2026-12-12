@@ -1463,3 +1463,53 @@ def test_every_bundled_profile_states_an_mcp_mode_for_each_write_class(tmp_path)
             if r.klass != "read" and "mcp" not in profile.classes.get(r.klass, {})
         )
         assert not silent, f"{path.stem}: no `mcp` mode for {silent}"
+
+
+# --- one machine per runner is enforced (#102) -----------------------------------------
+
+
+def _composites():
+    import hatchway.mcp as m
+
+    one = lambda r: Result(0, "", "")  # noqa: E731
+    return {
+        "fan_out": m.fan_out({"x": one}),
+        "with_fallback": m.with_fallback(one, one),
+        "routed_runner": m.routed_runner(one, {"a": one}),
+        "first_to_accept": m.first_to_accept({"x": one}, none_status=3),
+        "probe_then_send": m.probe_then_send(
+            {"x": one}, probe=_probe, probe_match=["has"], none_status=3
+        ),
+    }
+
+
+@pytest.mark.parametrize(
+    "kind", ["fan_out", "with_fallback", "routed_runner", "first_to_accept", "probe_then_send"]
+)
+def test_a_composite_runner_is_refused_as_a_machine(kind):
+    import hatchway.mcp as m
+
+    part = _composites()[kind]
+    with pytest.raises(ValueError, match="not one machine"):
+        m.first_to_accept({"a": part}, none_status=3)
+    with pytest.raises(ValueError, match="not one machine"):
+        m.probe_then_send({"a": part}, probe=_probe, probe_match=["has"], none_status=3)
+
+
+def test_a_plain_runner_and_the_ssh_and_local_runners_are_still_one_machine():
+    import hatchway.mcp as m
+
+    for part in (lambda r: Result(0, "", ""), m.local_runner(), m.ssh_runner("far")):
+        m.first_to_accept({"a": part}, none_status=3)
+
+
+def test_first_to_accept_says_late_before_refused_when_a_part_may_still_run():
+    import time
+
+    import hatchway.mcp as m
+
+    refused = lambda r: Result(126, "", "hatchway: refused: no rule")  # noqa: E731
+    slow = lambda r: (time.sleep(1.0), Result(0, "found", ""))[1]  # noqa: E731
+    result = m.first_to_accept({"a": refused, "b": slow}, none_status=3, deadline=0.2)("x")
+    assert result.status == m.LATE
+    assert "[a] refused" in result.err and "[b]" in result.err  # both kept in the text
