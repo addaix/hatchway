@@ -1594,7 +1594,7 @@ def test_the_probe_of_probe_then_send_is_not_held_to_the_requests_class():
 
     def run(request):
         seen.append(m._EXPECT_CLASS.get())
-        return Result(0 if request.startswith("has ") else 0, "", "")
+        return Result(0, "", "")
 
     send = m.probe_then_send(
         {"a": run}, probe=lambda r: "has x", probe_match=["has"], none_status=3
@@ -1604,4 +1604,4 @@ def test_the_probe_of_probe_then_send_is_not_held_to_the_requests_class():
         send("tell x")
     finally:
         m._EXPECT_CLASS.reset(token)
-    assert seen == ["", "w"]  # the probe unchecked; the request keeps its class
+    assert seen == ["read", "w"]  # the probe is a read; the request keeps its class

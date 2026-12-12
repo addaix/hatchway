@@ -446,7 +446,8 @@ def decide(
     ``expect_class`` (the class of that rule, sent the same way) refuses a request this profile
     decides with the same ``match`` under another class: an MCP mode (``flag``, ``confirm``,
     ``off``) is enforced only from the server's own copy of the profile, so a far profile
-    that files the rule under a laxer class must not serve it.
+    that files the rule under a different class (say a stricter one, whose mode the server
+    never applied) must not serve it. It compares class names, not modes.
 
     >>> q = Profile.from_dict({"rule": [{"match": ["gh", "issue"], "argv": ["gh", "issue"]},
     ...     {"match": ["gh", "issue", "close"], "argv": ["gh", "issue", "close"]}]})

@@ -668,12 +668,14 @@ def probe_then_send(
     ambiguous_status: int = REFUSED,
     probe_deadline: float = DFLT_FAN_OUT_DEADLINE,
     send_deadline: float | None = None,
+    probe_class: str = "read",
 ) -> Runner:
     """For a request exactly one machine may carry out (it changes something): ask every
     machine the read-only ``probe(request)`` at once (exit 0: "it is here"), then send the
     request to the one that said yes, and to no other.
 
-    ``probe_match`` is the ``match`` of the read rule that serves the probe: the probe goes
+    ``probe_match`` is the ``match`` of the read rule that serves the probe (its class is
+    ``probe_class``, ``read`` unless the profile files it elsewhere): the probe goes
     out expecting that rule, as an MCP tool's call expects its own (a gate refuses a request
     it would decide with another), so it reaches a machine as that read or not at all (over
     ssh, only with ``ssh_runner(mark=True)``: unmarked, no rule travels); the request itself
@@ -722,9 +724,8 @@ def probe_then_send(
     names, probe_rule = list(runners), tuple(probe_match)
 
     def run(request: str) -> Result:
-        # _gather copies both into each probe part; the probe rule's class is not known here,
-        # and the request's class is not the probe's
-        token, klass = _EXPECT.set(probe_rule), _EXPECT_CLASS.set("")
+        # _gather copies both into each probe part; the probe is a read, not the request's class
+        token, klass = _EXPECT.set(probe_rule), _EXPECT_CLASS.set(probe_class)
         try:
             answers = _gather(runners, probe(request), deadline=probe_deadline)
         finally:
