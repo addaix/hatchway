@@ -43,7 +43,7 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from hatchway.config import DFLT_BUSY_WAIT, DFLT_TIMEOUT, Settings, load_profile, load_settings
-from hatchway.gate import EXPECT_ENV, mark_request, printable
+from hatchway.gate import CLASS_ENV, EXPECT_ENV, mark_request, printable
 from hatchway.policy import Profile, Rule
 
 #: how many characters of a command's output one tool call returns; the rest is paged
@@ -68,6 +68,8 @@ _CLIENT: ContextVar[str] = ContextVar("hatchway_mcp_client", default="")
 #: The ``match`` of the rule the call's tool was built from, for the runner to send with the
 #: request: the deciding gate refuses one its own profile decides with another rule.
 _EXPECT: ContextVar[tuple[str, ...]] = ContextVar("hatchway_mcp_expect", default=())
+#: the class of that rule, which the far gate checks too (``""``: not checked)
+_EXPECT_CLASS: ContextVar[str] = ContextVar("hatchway_mcp_expect_class", default="")
 
 
 def client_label() -> str:
@@ -304,7 +306,7 @@ def local_runner(
             **{
                 k: v
                 for k, v in os.environ.items()
-                if k not in (CLIENT_ENV, EXPECT_ENV) and not k.startswith("SSH_")
+                if k not in (CLIENT_ENV, EXPECT_ENV, CLASS_ENV) and not k.startswith("SSH_")
             },
             "SSH_ORIGINAL_COMMAND": request,
             VIA_ENV: "mcp",
@@ -313,6 +315,8 @@ def local_runner(
             env[CLIENT_ENV] = client
         if expect := _EXPECT.get():
             env[EXPECT_ENV] = shlex.join(expect)
+        if klass := _EXPECT_CLASS.get():
+            env[CLASS_ENV] = klass
         return _run_gate(argv, env=env, timeout=wait(), busy_retries=busy_retries)
 
     return run
@@ -346,7 +350,12 @@ def ssh_runner(
 
     def run(request: str) -> Result:
         if mark:
-            request = mark_request(request, printable(_CLIENT.get()), expect=_EXPECT.get())
+            request = mark_request(
+                request,
+                printable(_CLIENT.get()),
+                expect=_EXPECT.get(),
+                klass=_EXPECT_CLASS.get(),
+            )
         # `--` so neither the destination nor the request can be read as an ssh option
         return _run_gate(
             [*base, "--", destination, request], timeout=timeout, busy_retries=busy_retries
@@ -713,10 +722,13 @@ def probe_then_send(
     names, probe_rule = list(runners), tuple(probe_match)
 
     def run(request: str) -> Result:
-        token = _EXPECT.set(probe_rule)  # _gather copies it into each probe part
+        # _gather copies both into each probe part; the probe rule's class is not known here,
+        # and the request's class is not the probe's
+        token, klass = _EXPECT.set(probe_rule), _EXPECT_CLASS.set("")
         try:
             answers = _gather(runners, probe(request), deadline=probe_deadline)
         finally:
+            _EXPECT_CLASS.reset(klass)
             _EXPECT.reset(token)
         yes = [
             n
@@ -984,9 +996,11 @@ def mk_tool(
         if confirm is not None and (why := confirm(rule, words)):
             return f"refused: {why}"
         token, expected = _CLIENT.set(client_label()), _EXPECT.set(rule.match)
+        klass = _EXPECT_CLASS.set(rule.klass)
         try:
             result = runner(shlex.join(words))
         finally:
+            _EXPECT_CLASS.reset(klass)
             _EXPECT.reset(expected)
             _CLIENT.reset(token)
         if rule.reply and result.status == 0:

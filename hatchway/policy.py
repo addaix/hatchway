@@ -429,6 +429,7 @@ def decide(
     dispatch_roots: Sequence[str | Path] = (),
     roots: Mapping[str, str | Path] | None = None,
     expect: Sequence[str] = (),
+    expect_class: str = "",
 ) -> Decision:
     """Decide what to do with ``request`` (the agent's command line, as SSH hands it).
 
@@ -441,6 +442,11 @@ def decide(
     machine's copy of a rule cannot reach a longer rule only the deciding machine's profile
     has, nor run under a broader rule when that profile lacks the tool's own. It can only
     refuse; left empty, nothing changes.
+
+    ``expect_class`` (the class of that rule, sent the same way) refuses a request this profile
+    decides with the same ``match`` under another class: an MCP mode (``flag``, ``confirm``,
+    ``off``) is enforced only from the server's own copy of the profile, so a far profile
+    that files the rule under a laxer class must not serve it.
 
     >>> q = Profile.from_dict({"rule": [{"match": ["gh", "issue"], "argv": ["gh", "issue"]},
     ...     {"match": ["gh", "issue", "close"], "argv": ["gh", "issue", "close"]}]})
@@ -472,6 +478,13 @@ def decide(
             request,
             f"this machine decides the request with another rule than the tool's "
             f"{' '.join(expect)[:60]!r}",
+            rule,
+        )
+    if expect_class and expect_class != rule.klass:
+        return _refuse(
+            request,
+            f"this machine decides the request under another class than the tool's "
+            f"{expect_class[:60]!r}",
             rule,
         )
     gate = profile.classes.get(rule.klass, {})
