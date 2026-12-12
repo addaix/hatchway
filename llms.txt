@@ -19,7 +19,7 @@
 - [hatchway.policy](_autosummary/hatchway.policy.html.md): The allowlist: which command lines an outside agent may run, decided without running anything.
 - [hatchway.tunnel](_autosummary/hatchway.tunnel.html.md): Keep a reverse tunnel up, so a server can reach this machine’s gate through loopback.
 - [For AI agents](ai-agents.html.md): &#96;hatchway&#96; ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-10 01:00 UTC&#42;&#42; from commit &lt;a href="https://github.com/add...
+- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-12 09:18 UTC&#42;&#42; from commit &lt;a href="https://github.com/add...
 
 ## Optional
 
