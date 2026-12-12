@@ -1,4 +1,4 @@
-> built 2026-12-12 09:18 UTC from 2c945ca (main) · hatchway 0.0.73. Details: build_info.json
+> built 2026-12-12 09:25 UTC from 4e7f924 (main) · hatchway 0.0.74. Details: build_info.json
 
 # index.html.md
 
@@ -51,7 +51,7 @@ The same profile can be served as MCP tools, for an agent that speaks MCP but ca
 
 **The caller may not be present.** A connector call can come from an autonomous client (a proactive agent app, a scheduled task) that runs with nobody watching, after reading mail and web pages anyone can write. So a call over MCP is not the same as “the account’s owner is asking”: a rule that writes (a `write` class, anything with a side effect) must not rely on the caller being present to notice or confirm, and should be reachable over MCP only when the profile’s own checks (a value pattern, a flag file, a lock) are enough on their own. Whether a given client honours a per-tool approval setting is that client’s business, not a lock this gate can count on.
 
-Over MCP a class that is not `read` can be held back by a flag: `[classes.NAME] mcp = "flag"` refuses its tools until the file `allow-mcp-NAME` exists in the config folder (read at each call, so removing it switches the class off at once), `"off"` never serves it, `"on"` leaves it to the gate’s own checks, `"confirm"` asks a person at each call (below). A class that says nothing follows `[mcp] default` in `config.toml` (`on`, the long-standing behaviour, or `flag` to hold back every write class on that machine whose profile states no mode, until its flag exists; the bundled profiles state a mode for each write class, e.g. `taskdone`’s `task_report` is `on`). The bundled `dispatch` class, which starts an agent with your permissions, says `flag`: it needs `allow-mcp-dispatch` besides its own `allow-dispatch`. A profile that extends another can tighten a class’s `mcp` mode, never loosen one the base stated, and cannot move a rule into a freer class. This is *off by flag*, a standing switch that only a person on the machine can set; it is not a confirmation of each call, so a class with the flag present is open to an autonomous client. `mcp = "confirm"` is that per-call mode: the server asks an injected `confirmer(question) -> bool` (`mk_server(..., confirmer=...)`, a plain synchronous function: an async one is refused, so MCP elicitation needs a sync bridge, which hatchway does not supply) before each call, with the class and the whole call as the question (each word shell-quoted, printable only, a long value cut with the cut said; the text bound for stdin is shown only as a length; a call too long to show is refused, never cut). It fails closed: no confirmer wired, a `False` (or anything but `True`) or a confirmer that raises refuses the call, and no flag file stands in for the person. It sits between `on` and `flag` (a child profile may tighten `confirm` to `flag` or `off`, never loosen it to `on`), and the machine’s `[mcp] default` may be `confirm`. Which MCP clients honour elicitation is unverified, so hatchway wires no confirmer itself. The mode is enforced by the MCP server from its own copy of the profile: a raw SSH caller never meets it, as with `flag`. If the confirmer reaches out of the machine (a push service), the question goes with it. A call that comes through `hatchway mcp` (the local runner) is logged with `"via": "mcp"` and, when the MCP client identifies itself, a `"client"` field (the authenticated client id as `auth=`, what the client claims as `claimed=`, its user agent as `ua=`): data the client supplied, never a decision input. A call through `ssh_runner` carries neither by default, since the far gate sees only sshd’s environment; `ssh_runner(..., mark=True)` (`hatchway mcp --ssh HOST --mark`) leads the request with one marker word (`HATCHWAY-MARK:mcp:<client>:expect=<match>`, each part percent-encoded, at most 1024 characters) that the far gate strips before it decides anything. It logs the same `via`, and the label as `relayed_client`, never `client`: over SSH a label is what the caller *claims* (anyone holding the key can write `auth=...`), never an authenticated id. `expect` is the `match` of the rule the tool was built from, and it can only refuse: the far gate decides with its own profile, so a request it would decide with another rule is refused rather than run: a longer write rule that only the far profile has, under a served read rule, and equally a shorter, broader rule when the far profile lacks the tool’s own (profiles that drift apart refuse, they never run something else). The local runner passes the same check in `HATCHWAY_EXPECT`. Turn `--mark` on only once the far gate runs this release or later: a gate without the marker refuses every marked request, and one with the marker but older than `expect` logs the rule as part of the label, under `client` as before this release, and does not check it. A gate behind sshd ignores the `HATCHWAY_*` environment variables the local runner sets (an `AcceptEnv` or a key’s `environment=` could pass them), and the local runner passes the gate no `SSH_*` variable.
+Over MCP a class that is not `read` can be held back by a flag: `[classes.NAME] mcp = "flag"` refuses its tools until the file `allow-mcp-NAME` exists in the config folder (read at each call, so removing it switches the class off at once), `"off"` never serves it, `"on"` leaves it to the gate’s own checks, `"confirm"` asks a person at each call (below). A class that says nothing follows `[mcp] default` in `config.toml` (`on`, the long-standing behaviour, or `flag` to hold back every write class on that machine whose profile states no mode, until its flag exists; the bundled profiles state a mode for each write class, e.g. `taskdone`’s `task_report` is `on`). The bundled `dispatch` class, which starts an agent with your permissions, says `flag`: it needs `allow-mcp-dispatch` besides its own `allow-dispatch`. A profile that extends another can tighten a class’s `mcp` mode, never loosen one the base stated, and cannot move a rule into a freer class. This is *off by flag*, a standing switch that only a person on the machine can set; it is not a confirmation of each call, so a class with the flag present is open to an autonomous client. `mcp = "confirm"` is that per-call mode: the server asks an injected `confirmer(question) -> bool` (`mk_server(..., confirmer=...)`, a plain synchronous function: an async one is refused, so MCP elicitation needs a sync bridge, which hatchway does not supply) before each call, with the class and the whole call as the question (each word shell-quoted, printable only, a long value cut with the cut said; the text bound for stdin is shown only as a length; a call too long to show is refused, never cut). It fails closed: no confirmer wired, a `False` (or anything but `True`) or a confirmer that raises refuses the call, and no flag file stands in for the person. It sits between `on` and `flag` (a child profile may tighten `confirm` to `flag` or `off`, never loosen it to `on`), and the machine’s `[mcp] default` may be `confirm`. Which MCP clients honour elicitation is unverified, so hatchway wires no confirmer itself. The mode is enforced by the MCP server from its own copy of the profile: a raw SSH caller never meets it, as with `flag`. If the confirmer reaches out of the machine (a push service), the question goes with it. A call that comes through `hatchway mcp` (the local runner) is logged with `"via": "mcp"` and, when the MCP client identifies itself, a `"client"` field (the authenticated client id as `auth=`, what the client claims as `claimed=`, its user agent as `ua=`): data the client supplied, never a decision input. A call through `ssh_runner` carries neither by default, since the far gate sees only sshd’s environment; `ssh_runner(..., mark=True)` (`hatchway mcp --ssh HOST --mark`) leads the request with one marker word (`HATCHWAY-MARK:mcp:<client>:expect=<match>:class=<class>`, each part percent-encoded, at most 1024 characters) that the far gate strips before it decides anything. It logs the same `via`, and the label as `relayed_client`, never `client`: over SSH a label is what the caller *claims* (anyone holding the key can write `auth=...`), never an authenticated id. `expect` is the `match` of the rule the tool was built from, and it can only refuse: the far gate decides with its own profile, so a request it would decide with another rule is refused rather than run: a longer write rule that only the far profile has, under a served read rule, and equally a shorter, broader rule when the far profile lacks the tool’s own (profiles that drift apart refuse, they never run something else). A second part, `class=<name>`, is the class of that rule and works the same way: a far profile that files the same `match` under another class (whose MCP mode this server never applied, since only it enforces modes) refuses the request. It compares class names, not modes: a class of the same name with a different `mcp` mode on the far side is not caught. The local runner passes the same checks in `HATCHWAY_EXPECT` and `HATCHWAY_CLASS`. Turn `--mark` on only once the far gate runs this release or later: a gate without the marker refuses every marked request, and one with the marker but older than `expect` logs the rule as part of the label, under `client` as before this release, and does not check it. A gate that knows `expect` but not `class` refuses every request that carries it, so update the far gate before the server. A gate behind sshd ignores the `HATCHWAY_*` environment variables the local runner sets (an `AcceptEnv` or a key’s `environment=` could pass them), and the local runner passes the gate no `SSH_*` variable.
 
 ```bash
 pip install 'hatchway[mcp]'
@@ -862,7 +862,7 @@ rather than defaulting; this function keeps the tailnet range as its default.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, expect=())
+### hatchway.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, expect=(), expect_class='')
 
 Decide what to do with `request` (the agent’s command line, as SSH hands it).
 
@@ -875,6 +875,12 @@ this profile decides with any other rule, longer or shorter: a tool built from o
 machine’s copy of a rule cannot reach a longer rule only the deciding machine’s profile
 has, nor run under a broader rule when that profile lacks the tool’s own. It can only
 refuse; left empty, nothing changes.
+
+`expect_class` (the class of that rule, sent the same way) refuses a request this profile
+decides with the same `match` under another class: an MCP mode (`flag`, `confirm`,
+`off`) is enforced only from the server’s own copy of the profile, so a far profile
+that files the rule under a different class (say a stricter one, whose mode the server
+never applied) must not serve it. It compares class names, not modes.
 
 ```pycon
 >>> q = Profile.from_dict({"rule": [{"match": ["gh", "issue"], "argv": ["gh", "issue"]},
@@ -1639,13 +1645,14 @@ anything but `True` or raises, the call is refused ([`confirmation_refusal()`](_
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)]
 
-### hatchway.mcp.probe_then_send(runners, \*, probe, probe_match, none_status, is_none=None, is_down=<function unreachable>, is_refusal=<function \_is_refusal>, confirms=None, ambiguous_status=126, probe_deadline=25.0, send_deadline=None)
+### hatchway.mcp.probe_then_send(runners, \*, probe, probe_match, none_status, is_none=None, is_down=<function unreachable>, is_refusal=<function \_is_refusal>, confirms=None, ambiguous_status=126, probe_deadline=25.0, send_deadline=None, probe_class='read')
 
 For a request exactly one machine may carry out (it changes something): ask every
 machine the read-only `probe(request)` at once (exit 0: “it is here”), then send the
 request to the one that said yes, and to no other.
 
-`probe_match` is the `match` of the read rule that serves the probe: the probe goes
+`probe_match` is the `match` of the read rule that serves the probe (its class is
+`probe_class`, `read` unless the profile files it elsewhere): the probe goes
 out expecting that rule, as an MCP tool’s call expects its own (a gate refuses a request
 it would decide with another), so it reaches a machine as that read or not at all (over
 ssh, only with `ssh_runner(mark=True)`: unmarked, no rule travels); the request itself
@@ -1944,7 +1951,7 @@ The reason of the first `reject` pattern found in `value`, else ‘’.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### hatchway.policy.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, expect=())
+### hatchway.policy.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, expect=(), expect_class='')
 
 Decide what to do with `request` (the agent’s command line, as SSH hands it).
 
@@ -1957,6 +1964,12 @@ this profile decides with any other rule, longer or shorter: a tool built from o
 machine’s copy of a rule cannot reach a longer rule only the deciding machine’s profile
 has, nor run under a broader rule when that profile lacks the tool’s own. It can only
 refuse; left empty, nothing changes.
+
+`expect_class` (the class of that rule, sent the same way) refuses a request this profile
+decides with the same `match` under another class: an MCP mode (`flag`, `confirm`,
+`off`) is enforced only from the server’s own copy of the profile, so a far profile
+that files the rule under a different class (say a stricter one, whose mode the server
+never applied) must not serve it. It compares class names, not modes.
 
 ```pycon
 >>> q = Profile.from_dict({"rule": [{"match": ["gh", "issue"], "argv": ["gh", "issue"]},
@@ -2125,7 +2138,7 @@ the sockets also say whether it listens; with neither, `listening` is `None`.
 
 # About this build
 
-This documentation was built on **2026-12-12 09:18 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/2c945ca67581045d0d24cf43fff516693d3f76a9"><code>2c945ca</code></a> on branch <code>main</code>, for **hatchway 0.0.73** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-12 09:25 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/4e7f924e0af53794acd8648ae70398a3120e253b"><code>4e7f924</code></a> on branch <code>main</code>, for **hatchway 0.0.74** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2134,7 +2147,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/2c945ca67581045d0d24cf43fff516693d3f76a9"><code>2c945ca67581045d0d24cf43fff516693d3f76a9</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/4e7f924e0af53794acd8648ae70398a3120e253b"><code>4e7f924e0af53794acd8648ae70398a3120e253b</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -2145,9 +2158,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48956705899">48956705899</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48957366242">48957366242</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>2c945ca67581045d0d24cf43fff516693d3f76a9</code> (in the history of the built commit) |
+| Event commit | <code>4e7f924e0af53794acd8648ae70398a3120e253b</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -2172,13 +2185,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.73/">0.0.73</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.74/">0.0.74</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 2c945ca67581045d0d24cf43fff516693d3f76a9
+git checkout 4e7f924e0af53794acd8648ae70398a3120e253b
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

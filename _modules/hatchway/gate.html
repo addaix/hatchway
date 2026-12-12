@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=1e158f99"></script>
+    <script src="../../_static/documentation_options.js?v=d59c1f54"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.73" />
+  <meta name="docsearch:version" content="0.0.74" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -959,6 +959,8 @@ window.runMermaid = runMermaid;</script>
 <span class="c1">#: An environment variable :func:`hatchway.mcp.local_runner` sets to the rule's ``match``</span>
 <span class="c1">#: (shell-quoted words) its tool expects the request to reach (see :func:`decide`'s ``expect``).</span>
 <span class="n">EXPECT_ENV</span> <span class="o">=</span> <span class="s2">"HATCHWAY_EXPECT"</span>
+<span class="c1">#: The same for the rule's ``class`` (see :func:`decide`'s ``expect_class``).</span>
+<span class="n">CLASS_ENV</span> <span class="o">=</span> <span class="s2">"HATCHWAY_CLASS"</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Mark</span><span class="p">(</span><span class="n">NamedTuple</span><span class="p">):</span>
@@ -968,17 +970,21 @@ window.runMermaid = runMermaid;</script>
     <span class="n">via</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="n">client</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="n">expect</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
+    <span class="n">klass</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">mark_request</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">client</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">expect</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">())</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">mark_request</span><span class="p">(</span>
+    <span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">client</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">expect</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">klass</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""``request`` led by a marker word saying it came over MCP, from which ``client``, and</span>
 <span class="sd">    for the rule whose ``match`` is ``expect``, for the far gate (:func:`parse_mark`): a request</span>
 <span class="sd">    over SSH carries no environment.</span>
 
 <span class="sd">    The word has no shell metacharacter (each part is percent-encoded, so ``:`` only</span>
 <span class="sd">    separates them). ``via`` and ``client`` are log data, never a decision input; ``expect``</span>
-<span class="sd">    can only refuse (:func:`hatchway.policy.decide`). A gate that predates ``expect`` reads it</span>
-<span class="sd">    as part of the client label and logs it.</span>
+<span class="sd">    and ``klass`` (the class of that rule) can only refuse (:func:`hatchway.policy.decide`).</span>
+<span class="sd">    A gate that predates ``expect`` reads it as part of the client label and logs it; one</span>
+<span class="sd">    that predates ``klass`` refuses a word that carries it, so send it only to an updated gate.</span>
 
 <span class="sd">    &gt;&gt;&gt; mark_request("ol", "auth=a b")</span>
 <span class="sd">    'HATCHWAY-MARK:mcp:auth%3Da%20b ol'</span>
@@ -988,16 +994,21 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    'HATCHWAY-MARK:mcp:x:expect=gh%20issue%20view gh issue view 5'</span>
 <span class="sd">    &gt;&gt;&gt; parse_mark(_).expect</span>
 <span class="sd">    ('gh', 'issue', 'view')</span>
+<span class="sd">    &gt;&gt;&gt; mark_request("gh issue view 5", "x", klass="read")</span>
+<span class="sd">    'HATCHWAY-MARK:mcp:x:class=read gh issue view 5'</span>
+<span class="sd">    &gt;&gt;&gt; parse_mark(_).klass</span>
+<span class="sd">    'read'</span>
 <span class="sd">    """</span>
     <span class="kn">import</span><span class="w"> </span><span class="nn">shlex</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">quote</span>
 
     <span class="n">tail</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">":expect=</span><span class="si">{</span><span class="n">quote</span><span class="p">(</span><span class="n">shlex</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">expect</span><span class="p">),</span><span class="w"> </span><span class="n">safe</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">expect</span> <span class="k">else</span> <span class="s2">""</span>
+    <span class="n">tail</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">":class=</span><span class="si">{</span><span class="n">quote</span><span class="p">(</span><span class="n">klass</span><span class="p">,</span><span class="w"> </span><span class="n">safe</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">klass</span> <span class="k">else</span> <span class="s2">""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">word</span><span class="p">(</span><span class="n">label</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
         <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">MARK_PREFIX</span><span class="si">}</span><span class="s2">mcp:</span><span class="si">{</span><span class="n">quote</span><span class="p">(</span><span class="n">label</span><span class="p">,</span><span class="w"> </span><span class="n">safe</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span><span class="si">}{</span><span class="n">tail</span><span class="si">}</span><span class="s2">"</span>
 
-    <span class="k">while</span> <span class="nb">len</span><span class="p">(</span><span class="n">word</span><span class="p">(</span><span class="n">client</span><span class="p">))</span> <span class="o">&gt;</span> <span class="n">MARK_MAX_CHARS</span> <span class="ow">and</span> <span class="n">client</span><span class="p">:</span>  <span class="c1"># shorten the label, never expect</span>
+    <span class="k">while</span> <span class="nb">len</span><span class="p">(</span><span class="n">word</span><span class="p">(</span><span class="n">client</span><span class="p">))</span> <span class="o">&gt;</span> <span class="n">MARK_MAX_CHARS</span> <span class="ow">and</span> <span class="n">client</span><span class="p">:</span>  <span class="c1"># shorten the label, never expect or class</span>
         <span class="n">client</span> <span class="o">=</span> <span class="n">client</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
     <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">word</span><span class="p">(</span><span class="n">client</span><span class="p">)</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">request</span><span class="si">}</span><span class="s2">"</span>  <span class="c1"># still too long: refused by the far gate, never run</span>
 
@@ -1006,7 +1017,7 @@ window.runMermaid = runMermaid;</script>
 <span class="w">    </span><span class="sd">"""The marker word taken off the front of ``request``, if any.</span>
 
 <span class="sd">    &gt;&gt;&gt; parse_mark("crowsnest --brief")</span>
-<span class="sd">    Mark(request='crowsnest --brief', via='', client='', expect=())</span>
+<span class="sd">    Mark(request='crowsnest --brief', via='', client='', expect=(), klass='')</span>
 <span class="sd">    &gt;&gt;&gt; parse_mark("HATCHWAY-MARK:bogus ol").request  # not a marker this gate knows: left to be refused</span>
 <span class="sd">    'HATCHWAY-MARK:bogus ol'</span>
 <span class="sd">    &gt;&gt;&gt; parse_mark("HATCHWAY-MARK:mcp:x:expect=%22 ol").request  # an unreadable expect: left too</span>
@@ -1020,16 +1031,21 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">Mark</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
     <span class="n">label</span><span class="p">,</span> <span class="o">*</span><span class="n">parts</span> <span class="o">=</span> <span class="n">word</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">MARK_PREFIX</span><span class="p">)</span> <span class="o">+</span> <span class="mi">4</span> <span class="p">:]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">)</span>
     <span class="n">expect</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
+    <span class="n">klass</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">parts</span><span class="p">:</span>  <span class="c1"># each a key=value; a key this gate does not know: not its marker</span>
         <span class="n">key</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">value</span> <span class="o">=</span> <span class="n">part</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"="</span><span class="p">)</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">words</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">shlex</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">unquote</span><span class="p">(</span><span class="n">value</span><span class="p">)))</span>
-        <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
-            <span class="n">words</span> <span class="o">=</span> <span class="p">()</span>
-        <span class="k">if</span> <span class="n">key</span> <span class="o">!=</span> <span class="s2">"expect"</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">words</span> <span class="ow">or</span> <span class="n">expect</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">key</span> <span class="o">==</span> <span class="s2">"expect"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">expect</span><span class="p">:</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">expect</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">shlex</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">unquote</span><span class="p">(</span><span class="n">value</span><span class="p">)))</span>
+            <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+                <span class="n">expect</span> <span class="o">=</span> <span class="p">()</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">expect</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">Mark</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">key</span> <span class="o">==</span> <span class="s2">"class"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">klass</span> <span class="ow">and</span> <span class="n">unquote</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+            <span class="n">klass</span> <span class="o">=</span> <span class="n">unquote</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">Mark</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
-        <span class="n">expect</span> <span class="o">=</span> <span class="n">words</span>
-    <span class="k">return</span> <span class="n">Mark</span><span class="p">(</span><span class="n">rest</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(),</span> <span class="s2">"mcp"</span><span class="p">,</span> <span class="n">printable</span><span class="p">(</span><span class="n">unquote</span><span class="p">(</span><span class="n">label</span><span class="p">)),</span> <span class="n">expect</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">Mark</span><span class="p">(</span><span class="n">rest</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(),</span> <span class="s2">"mcp"</span><span class="p">,</span> <span class="n">printable</span><span class="p">(</span><span class="n">unquote</span><span class="p">(</span><span class="n">label</span><span class="p">)),</span> <span class="n">expect</span><span class="p">,</span> <span class="n">klass</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">split_mark</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
@@ -1074,6 +1090,12 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="p">()</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_class_from_env</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The class :func:`hatchway.mcp.local_runner` says its tool expects (``$HATCHWAY_CLASS``);</span>
+<span class="sd">    read under the same rules as :func:`_expect_from_env`."""</span>
+    <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">CLASS_ENV</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+
+
 <div class="viewcode-block" id="gate">
 <a class="viewcode-back" href="../../_autosummary/hatchway.html#hatchway.gate">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">gate</span><span class="p">(</span>
@@ -1095,6 +1117,7 @@ window.runMermaid = runMermaid;</script>
     <span class="c1"># what local_runner puts there is only believed off sshd; over SSH the marker carries it.</span>
     <span class="n">local</span> <span class="o">=</span> <span class="s2">"SSH_CONNECTION"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span>
     <span class="n">expect</span> <span class="o">=</span> <span class="n">mark</span><span class="o">.</span><span class="n">expect</span> <span class="ow">or</span> <span class="p">(</span><span class="n">_expect_from_env</span><span class="p">()</span> <span class="k">if</span> <span class="n">local</span> <span class="k">else</span> <span class="p">())</span>
+    <span class="n">expect_class</span> <span class="o">=</span> <span class="n">mark</span><span class="o">.</span><span class="n">klass</span> <span class="ow">or</span> <span class="p">(</span><span class="n">_class_from_env</span><span class="p">()</span> <span class="k">if</span> <span class="n">local</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
     <span class="n">started</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
     <span class="n">record</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"ts"</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span><span class="o">.</span><span class="n">isoformat</span><span class="p">(</span><span class="n">timespec</span><span class="o">=</span><span class="s2">"seconds"</span><span class="p">),</span>
@@ -1114,6 +1137,8 @@ window.runMermaid = runMermaid;</script>
             <span class="n">record</span><span class="p">[</span><span class="s2">"relayed_client"</span><span class="p">]</span> <span class="o">=</span> <span class="n">mark</span><span class="o">.</span><span class="n">client</span>
     <span class="k">if</span> <span class="n">expect</span><span class="p">:</span>
         <span class="n">record</span><span class="p">[</span><span class="s2">"expect"</span><span class="p">]</span> <span class="o">=</span> <span class="n">printable</span><span class="p">(</span><span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">expect</span><span class="p">),</span> <span class="n">limit</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">expect_class</span><span class="p">:</span>
+        <span class="n">record</span><span class="p">[</span><span class="s2">"expect_class"</span><span class="p">]</span> <span class="o">=</span> <span class="n">printable</span><span class="p">(</span><span class="n">expect_class</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">80</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">request</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">in</span> <span class="n">HELP_WORDS</span><span class="p">:</span>
         <span class="n">sys</span><span class="o">.</span><span class="n">stdout</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">describe</span><span class="p">(</span><span class="n">profile</span><span class="p">))</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
         <span class="n">log_call</span><span class="p">({</span><span class="o">**</span><span class="n">record</span><span class="p">,</span> <span class="s2">"decision"</span><span class="p">:</span> <span class="s2">"help"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">:</span> <span class="mi">0</span><span class="p">},</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
@@ -1125,6 +1150,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">dispatch_roots</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">dispatch_roots</span><span class="p">,</span>
         <span class="n">roots</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">all_roots</span><span class="p">(),</span>
         <span class="n">expect</span><span class="o">=</span><span class="n">expect</span><span class="p">,</span>
+        <span class="n">expect_class</span><span class="o">=</span><span class="n">expect_class</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">rule</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">decision</span><span class="o">.</span><span class="n">rule</span><span class="o">.</span><span class="n">stdin</span><span class="p">:</span>
         <span class="c1"># a rule whose text goes to stdin: that text is the agent's content, never logged,</span>

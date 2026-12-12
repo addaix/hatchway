@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=1e158f99"></script>
+    <script src="../../_static/documentation_options.js?v=d59c1f54"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.73" />
+  <meta name="docsearch:version" content="0.0.74" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -791,7 +791,9 @@ window.runMermaid = runMermaid;</script>
     <span class="n">where</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
     <span class="n">also</span> <span class="o">=</span> <span class="n">_str_list</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="p">()),</span> <span class="n">where</span><span class="p">,</span> <span class="s2">"patterns"</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">also</span><span class="p">:</span>
-        <span class="n">_check_pattern</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">where</span><span class="p">)</span>  <span class="c1"># a bad pattern fails when the profile loads, not on a request</span>
+        <span class="n">_check_pattern</span><span class="p">(</span>
+            <span class="n">a</span><span class="p">,</span> <span class="n">where</span>
+        <span class="p">)</span>  <span class="c1"># a bad pattern fails when the profile loads, not on a request</span>
     <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">also</span><span class="p">)</span>
 
 
@@ -1202,6 +1204,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">dispatch_roots</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
     <span class="n">roots</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">expect</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
+    <span class="n">expect_class</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decision</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Decide what to do with ``request`` (the agent's command line, as SSH hands it).</span>
 
@@ -1214,6 +1217,12 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    machine's copy of a rule cannot reach a longer rule only the deciding machine's profile</span>
 <span class="sd">    has, nor run under a broader rule when that profile lacks the tool's own. It can only</span>
 <span class="sd">    refuse; left empty, nothing changes.</span>
+
+<span class="sd">    ``expect_class`` (the class of that rule, sent the same way) refuses a request this profile</span>
+<span class="sd">    decides with the same ``match`` under another class: an MCP mode (``flag``, ``confirm``,</span>
+<span class="sd">    ``off``) is enforced only from the server's own copy of the profile, so a far profile</span>
+<span class="sd">    that files the rule under a different class (say a stricter one, whose mode the server</span>
+<span class="sd">    never applied) must not serve it. It compares class names, not modes.</span>
 
 <span class="sd">    &gt;&gt;&gt; q = Profile.from_dict({"rule": [{"match": ["gh", "issue"], "argv": ["gh", "issue"]},</span>
 <span class="sd">    ...     {"match": ["gh", "issue", "close"], "argv": ["gh", "issue", "close"]}]})</span>
@@ -1245,6 +1254,13 @@ window.runMermaid = runMermaid;</script>
             <span class="n">request</span><span class="p">,</span>
             <span class="sa">f</span><span class="s2">"this machine decides the request with another rule than the tool's "</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">' '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">expect</span><span class="p">)[:</span><span class="mi">60</span><span class="p">]</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="n">rule</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">expect_class</span> <span class="ow">and</span> <span class="n">expect_class</span> <span class="o">!=</span> <span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span>
+            <span class="n">request</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"this machine decides the request under another class than the tool's "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">expect_class</span><span class="p">[:</span><span class="mi">60</span><span class="p">]</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,</span>
             <span class="n">rule</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="n">gate</span> <span class="o">=</span> <span class="n">profile</span><span class="o">.</span><span class="n">classes</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="p">,</span> <span class="p">{})</span>

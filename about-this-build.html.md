@@ -2,7 +2,7 @@
 
 # About this build
 
-This documentation was built on **2026-12-12 09:18 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/2c945ca67581045d0d24cf43fff516693d3f76a9"><code>2c945ca</code></a> on branch <code>main</code>, for **hatchway 0.0.73** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-12 09:25 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/4e7f924e0af53794acd8648ae70398a3120e253b"><code>4e7f924</code></a> on branch <code>main</code>, for **hatchway 0.0.74** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -11,7 +11,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/2c945ca67581045d0d24cf43fff516693d3f76a9"><code>2c945ca67581045d0d24cf43fff516693d3f76a9</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/4e7f924e0af53794acd8648ae70398a3120e253b"><code>4e7f924e0af53794acd8648ae70398a3120e253b</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -22,9 +22,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48956705899">48956705899</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48957366242">48957366242</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>2c945ca67581045d0d24cf43fff516693d3f76a9</code> (in the history of the built commit) |
+| Event commit | <code>4e7f924e0af53794acd8648ae70398a3120e253b</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -49,13 +49,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.73/">0.0.73</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.74/">0.0.74</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 2c945ca67581045d0d24cf43fff516693d3f76a9
+git checkout 4e7f924e0af53794acd8648ae70398a3120e253b
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

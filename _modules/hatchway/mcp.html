@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=1e158f99"></script>
+    <script src="../../_static/documentation_options.js?v=d59c1f54"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.73" />
+  <meta name="docsearch:version" content="0.0.74" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -757,7 +757,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">DFLT_BUSY_WAIT</span><span class="p">,</span> <span class="n">DFLT_TIMEOUT</span><span class="p">,</span> <span class="n">Settings</span><span class="p">,</span> <span class="n">load_profile</span><span class="p">,</span> <span class="n">load_settings</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.gate</span><span class="w"> </span><span class="kn">import</span> <span class="n">EXPECT_ENV</span><span class="p">,</span> <span class="n">mark_request</span><span class="p">,</span> <span class="n">printable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.gate</span><span class="w"> </span><span class="kn">import</span> <span class="n">CLASS_ENV</span><span class="p">,</span> <span class="n">EXPECT_ENV</span><span class="p">,</span> <span class="n">mark_request</span><span class="p">,</span> <span class="n">printable</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">Rule</span>
 
 <span class="c1">#: how many characters of a command's output one tool call returns; the rest is paged</span>
@@ -782,6 +782,8 @@ window.runMermaid = runMermaid;</script>
 <span class="c1">#: The ``match`` of the rule the call's tool was built from, for the runner to send with the</span>
 <span class="c1">#: request: the deciding gate refuses one its own profile decides with another rule.</span>
 <span class="n">_EXPECT</span><span class="p">:</span> <span class="n">ContextVar</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]]</span> <span class="o">=</span> <span class="n">ContextVar</span><span class="p">(</span><span class="s2">"hatchway_mcp_expect"</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="p">())</span>
+<span class="c1">#: the class of that rule, which the far gate checks too (``""``: not checked)</span>
+<span class="n">_EXPECT_CLASS</span><span class="p">:</span> <span class="n">ContextVar</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">ContextVar</span><span class="p">(</span><span class="s2">"hatchway_mcp_expect_class"</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">""</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="client_label">
@@ -1038,7 +1040,7 @@ window.runMermaid = runMermaid;</script>
             <span class="o">**</span><span class="p">{</span>
                 <span class="n">k</span><span class="p">:</span> <span class="n">v</span>
                 <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
-                <span class="k">if</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="n">CLIENT_ENV</span><span class="p">,</span> <span class="n">EXPECT_ENV</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">k</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"SSH_"</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="n">CLIENT_ENV</span><span class="p">,</span> <span class="n">EXPECT_ENV</span><span class="p">,</span> <span class="n">CLASS_ENV</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">k</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"SSH_"</span><span class="p">)</span>
             <span class="p">},</span>
             <span class="s2">"SSH_ORIGINAL_COMMAND"</span><span class="p">:</span> <span class="n">request</span><span class="p">,</span>
             <span class="n">VIA_ENV</span><span class="p">:</span> <span class="s2">"mcp"</span><span class="p">,</span>
@@ -1047,6 +1049,8 @@ window.runMermaid = runMermaid;</script>
             <span class="n">env</span><span class="p">[</span><span class="n">CLIENT_ENV</span><span class="p">]</span> <span class="o">=</span> <span class="n">client</span>
         <span class="k">if</span> <span class="n">expect</span> <span class="o">:=</span> <span class="n">_EXPECT</span><span class="o">.</span><span class="n">get</span><span class="p">():</span>
             <span class="n">env</span><span class="p">[</span><span class="n">EXPECT_ENV</span><span class="p">]</span> <span class="o">=</span> <span class="n">shlex</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">expect</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">klass</span> <span class="o">:=</span> <span class="n">_EXPECT_CLASS</span><span class="o">.</span><span class="n">get</span><span class="p">():</span>
+            <span class="n">env</span><span class="p">[</span><span class="n">CLASS_ENV</span><span class="p">]</span> <span class="o">=</span> <span class="n">klass</span>
         <span class="k">return</span> <span class="n">_run_gate</span><span class="p">(</span><span class="n">argv</span><span class="p">,</span> <span class="n">env</span><span class="o">=</span><span class="n">env</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">wait</span><span class="p">(),</span> <span class="n">busy_retries</span><span class="o">=</span><span class="n">busy_retries</span><span class="p">)</span>
 
     <span class="k">return</span> <span class="n">run</span></div>
@@ -1083,7 +1087,12 @@ window.runMermaid = runMermaid;</script>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Result</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">mark</span><span class="p">:</span>
-            <span class="n">request</span> <span class="o">=</span> <span class="n">mark_request</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">printable</span><span class="p">(</span><span class="n">_CLIENT</span><span class="o">.</span><span class="n">get</span><span class="p">()),</span> <span class="n">expect</span><span class="o">=</span><span class="n">_EXPECT</span><span class="o">.</span><span class="n">get</span><span class="p">())</span>
+            <span class="n">request</span> <span class="o">=</span> <span class="n">mark_request</span><span class="p">(</span>
+                <span class="n">request</span><span class="p">,</span>
+                <span class="n">printable</span><span class="p">(</span><span class="n">_CLIENT</span><span class="o">.</span><span class="n">get</span><span class="p">()),</span>
+                <span class="n">expect</span><span class="o">=</span><span class="n">_EXPECT</span><span class="o">.</span><span class="n">get</span><span class="p">(),</span>
+                <span class="n">klass</span><span class="o">=</span><span class="n">_EXPECT_CLASS</span><span class="o">.</span><span class="n">get</span><span class="p">(),</span>
+            <span class="p">)</span>
         <span class="c1"># `--` so neither the destination nor the request can be read as an ssh option</span>
         <span class="k">return</span> <span class="n">_run_gate</span><span class="p">(</span>
             <span class="p">[</span><span class="o">*</span><span class="n">base</span><span class="p">,</span> <span class="s2">"--"</span><span class="p">,</span> <span class="n">destination</span><span class="p">,</span> <span class="n">request</span><span class="p">],</span> <span class="n">timeout</span><span class="o">=</span><span class="n">timeout</span><span class="p">,</span> <span class="n">busy_retries</span><span class="o">=</span><span class="n">busy_retries</span>
@@ -1414,12 +1423,14 @@ window.runMermaid = runMermaid;</script>
     <span class="n">ambiguous_status</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">REFUSED</span><span class="p">,</span>
     <span class="n">probe_deadline</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">DFLT_FAN_OUT_DEADLINE</span><span class="p">,</span>
     <span class="n">send_deadline</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">probe_class</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"read"</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Runner</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""For a request exactly one machine may carry out (it changes something): ask every</span>
 <span class="sd">    machine the read-only ``probe(request)`` at once (exit 0: "it is here"), then send the</span>
 <span class="sd">    request to the one that said yes, and to no other.</span>
 
-<span class="sd">    ``probe_match`` is the ``match`` of the read rule that serves the probe: the probe goes</span>
+<span class="sd">    ``probe_match`` is the ``match`` of the read rule that serves the probe (its class is</span>
+<span class="sd">    ``probe_class``, ``read`` unless the profile files it elsewhere): the probe goes</span>
 <span class="sd">    out expecting that rule, as an MCP tool's call expects its own (a gate refuses a request</span>
 <span class="sd">    it would decide with another), so it reaches a machine as that read or not at all (over</span>
 <span class="sd">    ssh, only with ``ssh_runner(mark=True)``: unmarked, no rule travels); the request itself</span>
@@ -1468,10 +1479,12 @@ window.runMermaid = runMermaid;</script>
     <span class="n">names</span><span class="p">,</span> <span class="n">probe_rule</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">runners</span><span class="p">),</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">probe_match</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Result</span><span class="p">:</span>
-        <span class="n">token</span> <span class="o">=</span> <span class="n">_EXPECT</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">probe_rule</span><span class="p">)</span>  <span class="c1"># _gather copies it into each probe part</span>
+        <span class="c1"># _gather copies both into each probe part; the probe is a read, not the request's class</span>
+        <span class="n">token</span><span class="p">,</span> <span class="n">klass</span> <span class="o">=</span> <span class="n">_EXPECT</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">probe_rule</span><span class="p">),</span> <span class="n">_EXPECT_CLASS</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">probe_class</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">answers</span> <span class="o">=</span> <span class="n">_gather</span><span class="p">(</span><span class="n">runners</span><span class="p">,</span> <span class="n">probe</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="n">deadline</span><span class="o">=</span><span class="n">probe_deadline</span><span class="p">)</span>
         <span class="k">finally</span><span class="p">:</span>
+            <span class="n">_EXPECT_CLASS</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">klass</span><span class="p">)</span>
             <span class="n">_EXPECT</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">token</span><span class="p">)</span>
         <span class="n">yes</span> <span class="o">=</span> <span class="p">[</span>
             <span class="n">n</span>
@@ -1748,9 +1761,11 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">confirm</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="n">why</span> <span class="o">:=</span> <span class="n">confirm</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">words</span><span class="p">)):</span>
             <span class="k">return</span> <span class="sa">f</span><span class="s2">"refused: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">"</span>
         <span class="n">token</span><span class="p">,</span> <span class="n">expected</span> <span class="o">=</span> <span class="n">_CLIENT</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">client_label</span><span class="p">()),</span> <span class="n">_EXPECT</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">)</span>
+        <span class="n">klass</span> <span class="o">=</span> <span class="n">_EXPECT_CLASS</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">result</span> <span class="o">=</span> <span class="n">runner</span><span class="p">(</span><span class="n">shlex</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">words</span><span class="p">))</span>
         <span class="k">finally</span><span class="p">:</span>
+            <span class="n">_EXPECT_CLASS</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">klass</span><span class="p">)</span>
             <span class="n">_EXPECT</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">expected</span><span class="p">)</span>
             <span class="n">_CLIENT</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">token</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">reply</span> <span class="ow">and</span> <span class="n">result</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>

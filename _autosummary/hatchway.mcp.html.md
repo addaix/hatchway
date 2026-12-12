@@ -398,13 +398,14 @@ anything but `True` or raises, the call is refused ([`confirmation_refusal()`](#
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)]
 
-### hatchway.mcp.probe_then_send(runners, \*, probe, probe_match, none_status, is_none=None, is_down=<function unreachable>, is_refusal=<function \_is_refusal>, confirms=None, ambiguous_status=126, probe_deadline=25.0, send_deadline=None)
+### hatchway.mcp.probe_then_send(runners, \*, probe, probe_match, none_status, is_none=None, is_down=<function unreachable>, is_refusal=<function \_is_refusal>, confirms=None, ambiguous_status=126, probe_deadline=25.0, send_deadline=None, probe_class='read')
 
 For a request exactly one machine may carry out (it changes something): ask every
 machine the read-only `probe(request)` at once (exit 0: “it is here”), then send the
 request to the one that said yes, and to no other.
 
-`probe_match` is the `match` of the read rule that serves the probe: the probe goes
+`probe_match` is the `match` of the read rule that serves the probe (its class is
+`probe_class`, `read` unless the profile files it elsewhere): the probe goes
 out expecting that rule, as an MCP tool’s call expects its own (a gate refuses a request
 it would decide with another), so it reaches a machine as that read or not at all (over
 ssh, only with `ssh_runner(mark=True)`: unmarked, no rule travels); the request itself
