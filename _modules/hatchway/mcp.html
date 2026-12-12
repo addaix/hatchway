@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=d59c1f54"></script>
+    <script src="../../_static/documentation_options.js?v=71e49b4d"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.74" />
+  <meta name="docsearch:version" content="0.0.75" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1105,6 +1105,21 @@ window.runMermaid = runMermaid;</script>
 <span class="n">UNREACHABLE</span> <span class="o">=</span> <span class="mi">255</span>  <span class="c1"># what ssh exits with when it cannot connect</span>
 
 
+<span class="c1">#: the attribute that marks a runner as more than one machine (see :func:`_composite`).</span>
+<span class="c1">#: A third-party composite sets it to ``True`` on its runner; a wrapper that hides a</span>
+<span class="c1">#: composite must copy it (``functools.wraps`` does), or the check does not see it.</span>
+<span class="c1">#: One machine reached two ways (``with_fallback`` on one host) may set it to ``False``.</span>
+<span class="n">COMPOSITE_ATTR</span> <span class="o">=</span> <span class="s2">"hatchway_composite"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_composite</span><span class="p">(</span><span class="n">run</span><span class="p">:</span> <span class="n">Runner</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Runner</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``run`` tagged as a composite of machines, so :func:`first_to_accept` and</span>
+<span class="sd">    :func:`probe_then_send` refuse it as a part: its status may hide a machine that was not</span>
+<span class="sd">    checked, or send the probe's words and the request's words to different machines."""</span>
+    <span class="nb">setattr</span><span class="p">(</span><span class="n">run</span><span class="p">,</span> <span class="n">COMPOSITE_ATTR</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">run</span>
+
+
 <div class="viewcode-block" id="routed_runner">
 <a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.routed_runner">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">routed_runner</span><span class="p">(</span><span class="n">default</span><span class="p">:</span> <span class="n">Runner</span><span class="p">,</span> <span class="n">routes</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Runner</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Runner</span><span class="p">:</span>
@@ -1130,7 +1145,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="k">return</span> <span class="n">runner</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">default</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
 
-    <span class="k">return</span> <span class="n">run</span></div>
+    <span class="k">return</span> <span class="n">_composite</span><span class="p">(</span><span class="n">run</span><span class="p">)</span></div>
 
 
 
@@ -1179,7 +1194,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">second</span> <span class="o">=</span> <span class="n">fallback</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="n">second</span><span class="o">.</span><span class="n">status</span><span class="p">,</span> <span class="n">note</span> <span class="o">+</span> <span class="n">second</span><span class="o">.</span><span class="n">out</span><span class="p">,</span> <span class="n">second</span><span class="o">.</span><span class="n">err</span><span class="p">)</span>
 
-    <span class="k">return</span> <span class="n">run</span></div>
+    <span class="k">return</span> <span class="n">_composite</span><span class="p">(</span><span class="n">run</span><span class="p">)</span></div>
 
 
 
@@ -1283,6 +1298,13 @@ window.runMermaid = runMermaid;</script>
 <span class="k">def</span><span class="w"> </span><span class="nf">_check_combinator_args</span><span class="p">(</span><span class="n">runners</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Runner</span><span class="p">],</span> <span class="n">none_status</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">runners</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"no runners: name at least one machine"</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">runner</span> <span class="ow">in</span> <span class="n">runners</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">runner</span><span class="p">,</span> <span class="n">COMPOSITE_ATTR</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">True</span><span class="p">:</span>  <span class="c1"># `is`: a Mock has every attribute</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"runner </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> is marked as several machines (a fan_out, with_fallback, "</span>
+                <span class="s2">"routed_runner, first_to_accept or probe_then_send), not one machine: its status may hide a machine that was "</span>
+                <span class="s2">"not checked, so give each machine its own runner"</span>
+            <span class="p">)</span>
     <span class="k">if</span> <span class="n">none_status</span> <span class="ow">in</span> <span class="n">RESERVED_STATUSES</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"none_status=</span><span class="si">{</span><span class="n">none_status</span><span class="si">}</span><span class="s2"> also means something else on the way (ok, failed, "</span>
@@ -1349,11 +1371,14 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    When none accepts, one answer names each machine and why (its own last line: "not here"</span>
 <span class="sd">    for ``none_status``, the command's exit status for "I do not have it"). Its status is</span>
-<span class="sd">    ``none_status`` only when every machine said so; a refusal when any part refused; else</span>
-<span class="sd">    :data:`LATE` when a part may still be running, :data:`UNREACHABLE` when every other part</span>
+<span class="sd">    ``none_status`` only when every machine said so; :data:`LATE` when a part may still be</span>
+<span class="sd">    running (it outranks a refusal: the record may be on that machine); a refusal when any part</span>
+<span class="sd">    refused; else :data:`UNREACHABLE` when every other part</span>
 <span class="sd">    was down, or the first failing part's own status: never ``none_status``, since a machine</span>
-<span class="sd">    that could not answer may be the one that has it. Each runner must be one machine (not a</span>
-<span class="sd">    :func:`fan_out` or :func:`with_fallback`, whose status may hide a part that was down).</span>
+<span class="sd">    that could not answer may be the one that has it. Each runner must be one machine: a</span>
+<span class="sd">    :func:`fan_out`, :func:`with_fallback` or :func:`routed_runner` (whose status may hide a part</span>
+<span class="sd">    that was down) is refused when this is built</span>
+<span class="sd">    (a wrapper must keep the mark: :data:`COMPOSITE_ATTR`).</span>
 <span class="sd">    ``none_status`` must be the command's own (:data:`RESERVED_STATUSES` are refused). Every</span>
 <span class="sd">    machine runs the request, so never use it for one that changes something</span>
 <span class="sd">    (:func:`probe_then_send`); a part past ``deadline`` is not waited for, but keeps running.</span>
@@ -1391,7 +1416,9 @@ window.runMermaid = runMermaid;</script>
             <span class="k">if</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">answers</span>
         <span class="p">]</span>
         <span class="n">unchecked</span> <span class="o">=</span> <span class="p">[</span><span class="n">answers</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span> <span class="k">if</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">answers</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">is_not_here</span><span class="p">(</span><span class="n">answers</span><span class="p">[</span><span class="n">n</span><span class="p">])]</span>
-        <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">is_refusal</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">answers</span><span class="o">.</span><span class="n">values</span><span class="p">()):</span>
+        <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">LATE</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">answers</span><span class="o">.</span><span class="n">values</span><span class="p">()):</span>
+            <span class="n">status</span> <span class="o">=</span> <span class="n">LATE</span>  <span class="c1"># may still be running: it outranks a refusal (the record may be there)</span>
+        <span class="k">elif</span> <span class="nb">any</span><span class="p">(</span><span class="n">is_refusal</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">answers</span><span class="o">.</span><span class="n">values</span><span class="p">()):</span>
             <span class="n">status</span> <span class="o">=</span> <span class="n">REFUSED</span>
         <span class="k">elif</span> <span class="ow">not</span> <span class="n">unchecked</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">answers</span><span class="p">)</span> <span class="o">==</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">):</span>
             <span class="n">status</span> <span class="o">=</span> <span class="n">none_status</span>
@@ -1404,7 +1431,7 @@ window.runMermaid = runMermaid;</script>
             <span class="p">)</span>
         <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="n">status</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">"No machine took it:</span><span class="se">\n</span><span class="s2">"</span> <span class="o">+</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span><span class="p">))</span>
 
-    <span class="k">return</span> <span class="n">run</span></div>
+    <span class="k">return</span> <span class="n">_composite</span><span class="p">(</span><span class="n">run</span><span class="p">)</span></div>
 
 
 
@@ -1437,9 +1464,10 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    keeps the caller's expected rule. ``none_status`` is the probe command's own "not here"</span>
 <span class="sd">    (:data:`RESERVED_STATUSES` are refused when this is built); ``is_none(answer)`` can ask</span>
 <span class="sd">    for more than the status (say, the command's own words on stderr). Each runner must be</span>
-<span class="sd">    one machine: a :func:`fan_out` or :func:`with_fallback` part may report a status that</span>
-<span class="sd">    hides a machine it could not reach. Build the probe from the same words the request</span>
-<span class="sd">    names, or check the yes with ``confirms``.</span>
+<span class="sd">    one machine: a :func:`fan_out`, :func:`with_fallback` or :func:`routed_runner` part may hide</span>
+<span class="sd">    a machine it could not reach, so it is refused when this is built</span>
+<span class="sd">    (a wrapper must keep the mark: :data:`COMPOSITE_ATTR`). Build the probe from the same</span>
+<span class="sd">    words the request names, or check the yes with ``confirms``.</span>
 
 <span class="sd">    Sent only when exactly one machine said yes and every other one was checked (it said</span>
 <span class="sd">    ``none_status``): a machine that could not be checked (down, late, refused, failed, or a</span>
@@ -1546,7 +1574,7 @@ window.runMermaid = runMermaid;</script>
         <span class="p">)</span>
         <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="n">status</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">head</span> <span class="o">+</span> <span class="n">lines</span><span class="p">(</span><span class="n">names</span><span class="p">))</span>
 
-    <span class="k">return</span> <span class="n">run</span></div>
+    <span class="k">return</span> <span class="n">_composite</span><span class="p">(</span><span class="n">run</span><span class="p">)</span></div>
 
 
 
@@ -1618,7 +1646,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">cache</span><span class="p">[</span><span class="n">request</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">now</span><span class="p">,</span> <span class="n">result</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">result</span>
 
-    <span class="k">return</span> <span class="n">run</span></div>
+    <span class="k">return</span> <span class="n">_composite</span><span class="p">(</span><span class="n">run</span><span class="p">)</span></div>
 
 
 

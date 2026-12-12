@@ -41,6 +41,7 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`CLIENT_ENV`](#hatchway.mcp.CLIENT_ENV)             | set by [`local_runner()`](#hatchway.mcp.local_runner) (a request over SSH carries neither: its environment is sshd's).                                                                                                                                                                                       |
 | [`CONFIRM_VALUE_CHARS`](#hatchway.mcp.CONFIRM_VALUE_CHARS)    | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                      |
 | [`CONFIRM_QUESTION_CHARS`](#hatchway.mcp.CONFIRM_QUESTION_CHARS) | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                      |
+| [`COMPOSITE_ATTR`](#hatchway.mcp.COMPOSITE_ATTR)         | the attribute that marks a runner as more than one machine (see `_composite()`).                                                                                                                                                                                                                                              |
 | [`DFLT_FAN_OUT_DEADLINE`](#hatchway.mcp.DFLT_FAN_OUT_DEADLINE)  | how long one machine of a [`fan_out()`](#hatchway.mcp.fan_out) may take before it is named as not answering                                                                                                                                                                                             |
 | [`DFLT_FAN_OUT_TTL`](#hatchway.mcp.DFLT_FAN_OUT_TTL)       | how long a merged answer is reused for the same request, so its pages hold still                                                                                                                                                                                                                                              |
 | [`LATE`](#hatchway.mcp.LATE)                   | the exit status of a part that missed its deadline (the far side may still be running)                                                                                                                                                                                                                                        |
@@ -86,6 +87,13 @@ set by
 
 * **Type:**
   What the gate’s log line learns about a call that came over MCP
+
+### hatchway.mcp.COMPOSITE_ATTR *= 'hatchway_composite'*
+
+the attribute that marks a runner as more than one machine (see `_composite()`).
+A third-party composite sets it to `True` on its runner; a wrapper that hides a
+composite must copy it (`functools.wraps` does), or the check does not see it.
+One machine reached two ways (`with_fallback` on one host) may set it to `False`.
 
 ### hatchway.mcp.CONFIRM_QUESTION_CHARS *= 400*
 
@@ -254,11 +262,14 @@ it comes (a record only one machine holds: which one does not matter to the call
 
 When none accepts, one answer names each machine and why (its own last line: “not here”
 for `none_status`, the command’s exit status for “I do not have it”). Its status is
-`none_status` only when every machine said so; a refusal when any part refused; else
-[`LATE`](#hatchway.mcp.LATE) when a part may still be running, `UNREACHABLE` when every other part
+`none_status` only when every machine said so; [`LATE`](#hatchway.mcp.LATE) when a part may still be
+running (it outranks a refusal: the record may be on that machine); a refusal when any part
+refused; else `UNREACHABLE` when every other part
 was down, or the first failing part’s own status: never `none_status`, since a machine
-that could not answer may be the one that has it. Each runner must be one machine (not a
-[`fan_out()`](#hatchway.mcp.fan_out) or [`with_fallback()`](#hatchway.mcp.with_fallback), whose status may hide a part that was down).
+that could not answer may be the one that has it. Each runner must be one machine: a
+[`fan_out()`](#hatchway.mcp.fan_out), [`with_fallback()`](#hatchway.mcp.with_fallback) or [`routed_runner()`](#hatchway.mcp.routed_runner) (whose status may hide a part
+that was down) is refused when this is built
+(a wrapper must keep the mark: [`COMPOSITE_ATTR`](#hatchway.mcp.COMPOSITE_ATTR)).
 `none_status` must be the command’s own ([`RESERVED_STATUSES`](#hatchway.mcp.RESERVED_STATUSES) are refused). Every
 machine runs the request, so never use it for one that changes something
 ([`probe_then_send()`](#hatchway.mcp.probe_then_send)); a part past `deadline` is not waited for, but keeps running.
@@ -412,9 +423,10 @@ ssh, only with `ssh_runner(mark=True)`: unmarked, no rule travels); the request 
 keeps the caller’s expected rule. `none_status` is the probe command’s own “not here”
 ([`RESERVED_STATUSES`](#hatchway.mcp.RESERVED_STATUSES) are refused when this is built); `is_none(answer)` can ask
 for more than the status (say, the command’s own words on stderr). Each runner must be
-one machine: a [`fan_out()`](#hatchway.mcp.fan_out) or [`with_fallback()`](#hatchway.mcp.with_fallback) part may report a status that
-hides a machine it could not reach. Build the probe from the same words the request
-names, or check the yes with `confirms`.
+one machine: a [`fan_out()`](#hatchway.mcp.fan_out), [`with_fallback()`](#hatchway.mcp.with_fallback) or [`routed_runner()`](#hatchway.mcp.routed_runner) part may hide
+a machine it could not reach, so it is refused when this is built
+(a wrapper must keep the mark: [`COMPOSITE_ATTR`](#hatchway.mcp.COMPOSITE_ATTR)). Build the probe from the same
+words the request names, or check the yes with `confirms`.
 
 Sent only when exactly one machine said yes and every other one was checked (it said
 `none_status`): a machine that could not be checked (down, late, refused, failed, or a

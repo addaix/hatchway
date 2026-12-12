@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=d59c1f54"></script>
+    <script src="../_static/documentation_options.js?v=71e49b4d"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.74" />
+  <meta name="docsearch:version" content="0.0.75" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -452,16 +452,19 @@ holding any of their credentials. Building the server needs <code class="docutil
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.CONFIRM_QUESTION_CHARS" title="hatchway.mcp.CONFIRM_QUESTION_CHARS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CONFIRM_QUESTION_CHARS</span></code></a></p></td>
 <td><p>How much of each value, and of the whole question, a confirmer is shown.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.DFLT_FAN_OUT_DEADLINE" title="hatchway.mcp.DFLT_FAN_OUT_DEADLINE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_FAN_OUT_DEADLINE</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.COMPOSITE_ATTR" title="hatchway.mcp.COMPOSITE_ATTR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">COMPOSITE_ATTR</span></code></a></p></td>
+<td><p>the attribute that marks a runner as more than one machine (see <code class="xref py py-func docutils literal notranslate"><span class="pre">_composite()</span></code>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.DFLT_FAN_OUT_DEADLINE" title="hatchway.mcp.DFLT_FAN_OUT_DEADLINE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_FAN_OUT_DEADLINE</span></code></a></p></td>
 <td><p>how long one machine of a <a class="reference internal" href="#hatchway.mcp.fan_out" title="hatchway.mcp.fan_out"><code class="xref py py-func docutils literal notranslate"><span class="pre">fan_out()</span></code></a> may take before it is named as not answering</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.DFLT_FAN_OUT_TTL" title="hatchway.mcp.DFLT_FAN_OUT_TTL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_FAN_OUT_TTL</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.DFLT_FAN_OUT_TTL" title="hatchway.mcp.DFLT_FAN_OUT_TTL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_FAN_OUT_TTL</span></code></a></p></td>
 <td><p>how long a merged answer is reused for the same request, so its pages hold still</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.LATE" title="hatchway.mcp.LATE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LATE</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.LATE" title="hatchway.mcp.LATE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LATE</span></code></a></p></td>
 <td><p>the exit status of a part that missed its deadline (the far side may still be running)</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.RESERVED_STATUSES" title="hatchway.mcp.RESERVED_STATUSES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RESERVED_STATUSES</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.RESERVED_STATUSES" title="hatchway.mcp.RESERVED_STATUSES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RESERVED_STATUSES</span></code></a></p></td>
 <td><p>exit statuses that already mean something on the way to a machine, never a command's own &quot;not here&quot;: ok, a part that raised or failed (1), a usage error (2, as argparse exits on a machine running another version), busy, late or timed out, refused, a command that is not installed (127, as the gate says), unreachable.</p></td>
 </tr>
 </tbody>
@@ -558,6 +561,15 @@ holding any of their credentials. Building the server needs <code class="docutil
 <dd class="field-odd"><p>What the gate’s log line learns about a call that came over MCP</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.mcp.COMPOSITE_ATTR">
+<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">COMPOSITE_ATTR</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'hatchway_composite'</span></span><a class="headerlink" href="#hatchway.mcp.COMPOSITE_ATTR" title="Link to this definition">#</a></dt>
+<dd><p>the attribute that marks a runner as more than one machine (see <code class="xref py py-func docutils literal notranslate"><span class="pre">_composite()</span></code>).
+A third-party composite sets it to <code class="docutils literal notranslate"><span class="pre">True</span></code> on its runner; a wrapper that hides a
+composite must copy it (<code class="docutils literal notranslate"><span class="pre">functools.wraps</span></code> does), or the check does not see it.
+One machine reached two ways (<code class="docutils literal notranslate"><span class="pre">with_fallback</span></code> on one host) may set it to <code class="docutils literal notranslate"><span class="pre">False</span></code>.</p>
 </dd></dl>
 
 <dl class="py data">
@@ -770,11 +782,14 @@ Only use <code class="docutils literal notranslate"><span class="pre">fan_out</s
 it comes (a record only one machine holds: which one does not matter to the caller).</p>
 <p>When none accepts, one answer names each machine and why (its own last line: “not here”
 for <code class="docutils literal notranslate"><span class="pre">none_status</span></code>, the command’s exit status for “I do not have it”). Its status is
-<code class="docutils literal notranslate"><span class="pre">none_status</span></code> only when every machine said so; a refusal when any part refused; else
-<a class="reference internal" href="#hatchway.mcp.LATE" title="hatchway.mcp.LATE"><code class="xref py py-data docutils literal notranslate"><span class="pre">LATE</span></code></a> when a part may still be running, <code class="xref py py-data docutils literal notranslate"><span class="pre">UNREACHABLE</span></code> when every other part
+<code class="docutils literal notranslate"><span class="pre">none_status</span></code> only when every machine said so; <a class="reference internal" href="#hatchway.mcp.LATE" title="hatchway.mcp.LATE"><code class="xref py py-data docutils literal notranslate"><span class="pre">LATE</span></code></a> when a part may still be
+running (it outranks a refusal: the record may be on that machine); a refusal when any part
+refused; else <code class="xref py py-data docutils literal notranslate"><span class="pre">UNREACHABLE</span></code> when every other part
 was down, or the first failing part’s own status: never <code class="docutils literal notranslate"><span class="pre">none_status</span></code>, since a machine
-that could not answer may be the one that has it. Each runner must be one machine (not a
-<a class="reference internal" href="#hatchway.mcp.fan_out" title="hatchway.mcp.fan_out"><code class="xref py py-func docutils literal notranslate"><span class="pre">fan_out()</span></code></a> or <a class="reference internal" href="#hatchway.mcp.with_fallback" title="hatchway.mcp.with_fallback"><code class="xref py py-func docutils literal notranslate"><span class="pre">with_fallback()</span></code></a>, whose status may hide a part that was down).
+that could not answer may be the one that has it. Each runner must be one machine: a
+<a class="reference internal" href="#hatchway.mcp.fan_out" title="hatchway.mcp.fan_out"><code class="xref py py-func docutils literal notranslate"><span class="pre">fan_out()</span></code></a>, <a class="reference internal" href="#hatchway.mcp.with_fallback" title="hatchway.mcp.with_fallback"><code class="xref py py-func docutils literal notranslate"><span class="pre">with_fallback()</span></code></a> or <a class="reference internal" href="#hatchway.mcp.routed_runner" title="hatchway.mcp.routed_runner"><code class="xref py py-func docutils literal notranslate"><span class="pre">routed_runner()</span></code></a> (whose status may hide a part
+that was down) is refused when this is built
+(a wrapper must keep the mark: <a class="reference internal" href="#hatchway.mcp.COMPOSITE_ATTR" title="hatchway.mcp.COMPOSITE_ATTR"><code class="xref py py-data docutils literal notranslate"><span class="pre">COMPOSITE_ATTR</span></code></a>).
 <code class="docutils literal notranslate"><span class="pre">none_status</span></code> must be the command’s own (<a class="reference internal" href="#hatchway.mcp.RESERVED_STATUSES" title="hatchway.mcp.RESERVED_STATUSES"><code class="xref py py-data docutils literal notranslate"><span class="pre">RESERVED_STATUSES</span></code></a> are refused). Every
 machine runs the request, so never use it for one that changes something
 (<a class="reference internal" href="#hatchway.mcp.probe_then_send" title="hatchway.mcp.probe_then_send"><code class="xref py py-func docutils literal notranslate"><span class="pre">probe_then_send()</span></code></a>); a part past <code class="docutils literal notranslate"><span class="pre">deadline</span></code> is not waited for, but keeps running.</p>
@@ -937,9 +952,10 @@ ssh, only with <code class="docutils literal notranslate"><span class="pre">ssh_
 keeps the caller’s expected rule. <code class="docutils literal notranslate"><span class="pre">none_status</span></code> is the probe command’s own “not here”
 (<a class="reference internal" href="#hatchway.mcp.RESERVED_STATUSES" title="hatchway.mcp.RESERVED_STATUSES"><code class="xref py py-data docutils literal notranslate"><span class="pre">RESERVED_STATUSES</span></code></a> are refused when this is built); <code class="docutils literal notranslate"><span class="pre">is_none(answer)</span></code> can ask
 for more than the status (say, the command’s own words on stderr). Each runner must be
-one machine: a <a class="reference internal" href="#hatchway.mcp.fan_out" title="hatchway.mcp.fan_out"><code class="xref py py-func docutils literal notranslate"><span class="pre">fan_out()</span></code></a> or <a class="reference internal" href="#hatchway.mcp.with_fallback" title="hatchway.mcp.with_fallback"><code class="xref py py-func docutils literal notranslate"><span class="pre">with_fallback()</span></code></a> part may report a status that
-hides a machine it could not reach. Build the probe from the same words the request
-names, or check the yes with <code class="docutils literal notranslate"><span class="pre">confirms</span></code>.</p>
+one machine: a <a class="reference internal" href="#hatchway.mcp.fan_out" title="hatchway.mcp.fan_out"><code class="xref py py-func docutils literal notranslate"><span class="pre">fan_out()</span></code></a>, <a class="reference internal" href="#hatchway.mcp.with_fallback" title="hatchway.mcp.with_fallback"><code class="xref py py-func docutils literal notranslate"><span class="pre">with_fallback()</span></code></a> or <a class="reference internal" href="#hatchway.mcp.routed_runner" title="hatchway.mcp.routed_runner"><code class="xref py py-func docutils literal notranslate"><span class="pre">routed_runner()</span></code></a> part may hide
+a machine it could not reach, so it is refused when this is built
+(a wrapper must keep the mark: <a class="reference internal" href="#hatchway.mcp.COMPOSITE_ATTR" title="hatchway.mcp.COMPOSITE_ATTR"><code class="xref py py-data docutils literal notranslate"><span class="pre">COMPOSITE_ATTR</span></code></a>). Build the probe from the same
+words the request names, or check the yes with <code class="docutils literal notranslate"><span class="pre">confirms</span></code>.</p>
 <p>Sent only when exactly one machine said yes and every other one was checked (it said
 <code class="docutils literal notranslate"><span class="pre">none_status</span></code>): a machine that could not be checked (down, late, refused, failed, or a
 yes <code class="docutils literal notranslate"><span class="pre">confirms(request,</span> <span class="pre">answer)</span></code> rejects) may be the one, so a single yes beside it is
@@ -1146,6 +1162,7 @@ remote command that happened to exit 255.</p>
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.BUSY"><code class="docutils literal notranslate"><span class="pre">BUSY</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.CLIENT_ENV"><code class="docutils literal notranslate"><span class="pre">CLIENT_ENV</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.COMPOSITE_ATTR"><code class="docutils literal notranslate"><span class="pre">COMPOSITE_ATTR</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.CONFIRM_QUESTION_CHARS"><code class="docutils literal notranslate"><span class="pre">CONFIRM_QUESTION_CHARS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.CONFIRM_VALUE_CHARS"><code class="docutils literal notranslate"><span class="pre">CONFIRM_VALUE_CHARS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.DFLT_CLASSES"><code class="docutils literal notranslate"><span class="pre">DFLT_CLASSES</span></code></a></li>

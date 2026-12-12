@@ -1,4 +1,4 @@
-> built 2026-12-12 09:25 UTC from 4e7f924 (main) · hatchway 0.0.74. Details: build_info.json
+> built 2026-12-12 09:28 UTC from 472fa5d (main) · hatchway 0.0.75. Details: build_info.json
 
 # index.html.md
 
@@ -1288,6 +1288,7 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`CLIENT_ENV`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.CLIENT_ENV)             | set by [`local_runner()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.local_runner) (a request over SSH carries neither: its environment is sshd's).                                                                                                                                                                                       |
 | [`CONFIRM_VALUE_CHARS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.CONFIRM_VALUE_CHARS)    | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                      |
 | [`CONFIRM_QUESTION_CHARS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.CONFIRM_QUESTION_CHARS) | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                      |
+| [`COMPOSITE_ATTR`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.COMPOSITE_ATTR)         | the attribute that marks a runner as more than one machine (see `_composite()`).                                                                                                                                                                                                                                              |
 | [`DFLT_FAN_OUT_DEADLINE`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_FAN_OUT_DEADLINE)  | how long one machine of a [`fan_out()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.fan_out) may take before it is named as not answering                                                                                                                                                                                             |
 | [`DFLT_FAN_OUT_TTL`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_FAN_OUT_TTL)       | how long a merged answer is reused for the same request, so its pages hold still                                                                                                                                                                                                                                              |
 | [`LATE`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.LATE)                   | the exit status of a part that missed its deadline (the far side may still be running)                                                                                                                                                                                                                                        |
@@ -1333,6 +1334,13 @@ set by
 
 * **Type:**
   What the gate’s log line learns about a call that came over MCP
+
+### hatchway.mcp.COMPOSITE_ATTR *= 'hatchway_composite'*
+
+the attribute that marks a runner as more than one machine (see `_composite()`).
+A third-party composite sets it to `True` on its runner; a wrapper that hides a
+composite must copy it (`functools.wraps` does), or the check does not see it.
+One machine reached two ways (`with_fallback` on one host) may set it to `False`.
 
 ### hatchway.mcp.CONFIRM_QUESTION_CHARS *= 400*
 
@@ -1501,11 +1509,14 @@ it comes (a record only one machine holds: which one does not matter to the call
 
 When none accepts, one answer names each machine and why (its own last line: “not here”
 for `none_status`, the command’s exit status for “I do not have it”). Its status is
-`none_status` only when every machine said so; a refusal when any part refused; else
-[`LATE`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.LATE) when a part may still be running, `UNREACHABLE` when every other part
+`none_status` only when every machine said so; [`LATE`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.LATE) when a part may still be
+running (it outranks a refusal: the record may be on that machine); a refusal when any part
+refused; else `UNREACHABLE` when every other part
 was down, or the first failing part’s own status: never `none_status`, since a machine
-that could not answer may be the one that has it. Each runner must be one machine (not a
-[`fan_out()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.fan_out) or [`with_fallback()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.with_fallback), whose status may hide a part that was down).
+that could not answer may be the one that has it. Each runner must be one machine: a
+[`fan_out()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.fan_out), [`with_fallback()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.with_fallback) or [`routed_runner()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.routed_runner) (whose status may hide a part
+that was down) is refused when this is built
+(a wrapper must keep the mark: [`COMPOSITE_ATTR`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.COMPOSITE_ATTR)).
 `none_status` must be the command’s own ([`RESERVED_STATUSES`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.RESERVED_STATUSES) are refused). Every
 machine runs the request, so never use it for one that changes something
 ([`probe_then_send()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.probe_then_send)); a part past `deadline` is not waited for, but keeps running.
@@ -1659,9 +1670,10 @@ ssh, only with `ssh_runner(mark=True)`: unmarked, no rule travels); the request 
 keeps the caller’s expected rule. `none_status` is the probe command’s own “not here”
 ([`RESERVED_STATUSES`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.RESERVED_STATUSES) are refused when this is built); `is_none(answer)` can ask
 for more than the status (say, the command’s own words on stderr). Each runner must be
-one machine: a [`fan_out()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.fan_out) or [`with_fallback()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.with_fallback) part may report a status that
-hides a machine it could not reach. Build the probe from the same words the request
-names, or check the yes with `confirms`.
+one machine: a [`fan_out()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.fan_out), [`with_fallback()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.with_fallback) or [`routed_runner()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.routed_runner) part may hide
+a machine it could not reach, so it is refused when this is built
+(a wrapper must keep the mark: [`COMPOSITE_ATTR`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.COMPOSITE_ATTR)). Build the probe from the same
+words the request names, or check the yes with `confirms`.
 
 Sent only when exactly one machine said yes and every other one was checked (it said
 `none_status`): a machine that could not be checked (down, late, refused, failed, or a
@@ -2138,7 +2150,7 @@ the sockets also say whether it listens; with neither, `listening` is `None`.
 
 # About this build
 
-This documentation was built on **2026-12-12 09:25 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/4e7f924e0af53794acd8648ae70398a3120e253b"><code>4e7f924</code></a> on branch <code>main</code>, for **hatchway 0.0.74** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-12 09:28 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/472fa5d4bdabc1c7b29024470b3f47471ca7d92d"><code>472fa5d</code></a> on branch <code>main</code>, for **hatchway 0.0.75** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2147,7 +2159,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/4e7f924e0af53794acd8648ae70398a3120e253b"><code>4e7f924e0af53794acd8648ae70398a3120e253b</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/472fa5d4bdabc1c7b29024470b3f47471ca7d92d"><code>472fa5d4bdabc1c7b29024470b3f47471ca7d92d</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -2158,9 +2170,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48957366242">48957366242</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48957619759">48957619759</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>4e7f924e0af53794acd8648ae70398a3120e253b</code> (in the history of the built commit) |
+| Event commit | <code>472fa5d4bdabc1c7b29024470b3f47471ca7d92d</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -2185,13 +2197,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.74/">0.0.74</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.75/">0.0.75</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 4e7f924e0af53794acd8648ae70398a3120e253b
+git checkout 472fa5d4bdabc1c7b29024470b3f47471ca7d92d
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
