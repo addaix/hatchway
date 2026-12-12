@@ -1893,3 +1893,15 @@ def test_mk_tools_sends_the_machines_default_mode_for_a_class_that_states_none()
     )
     tool()
     assert seen == ["confirm"]
+
+
+def test_the_gate_asks_for_the_machines_own_mcp_flag_in_flag_mode(tmp_path):
+    from hatchway.gate import REFUSED, gate, mark_request
+
+    settings = Settings(config_dir=tmp_path / "c", data_dir=tmp_path / "d")
+    far = _far_mode_profile("flag")
+    marked = mark_request("do it", "x", expect=["do", "it"], klass="w", mode="flag")
+    assert gate(marked, agent="ssh", profile=far, settings=settings) == REFUSED
+    settings.config_dir.mkdir(parents=True, exist_ok=True)
+    (settings.config_dir / "allow-mcp-w").write_text("")
+    assert gate(marked, agent="ssh", profile=far, settings=settings) == 0
