@@ -27,6 +27,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from hatchway.tree import DFLT_TREE, DFLT_TREE_PATTERN, Tree, locate
+
 DFLT_POSITIONAL_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}"
 DFLT_FILE_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
 MAX_REQUEST_CHARS = 8192
@@ -205,8 +207,10 @@ def _checked_classes(classes: Mapping) -> dict:
 class Rule:
     """One allowed command shape.
 
-    ``kind`` is ``exec`` (run ``argv`` plus the checked extras) or ``file`` (print one
-    file, named by the single positional argument, from the directory ``root``).
+    ``kind`` is ``exec`` (run ``argv`` plus the checked extras), ``file`` (print one
+    file, named by the single positional argument, from the directory ``root``) or ``tree``
+    (``action`` ``list`` or ``read``: a folder or a text file anywhere under the folders the
+    machine's config names for the tree ``tree``; see :mod:`hatchway.tree`).
     ``klass`` groups rules for gating: a class listed in the profile's ``[classes]``
     table with ``requires_flag`` is refused until that flag file exists.
 
@@ -239,11 +243,14 @@ class Rule:
     tail: tuple[str, ...] = ()
     #: narrowings of ``positional_pattern`` (``[[narrow]]``): an argument must fullmatch every one too
     positional_also: tuple[str, ...] = ()
+    #: a ``tree`` rule: the configured tree (``[trees.NAME]``) and ``list`` or ``read``
+    tree: str = ""
+    action: str = ""
 
     @classmethod
     def from_dict(cls, d: Mapping) -> Rule:
         kind = d.get("kind", "exec")
-        if kind not in ("exec", "file"):
+        if kind not in ("exec", "file", "tree"):
             raise ValueError(f"rule {d.get('match')!r}: unknown kind {kind!r}")
         match = d.get("match")
         if not is_match(match):
@@ -255,6 +262,18 @@ class Rule:
         tail = _str_list(d.get("tail", ()), f"rule {d.get('match')!r}: tail")
         if kind == "exec" and not argv:
             raise ValueError(f"rule {d.get('match')!r}: an exec rule needs argv")
+        action = d.get("action", "")
+        if kind == "tree":
+            if action not in ("list", "read"):
+                raise ValueError(
+                    f"rule {d.get('match')!r}: a tree rule's action is list or read"
+                )
+            if argv or tail or d.get("value_flags") or d.get("flags") or d.get("stdin"):
+                raise ValueError(
+                    f"rule {d.get('match')!r}: a tree rule takes one path and nothing else"
+                )
+        elif action or d.get("tree"):
+            raise ValueError(f"rule {d.get('match')!r}: action and tree are for a tree rule")
         flags = _str_list(d.get("flags", ()), f"rule {d.get('match')!r}: flags")
         value_flags = tuple(ValueFlag.from_dict(v) for v in d.get("value_flags", ()))
         if dup := duplicate_flag_names(flags, value_flags):
@@ -279,12 +298,18 @@ class Rule:
             klass=d.get("class", "read"),
             flags=frozenset(d.get("flags", ())),
             value_flags=value_flags,
-            max_positional=int(d.get("max_positional", 1 if kind == "file" else 0)),
-            min_positional=int(d.get("min_positional", 0)),
+            max_positional=1
+            if kind == "tree"
+            else int(d.get("max_positional", 1 if kind == "file" else 0)),
+            min_positional=(1 if action == "read" else 0)
+            if kind == "tree"
+            else int(d.get("min_positional", 0)),
             positional_pattern=_check_pattern(
                 d.get(
                     "positional_pattern",
-                    DFLT_FILE_PATTERN if kind == "file" else DFLT_POSITIONAL_PATTERN,
+                    {"file": DFLT_FILE_PATTERN, "tree": DFLT_TREE_PATTERN}.get(
+                        kind, DFLT_POSITIONAL_PATTERN
+                    ),
                 ),
                 f"rule {d.get('match')!r} positional_pattern",
             ),
@@ -297,6 +322,8 @@ class Rule:
             stdin=stdin,
             reply=reply,
             tail=tail,
+            tree=(d.get("tree") or DFLT_TREE) if kind == "tree" else "",
+            action=action,
         )
 
     def value_flag(self, name: str) -> ValueFlag | None:
@@ -395,6 +422,8 @@ class Decision:
     argv: tuple[str, ...] = ()
     path: str = ""
     stdin: str | None = None
+    #: a ``tree`` rule's checked path (``tree.Located``), carried to the gate that opens it
+    located: object = None
 
     @property
     def klass(self) -> str:
@@ -454,6 +483,7 @@ def decide(
     flags_present: frozenset[str] = frozenset(),
     dispatch_roots: Sequence[str | Path] = (),
     roots: Mapping[str, str | Path] | None = None,
+    trees: Mapping[str, Tree] | None = None,
     expect: Sequence[str] = (),
     expect_class: str = "",
 ) -> Decision:
@@ -461,7 +491,9 @@ def decide(
 
     ``flags_present`` names the flag files that exist (a gated class needs its flag);
     ``dispatch_roots`` are the directories a ``path_under_roots`` value must sit in;
-    ``roots`` maps a file rule's ``root`` name to a directory.
+    ``roots`` maps a file rule's ``root`` name to a directory; ``trees`` maps a tree rule's
+    ``tree`` name to its configured :class:`~hatchway.tree.Tree` (none: every tree rule is
+    refused).
 
     ``expect`` (a rule's ``match``, sent by an MCP server with the request) refuses a request
     this profile decides with any other rule, longer or shorter: a tool built from one
@@ -562,6 +594,8 @@ def decide(
                 continue
             extras += [name, value]
             continue
+        if rule.kind == "tree" and tok.startswith("$"):
+            tok = tok[1:]  # `$PP/x` names the root PP: the one place a `$` means nothing else
         if any(c in _SHELL_META for c in tok):
             return _refuse(request, f"argument {tok[:40]!r} carries shell characters", rule)
         if not fullmatches(rule.positional_pattern, tok, rule.positional_also):
@@ -587,6 +621,8 @@ def decide(
             return _refuse(request, f"{vf.names[0]} is required", rule)
     if rule.kind == "file":
         return _decide_file(request, rule, positional, roots or {})
+    if rule.kind == "tree":
+        return _decide_tree(request, rule, positional, trees or {})
     # Positionals go after `--` so a name can never be read as an option by the tool.
     argv = rule.argv + tuple(extras) + (("--", *positional) if positional else ()) + rule.tail
     return Decision(True, request, "allowed", rule, argv, stdin=stdin)
@@ -626,6 +662,22 @@ def _decide_file(
     if target.parent != base or not target.is_file():
         return _refuse(request, f"no file {name[:40]!r} under {rule.root}", rule)
     return Decision(True, request, "file", rule, path=str(target))
+
+
+def _decide_tree(
+    request: str, rule: Rule, positional: list[str], trees: Mapping[str, Tree]
+) -> Decision:
+    tree = trees.get(rule.tree)
+    if tree is None:
+        return _refuse(request, f"no folders are configured for tree {rule.tree!r} here", rule)
+    if not positional:  # list with no path: the roots themselves
+        return Decision(True, request, "tree-roots", rule, path="(the tree's roots)")
+    located = locate(positional[0], tree)
+    if isinstance(located, str):
+        return _refuse(request, located, rule)
+    return Decision(
+        True, request, f"tree-{rule.action}", rule, path=str(located.real), located=located
+    )
 
 
 def describe(profile: Profile) -> list[str]:

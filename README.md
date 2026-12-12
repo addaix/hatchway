@@ -100,6 +100,28 @@ roots = ["~/projects"]            # where a gated spawn may start a session
 to = ""                           # optional private copy: a local dir or host:path
 ```
 
+## Reading folders: the `tree` rule kind
+
+A rule of kind `tree` lets the agent list a folder or read a text file anywhere under folders this machine names, read-only, and nowhere else. The rule says only what it does; the folders, a deny list and the caps are the machine's, in its `config.toml`:
+
+```toml
+# in a profile
+[[rule]]
+match = ["files", "read"]
+kind = "tree"
+action = "read"          # or "list" (with no path: the folders themselves)
+tree = "files"           # the config table below (default "files")
+
+# in config.toml
+[trees.files]
+roots = { PP = "~/projects" }        # a path is PP/sub/file, $PP/sub/file, or absolute
+deny = ["~/projects/clients", "*recordings*"]
+max_bytes = 524288                   # a longer file is cut, and says so
+max_entries = 500
+```
+
+With no `[trees.NAME]` table every tree rule is refused. A path is refused when it contains `..`; when the path as asked or the path it resolves to lies outside every root (so a symlink that leads out is refused, whatever it is called); when either has a hidden part (`.env`, `.git`, `.ssh`) or a name on the built-in floor (keys and certificates, `id_*`, `*secret*`, `*credential*`, `*password*`, token files, `*.env`); and when the config's own `deny` names it (a name glob, a path glob below a root, or an absolute folder). The config can add to the floor, never remove from it. The file is then opened one part at a time with `O_NOFOLLOW`, so a folder swapped for a symlink after the check is refused, not followed; only a regular text file is read (no FIFO, device or binary). A listing never follows a link and leaves out hidden and refused entries, saying how many. Every call is logged like any other.
+
 ## Gates and `extends`
 
 A profile that extends another can add a gate (`requires_flag`) to an ungated class, never drop one, and never rename one: a gate's name is fixed by the base, so the base's flag file keeps unlocking the class. Restating the same name is fine; a different one is refused at load.

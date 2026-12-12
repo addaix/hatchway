@@ -18,6 +18,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -26,6 +27,7 @@ from typing import NamedTuple
 
 from hatchway.config import Settings, load_profile, load_settings
 from hatchway.policy import Decision, Profile, decide, describe
+from hatchway.tree import TreeRefusal, list_dir, list_roots, read_text
 
 REFUSED = 126
 TIMED_OUT = 124
@@ -182,6 +184,50 @@ def _list_dir(path: str) -> str:
     return "\n".join(rows) + ("\n" if rows else "(empty)\n")
 
 
+class _Stopped(Exception):
+    """Raised by the alarm while a request is being decided."""
+
+
+def _stopped(signum, frame):
+    raise _Stopped
+
+
+def _run_tree(decision: Decision, *, settings: Settings, out: Callable[[str], object]) -> int:
+    """List the roots, list a folder or read a file, as the tree rule's decision says.
+
+    The path was checked when it was decided; opening it again here never follows a
+    symlink, so a path changed in between is refused (exit ``REFUSED``), never served.
+    """
+    tree = settings.served_trees()[decision.rule.tree]
+
+    def stop(signum, frame):
+        raise TreeRefusal(f"stopped after {settings.timeout}s")
+
+    timed = threading.current_thread() is threading.main_thread()
+    if timed:  # a read that blocks (a network mount, a file still downloading) is stopped
+        before = signal.signal(signal.SIGALRM, stop)
+        signal.alarm(max(1, int(settings.timeout)))
+    try:
+        if decision.reason == "tree-roots":
+            text = list_roots(tree)
+        elif decision.reason == "tree-list":
+            text = list_dir(decision.located, tree)
+        else:
+            text = read_text(decision.located, tree)
+    except TreeRefusal as e:
+        sys.stderr.write(f"hatchway: refused: {e}\n")
+        return REFUSED
+    finally:
+        if timed:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, before)
+    try:
+        out(text)
+    except BrokenPipeError:
+        pass
+    return 0
+
+
 def run_decision(
     decision: Decision,
     *,
@@ -196,6 +242,8 @@ def run_decision(
     if decision.reason == "file":
         out(Path(decision.path).read_text(encoding="utf-8", errors="replace"))
         return 0
+    if decision.reason.startswith("tree-"):
+        return _run_tree(decision, settings=settings, out=out)
     try:
         # Its own process group, so a timeout stops the grandchildren (gh, claude) too.
         proc = subprocess.Popen(
@@ -429,15 +477,29 @@ def gate(
         sys.stdout.write("\n".join(describe(profile)) + "\n")
         log_call({**record, "decision": "help", "status": 0}, settings=settings)
         return 0
-    decision = _unreadable_mark(request) or decide(
-        request,
-        profile,
-        flags_present=settings.flags_present(),
-        dispatch_roots=settings.dispatch_roots,
-        roots=settings.all_roots(),
-        expect=expect,
-        expect_class=expect_class,
-    )
+    timed = threading.current_thread() is threading.main_thread()
+    if timed:  # deciding a tree path resolves it on disk, which a hung mount could stall
+        before = signal.signal(signal.SIGALRM, _stopped)
+        signal.alarm(max(1, int(settings.timeout)))
+    try:
+        decision = _unreadable_mark(request) or decide(
+            request,
+            profile,
+            flags_present=settings.flags_present(),
+            dispatch_roots=settings.dispatch_roots,
+            roots=settings.all_roots(),
+            trees=settings.served_trees(),
+            expect=expect,
+            expect_class=expect_class,
+        )
+    except _Stopped:
+        decision = Decision(
+            False, request, f"stopped after {settings.timeout}s while deciding"
+        )
+    finally:
+        if timed:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, before)
     if decision.rule is not None and decision.rule.stdin:
         # a rule whose text goes to stdin: that text is the agent's content, never logged,
         # allowed or refused

@@ -20,6 +20,9 @@ The config file is optional; every key has a default::
     ledger = "~/.local/share/crowsnest/ledger"
     [dispatch]
     roots = ["~/projects"]        # where a dispatch (spawn) may start a session
+    [trees.files]                 # folders a tree rule may list and read (hatchway.tree)
+    roots = { PP = "~/projects" }
+    deny = ["~/projects/clients"] # added to the built-in floor (keys, secrets, hidden files)
     [snapshot]
     to = ""                       # optional extra copy: a local dir or host:path (rsync)
 """
@@ -37,6 +40,7 @@ from importlib import metadata, util
 from pathlib import Path
 
 from hatchway.policy import MCP_MODES, Profile, Rule, is_match
+from hatchway.tree import Tree, trees_from_config
 
 DFLT_PROFILE = "claude-fleet"
 DFLT_TIMEOUT = 120
@@ -94,6 +98,8 @@ class Settings:
     busy_queue: int = DFLT_BUSY_QUEUE
     roots: dict[str, str] = field(default_factory=dict)
     dispatch_roots: list[str] = field(default_factory=list)
+    #: ``[trees.NAME]``: the folders each tree rule may read, parsed (a bad table raises)
+    trees: dict[str, Tree] = field(default_factory=dict)
     snapshot_to: str = ""
     #: how a class that does not say ``mcp`` is reached over MCP (``config.toml`` ``[mcp] default``):
     #: ``on`` (the long-standing behaviour) or ``flag`` (needs ``allow-mcp-NAME``)
@@ -113,6 +119,7 @@ class Settings:
             ),
             roots=dict(d.get("roots", {})),
             dispatch_roots=list(d.get("dispatch", {}).get("roots", [])),
+            trees=trees_from_config(d.get("trees", {})),
             snapshot_to=d.get("snapshot", {}).get("to", ""),
             mcp_default=_mcp_default(d.get("mcp", {}).get("default", "on")),
         )
@@ -128,6 +135,11 @@ class Settings:
     def all_roots(self) -> dict[str, str]:
         """File-rule roots: ``out`` (the snapshot) always, plus the configured ones."""
         return {"out": str(self.out_dir), **self.roots}
+
+    def served_trees(self) -> dict[str, Tree]:
+        """The configured trees, each also refusing the gate's own config and records."""
+        guard = (self.config_dir, self.data_dir)
+        return {name: t.guarding(*guard) for name, t in self.trees.items()}
 
     def flags_present(self) -> frozenset[str]:
         d = self.config_dir

@@ -416,6 +416,7 @@ def main(argv: list[str] | None = None) -> int:
             flags_present=settings.flags_present(),
             dispatch_roots=settings.dispatch_roots,
             roots=settings.all_roots(),
+            trees=settings.served_trees(),
         )
         _print(
             {
