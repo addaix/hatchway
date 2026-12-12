@@ -48,13 +48,24 @@ def fullmatches(pattern: str, value: str, also: Sequence[str] = ()) -> bool:
     )
 
 
+def _check_pattern(pattern: object, where: str) -> str:
+    """``pattern`` when it is a string that compiles, else a ``ValueError`` naming ``where``."""
+    if not isinstance(pattern, str):
+        raise ValueError(f"{where}: a pattern must be a string, got {pattern!r}")
+    try:
+        re.compile(pattern)
+    except re.error as e:
+        raise ValueError(f"{where}: pattern {pattern!r} does not compile ({e})") from None
+    return pattern
+
+
 def _also(d: Mapping, key: str) -> tuple[str, ...]:
     """The narrowing patterns of a rule or value flag (``key``), each checked to compile."""
     also = d.get(key, ())
     if not isinstance(also, (list, tuple)) or not all(isinstance(a, str) for a in also):
         raise ValueError(f"{key} must be a list of patterns, got {also!r}")
     for a in also:
-        re.compile(a)  # a bad pattern fails when the profile loads, not on a request
+        _check_pattern(a, key)  # a bad pattern fails when the profile loads, not on a request
     return tuple(also)
 
 
@@ -113,7 +124,9 @@ class ValueFlag:
             )
         return cls(
             names=names,
-            pattern=d.get("pattern", DFLT_POSITIONAL_PATTERN),
+            pattern=_check_pattern(
+                d.get("pattern", DFLT_POSITIONAL_PATTERN), f"value flag {names!r} pattern"
+            ),
             free=free,
             path_under_roots=under_roots,
             required=bool(d.get("required", False)),
@@ -135,7 +148,7 @@ def _reject_pair(names: tuple[str, ...], r: Mapping) -> tuple[str, str]:
     pattern, reason = r.get("pattern", ""), r.get("reason", "")
     if not pattern or not reason:
         raise ValueError(f"value flag {names!r}: a reject entry needs a pattern and a reason")
-    re.compile(pattern)  # a bad pattern fails when the profile loads, not on a request
+    _check_pattern(pattern, f"value flag {names!r} reject")  # fails at load, not on a request
     return pattern, reason
 
 
@@ -226,7 +239,11 @@ class Rule:
             # an empty match (or an empty word) prefixes every request: a catch-all no profile
             # means to write; a word that is not a string never matches a request at all
             raise ValueError(f"rule {match!r}: match must be a non-empty list of words")
-        if kind == "exec" and not d.get("argv"):
+        argv = d.get("argv", ())
+        if not isinstance(argv, (list, tuple)) or not all(isinstance(a, str) for a in argv):
+            # a bare string would load as its characters: `argv = "gh"` would run `g h`
+            raise ValueError(f"rule {d.get('match')!r}: argv must be a list of strings, got {argv!r}")
+        if kind == "exec" and not argv:
             raise ValueError(f"rule {d.get('match')!r}: an exec rule needs argv")
         flags = d.get("flags", ())
         if not isinstance(flags, (list, tuple)) or not all(isinstance(f, str) for f in flags):
@@ -251,16 +268,19 @@ class Rule:
             )
         return cls(
             match=tuple(d["match"]),
-            argv=tuple(d.get("argv", ())),
+            argv=tuple(argv),
             kind=kind,
             klass=d.get("class", "read"),
             flags=frozenset(d.get("flags", ())),
             value_flags=value_flags,
             max_positional=int(d.get("max_positional", 1 if kind == "file" else 0)),
             min_positional=int(d.get("min_positional", 0)),
-            positional_pattern=d.get(
-                "positional_pattern",
-                DFLT_FILE_PATTERN if kind == "file" else DFLT_POSITIONAL_PATTERN,
+            positional_pattern=_check_pattern(
+                d.get(
+                    "positional_pattern",
+                    DFLT_FILE_PATTERN if kind == "file" else DFLT_POSITIONAL_PATTERN,
+                ),
+                f"rule {d.get('match')!r} positional_pattern",
             ),
             positional_also=_also(d, "positional_also"),
             root=d.get("root", ""),
