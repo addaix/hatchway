@@ -71,6 +71,33 @@ def _str_list(value: object, where: str, what: str = "strings") -> tuple[str, ..
     return tuple(value)
 
 
+def _bool(d: Mapping, key: str, where: str, default: bool = False) -> bool:
+    """``d[key]`` when it is a real boolean, else a ``ValueError`` naming ``where``.
+
+    ``bool("false")`` is true: a quoted string must not widen a flag to free text.
+    """
+    value = d.get(key, default)
+    if not isinstance(value, bool):
+        raise ValueError(f"{where}: {key} must be true or false (not quoted), got {value!r}")
+    return value
+
+
+def _text(d: Mapping, key: str, where: str, default: str = "") -> str:
+    """``d[key]`` when it is a string, else a ``ValueError`` naming ``where``."""
+    value = d.get(key, default)
+    if not isinstance(value, str):
+        raise ValueError(f"{where}: {key} must be a string, got {value!r}")
+    return value
+
+
+def _tables(d: Mapping, key: str, where: str) -> tuple[Mapping, ...]:
+    """``d[key]`` when it is a list of tables (a bare table or string is refused)."""
+    value = d.get(key, ())
+    if not isinstance(value, (list, tuple)) or not all(isinstance(v, Mapping) for v in value):
+        raise ValueError(f"{where}: {key} must be a list of tables, got {value!r}")
+    return tuple(value)
+
+
 def _also(d: Mapping, key: str, where: str = "") -> tuple[str, ...]:
     """The narrowing patterns of a rule or value flag (``key``), each checked to compile."""
     where = f"{where} {key}".strip()
@@ -127,9 +154,13 @@ class ValueFlag:
 
     @classmethod
     def from_dict(cls, d: Mapping) -> ValueFlag:
-        names = d["names"]
-        names = (names,) if isinstance(names, str) else tuple(names)
-        free, under_roots = bool(d.get("free", False)), bool(d.get("path_under_roots", False))
+        names = d.get("names")
+        names = (names,) if isinstance(names, str) else names
+        names = _str_list(names if names is not None else None, "value flag names")
+        if not names or not all(n.strip() for n in names):
+            raise ValueError(f"value flag names must be non-empty strings, got {names!r}")
+        where = f"value flag {names!r}"
+        free, under_roots = _bool(d, "free", where), _bool(d, "path_under_roots", where)
         also = _also(d, "also", f"value flag {names!r}")
         if also and (free or under_roots):
             raise ValueError(
@@ -142,8 +173,8 @@ class ValueFlag:
             ),
             free=free,
             path_under_roots=under_roots,
-            required=bool(d.get("required", False)),
-            reject=tuple(_reject_pair(names, r) for r in d.get("reject", ())),
+            required=_bool(d, "required", where),
+            reject=tuple(_reject_pair(names, r) for r in _tables(d, "reject", where)),
             also=also,
         )
 
@@ -159,7 +190,7 @@ class ValueFlag:
 
 def _reject_pair(names: tuple[str, ...], r: Mapping) -> tuple[str, str]:
     pattern, reason = r.get("pattern", ""), r.get("reason", "")
-    if not pattern or not reason:
+    if not (isinstance(pattern, str) and isinstance(reason, str) and pattern and reason):
         raise ValueError(f"value flag {names!r}: a reject entry needs a pattern and a reason")
     _check_pattern(pattern, f"value flag {names!r} reject")  # fails at load, not on a request
     return pattern, reason
@@ -275,17 +306,21 @@ class Rule:
         elif action or d.get("tree"):
             raise ValueError(f"rule {d.get('match')!r}: action and tree are for a tree rule")
         flags = _str_list(d.get("flags", ()), f"rule {d.get('match')!r}: flags")
-        value_flags = tuple(ValueFlag.from_dict(v) for v in d.get("value_flags", ()))
+        value_flags = tuple(
+            ValueFlag.from_dict(v)
+            for v in _tables(d, "value_flags", f"rule {d.get('match')!r}")
+        )
         if dup := duplicate_flag_names(flags, value_flags):
             raise DuplicateFlagName(
                 f"rule {d.get('match')!r}: flag name {dup!r} appears twice among its flags and value flags"
             )
-        stdin = d.get("stdin", "")
+        where = f"rule {d.get('match')!r}"
+        stdin = _text(d, "stdin", where)
         if stdin and not any(stdin in v.names and v.free for v in value_flags):
             raise ValueError(
                 f"rule {d.get('match')!r}: stdin {stdin!r} must name a free value flag"
             )
-        reply = d.get("reply", "")
+        reply = _text(d, "reply", where)
         fields = {f for _, f, _, _ in string.Formatter().parse(reply) if f is not None}
         if fields - {"out"}:
             raise ValueError(
@@ -295,8 +330,8 @@ class Rule:
             match=tuple(d["match"]),
             argv=tuple(argv),
             kind=kind,
-            klass=d.get("class", "read"),
-            flags=frozenset(d.get("flags", ())),
+            klass=_text(d, "class", where, "read"),
+            flags=frozenset(flags),
             value_flags=value_flags,
             max_positional=1
             if kind == "tree"
@@ -314,11 +349,11 @@ class Rule:
                 f"rule {d.get('match')!r} positional_pattern",
             ),
             positional_also=_also(d, "positional_also", f"rule {d.get('match')!r}"),
-            root=d.get("root", ""),
-            help=d.get("help", ""),
-            tool=d.get("tool", ""),
-            arg=d.get("arg", ""),
-            param=d.get("param", ""),
+            root=_text(d, "root", where),
+            help=_text(d, "help", where),
+            tool=_text(d, "tool", where),
+            arg=_text(d, "arg", where),
+            param=_text(d, "param", where),
             stdin=stdin,
             reply=reply,
             tail=tail,
