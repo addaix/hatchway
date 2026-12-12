@@ -27,11 +27,6 @@ def test_a_quoted_or_numeric_boolean_is_refused(key, bad):
         _flag(**{key: bad})
 
 
-def test_free_false_in_quotes_does_not_widen_a_flag_to_free_text():
-    with pytest.raises(ValueError):
-        _flag(free="false")
-
-
 def test_value_flags_must_be_a_list_of_tables():
     assert _flag(pattern="[a-z]+").rules[0].value_flags[0].names == ("--x",)
     for bad in ("--x", {"names": ["--x"]}, ["--x"], 1):
@@ -54,7 +49,7 @@ def test_a_reject_entry_with_a_non_string_pattern_or_reason_is_refused():
 
 @pytest.mark.parametrize("names", [[], [""], ["  "], [1], 1, None, ["--x", ""]])
 def test_value_flag_names_must_be_non_empty_strings(names):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="names|value flag"):
         _profile(value_flags=[{"names": names}])
 
 
@@ -70,3 +65,58 @@ def test_a_text_field_must_be_a_string(key):
 
 def test_a_reply_that_is_a_string_still_loads():
     assert _profile(reply="{out}").rules[0].reply == "{out}"
+
+
+@pytest.mark.parametrize("key", ["max_positional", "min_positional"])
+@pytest.mark.parametrize("bad", ["99", True, 2.9, -1, None, float("inf")])
+def test_a_positional_count_must_be_a_whole_number(key, bad):
+    with pytest.raises(ValueError, match=f"{key} must be a whole number"):
+        _profile(**{key: bad})
+
+
+def test_positional_counts_that_are_integers_load():
+    r = _profile(max_positional=3, min_positional=1).rules[0]
+    assert (r.min_positional, r.max_positional) == (1, 3)
+
+
+@pytest.mark.parametrize("bad", ["rw", "read", 1, [1]])
+def test_serve_must_be_a_list_of_class_names(bad):
+    with pytest.raises(ValueError, match="serve"):
+        Profile.from_dict({"serve": bad})
+    assert Profile.from_dict({"serve": ["read"]}).serve == ("read",)
+
+
+@pytest.mark.parametrize("key", ["name", "instructions"])
+def test_a_profiles_name_and_instructions_must_be_strings(key):
+    with pytest.raises(ValueError, match=f"{key} must be a string"):
+        Profile.from_dict({key: 1})
+
+
+def test_snapshot_must_be_a_list_of_tables():
+    with pytest.raises(ValueError, match="snapshot must be a list of tables"):
+        Profile.from_dict({"snapshot": "x"})
+    assert Profile.from_dict({"snapshot": [{"name": "a"}]}).snapshot == ({"name": "a"},)
+
+
+@pytest.mark.parametrize("bad", [False, 1, ["x"]])
+def test_a_tree_name_must_be_a_string(bad):
+    with pytest.raises(ValueError, match="tree must be a string"):
+        Profile.from_dict(
+            {"rule": [{"match": ["ls"], "kind": "tree", "action": "list", "tree": bad}]}
+        )
+
+
+@pytest.mark.parametrize("bad", [0, "", "false", 1])
+def test_destructive_must_be_a_real_boolean(bad):
+    with pytest.raises(ValueError, match="destructive must be true or false"):
+        Profile.from_dict({"classes": {"w": {"destructive": bad}}})
+    assert Profile.from_dict({"classes": {"w": {"destructive": False}}}).classes["w"]
+
+
+def test_the_error_does_not_echo_a_long_value():
+    with pytest.raises(ValueError) as e:
+        _profile(reply="x" * 5000 and 1)
+    big = "q" * 5000
+    with pytest.raises(ValueError) as e:
+        _profile(help=[big])
+    assert len(str(e.value)) < 300

@@ -78,7 +78,7 @@ def _bool(d: Mapping, key: str, where: str, default: bool = False) -> bool:
     """
     value = d.get(key, default)
     if not isinstance(value, bool):
-        raise ValueError(f"{where}: {key} must be true or false (not quoted), got {value!r}")
+        raise ValueError(f"{where}: {key} must be true or false (not quoted), got {value!r:.60}")
     return value
 
 
@@ -86,7 +86,7 @@ def _text(d: Mapping, key: str, where: str, default: str = "") -> str:
     """``d[key]`` when it is a string, else a ``ValueError`` naming ``where``."""
     value = d.get(key, default)
     if not isinstance(value, str):
-        raise ValueError(f"{where}: {key} must be a string, got {value!r}")
+        raise ValueError(f"{where}: {key} must be a string, got {value!r:.60}")
     return value
 
 
@@ -94,8 +94,16 @@ def _tables(d: Mapping, key: str, where: str) -> tuple[Mapping, ...]:
     """``d[key]`` when it is a list of tables (a bare table or string is refused)."""
     value = d.get(key, ())
     if not isinstance(value, (list, tuple)) or not all(isinstance(v, Mapping) for v in value):
-        raise ValueError(f"{where}: {key} must be a list of tables, got {value!r}")
+        raise ValueError(f"{where}: {key} must be a list of tables, got {value!r:.60}")
     return tuple(value)
+
+
+def _int(d: Mapping, key: str, where: str, default: int = 0) -> int:
+    """``d[key]`` when it is a real, non-negative integer (not a boolean, float or string)."""
+    value = d.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{where}: {key} must be a whole number of 0 or more, got {value!r:.60}")
+    return value
 
 
 def _also(d: Mapping, key: str, where: str = "") -> tuple[str, ...]:
@@ -227,6 +235,11 @@ def _checked_classes(classes: Mapping) -> dict:
                 f"class {klass!r}: requires_flag may not start with 'allow-mcp-': those "
                 "flag files are the MCP switch of a class"
             )
+        if "destructive" in table and not isinstance(table["destructive"], bool):
+            raise ValueError(
+                f"class {klass!r}: destructive must be true or false (not quoted), "
+                f"got {table['destructive']!r:.60}"
+            )
         if "mcp" in table and table["mcp"] not in MCP_MODES:
             raise ValueError(
                 f"class {klass!r}: mcp must be one of {', '.join(MCP_MODES)}, got {table['mcp']!r}"
@@ -335,10 +348,10 @@ class Rule:
             value_flags=value_flags,
             max_positional=1
             if kind == "tree"
-            else int(d.get("max_positional", 1 if kind == "file" else 0)),
+            else _int(d, "max_positional", where, 1 if kind == "file" else 0),
             min_positional=(1 if action == "read" else 0)
             if kind == "tree"
-            else int(d.get("min_positional", 0)),
+            else _int(d, "min_positional", where),
             positional_pattern=_check_pattern(
                 d.get(
                     "positional_pattern",
@@ -357,7 +370,7 @@ class Rule:
             stdin=stdin,
             reply=reply,
             tail=tail,
-            tree=(d.get("tree") or DFLT_TREE) if kind == "tree" else "",
+            tree=(_text(d, "tree", where, DFLT_TREE) or DFLT_TREE) if kind == "tree" else "",
             action=action,
         )
 
@@ -434,10 +447,10 @@ class Profile:
         return cls(
             rules=rules,
             classes=classes,
-            name=d.get("name", name),
-            snapshot=tuple(d.get("snapshot", ())),
-            instructions=d.get("instructions", ""),
-            serve=tuple(d.get("serve", ())),
+            name=_text(d, "name", f"profile {name!r}", name),
+            snapshot=_tables(d, "snapshot", f"profile {name!r}"),
+            instructions=_text(d, "instructions", f"profile {name!r}"),
+            serve=_str_list(d.get("serve", ()), f"profile {name!r}: serve"),
         )
 
     def rule_for(self, tokens: Sequence[str]) -> Rule | None:
