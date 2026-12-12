@@ -367,6 +367,21 @@ def ssh_runner(
 UNREACHABLE = 255  # what ssh exits with when it cannot connect
 
 
+#: the attribute that marks a runner as more than one machine (see :func:`_composite`).
+#: A third-party composite sets it to ``True`` on its runner; a wrapper that hides a
+#: composite must copy it (``functools.wraps`` does), or the check does not see it.
+#: One machine reached two ways (``with_fallback`` on one host) may set it to ``False``.
+COMPOSITE_ATTR = "hatchway_composite"
+
+
+def _composite(run: Runner) -> Runner:
+    """``run`` tagged as a composite of machines, so :func:`first_to_accept` and
+    :func:`probe_then_send` refuse it as a part: its status may hide a machine that was not
+    checked, or send the probe's words and the request's words to different machines."""
+    setattr(run, COMPOSITE_ATTR, True)
+    return run
+
+
 def routed_runner(default: Runner, routes: Mapping[str, Runner]) -> Runner:
     """Send a request to the runner of the longest leading words it matches in ``routes``.
 
@@ -390,7 +405,7 @@ def routed_runner(default: Runner, routes: Mapping[str, Runner]) -> Runner:
                 return runner(request)
         return default(request)
 
-    return run
+    return _composite(run)
 
 
 def unreachable(result: Result) -> bool:
@@ -433,7 +448,7 @@ def with_fallback(
         second = fallback(request)
         return Result(second.status, note + second.out, second.err)
 
-    return run
+    return _composite(run)
 
 
 def tag_lines(name: str, text: str) -> str:
@@ -533,6 +548,13 @@ RESERVED_STATUSES = frozenset({0, 1, 2, BUSY, LATE, REFUSED, 127, UNREACHABLE})
 def _check_combinator_args(runners: Mapping[str, Runner], none_status: int) -> None:
     if not runners:
         raise ValueError("no runners: name at least one machine")
+    for name, runner in runners.items():
+        if getattr(runner, COMPOSITE_ATTR, False) is True:  # `is`: a Mock has every attribute
+            raise ValueError(
+                f"runner {name!r} is marked as several machines (a fan_out, with_fallback, "
+                "routed_runner, first_to_accept or probe_then_send), not one machine: its status may hide a machine that was "
+                "not checked, so give each machine its own runner"
+            )
     if none_status in RESERVED_STATUSES:
         raise ValueError(
             f"none_status={none_status} also means something else on the way (ok, failed, "
@@ -597,11 +619,14 @@ def first_to_accept(
 
     When none accepts, one answer names each machine and why (its own last line: "not here"
     for ``none_status``, the command's exit status for "I do not have it"). Its status is
-    ``none_status`` only when every machine said so; a refusal when any part refused; else
-    :data:`LATE` when a part may still be running, :data:`UNREACHABLE` when every other part
+    ``none_status`` only when every machine said so; :data:`LATE` when a part may still be
+    running (it outranks a refusal: the record may be on that machine); a refusal when any part
+    refused; else :data:`UNREACHABLE` when every other part
     was down, or the first failing part's own status: never ``none_status``, since a machine
-    that could not answer may be the one that has it. Each runner must be one machine (not a
-    :func:`fan_out` or :func:`with_fallback`, whose status may hide a part that was down).
+    that could not answer may be the one that has it. Each runner must be one machine: a
+    :func:`fan_out`, :func:`with_fallback` or :func:`routed_runner` (whose status may hide a part
+    that was down) is refused when this is built
+    (a wrapper must keep the mark: :data:`COMPOSITE_ATTR`).
     ``none_status`` must be the command's own (:data:`RESERVED_STATUSES` are refused). Every
     machine runs the request, so never use it for one that changes something
     (:func:`probe_then_send`); a part past ``deadline`` is not waited for, but keeps running.
@@ -639,7 +664,9 @@ def first_to_accept(
             if n in answers
         ]
         unchecked = [answers[n] for n in names if n in answers and not is_not_here(answers[n])]
-        if any(is_refusal(r) for r in answers.values()):
+        if any(r.status == LATE for r in answers.values()):
+            status = LATE  # may still be running: it outranks a refusal (the record may be there)
+        elif any(is_refusal(r) for r in answers.values()):
             status = REFUSED
         elif not unchecked and len(answers) == len(names):
             status = none_status
@@ -652,7 +679,7 @@ def first_to_accept(
             )
         return Result(status, "", "No machine took it:\n" + "".join(lines))
 
-    return run
+    return _composite(run)
 
 
 def probe_then_send(
@@ -682,9 +709,10 @@ def probe_then_send(
     keeps the caller's expected rule. ``none_status`` is the probe command's own "not here"
     (:data:`RESERVED_STATUSES` are refused when this is built); ``is_none(answer)`` can ask
     for more than the status (say, the command's own words on stderr). Each runner must be
-    one machine: a :func:`fan_out` or :func:`with_fallback` part may report a status that
-    hides a machine it could not reach. Build the probe from the same words the request
-    names, or check the yes with ``confirms``.
+    one machine: a :func:`fan_out`, :func:`with_fallback` or :func:`routed_runner` part may hide
+    a machine it could not reach, so it is refused when this is built
+    (a wrapper must keep the mark: :data:`COMPOSITE_ATTR`). Build the probe from the same
+    words the request names, or check the yes with ``confirms``.
 
     Sent only when exactly one machine said yes and every other one was checked (it said
     ``none_status``): a machine that could not be checked (down, late, refused, failed, or a
@@ -791,7 +819,7 @@ def probe_then_send(
         )
         return Result(status, "", head + lines(names))
 
-    return run
+    return _composite(run)
 
 
 def fan_out(
@@ -860,7 +888,7 @@ def fan_out(
             cache[request] = (now, result)
         return result
 
-    return run
+    return _composite(run)
 
 
 def _param_name(flag: str) -> str:
