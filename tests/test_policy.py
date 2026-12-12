@@ -275,7 +275,7 @@ def test_reject_entry_without_reason_or_with_bad_regex_fails_at_load():
 
     with pytest.raises(ValueError, match="pattern and a reason"):
         ValueFlag.from_dict({"names": ["--text"], "reject": [{"pattern": "x"}]})
-    with pytest.raises(re.error):
+    with pytest.raises(ValueError, match="does not compile"):
         ValueFlag.from_dict({"names": ["--text"], "reject": [{"pattern": "(", "reason": "r"}]})
 
 
@@ -382,3 +382,55 @@ def test_a_rule_class_with_no_classes_table_is_refused_at_load():
                 "classes": {"w": {"requires_flag": "allow-w"}},
             }
         )
+
+
+def _rule(**kw):
+    return {"match": ["gh"], "argv": ["gh"], **kw}
+
+
+def test_a_list_argv_and_compiling_patterns_load():
+    from hatchway.policy import Rule
+
+    r = Rule.from_dict(
+        _rule(
+            argv=["gh", "issue"],
+            max_positional=1,
+            positional_pattern="[a-z]+",
+            value_flags=[{"names": ["--n"], "pattern": "[0-9]+"}],
+        )
+    )
+    assert r.argv == ("gh", "issue")
+
+
+@pytest.mark.parametrize("argv", ["gh", ["gh", 1], [], None, {"a": "b"}])
+def test_an_argv_that_is_not_a_nonempty_list_of_strings_is_refused_at_load(argv):
+    from hatchway.policy import Rule
+
+    with pytest.raises(ValueError, match="argv"):
+        Rule.from_dict(_rule(argv=argv))
+
+
+@pytest.mark.parametrize("key, bad", [("tail", "--x"), ("tail", [1]), ("argv", "x"), ("flags", "-q")])
+def test_a_list_of_strings_field_given_a_bare_string_is_refused_for_a_file_rule_too(key, bad):
+    from hatchway.policy import Rule
+
+    with pytest.raises(ValueError, match=key):
+        Rule.from_dict({"match": ["f"], "kind": "file", "root": "r", key: bad})
+
+
+@pytest.mark.parametrize(
+    "kw, field",
+    [
+        ({"positional_pattern": "("}, "positional_pattern"),
+        ({"positional_pattern": 3}, "positional_pattern"),
+        ({"positional_also": ["("]}, "positional_also"),
+        ({"value_flags": [{"names": ["--n"], "pattern": "("}]}, r"value flag \('--n',\) pattern"),
+        ({"positional_pattern": "a{4294967296}"}, "positional_pattern"),
+        ({"value_flags": [{"names": ["--n"], "reject": [{"pattern": "(", "reason": "r"}]}]}, "reject"),
+    ],
+)
+def test_a_pattern_that_does_not_compile_is_refused_at_load_naming_the_field(kw, field):
+    from hatchway.policy import Rule
+
+    with pytest.raises(ValueError, match=field):
+        Rule.from_dict(_rule(**kw))
