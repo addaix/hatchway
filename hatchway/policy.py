@@ -74,7 +74,9 @@ def _also(d: Mapping, key: str, where: str = "") -> tuple[str, ...]:
     where = f"{where} {key}".strip()
     also = _str_list(d.get(key, ()), where, "patterns")
     for a in also:
-        _check_pattern(a, where)  # a bad pattern fails when the profile loads, not on a request
+        _check_pattern(
+            a, where
+        )  # a bad pattern fails when the profile loads, not on a request
     return tuple(also)
 
 
