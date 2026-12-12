@@ -57,7 +57,9 @@ def test_one_name_may_be_a_bare_string():
     assert _profile(value_flags=[{"names": "--x"}]).rules[0].value_flags[0].names == ("--x",)
 
 
-@pytest.mark.parametrize("key", ["reply", "stdin", "help", "tool", "arg", "param", "root", "class"])
+@pytest.mark.parametrize(
+    "key", ["reply", "stdin", "help", "tool", "arg", "param", "root", "class"]
+)
 def test_a_text_field_must_be_a_string(key):
     with pytest.raises(ValueError, match=f"{key} must be a string"):
         _profile(**{key: 1})

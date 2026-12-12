@@ -108,7 +108,9 @@ def _int(d: Mapping, key: str, where: str, default: int = 0) -> int:
     """``d[key]`` when it is a real, non-negative integer (not a boolean, float or string)."""
     value = d.get(key, default)
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise ValueError(f"{where}: {key} must be a whole number of 0 or more, got {value!r:.60}")
+        raise ValueError(
+            f"{where}: {key} must be a whole number of 0 or more, got {value!r:.60}"
+        )
     return value
 
 
