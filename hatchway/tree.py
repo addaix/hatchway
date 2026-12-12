@@ -141,6 +141,10 @@ SECRET_MARKERS = re.compile(
     rb'|"private_key"\s*:|aws_secret_access_key\s*=|"refresh_token"\s*:|client-key-data:'
     rb"|\bghp_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}|\bsk-ant-[A-Za-z0-9_-]{20,}"
     rb"|\bAKIA[0-9A-Z]{16}\b|\bxox[abpr]-[A-Za-z0-9-]{10,}"
+    rb"|\bgh[ousr]_[A-Za-z0-9]{30,}|\bsk-(?:proj-)?[A-Za-z0-9_-]{32,}|\bhf_[A-Za-z0-9]{30,}"
+    rb"|\bnpm_[A-Za-z0-9]{30,}|\bpypi-AgE[A-Za-z0-9_-]{20,}|\bglpat-[A-Za-z0-9_-]{20,}"
+    rb"|\bAIza[0-9A-Za-z_-]{35}|\b[sr]k_live_[A-Za-z0-9]{20,}|PuTTY-User-Key-File"
+    rb"|\boauth_token:\s*\S{20,}"
 )
 OUTSIDE = "outside the allowed folders (a listing with no path names them)"
 HIDDEN = "hidden files and folders are never served"
@@ -326,8 +330,8 @@ def denial(path: Path, root: Root, *, deny: Sequence[str] = ()) -> str:
     ''
     """
     for base in (root.real, root.given):
-        if _under(path, base):
-            parts = path.relative_to(base).parts
+        if _under_k(path, base):  # by caseless key: the disk may spell the root otherwise
+            parts = path.parts[len(base.parts) :]
             break
     else:
         return OUTSIDE
@@ -374,7 +378,11 @@ def _asked(arg: str, roots: Sequence[Root]) -> Path | str:
 
 
 def _root_refusal(root: Root) -> str:
-    """A root whose folder is hidden or a secret is served by no request (a repointed link)."""
+    """A root whose folder is hidden or a secret, or is ``/``, the home folder or above it, is
+    served by no request (a root link repointed after the config was written)."""
+    home = Path.home().resolve()
+    if root.real == home or root.real in home.parents:
+        return f"the folder {root.name} now leads to the home folder or above it: not served"
     return _bad_parts(root.real.parts[1:], ())
 
 
@@ -415,25 +423,32 @@ class TreeRefusal(Exception):
 
 
 def _fd_path(fd: int) -> Path | None:
-    """The path the system gives an open file, spelled as on disk, where it can say."""
+    """The path the system gives an open file, spelled as on disk; ``None`` where the system
+    has no way to say. Where it has one (macOS, Linux) and fails (the name was unlinked
+    meanwhile, the path is too long), raise :class:`TreeRefusal`: the check fails closed."""
+    if sys.platform != "darwin" and not sys.platform.startswith("linux"):
+        return None
     try:
         if sys.platform == "darwin":
             import fcntl
 
             raw = fcntl.fcntl(fd, _F_GETPATH, b"\0" * 1024)
-            return Path(os.fsdecode(raw.split(b"\0", 1)[0]))
-        if sys.platform.startswith("linux"):
-            return Path(os.readlink(f"/proc/self/fd/{fd}"))
+            got = os.fsdecode(raw.split(b"\0", 1)[0])
+        else:
+            got = os.readlink(f"/proc/self/fd/{fd}")
     except OSError:
-        return None
-    return None
+        raise TreeRefusal("the file changed while it was opened: not served") from None
+    if not got.startswith("/") or got.endswith(" (deleted)"):
+        raise TreeRefusal("the file changed while it was opened: not served")
+    return Path(got)
 
 
 def _recheck(fd: int, located: Located, tree: Tree) -> None:
     """Check the open file's own path and device again; raise :class:`TreeRefusal` if not ok."""
     ondisk = _fd_path(fd)
     if ondisk is not None:
-        root = _root_of(ondisk, tree.roots, attr="real")
+        hits = [r for r in tree.roots if _under_k(ondisk, r.real)]
+        root = max(hits, key=lambda r: len(r.real.parts), default=None)
         if root is None:
             raise TreeRefusal(OUTSIDE)
         if why := denial(ondisk, root, deny=tree.deny):
@@ -446,12 +461,14 @@ def _recheck(fd: int, located: Located, tree: Tree) -> None:
         raise TreeRefusal(f"{located.shown} is on another device (a mount): not served")
 
 
-def _open_nofollow(path: Path, *, directory: bool) -> int:
-    """Open ``path`` one part at a time from ``/``, never following a symlink.
+def _open_walk(path: Path, *, directory: bool) -> tuple[int, int]:
+    """Open ``path`` one part at a time from ``/``, never following a symlink; return the
+    open parent folder and the open ``path`` (close both).
 
     ``path`` is a resolved path, so it holds no symlink; one that appears now (a part swapped
     after the check) makes the open fail with ``OSError`` instead of leading elsewhere.
     """
+    parent = -1
     fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
     try:
         parts = path.parts[1:]
@@ -463,12 +480,33 @@ def _open_nofollow(path: Path, *, directory: bool) -> int:
             else:
                 flags |= os.O_NONBLOCK  # a FIFO opens at once; fstat then refuses it
             nxt = os.open(part, flags, dir_fd=fd)
-            os.close(fd)
-            fd = nxt
-        return fd
+            if parent >= 0:
+                os.close(parent)
+            parent, fd = fd, nxt
+        return parent, fd
     except BaseException:
         os.close(fd)
+        if parent >= 0:
+            os.close(parent)
         raise
+
+
+def _same_single_entry(parent: int, name: str, fd: int) -> bool:
+    """Is the open file still the one entry ``name`` of ``parent``, with no other name?
+
+    Checked after the read: a hard link put in and taken out again around the open (to get a
+    file served under an innocent name, then hide the second name) fails it either way.
+    """
+    try:
+        now = os.fstat(fd)
+        entry = os.stat(name, dir_fd=parent, follow_symlinks=False)
+    except OSError:
+        return False
+    return (
+        (now.st_dev, now.st_ino) == (entry.st_dev, entry.st_ino)
+        and now.st_nlink == 1
+        and entry.st_nlink == 1
+    )
 
 
 def read_text(located: Located | str, tree: Tree) -> str:
@@ -476,7 +514,7 @@ def read_text(located: Located | str, tree: Tree) -> str:
     if isinstance(located, str):
         raise TreeRefusal(located)
     try:
-        fd = _open_nofollow(located.real, directory=False)
+        parent, fd = _open_walk(located.real, directory=False)
     except IsADirectoryError:
         raise TreeRefusal(f"{located.shown} is a folder: list it instead") from None
     except OSError as e:
@@ -493,8 +531,11 @@ def read_text(located: Located | str, tree: Tree) -> str:
         os.set_blocking(fd, True)
         with os.fdopen(fd, "rb", closefd=False) as f:
             data = f.read(tree.max_bytes + 1)
+        if not _same_single_entry(parent, located.real.name, fd):
+            raise TreeRefusal(f"{located.shown} changed while it was read: not served")
     finally:
         os.close(fd)
+        os.close(parent)
     if b"\x00" in data[:BINARY_PROBE]:
         raise TreeRefusal(f"{located.shown} is a binary file ({st.st_size} bytes): not shown")
     if SECRET_MARKERS.search(data):
@@ -516,7 +557,9 @@ def list_dir(located: Located | str, tree: Tree) -> str:
     if isinstance(located, str):
         raise TreeRefusal(located)
     try:
-        fd = _open_nofollow(located.real, directory=True)
+        parent, fd = _open_walk(located.real, directory=True)
+        if parent >= 0:
+            os.close(parent)
     except NotADirectoryError:
         raise TreeRefusal(f"{located.shown} is a file: read it instead") from None
     except OSError as e:

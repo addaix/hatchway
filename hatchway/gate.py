@@ -184,6 +184,14 @@ def _list_dir(path: str) -> str:
     return "\n".join(rows) + ("\n" if rows else "(empty)\n")
 
 
+class _Stopped(Exception):
+    """Raised by the alarm while a request is being decided."""
+
+
+def _stopped(signum, frame):
+    raise _Stopped
+
+
 def _run_tree(decision: Decision, *, settings: Settings, out: Callable[[str], object]) -> int:
     """List the roots, list a folder or read a file, as the tree rule's decision says.
 
@@ -469,16 +477,29 @@ def gate(
         sys.stdout.write("\n".join(describe(profile)) + "\n")
         log_call({**record, "decision": "help", "status": 0}, settings=settings)
         return 0
-    decision = _unreadable_mark(request) or decide(
-        request,
-        profile,
-        flags_present=settings.flags_present(),
-        dispatch_roots=settings.dispatch_roots,
-        roots=settings.all_roots(),
-        trees=settings.served_trees(),
-        expect=expect,
-        expect_class=expect_class,
-    )
+    timed = threading.current_thread() is threading.main_thread()
+    if timed:  # deciding a tree path resolves it on disk, which a hung mount could stall
+        before = signal.signal(signal.SIGALRM, _stopped)
+        signal.alarm(max(1, int(settings.timeout)))
+    try:
+        decision = _unreadable_mark(request) or decide(
+            request,
+            profile,
+            flags_present=settings.flags_present(),
+            dispatch_roots=settings.dispatch_roots,
+            roots=settings.all_roots(),
+            trees=settings.served_trees(),
+            expect=expect,
+            expect_class=expect_class,
+        )
+    except _Stopped:
+        decision = Decision(
+            False, request, f"stopped after {settings.timeout}s while deciding"
+        )
+    finally:
+        if timed:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, before)
     if decision.rule is not None and decision.rule.stdin:
         # a rule whose text goes to stdin: that text is the agent's content, never logged,
         # allowed or refused

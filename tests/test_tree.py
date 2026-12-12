@@ -363,7 +363,8 @@ def test_a_hard_link_under_an_innocent_name_is_refused(world, capsys):
 @pytest.mark.parametrize(
     "text",
     [
-        "-----BEGIN " + "OPENSSH PRIVATE KEY-----\nabc\n",  # split: no scanner reads a fixture as a key
+        "-----BEGIN "
+        + "OPENSSH PRIVATE KEY-----\nabc\n",  # split: no scanner reads a fixture as a key
         "notes\n-----BEGIN " + "RSA PRIVATE KEY-----\n",
         '{"type": "service_account", "private_key": "x"}',
         "[default]\naws_secret_access_key = abc\n",
@@ -407,3 +408,54 @@ def test_answers_never_name_the_absolute_path(world):
     for request_ in ("files list PP/work", "files list PP"):  # the roots list names the roots
         status, text = served(request_, world)
         assert status == 0 and str(world["tmp"]) not in text, request_
+
+
+# -- the re-review: a hard link added or taken away around the open ------------------------
+
+
+def test_a_link_added_after_the_open_is_caught(world):
+    from hatchway.tree import _open_walk, _same_single_entry
+
+    target = world["pp"] / "work/notes/plan.md"
+    parent, fd = _open_walk(target, directory=False)
+    try:
+        assert _same_single_entry(parent, target.name, fd)
+        os.link(target, world["pp"] / "second-name.md")
+        assert not _same_single_entry(parent, target.name, fd)
+    finally:
+        os.close(fd)
+        os.close(parent)
+
+
+def test_a_link_taken_away_after_the_open_is_caught(world):
+    """Open a secret through an innocent hard link, then unlink that name: refused."""
+    from hatchway.tree import TreeRefusal, _open_walk, _recheck, _same_single_entry
+
+    innocent = world["pp"] / "innocent-name.md"
+    os.link(world["outside"] / "secret.txt", innocent)
+    located = locate("PP/innocent-name.md", world["settings"].trees["files"])
+    parent, fd = _open_walk(located.real, directory=False)
+    try:
+        innocent.unlink()
+        assert os.fstat(fd).st_nlink == 1  # the count alone no longer shows it
+        assert not _same_single_entry(parent, innocent.name, fd)
+        with pytest.raises(TreeRefusal):
+            _recheck(fd, located, world["settings"].trees["files"])
+    finally:
+        os.close(fd)
+        os.close(parent)
+
+
+def test_a_root_that_leads_to_the_home_folder_or_above_is_refused(world, monkeypatch):
+    monkeypatch.setenv("HOME", str(world["pp"] / "work"))
+    d = ask("files read PP/work/notes/plan.md", world)
+    assert not d.allowed and "home folder" in d.reason
+
+
+@pytest.mark.parametrize(
+    "token",
+    ["gho_" + "a" * 36, "sk-proj-" + "a" * 40, "hf_" + "a" * 34, "glpat-" + "a" * 20],
+)
+def test_more_token_shapes_are_refused(world, token):
+    (world["pp"] / "hosts.yml").write_text(f"oauth: {token}\n")
+    assert served("files read PP/hosts.yml", world)[0] == REFUSED
