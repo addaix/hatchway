@@ -43,8 +43,8 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from hatchway.config import DFLT_BUSY_WAIT, DFLT_TIMEOUT, Settings, load_profile, load_settings
-from hatchway.gate import CLASS_ENV, EXPECT_ENV, mark_request, printable
-from hatchway.policy import Profile, Rule
+from hatchway.gate import CLASS_ENV, EXPECT_ENV, MODE_ENV, mark_request, printable
+from hatchway.policy import Profile, Rule, effective_mcp_mode
 
 #: how many characters of a command's output one tool call returns; the rest is paged
 DFLT_MAX_CHARS = 6000
@@ -70,6 +70,8 @@ _CLIENT: ContextVar[str] = ContextVar("hatchway_mcp_client", default="")
 _EXPECT: ContextVar[tuple[str, ...]] = ContextVar("hatchway_mcp_expect", default=())
 #: the class of that rule, which the far gate checks too (``""``: not checked)
 _EXPECT_CLASS: ContextVar[str] = ContextVar("hatchway_mcp_expect_class", default="")
+#: the MCP mode the tool serves that rule in, which the far gate checks too (``""``: not checked)
+_EXPECT_MODE: ContextVar[str] = ContextVar("hatchway_mcp_expect_mode", default="")
 
 
 def client_label() -> str:
@@ -112,9 +114,7 @@ def mcp_mode(rule: Rule, profile: Profile, *, default: str = "on") -> str:
     >>> mcp_mode(p.rules[0], p)
     'confirm'
     """
-    if rule.klass == "read":
-        return "on"
-    return profile.classes.get(rule.klass, {}).get("mcp", default)
+    return effective_mcp_mode(rule, profile, default=default)
 
 
 #: How much of each value, and of the whole question, a confirmer is shown.
@@ -306,7 +306,7 @@ def local_runner(
             **{
                 k: v
                 for k, v in os.environ.items()
-                if k not in (CLIENT_ENV, EXPECT_ENV, CLASS_ENV) and not k.startswith("SSH_")
+                if k not in (CLIENT_ENV, EXPECT_ENV, CLASS_ENV, MODE_ENV) and not k.startswith("SSH_")
             },
             "SSH_ORIGINAL_COMMAND": request,
             VIA_ENV: "mcp",
@@ -317,6 +317,8 @@ def local_runner(
             env[EXPECT_ENV] = shlex.join(expect)
         if klass := _EXPECT_CLASS.get():
             env[CLASS_ENV] = klass
+        if mode := _EXPECT_MODE.get():
+            env[MODE_ENV] = mode
         return _run_gate(argv, env=env, timeout=wait(), busy_retries=busy_retries)
 
     return run
@@ -355,6 +357,7 @@ def ssh_runner(
                 printable(_CLIENT.get()),
                 expect=_EXPECT.get(),
                 klass=_EXPECT_CLASS.get(),
+                mode=_EXPECT_MODE.get(),
             )
         # `--` so neither the destination nor the request can be read as an ssh option
         return _run_gate(
@@ -756,9 +759,11 @@ def probe_then_send(
     def run(request: str) -> Result:
         # _gather copies both into each probe part; the probe is a read, not the request's class
         token, klass = _EXPECT.set(probe_rule), _EXPECT_CLASS.set(probe_class)
+        mode = _EXPECT_MODE.set("on" if probe_class == "read" else "")  # a read is always on
         try:
             answers = _gather(runners, probe(request), deadline=probe_deadline)
         finally:
+            _EXPECT_MODE.reset(mode)
             _EXPECT_CLASS.reset(klass)
             _EXPECT.reset(token)
         yes = [
@@ -951,6 +956,7 @@ def mk_tool(
     refuse: Callable[[Rule], str | None] | None = None,
     confirm: Callable[[Rule, Sequence[str]], str | None] | None = None,
     rule_for: Callable[[Sequence[str]], Rule | None] | None = None,
+    mode: str = "",
 ) -> Callable:
     """One callable for ``rule``, with a real signature, so any MCP host can type it.
 
@@ -969,6 +975,10 @@ def mk_tool(
     tool's ``["close", "5"]`` running ``gh issue close``) whose class is not served here.
     The deciding gate checks the same with its own profile: the call carries ``rule.match``
     to the runner (``_EXPECT``), which hands it to the gate.
+
+    ``mode`` (the MCP mode this tool serves the rule in, :func:`mcp_mode` on this machine;
+    :func:`mk_tools` fills it) travels the same way and the gate refuses a request its own
+    profile and ``[mcp] default`` would reach in another mode. ``""``: not sent.
     """
     flags = {_param_name(f): f for f in _bool_flags(rule)}
     value_flags = {}
@@ -1027,10 +1037,11 @@ def mk_tool(
         if confirm is not None and (why := confirm(rule, words)):
             return f"refused: {why}"
         token, expected = _CLIENT.set(client_label()), _EXPECT.set(rule.match)
-        klass = _EXPECT_CLASS.set(rule.klass)
+        klass, served = _EXPECT_CLASS.set(rule.klass), _EXPECT_MODE.set(mode)
         try:
             result = runner(shlex.join(words))
         finally:
+            _EXPECT_MODE.reset(served)
             _EXPECT_CLASS.reset(klass)
             _EXPECT.reset(expected)
             _CLIENT.reset(token)
@@ -1109,6 +1120,7 @@ def mk_tools(
             refuse=refuse,
             confirm=confirm,
             rule_for=profile.rule_for,
+            mode=mcp_mode(r, profile, default=default_mode),
         )
         for r in _served(profile, classes)
     ]
