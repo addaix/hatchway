@@ -1,4 +1,4 @@
-> built 2026-12-12 09:28 UTC from 472fa5d (main) · hatchway 0.0.75. Details: build_info.json
+> built 2026-12-12 10:57 UTC from a707439 (main) · hatchway 0.0.76. Details: build_info.json
 
 # index.html.md
 
@@ -128,7 +128,7 @@ Only patterns may be narrowed (a rule’s positional pattern and its value flags
 
 ## A reverse tunnel for a machine nobody can reach
 
-A laptop behind NAT, or a server that is not on your tailnet, can still serve the gate to a server’s MCP transport: `hatchway tunnel --to SERVER --port 2222` writes and loads a launchd agent (macOS) or a systemd user unit (Linux) that keeps `ssh -N -R 127.0.0.1:2222:127.0.0.1:22 SERVER` up (restarted after 30 s if it drops; on Linux it runs while you are logged in, so run `loginctl enable-linger $USER` to keep it after logout, and run `ssh SERVER true` once by hand first: the job is non-interactive, so an unknown host key or a passphrase-locked key makes it fail silently every 30 s). `--status` says whether the job is installed here, whether the far end is listening on the server (`nc` there, else its socket list; `null` means it could not tell), where it is bound (`bound`, from `ss` or `netstat` on the server) and whether that reaches beyond loopback (`exposed`); it exits 1 when the far end is down, exposed, or listening where the binding could not be read. `--remove` stops it and deletes its files; `--dry-run` prints the files and changes nothing, after the same checks the install makes. The install refuses an ssh host entry that adds its own forwards, or sets `ClearAllForwardings yes`, `Tunnel` or `ForkAfterAuthentication yes`, and one `ssh -G` cannot read (read with the ssh the job runs and its options; the job never shares a master connection): use another alias, or `user@host`.
+A laptop behind NAT, or a server that is not on your tailnet, can still serve the gate to a server’s MCP transport: `hatchway tunnel --to SERVER --port 2222` writes and loads a launchd agent (macOS) or a systemd user unit (Linux) that keeps `ssh -N -R 127.0.0.1:2222:127.0.0.1:22 SERVER` up (restarted after 30 s if it drops; on Linux it runs while you are logged in, so run `loginctl enable-linger $USER` to keep it after logout, and run `ssh SERVER true` once by hand first: the job is non-interactive, so an unknown host key or a passphrase-locked key makes it fail silently every 30 s). `--status` says whether the job is installed here, whether the far end is listening on the server (`nc` there, else its socket list; `null` means it could not tell; the probe runs as `sh -c`, so a csh or tcsh login shell is fine, and a login banner is not read as a socket list), where it is bound (`bound`, from `ss` or `netstat` on the server) and whether that reaches beyond loopback (`exposed`); it reads the ssh configuration again (`config_forwards`, `config_error`), since the job re-reads it on each restart, and exits 1 when the far end is down, exposed, or listening where the binding could not be read, or when the configuration now adds forwards. The install and `--remove` also ask an old shared master connection to drop this tunnel’s forward (`ssh -O cancel`, result ignored), which a job installed before `ControlPath=none` may have left holding the server’s port. `--remove` stops it and deletes its files; `--dry-run` prints the files and changes nothing, after the same checks the install makes (`ssh -G`, which `--status` also runs, executes any `Match exec` command in your configuration). The install refuses an ssh host entry that adds its own forwards, or sets `ClearAllForwardings yes`, `Tunnel` or `ForkAfterAuthentication yes`, and one `ssh -G` cannot read (an ssh before OpenSSH 6.8 or Dropbear has no `-G`; read with the ssh the job runs and its options; the job never shares a master connection): use another alias, or `user@host`.
 
 Security: the tunnel asks the server to bind loopback only, which the server honours unless its `sshd_config` has `GatewayPorts yes` (`sshd -T | grep -i gatewayports` shows it; `--status` reports it as `exposed`), but anyone who can log in on the server can open that port, and it reaches this machine’s whole sshd, not only the gate: what protects you is the confined key (`restrict`, the forced command), not the port, and no other key or password login should work for that account. `from=127.0.0.1,::1` limits the key to connections that start on this machine, which is where a tunnelled connection comes from. Authorise the key for the tunnel’s source address, which is loopback on the server: `hatchway authorize KEY --agent NAME --from 127.0.0.1,::1`. Do not enable `GatewayPorts` on the server.
 
@@ -2096,7 +2096,7 @@ True
 
 | [`install_tunnel`](_autosummary/hatchway.tunnel.html.md#hatchway.tunnel.install_tunnel)(server, port, \*[, ...])           | Write the job and load it.                                                                            |
 |----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|
-| [`remove_tunnel`](_autosummary/hatchway.tunnel.html.md#hatchway.tunnel.remove_tunnel)(server, port, \*[, dry_run, ...])   | Stop and delete the job that listens on `port`.                                                       |
+| [`remove_tunnel`](_autosummary/hatchway.tunnel.html.md#hatchway.tunnel.remove_tunnel)(server, port, \*[, dry_run, ...])   | Stop and delete the job that listens on `port` (and free a shared master's forward).                  |
 | [`tunnel_argv`](_autosummary/hatchway.tunnel.html.md#hatchway.tunnel.tunnel_argv)(server, port, \*[, local_port, ssh])  | The ssh command that holds the tunnel: loopback on both ends.                                         |
 | [`tunnel_status`](_autosummary/hatchway.tunnel.html.md#hatchway.tunnel.tunnel_status)(server, port, \*[, home, ...])      | Whether the job is installed here and whether the far end is listening on `server` (`None`: unknown). |
 | [`tunnel_units`](_autosummary/hatchway.tunnel.html.md#hatchway.tunnel.tunnel_units)(server, port, \*[, local_port, ...]) | `{path: text}` of the launchd plist (macOS) or the systemd user unit (elsewhere).                     |
@@ -2108,9 +2108,9 @@ Write the job and load it. `dry_run` returns the files and their text and touche
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.tunnel.remove_tunnel(server, port, \*, dry_run=False, home=None, platform=None, run=<function run>)
+### hatchway.tunnel.remove_tunnel(server, port, \*, dry_run=False, home=None, platform=None, run=<function run>, local_port=22, ssh=None, which=<function which>)
 
-Stop and delete the job that listens on `port`.
+Stop and delete the job that listens on `port` (and free a shared master’s forward).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
@@ -2122,7 +2122,7 @@ The ssh command that holds the tunnel: loopback on both ends.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### hatchway.tunnel.tunnel_status(server, port, \*, home=None, platform=None, run=<function run>, timeout=20)
+### hatchway.tunnel.tunnel_status(server, port, \*, home=None, platform=None, run=<function run>, timeout=20, ssh=None, which=<function which>)
 
 Whether the job is installed here and whether the far end is listening on `server` (`None`: unknown).
 
@@ -2132,6 +2132,10 @@ and something accepting on its loopback port are one fact), then its listening s
 (`ss`, else `netstat`), which say where the port is bound: `exposed` is True beyond
 loopback, `None` when they could not be read (unknown, never safe). Without `nc` there
 the sockets also say whether it listens; with neither, `listening` is `None`.
+
+The ssh configuration is read again (the job reads `~/.ssh/config` on each restart, so a
+forward added since the install, or one under `Match exec`, shows up only now):
+`config_forwards` lists what it adds, and `config_error` says why it could not be read.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
@@ -2150,7 +2154,7 @@ the sockets also say whether it listens; with neither, `listening` is `None`.
 
 # About this build
 
-This documentation was built on **2026-12-12 09:28 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/472fa5d4bdabc1c7b29024470b3f47471ca7d92d"><code>472fa5d</code></a> on branch <code>main</code>, for **hatchway 0.0.75** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-12 10:57 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/a7074395eb68ff83eb96406ab458f0a9329dc2a9"><code>a707439</code></a> on branch <code>main</code>, for **hatchway 0.0.76** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2159,7 +2163,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/472fa5d4bdabc1c7b29024470b3f47471ca7d92d"><code>472fa5d4bdabc1c7b29024470b3f47471ca7d92d</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/a7074395eb68ff83eb96406ab458f0a9329dc2a9"><code>a7074395eb68ff83eb96406ab458f0a9329dc2a9</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -2170,9 +2174,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48957619759">48957619759</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/48965715417">48965715417</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>472fa5d4bdabc1c7b29024470b3f47471ca7d92d</code> (in the history of the built commit) |
+| Event commit | <code>a7074395eb68ff83eb96406ab458f0a9329dc2a9</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -2197,13 +2201,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.75/">0.0.75</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.76/">0.0.76</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 472fa5d4bdabc1c7b29024470b3f47471ca7d92d
+git checkout a7074395eb68ff83eb96406ab458f0a9329dc2a9
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

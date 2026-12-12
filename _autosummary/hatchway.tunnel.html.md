@@ -27,7 +27,7 @@ True
 
 | [`install_tunnel`](#hatchway.tunnel.install_tunnel)(server, port, \*[, ...])           | Write the job and load it.                                                                            |
 |----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|
-| [`remove_tunnel`](#hatchway.tunnel.remove_tunnel)(server, port, \*[, dry_run, ...])   | Stop and delete the job that listens on `port`.                                                       |
+| [`remove_tunnel`](#hatchway.tunnel.remove_tunnel)(server, port, \*[, dry_run, ...])   | Stop and delete the job that listens on `port` (and free a shared master's forward).                  |
 | [`tunnel_argv`](#hatchway.tunnel.tunnel_argv)(server, port, \*[, local_port, ssh])  | The ssh command that holds the tunnel: loopback on both ends.                                         |
 | [`tunnel_status`](#hatchway.tunnel.tunnel_status)(server, port, \*[, home, ...])      | Whether the job is installed here and whether the far end is listening on `server` (`None`: unknown). |
 | [`tunnel_units`](#hatchway.tunnel.tunnel_units)(server, port, \*[, local_port, ...]) | `{path: text}` of the launchd plist (macOS) or the systemd user unit (elsewhere).                     |
@@ -39,9 +39,9 @@ Write the job and load it. `dry_run` returns the files and their text and touche
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.tunnel.remove_tunnel(server, port, \*, dry_run=False, home=None, platform=None, run=<function run>)
+### hatchway.tunnel.remove_tunnel(server, port, \*, dry_run=False, home=None, platform=None, run=<function run>, local_port=22, ssh=None, which=<function which>)
 
-Stop and delete the job that listens on `port`.
+Stop and delete the job that listens on `port` (and free a shared master’s forward).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
@@ -53,7 +53,7 @@ The ssh command that holds the tunnel: loopback on both ends.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### hatchway.tunnel.tunnel_status(server, port, \*, home=None, platform=None, run=<function run>, timeout=20)
+### hatchway.tunnel.tunnel_status(server, port, \*, home=None, platform=None, run=<function run>, timeout=20, ssh=None, which=<function which>)
 
 Whether the job is installed here and whether the far end is listening on `server` (`None`: unknown).
 
@@ -63,6 +63,10 @@ and something accepting on its loopback port are one fact), then its listening s
 (`ss`, else `netstat`), which say where the port is bound: `exposed` is True beyond
 loopback, `None` when they could not be read (unknown, never safe). Without `nc` there
 the sockets also say whether it listens; with neither, `listening` is `None`.
+
+The ssh configuration is read again (the job reads `~/.ssh/config` on each restart, so a
+forward added since the install, or one under `Match exec`, shows up only now):
+`config_forwards` lists what it adds, and `config_error` says why it could not be read.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
