@@ -51,7 +51,7 @@ def fullmatches(pattern: str, value: str, also: Sequence[str] = ()) -> bool:
 def _check_pattern(pattern: object, where: str) -> str:
     """``pattern`` when it is a string that compiles, else a ``ValueError`` naming ``where``."""
     if not isinstance(pattern, str):
-        raise ValueError(f"{where}: a pattern must be a string, got {pattern!r}")
+        raise ValueError(f"{where}: a pattern must be a string, got {pattern!r}")  # noqa: TRY004
     try:
         re.compile(pattern)
     except (re.error, OverflowError, RecursionError) as e:
