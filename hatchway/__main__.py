@@ -489,7 +489,9 @@ def main(argv: list[str] | None = None) -> int:
             if args.status:
                 res = tunnel.tunnel_status(args.to, args.port)
             elif args.remove:
-                res = tunnel.remove_tunnel(args.to, args.port, dry_run=args.dry_run)
+                res = tunnel.remove_tunnel(
+                    args.to, args.port, local_port=args.local_port, dry_run=args.dry_run
+                )
             else:
                 res = tunnel.install_tunnel(
                     args.to, args.port, local_port=args.local_port, dry_run=args.dry_run
@@ -506,6 +508,14 @@ def main(argv: list[str] | None = None) -> int:
         _print(res)
         if not args.status:
             return 0
+        config_bad = bool(res.get("config_forwards") or res.get("config_error"))
+        if config_bad:
+            print(
+                "hatchway: the ssh configuration now changes what the tunnel opens or cannot "
+                f"be read ({'; '.join(res['config_forwards']) or res['config_error']}): "
+                "reinstall with an alias without those settings",
+                file=sys.stderr,
+            )
         if res.get("exposed"):
             print(
                 f"hatchway: the far end listens beyond loopback ({', '.join(res['bound'])}): "
@@ -523,7 +533,7 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 1
-        return 0 if res["listening"] else 1
+        return 0 if res["listening"] and not config_bad else 1
     if args.cmd == "install-skills":
         from hatchway.install import install_skills
 
