@@ -294,10 +294,12 @@ def install_tunnel(
     if dry_run:
         return {"dry_run": True, "files": units}
     name = label(server, port)
-    _cancel_old_master(server, port, local_port, ssh=ssh, run=run)
     loaded = load_user_job(
         name, units, unit=f"{name}.service", restart=True, platform=plat, run=run, which=which
     )
+    # after the load, so a failed install leaves the old job's forward alone; the new job
+    # (own connection, restarted after 30 s) takes the port the master gives up
+    _cancel_old_master(server, port, local_port, ssh=ssh, run=run)
     if loaded is None:
         loaded = "no launchd or systemd: run the ssh command yourself or from a supervisor"
     elif loaded.startswith("systemd"):
@@ -326,6 +328,11 @@ def remove_tunnel(
     _refuse_other_server(units, server)
     if dry_run:
         return {"dry_run": True, "would_remove": present}
+    # a cancel matches the whole forward, so use the local port the job was installed with
+    for path in present:
+        if m := re.search(rf"127\.0\.0\.1:{port}:127\.0\.0\.1:(\d+)", Path(path).read_text()):
+            local_port = int(m.group(1))
+    _check(server, port, local_port)
     name = label(server, port)
     if plat == "darwin":
         run(["launchctl", "bootout", f"gui/{_uid()}/{name}"], capture_output=True, check=False)
@@ -376,12 +383,12 @@ def tunnel_status(
     ]
     said = _far_probe(server, port, run=run, timeout=timeout).splitlines()
     marks = {line.strip() for line in said}
-    listed = SOCKETS_MARK in marks  # a banner on stdout is not a socket listing
-    sockets = (
-        "\n".join(line for line in said if line.strip() not in (LISTENING_MARK, SOCKETS_MARK))
-        if listed
-        else ""
-    )
+    sockets, listed = "", False
+    begins = [i for i, line in enumerate(said) if line.strip() == SOCKETS_BEGIN]
+    if begins:  # a banner comes before the begin mark: read only what follows the last one
+        body = [line for line in said[begins[-1] + 1 :] if line.strip() != SOCKETS_MARK]
+        listed = len(body) < len(said[begins[-1] + 1 :])
+        sockets = "\n".join(body) if listed else ""
     bound = far_binds(sockets, port)
     if LISTENING_MARK in marks:
         listening = True
@@ -437,6 +444,9 @@ LISTENING_MARK = "hatchway:listening"
 #: The line the far probe prints after a socket listing that succeeded: without it, whatever
 #: else came out (a login banner) is not a listing.
 SOCKETS_MARK = "hatchway:sockets"
+#: The line the far probe prints before the socket listing: only what follows the last one is read
+#: (a banner comes before it, so a banner cannot pose as the listing).
+SOCKETS_BEGIN = "hatchway:sockets-begin"
 
 
 def far_probe_command(port: int) -> str:
@@ -450,7 +460,7 @@ def far_probe_command(port: int) -> str:
     """
     script = (
         f"nc -z 127.0.0.1 {int(port)} && echo {LISTENING_MARK}; "
-        f"{FAR_SOCKETS_COMMAND} && echo {SOCKETS_MARK}"
+        f"echo {SOCKETS_BEGIN}; {FAR_SOCKETS_COMMAND} && echo {SOCKETS_MARK}"
     )
     return f"sh -c {shlex.quote(script)}"
 
