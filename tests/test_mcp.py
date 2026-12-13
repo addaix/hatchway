@@ -10,7 +10,7 @@ import pytest
 
 from hatchway.config import Settings, load_profile
 from hatchway.mcp import Result, _page, mk_tools, tool_name
-from hatchway.policy import decide
+from hatchway.policy import Profile, decide
 
 SAMPLE = Path(__file__).parent / "fixtures" / "profiles" / "sample.toml"
 
@@ -1101,6 +1101,10 @@ def _machine(name, *, has, sent, status_if_not=3, slow=0.0):
     return run
 
 
+#: the server's profile for the probes below: one read rule, ``has NAME``
+_HAS = Profile.from_dict({"rule": [{"match": ["has"], "argv": ["has"], "max_positional": 1}]})
+
+
 def _probe(request):
     return "has " + request.split()[-1]
 
@@ -1110,9 +1114,9 @@ def test_probe_then_send_sends_only_to_the_one_machine_that_has_it():
 
     sent = []
     machines = {n: _machine(n, has=n == "b", sent=sent) for n in "abc"}
-    result = probe_then_send(machines, probe=_probe, probe_match=["has"], none_status=3)(
-        "tell x"
-    )
+    result = probe_then_send(
+        machines, probe=_probe, probe_match=["has"], profile=_HAS, none_status=3
+    )("tell x")
     assert (result.status, result.out, sent) == (0, "done on b", ["b"])
 
 
@@ -1151,9 +1155,9 @@ def test_probe_then_send_sends_nothing_unless_exactly_one_machine_is_sure(
         return run
 
     machines = {n: machine(n, a) for n, a in answers.items()}
-    result = probe_then_send(machines, probe=_probe, probe_match=["has"], none_status=3)(
-        "tell x"
-    )
+    result = probe_then_send(
+        machines, probe=_probe, probe_match=["has"], profile=_HAS, none_status=3
+    )("tell x")
     assert sent == [] and result.status == status and head in result.err
     assert all(f"[{n}]" in result.err for n in answers)
 
@@ -1170,6 +1174,7 @@ def test_a_yes_for_something_else_is_not_the_machine():
         machines,
         probe=_probe,
         probe_match=["has"],
+        profile=_HAS,
         none_status=3,
         confirms=lambda request, yes: False,
     )("tell x")
@@ -1188,7 +1193,12 @@ def test_a_send_that_runs_late_says_it_may_have_run():
         return Result(0, "done", "")
 
     result = probe_then_send(
-        {"a": slow_sender}, probe=_probe, probe_match=["has"], none_status=3, send_deadline=0.1
+        {"a": slow_sender},
+        probe=_probe,
+        probe_match=["has"],
+        profile=_HAS,
+        none_status=3,
+        send_deadline=0.1,
     )("tell x")
     assert result.status == LATE and "may still run" in result.err
 
@@ -1245,9 +1255,9 @@ def test_the_combinators_carry_the_calls_context_to_every_machine():
         m.first_to_accept({"a": part, "b": part}, none_status=3)("job x")
         assert seen == [("job", ("tell",))] * 2
         seen.clear()
-        m.probe_then_send({"a": part}, probe=_probe, probe_match=["has"], none_status=3)(
-            "tell x"
-        )
+        m.probe_then_send(
+            {"a": part}, probe=_probe, probe_match=["has"], profile=_HAS, none_status=3
+        )("tell x")
     finally:
         m._EXPECT.reset(token)
     # the probe expects its own (read) rule, the request the caller's
@@ -1261,7 +1271,9 @@ def test_a_none_status_that_means_something_else_on_the_way_is_refused(status):
 
     machines = {"a": lambda r: Result(0, "", "")}
     with pytest.raises(ValueError, match="none_status"):
-        probe_then_send(machines, probe=_probe, probe_match=["has"], none_status=status)
+        probe_then_send(
+            machines, probe=_probe, probe_match=["has"], profile=_HAS, none_status=status
+        )
     with pytest.raises(ValueError, match="none_status"):
         first_to_accept(machines, none_status=status)
 
@@ -1270,7 +1282,7 @@ def test_no_runners_or_a_bad_probe_match_is_an_error():
     from hatchway.mcp import first_to_accept, probe_then_send
 
     with pytest.raises(ValueError, match="no runners"):
-        probe_then_send({}, probe=_probe, probe_match=["has"], none_status=3)
+        probe_then_send({}, probe=_probe, probe_match=["has"], profile=_HAS, none_status=3)
     with pytest.raises(ValueError, match="no runners"):
         first_to_accept({}, none_status=3)
     for bad in ("has", []):
@@ -1280,6 +1292,7 @@ def test_no_runners_or_a_bad_probe_match_is_an_error():
                 probe=_probe,
                 probe_match=bad,
                 none_status=3,
+                profile=_HAS,
             )
 
 
@@ -1333,7 +1346,11 @@ def test_probe_then_send_works_under_a_real_tool_and_gate():
         "b": _gate(profile, has=True, sent=sent, name="b"),
     }
     runner = probe_then_send(
-        machines, probe=lambda r: "has " + r.split()[-1], probe_match=["has"], none_status=3
+        machines,
+        probe=lambda r: "has " + r.split()[-1],
+        probe_match=["has"],
+        profile=_HAS,
+        none_status=3,
     )
     tools = {
         t.__name__: t
@@ -1357,6 +1374,7 @@ def test_is_none_asks_for_more_than_the_status():
         machines,
         probe=_probe,
         probe_match=["has"],
+        profile=_HAS,
         none_status=3,
         is_none=lambda r: "not here" in r.err,
     )("tell x")
@@ -1398,12 +1416,17 @@ def test_a_late_probe_beside_a_yes_sends_nothing_and_no_probe_says_nowhere():
 
     yes = {"a": _machine("a", has=True, sent=sent), "b": slow}
     send = probe_then_send(
-        yes, probe=_probe, probe_match=["has"], none_status=3, probe_deadline=0.2
+        yes, probe=_probe, probe_match=["has"], profile=_HAS, none_status=3, probe_deadline=0.2
     )
     assert send("tell x").status == 126 and sent == []
     none = {"a": _machine("a", has=False, sent=sent), "b": slow}
     send = probe_then_send(
-        none, probe=_probe, probe_match=["has"], none_status=3, probe_deadline=0.2
+        none,
+        probe=_probe,
+        probe_match=["has"],
+        profile=_HAS,
+        none_status=3,
+        probe_deadline=0.2,
     )
     assert send("tell x").status == LATE and sent == []
 
@@ -1422,7 +1445,9 @@ def test_the_send_waits_for_its_runner_by_default():
         threads.append(threading.current_thread())
         return Result(0, "done", "")
 
-    send = probe_then_send({"a": machine}, probe=_probe, probe_match=["has"], none_status=3)
+    send = probe_then_send(
+        {"a": machine}, probe=_probe, probe_match=["has"], profile=_HAS, none_status=3
+    )
     assert send("tell x").out == "done" and threads == [threading.current_thread()]
 
 
@@ -1446,6 +1471,7 @@ def test_a_status_is_none_rejects_never_reads_as_no_machine_has_it():
         machines,
         probe=_probe,
         probe_match=["has"],
+        profile=_HAS,
         none_status=3,
         is_none=lambda r: r.err == "not here",
     )("tell x")
@@ -1482,7 +1508,7 @@ def _composites():
         "routed_runner": m.routed_runner(one, {"a": one}),
         "first_to_accept": m.first_to_accept({"x": one}, none_status=3),
         "probe_then_send": m.probe_then_send(
-            {"x": one}, probe=_probe, probe_match=["has"], none_status=3
+            {"x": one}, probe=_probe, probe_match=["has"], profile=_HAS, none_status=3
         ),
     }
 
@@ -1497,7 +1523,9 @@ def test_a_composite_runner_is_refused_as_a_machine(kind):
     with pytest.raises(ValueError, match="not one machine"):
         m.first_to_accept({"a": part}, none_status=3)
     with pytest.raises(ValueError, match="not one machine"):
-        m.probe_then_send({"a": part}, probe=_probe, probe_match=["has"], none_status=3)
+        m.probe_then_send(
+            {"a": part}, probe=_probe, probe_match=["has"], profile=_HAS, none_status=3
+        )
 
 
 def test_a_plain_runner_and_the_ssh_and_local_runners_are_still_one_machine():
@@ -1679,7 +1707,7 @@ def test_the_probe_of_probe_then_send_is_not_held_to_the_requests_class():
         return Result(0, "", "")
 
     send = m.probe_then_send(
-        {"a": run}, probe=lambda r: "has x", probe_match=["has"], none_status=3
+        {"a": run}, probe=lambda r: "has x", probe_match=["has"], profile=_HAS, none_status=3
     )
     token = m._EXPECT_CLASS.set("w")
     try:
@@ -1886,7 +1914,7 @@ def test_the_probe_carries_on_and_the_send_carries_the_tools_mode():
         return Result(0, "", "")
 
     send = m.probe_then_send(
-        {"a": run}, probe=lambda r: "has x", probe_match=["has"], none_status=3
+        {"a": run}, probe=lambda r: "has x", probe_match=["has"], profile=_HAS, none_status=3
     )
     token = m._EXPECT_MODE.set("confirm")
     try:

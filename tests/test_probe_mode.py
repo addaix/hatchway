@@ -65,12 +65,40 @@ def _send(machines, **kw):
     )
 
 
-@pytest.mark.parametrize("probe_class", ["p", ""])
-def test_a_probe_class_that_is_not_read_needs_the_servers_profile(probe_class):
+def test_a_probe_needs_the_servers_profile():
+    # before: probe_class="p" with no profile sent the probe with no mode, and an unmarked
+    # runner reached a class the server never serves
+    with pytest.raises(TypeError, match="profile"):
+        probe_then_send(
+            {"a": lambda r: Result(0, "", "")},
+            probe=lambda r: "has x",
+            probe_match=["has"],
+            none_status=3,
+            probe_class="p",
+        )
+
+
+def test_the_probes_words_must_be_the_probe_rule_not_a_longer_one():
+    """An unmarked runner carries no rule: the server checks the words, as mk_tool does."""
+    server = Profile.from_dict(
+        {
+            "classes": {"w": {"mcp": "off"}},
+            "rule": [
+                {"match": ["has"], "argv": ["true"], "max_positional": 1},
+                {"match": ["has", "close"], "argv": ["echo", "CLOSED"], "class": "w"},
+            ],
+        }
+    )
     asked = []
-    with pytest.raises(ValueError, match="pass the server's profile"):
-        _send({"a": asked.append}, probe_class=probe_class)
-    assert asked == []
+
+    def machine(request):
+        asked.append(request)
+        return Result(0, "", "")
+
+    send = _send({"a": machine}, profile=server)
+    result = send("tell close")  # the probe "has close" is the `w` rule, served off
+    assert result.status == 126 and "is not ['has']" in result.err and asked == []
+    assert send("tell x").status == 0 and asked[0] == "has x"
 
 
 @pytest.mark.parametrize("mode", ["off", "confirm"])
@@ -122,16 +150,17 @@ def test_a_probe_served_on_here_and_off_on_the_machine_is_refused_there():
     assert result.status == 126 and sent == []
 
 
-def test_a_read_probe_needs_no_profile_and_travels_on():
+def test_a_read_probe_travels_on():
     seen = []
 
     def run(request):
         seen.append((m._EXPECT_CLASS.get(), m._EXPECT_MODE.get()))
         return Result(0, "", "")
 
-    probe_then_send({"a": run}, probe=lambda r: "has x", probe_match=["has"], none_status=3)(
-        "tell x"
+    read = Profile.from_dict(
+        {"rule": [{"match": ["has"], "argv": ["true"], "max_positional": 1}]}
     )
+    _send({"a": run}, profile=read)("tell x")
     assert seen[0] == ("read", "on")
 
 
