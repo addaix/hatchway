@@ -1234,12 +1234,16 @@ def test_the_combinators_carry_the_calls_context_to_every_machine():
         seen.append((request.split()[0], m._EXPECT.get()))
         if request.startswith("has "):
             return Result(0, "", "")  # the one machine has it: the request is sent
+        if request.startswith("job "):
+            # "not here" from both: first_to_accept then waits for every part, so no part
+            # appends after the clear below (an early "yes" let the other one race it)
+            return Result(3, "", "not here")
         return Result(0, "ok", "")
 
     token = m._EXPECT.set(("tell",))
     try:
         m.first_to_accept({"a": part, "b": part}, none_status=3)("job x")
-        assert set(seen) == {("job", ("tell",))}
+        assert seen == [("job", ("tell",))] * 2
         seen.clear()
         m.probe_then_send({"a": part}, probe=_probe, probe_match=["has"], none_status=3)(
             "tell x"

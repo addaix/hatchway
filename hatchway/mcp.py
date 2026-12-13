@@ -688,6 +688,30 @@ def first_to_accept(
     return _composite(run)
 
 
+def _probe_mode(probe_class: str, probe_mode: str) -> str:
+    """The mode a probe of ``probe_class`` travels with: ``on`` for a read, else ``probe_mode``,
+    which must be ``on`` or ``flag`` (an unchecked probe class is refused when it is built).
+
+    >>> _probe_mode("read", ""), _probe_mode("w", "flag")
+    ('on', 'flag')
+    >>> _probe_mode("w", "")
+    Traceback (most recent call last):
+    ...
+    ValueError: probe class 'w' is not read: name the mode it is served in over MCP with probe_mode = 'on' or 'flag' (not ''); a probe cannot be put to a person and an 'off' class is never served
+    """
+    if probe_class == "read":
+        if probe_mode not in ("", "on"):
+            raise ValueError(f"a read probe is always served on, not {probe_mode!r}")
+        return "on"
+    if probe_mode not in ("on", "flag"):
+        raise ValueError(
+            f"probe class {probe_class!r} is not read: name the mode it is served in over MCP "
+            f"with probe_mode = 'on' or 'flag' (not {probe_mode!r}); a probe cannot be put to "
+            "a person and an 'off' class is never served"
+        )
+    return probe_mode
+
+
 def probe_then_send(
     runners: Mapping[str, Runner],
     *,
@@ -702,6 +726,7 @@ def probe_then_send(
     probe_deadline: float = DFLT_FAN_OUT_DEADLINE,
     send_deadline: float | None = None,
     probe_class: str = "read",
+    probe_mode: str = "",
 ) -> Runner:
     """For a request exactly one machine may carry out (it changes something): ask every
     machine the read-only ``probe(request)`` at once (exit 0: "it is here"), then send the
@@ -710,7 +735,12 @@ def probe_then_send(
     ``probe_match`` is the ``match`` of the read rule that serves the probe (its class is
     ``probe_class``, ``read`` unless the profile files it elsewhere): the probe goes
     out expecting that rule, as an MCP tool's call expects its own (a gate refuses a request
-    it would decide with another), so it reaches a machine as that read or not at all (over
+    it would decide with another), so it reaches a machine as that read or not at all. A
+    probe in a class that is not ``read`` must name ``probe_mode``, the mode that class is
+    served in over MCP: ``on``, or ``flag`` (the machine's ``allow-mcp-CLASS`` file must
+    exist). It travels with the probe, and each machine's gate refuses the probe when its own
+    mode for the class differs; a probe cannot be put to a person (``confirm``) and an ``off``
+    class is never served, so either is refused when this is built (over
     ssh, only with ``ssh_runner(mark=True)``: unmarked, no rule travels); the request itself
     keeps the caller's expected rule. ``none_status`` is the probe command's own "not here"
     (:data:`RESERVED_STATUSES` are refused when this is built); ``is_none(answer)`` can ask
@@ -756,11 +786,13 @@ def probe_then_send(
     if isinstance(probe_match, str) or not tuple(probe_match):
         raise ValueError("probe_match is the probe rule's match: a non-empty list of words")
     names, probe_rule = list(runners), tuple(probe_match)
+    served_as = _probe_mode(probe_class, probe_mode)
 
     def run(request: str) -> Result:
-        # _gather copies both into each probe part; the probe is a read, not the request's class
+        # _gather copies these into each probe part: the probe's own rule, class and mode,
+        # not the request's
         token, klass = _EXPECT.set(probe_rule), _EXPECT_CLASS.set(probe_class)
-        mode = _EXPECT_MODE.set("on" if probe_class == "read" else "")  # a read is always on
+        mode = _EXPECT_MODE.set(served_as)
         try:
             answers = _gather(runners, probe(request), deadline=probe_deadline)
         finally:
@@ -863,7 +895,9 @@ def fan_out(
     [mac] (did not answer: ssh: connect to host x: Operation timed out)
     """
     names = list(runners)
-    cache: dict[str, tuple[float, Result]] = {}
+    # keyed on what the call expects as well as its words: a cached answer must not stand in
+    # for a call another tool makes with another rule, class or mode (the gate checks each)
+    cache: dict[tuple, tuple[float, Result]] = {}
 
     def gather(request: str) -> list[Result]:
         answers = _gather(runners, request, deadline=deadline)
@@ -886,14 +920,15 @@ def fan_out(
 
     def run(request: str) -> Result:
         now = clock()
-        hit = cache.get(request)
+        key = (request, _EXPECT.get(), _EXPECT_CLASS.get(), _EXPECT_MODE.get())
+        hit = cache.get(key)
         if hit and now - hit[0] < ttl:
             return hit[1]
         result = merge(gather(request))
         if ttl > 0:
             for k in [k for k, (t, _) in cache.items() if now - t >= ttl]:
                 cache.pop(k, None)
-            cache[request] = (now, result)
+            cache[key] = (now, result)
         return result
 
     return _composite(run)
