@@ -20,7 +20,7 @@ from hatchway.config import (
 
 
 def _rule(tool):
-    return f'[[rule]]\ntool = "{tool}"\nmatch = ["{tool}"]\n'
+    return f'[[rule]]\ntool = "{tool}"\nmatch = ["{tool}"]\nargv = ["true"]\n'
 
 
 @pytest.fixture

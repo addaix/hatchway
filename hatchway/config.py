@@ -29,6 +29,7 @@ The config file is optional; every key has a default::
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import sys
@@ -39,7 +40,20 @@ from functools import lru_cache
 from importlib import metadata, util
 from pathlib import Path
 
-from hatchway.policy import MCP_MODES, Profile, Rule, is_match
+from hatchway.policy import (
+    EXTENDING_KEYS,
+    MCP_MODES,
+    NARROW_KEYS,
+    NARROW_VALUE_FLAG_KEYS,
+    PROFILE_KEYS,
+    Profile,
+    Rule,
+    _tables,
+    is_match,
+    profile_parts,
+    refuse_unknown_keys,
+    str_list,
+)
 from hatchway.tree import Tree, trees_from_config
 
 DFLT_PROFILE = "claude-fleet"
@@ -244,7 +258,14 @@ def profile_path(name_or_path: str, *, settings: Settings | None = None) -> Path
     found = profile_candidates(name_or_path, settings=settings)
     if found:
         return found[0]
-    known = sorted({q.stem for d in profile_dirs(settings=settings) for q in d.glob("*.toml")})
+    known = sorted(
+        {
+            q.stem
+            for d in profile_dirs(settings=settings)
+            for q in d.glob("*.toml")
+            if q.is_file()
+        }
+    )
     raise FileNotFoundError(
         f"no profile {name_or_path!r}; known: {', '.join(known)}. A product's profiles come "
         f"from its package (entry-point group {PROFILES_ENTRY_POINT_GROUP!r}): is it "
@@ -259,11 +280,7 @@ def _shadowed_by(name: str, path: Path, *, settings) -> Path | None:
     return later[0] if later else None
 
 
-#: What a ``[[narrow]]`` table may carry: the rule it names and the two kinds of pattern.
-_NARROW_KEYS = frozenset({"tool", "positional_pattern", "value_flags"})
-
-
-def _names(names) -> set[str]:
+def _names(names, where: str = "value flag") -> set[str]:
     """A value flag's ``names`` as a set of names: a plain string is one name, not its
     characters (``set("--title")`` would match ``--repo`` on the shared ``-``, ``t``...).
 
@@ -272,7 +289,7 @@ def _names(names) -> set[str]:
     """
     if names is None:
         return set()
-    return {names} if isinstance(names, str) else set(names)
+    return {names} if isinstance(names, str) else set(str_list(names, f"{where} names"))
 
 
 def _narrowed(also: tuple[str, ...] | list[str], new: str) -> list[str]:
@@ -298,7 +315,7 @@ def _narrowed(also: tuple[str, ...] | list[str], new: str) -> list[str]:
 
 def _narrow_rule(rule: dict, narrow: dict) -> dict:
     """``rule`` with the patterns of ``narrow`` added as narrowings of its own."""
-    extra = set(narrow) - _NARROW_KEYS
+    extra = set(narrow) - NARROW_KEYS
     if extra:
         raise ValueError(
             f"[[narrow]] {narrow.get('tool')!r}: only patterns may be narrowed, not {sorted(extra)}"
@@ -316,10 +333,10 @@ def _narrow_rule(rule: dict, narrow: dict) -> dict:
             effective.positional_also, narrow["positional_pattern"]
         )
     flags = [dict(vf) for vf in rule.get("value_flags", ())]
-    for want in narrow.get("value_flags", ()):
-        if not isinstance(want, dict):
-            raise ValueError(f"[[narrow]] {rule.get('tool')!r}: value_flags are tables")  # noqa: TRY004
-        hit = [vf for vf in flags if _names(vf.get("names")) & _names(want.get("names"))]
+    where = f"[[narrow]] {rule.get('tool')!r}"
+    for want in _tables(narrow, "value_flags", where):
+        wanted = _names(want.get("names"), f"{where} value flag")
+        hit = [vf for vf in flags if _names(vf.get("names")) & wanted]
         if len(hit) > 1:
             raise ValueError(
                 f"[[narrow]] {rule.get('tool')!r}: {want.get('names')!r} names more than one value flag"
@@ -328,7 +345,7 @@ def _narrow_rule(rule: dict, narrow: dict) -> dict:
             raise ValueError(
                 f"[[narrow]] {rule.get('tool')!r}: no value flag {want.get('names')!r}"
             )
-        extra = set(want) - {"names", "pattern"}
+        extra = set(want) - NARROW_VALUE_FLAG_KEYS
         if (
             extra
             or "pattern" not in want
@@ -476,6 +493,41 @@ def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
     }
 
 
+class ProfileError(ValueError):
+    """A profile refused when it loads, its message naming the file the refusal is in.
+
+    A ``ValueError``, as every load refusal is, so a caller catching that still does.
+    """
+
+
+@contextlib.contextmanager
+def _naming(path: Path):
+    """Turn a load refusal raised inside into a :class:`ProfileError` naming ``path``
+    (one already naming its own file, a base's, passes through unchanged)."""
+    try:
+        yield
+    except ProfileError:
+        raise
+    except ValueError as e:  # a TOMLDecodeError is one too
+        raise ProfileError(f"{path}: {e}") from None
+
+
+def _checked_file(d: dict, path: Path) -> dict:
+    """One profile file's own tables, checked before ``extends`` merges it with another.
+
+    So a refusal names the file it is in (not the profile that extends it), and a table is
+    checked as written, before a merge flattens it (``[snapshot]`` for ``[[snapshot]]``).
+    What only the whole profile can tell (a rule's class declared by a base) waits for it.
+    """
+    where = f"profile {path.stem!r}"
+    refuse_unknown_keys(d, PROFILE_KEYS | EXTENDING_KEYS, where)
+    extends = d.get("extends", [])
+    str_list([extends] if isinstance(extends, str) else extends, f"{where}: extends", "names")
+    str_list(d.get("drop", []), f"{where}: drop", "tool names")
+    profile_parts({k: v for k, v in d.items() if k not in EXTENDING_KEYS}, name=path.stem)
+    return d
+
+
 def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
     """A profile's TOML as a dict, with ``extends`` resolved.
 
@@ -493,36 +545,40 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
     path = profile_path(name_or_path, settings=settings)
     if path in seen:
         chain = " -> ".join(q.stem for q in (*seen, path))
-        raise ValueError(
-            f"profile {path.stem!r} extends itself"
+        raise ProfileError(
+            f"{path}: profile {path.stem!r} extends itself"
             + (f" (cycle: {chain})" if len(seen) else "")
         )
-    d = tomllib.loads(path.read_text())
-    if not isinstance(d.get("rule", []), list):  # `[rule]` (a table) or `rule = ""`
-        raise ValueError(  # noqa: TRY004 - a profile refusal: callers catch ValueError
-            f"profile {path.stem!r}: `rule` must be an array of tables: write [[rule]]"
-        )
+    with _naming(path):
+        d = _checked_file(tomllib.loads(path.read_text()), path)
     d.setdefault("name", path.stem)
     base_names = d.pop("extends", None)
     if not base_names:
         d.pop("drop", None)
         if d.pop("narrow", None):
-            raise ValueError(
-                f"profile {path.stem!r}: [[narrow]] needs `extends`: there is nothing to narrow"
+            raise ProfileError(
+                f"{path}: profile {path.stem!r}: [[narrow]] needs `extends`: there is nothing to narrow"
             )
         return d
     if isinstance(base_names, str):
         base_names = [base_names]
     base: dict = {}
     for base_name in base_names:
-        if base_name == path.stem:  # a local copy extends the one it shadows
-            below = _shadowed_by(base_name, path, settings=settings)
-            if below is not None:
-                base_name = str(below)
-        one = _profile_dict(base_name, settings=settings, seen=(*seen, path))
-        base = _merge_profiles(base, one)
+        try:
+            if base_name == path.stem:  # a local copy extends the one it shadows
+                below = _shadowed_by(base_name, path, settings=settings)
+                if below is not None:
+                    base_name = str(below)
+            one = _profile_dict(base_name, settings=settings, seen=(*seen, path))
+        except ProfileError:
+            raise
+        except (OSError, ValueError) as e:  # the base is missing, or two packages give it
+            raise ProfileError(f"{path}: extends {base_name!r}: {e}") from None
+        with _naming(path):
+            base = _merge_profiles(base, one)
     drop = set(d.pop("drop", ()))  # tools this profile takes away from what it extends
-    return _merge_profiles(base, d, drop)
+    with _naming(path):
+        return _merge_profiles(base, d, drop)
 
 
 def load_profile(
@@ -536,8 +592,22 @@ def load_profile(
     long-lived callers that can say so (the MCP server, ``setup``), not the gate, which is
     a new process per request and must not pay for it or print it.
     """
-    path = profile_path(name_or_path, settings=settings)
-    profile = Profile.from_dict(_profile_dict(name_or_path, settings=settings), name=path.stem)
+    try:
+        path = profile_path(name_or_path, settings=settings)
+    except FileNotFoundError as e:  # its message names the profile already
+        raise ProfileError(str(e)) from None
+    except (OSError, ValueError) as e:  # contributed by two packages, say
+        raise ProfileError(f"profile {str(name_or_path)!r}: {e}") from None
+    try:
+        resolved = _profile_dict(name_or_path, settings=settings)
+        with _naming(path):  # what only the whole profile can tell: refused as this file's
+            profile = Profile.from_dict(resolved, name=path.stem)
+    except ProfileError:
+        raise
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError) as e:
+        # a refusal no check above words (a file unreadable mid-load, a shape nothing
+        # expected): still one line naming the file, never a traceback at the gate
+        raise ProfileError(f"{path}: {type(e).__name__}: {e}") from None
     if check:
         from dataclasses import replace
 

@@ -26,7 +26,7 @@ import os
 import subprocess
 import sys
 
-from hatchway.config import load_profile, load_settings
+from hatchway.config import ProfileError, load_profile, load_settings
 
 _FROM_REQUIRED = (
     "hatchway: say where the agent connects from: --from <its address> "
@@ -357,7 +357,15 @@ def main(argv: list[str] | None = None) -> int:
 
     args = ap.parse_args(argv)
     settings = load_settings()
+    try:
+        return _command(args, ap, settings)
+    except ProfileError as e:  # refused at load: one line naming the file, not a traceback
+        print(f"hatchway: {e}", file=sys.stderr)
+        return 2
 
+
+def _command(args, ap, settings) -> int:
+    """Run the command ``args`` names (``ap`` is the parser, for its usage errors)."""
     if args.cmd == "connector":
         return _connector(args, ap, settings)
 

@@ -25,7 +25,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from hatchway.config import Settings, load_profile, load_settings
+from hatchway.config import ProfileError, Settings, load_profile, load_settings
 from hatchway.policy import Decision, Profile, decide, describe
 from hatchway.tree import TreeRefusal, list_dir, list_roots, read_text
 
@@ -465,8 +465,6 @@ def gate(
     settings = settings or load_settings()
     if request is None:
         request = os.environ.get("SSH_ORIGINAL_COMMAND", "")
-    if not isinstance(profile, Profile):
-        profile = load_profile(profile or settings.profile, settings=settings)
     mark = parse_mark(request)
     request = mark.request
     # Behind sshd the environment is the connection's (AcceptEnv, a key's environment=), so
@@ -498,6 +496,20 @@ def gate(
         record["expect_class"] = printable(expect_class, limit=80)
     if expect_mode:
         record["expect_mode"] = printable(expect_mode, limit=80)
+    if not isinstance(profile, Profile):
+        try:
+            profile = load_profile(profile or settings.profile, settings=settings)
+        except ProfileError as e:
+            # the agent gets one line and no path of this machine; the log keeps the reason
+            sys.stderr.write(
+                "hatchway: refused: this machine's profile does not load (its owner can run "
+                "`hatchway check-profile`)\n"
+            )
+            log_call(
+                {**record, "decision": "refused", "reason": str(e)[:500], "status": REFUSED},
+                settings=settings,
+            )
+            return REFUSED
     if request.strip() in HELP_WORDS:
         sys.stdout.write("\n".join(describe(profile)) + "\n")
         log_call({**record, "decision": "help", "status": 0}, settings=settings)

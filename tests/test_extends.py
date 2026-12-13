@@ -34,7 +34,7 @@ def _write(tmp_path, name, body):
 
 
 def _rule(tool, arg="x"):
-    return f'[[rule]]\ntool = "{tool}"\nmatch = ["{tool}"]\n'
+    return f'[[rule]]\ntool = "{tool}"\nmatch = ["{tool}"]\nargv = ["true"]\n'
 
 
 def test_single_string_extends_unchanged(tmp_path):
@@ -62,25 +62,27 @@ def test_list_merges_in_order_later_wins(tmp_path):
     a = _write(
         tmp_path,
         "a",
-        'name = "a"\n[[rule]]\ntool = "t"\nmatch = ["t"]\nnote = "A"\n' + _rule("only_a"),
+        'name = "a"\n[[rule]]\ntool = "t"\nmatch = ["t"]\nargv = ["true"]\nhelp = "A"\n'
+        + _rule("only_a"),
     )
     b = _write(
         tmp_path,
         "b",
-        'name = "b"\n[[rule]]\ntool = "t"\nmatch = ["t"]\nnote = "B"\n' + _rule("only_b"),
+        'name = "b"\n[[rule]]\ntool = "t"\nmatch = ["t"]\nargv = ["true"]\nhelp = "B"\n'
+        + _rule("only_b"),
     )
     c = _write(tmp_path, "c", f'extends = ["{a}", "{b}"]\nname = "c"\n' + _rule("own"))
     d = _profile_dict(c, settings=None)
     assert _tools(d) == ["only_a", "only_b", "own", "t"]
-    assert [r["note"] for r in d["rule"] if r["tool"] == "t"] == ["B"]
+    assert [r["help"] for r in d["rule"] if r["tool"] == "t"] == ["B"]
     # the profile itself overrides all its bases
     c2 = _write(
         tmp_path,
         "c2",
-        f'extends = ["{a}", "{b}"]\nname = "c2"\n[[rule]]\ntool = "t"\nmatch = ["t"]\nnote = "C"\n',
+        f'extends = ["{a}", "{b}"]\nname = "c2"\n[[rule]]\ntool = "t"\nmatch = ["t"]\nargv = ["true"]\nhelp = "C"\n',
     )
     assert [
-        r["note"] for r in _profile_dict(c2, settings=None)["rule"] if r["tool"] == "t"
+        r["help"] for r in _profile_dict(c2, settings=None)["rule"] if r["tool"] == "t"
     ] == ["C"]
     # drop applies to every base
     c3 = _write(
@@ -93,10 +95,12 @@ def test_class_gates_from_both_bases_merge(tmp_path):
     a = _write(tmp_path, "a", 'name = "a"\n[classes.k1]\nrequires_flag = "fa"\n')
     b = _write(tmp_path, "b", 'name = "b"\n[classes.k2]\nrequires_flag = "fb"\n')
     c = _write(
-        tmp_path, "c", f'extends = ["{a}", "{b}"]\nname = "c"\n[classes.k1]\nextra = 1\n'
+        tmp_path,
+        "c",
+        f'extends = ["{a}", "{b}"]\nname = "c"\n[classes.k1]\ndestructive = true\n',
     )
     cl = _profile_dict(c, settings=None)["classes"]
-    assert cl["k1"] == {"requires_flag": "fa", "extra": 1}
+    assert cl["k1"] == {"requires_flag": "fa", "destructive": True}
     assert cl["k2"] == {"requires_flag": "fb"}
 
 
@@ -140,7 +144,11 @@ def test_extending_may_restate_the_same_gate(tmp_path):
 
 
 def test_extending_may_add_a_gate_to_an_ungated_class(tmp_path):
-    base = _write(tmp_path, "b", 'name = "b"\n[classes.k]\nnote = 1\n[classes.j]\nnote = 2\n')
+    base = _write(
+        tmp_path,
+        "b",
+        'name = "b"\n[classes.k]\ndestructive = false\n[classes.j]\nmcp = "flag"\n',
+    )
     child = _write(tmp_path, "c", f'extends = "{base}"\n[classes.k]\nrequires_flag = "new"\n')
     cl = load_profile(child).classes
     assert cl["k"]["requires_flag"] == "new" and "requires_flag" not in cl["j"]
@@ -156,7 +164,7 @@ def test_a_later_base_cannot_rename_an_earlier_bases_gate(tmp_path):
 
 def test_extending_keeps_base_gate_when_unset(tmp_path):
     base = _write(tmp_path, "b", 'name = "b"\n[classes.k]\nrequires_flag = "fa"\n')
-    child = _write(tmp_path, "c", f'extends = "{base}"\n[classes.k]\nnote = 1\n')
+    child = _write(tmp_path, "c", f'extends = "{base}"\n[classes.k]\ndestructive = true\n')
     assert _profile_dict(child, settings=None)["classes"]["k"]["requires_flag"] == "fa"
 
 
@@ -212,7 +220,7 @@ def test_a_child_class_table_without_a_flag_does_not_hide_the_gate_from_the_chec
     child = _write(
         tmp_path,
         "c",
-        f'extends = "{base}"\n[classes.write]\nhelp = "x"\n'
+        f'extends = "{base}"\n[classes.write]\ndestructive = true\n'
         '[[rule]]\nmatch = ["tool", "go"]\nargv = ["true"]\n',
     )
     with pytest.raises(ValueError, match="leave the gate"):

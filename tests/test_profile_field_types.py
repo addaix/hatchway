@@ -97,7 +97,8 @@ def test_a_profiles_name_and_instructions_must_be_strings(key):
 def test_snapshot_must_be_a_list_of_tables():
     with pytest.raises(ValueError, match="snapshot must be a list of tables"):
         Profile.from_dict({"snapshot": "x"})
-    assert Profile.from_dict({"snapshot": [{"name": "a"}]}).snapshot == ({"name": "a"},)
+    entry = {"request": "crowsnest triage", "file": "triage.md"}
+    assert Profile.from_dict({"snapshot": [entry]}).snapshot == (entry,)
 
 
 @pytest.mark.parametrize("bad", [False, 1, ["x"]])
