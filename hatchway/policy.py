@@ -622,6 +622,12 @@ def decide(
             f"{expect_class[:60]!r}",
             rule,
         )
+    if expect_mode == "off":
+        # no tool sends it (an MCP server refuses an `off` class before it asks): only a forged
+        # or broken caller does, and `off` means never, whatever this machine's profile says
+        return _refuse(
+            request, "a call marked as served in mode 'off' over MCP is never run", rule
+        )
     if expect_mode and expect_mode != effective_mcp_mode(rule, profile, default=mcp_default):
         # a far profile may keep the class name and set another `mcp` mode, or the machine's
         # `[mcp] default` may differ: the tool was built to serve it under a mode that is not
