@@ -1,4 +1,4 @@
-> built 2026-12-13 02:43 UTC from c22d2ec (main) · hatchway 0.0.82. Details: build_info.json
+> built 2026-12-13 09:57 UTC from dbe851d (main) · hatchway 0.0.83. Details: build_info.json
 
 # index.html.md
 
@@ -150,7 +150,7 @@ Only patterns may be narrowed (a rule’s positional pattern and its value flags
 
 ## A reverse tunnel for a machine nobody can reach
 
-A laptop behind NAT, or a server that is not on your tailnet, can still serve the gate to a server’s MCP transport: `hatchway tunnel --to SERVER --port 2222` writes and loads a launchd agent (macOS) or a systemd user unit (Linux) that keeps `ssh -N -R 127.0.0.1:2222:127.0.0.1:22 SERVER` up (restarted after 30 s if it drops; on Linux it runs while you are logged in, so run `loginctl enable-linger $USER` to keep it after logout, and run `ssh SERVER true` once by hand first: the job is non-interactive, so an unknown host key or a passphrase-locked key makes it fail silently every 30 s). `--status` says whether the job is installed here, whether the far end is listening on the server (`nc` there, else its socket list; `null` means it could not tell; the probe runs as `sh -c`, so a csh or tcsh login shell is fine, and a login banner is not read as a socket list; the probe opens no port forward and no shared master of its own), where it is bound (`bound`, from `ss` or `netstat` on the server) and whether that reaches beyond loopback (`exposed`); it reads the ssh configuration again (`config_forwards`, `config_error`), since the job re-reads it on each restart, and exits 1 when the far end is down, exposed, or listening where the binding could not be read, or when the configuration now adds forwards. The install (once it has loaded a job; on a reinstall, the old job’s forward too) and `--remove` (with the ssh written in the job, when it still exists) also ask an old shared master connection to drop this tunnel’s forward (`ssh -O cancel`, result ignored), which a job installed before `ControlPath=none` may have left holding the server’s port. `--remove` stops it and deletes its files; `--dry-run` prints the files and changes nothing, after the same checks the install makes (`ssh -G`, which `--status` also runs, executes any `Match exec` command in your configuration). The install refuses an ssh host entry that adds its own forwards, or sets `ClearAllForwardings yes`, `Tunnel` or `ForkAfterAuthentication yes`, and one `ssh -G` cannot read (an ssh before OpenSSH 6.8 or Dropbear has no `-G`; read with the ssh the job runs and its options; the job never shares a master connection): use another alias, or `user@host`.
+A laptop behind NAT, or a server that is not on your tailnet, can still serve the gate to a server’s MCP transport: `hatchway tunnel --to SERVER --port 2222` writes and loads a launchd agent (macOS) or a systemd user unit (Linux) that keeps `ssh -N -R 127.0.0.1:2222:127.0.0.1:22 SERVER` up (restarted after 30 s if it drops; on Linux it runs while you are logged in, so run `loginctl enable-linger $USER` to keep it after logout, and run `ssh SERVER true` once by hand first: the job is non-interactive, so an unknown host key or a passphrase-locked key makes it fail silently every 30 s). `--status` says whether the job is installed here, whether the far end is listening on the server (`nc` there, else its socket list; `null` means it could not tell; the probe runs as `sh -c`, so a csh or tcsh login shell is fine, and a login banner is not read as a socket list or as `nc`’s answer: the probe’s marks carry a token made for that one run; the probe opens no port forward and no shared master of its own), where it is bound (`bound`, from `ss` or `netstat` on the server) and whether that reaches beyond loopback (`exposed`); it reads the ssh configuration again (`config_forwards`, `config_error`), since the job re-reads it on each restart, and exits 1 when the far end is down, exposed, or listening where the binding could not be read, or when the configuration now adds forwards. The install (once it has loaded a job; on a reinstall, the old job’s forward too) and `--remove` (with the ssh written in the job, when it still exists) also ask an old shared master connection to drop this tunnel’s forward (`ssh -O cancel`, result ignored), which a job installed before `ControlPath=none` may have left holding the server’s port (as root, with a `ControlPath` in a shared folder such as `/tmp` that has no `%u` in it, that cancel can also drop another local account’s identical forward: give your ssh configuration a per-user `ControlPath`, or run the tunnel as a normal user). `--remove` stops it and deletes its files; `--dry-run` prints the files and changes nothing, after the same checks the install makes (`ssh -G`, which `--status` also runs, executes any `Match exec` command in your configuration). The install refuses an ssh host entry that adds its own forwards, or sets `ClearAllForwardings yes`, `Tunnel` or `ForkAfterAuthentication yes`, and one `ssh -G` cannot read (an ssh before OpenSSH 6.8 or Dropbear has no `-G`; read with the ssh the job runs and its options; the job never shares a master connection): use another alias, or `user@host`.
 
 Security: the tunnel asks the server to bind loopback only, which the server honours unless its `sshd_config` has `GatewayPorts yes` (`sshd -T | grep -i gatewayports` shows it; `--status` reports it as `exposed`), but anyone who can log in on the server can open that port, and it reaches this machine’s whole sshd, not only the gate: what protects you is the confined key (`restrict`, the forced command), not the port, and no other key or password login should work for that account. `from=127.0.0.1,::1` limits the key to connections that start on this machine, which is where a tunnelled connection comes from. Authorise the key for the tunnel’s source address, which is loopback on the server: `hatchway authorize KEY --agent NAME --from 127.0.0.1,::1`. Do not enable `GatewayPorts` on the server.
 
@@ -2502,8 +2502,8 @@ environment: a `Match exec` that tests differently under launchd or systemd is n
 
 Only the far probe’s own output between its marks counts: `listening` is the line just
 before the last begin mark, and the socket listing is what lies between the begin and the
-end mark, so a login banner cannot pose as the listing (a banner ending in the listening
-line still can: #118).
+end mark, and the marks carry a token made for this probe, so nothing printed before the
+command ran (a login banner, even one ending in the listening line) can forge them (#118).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
@@ -2522,7 +2522,7 @@ line still can: #118).
 
 # About this build
 
-This documentation was built on **2026-12-13 02:43 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/c22d2ec35c1407ea8935c0d31601d9f96cd41112"><code>c22d2ec</code></a> on branch <code>main</code>, for **hatchway 0.0.82** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-13 09:57 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/dbe851dea0e5c67acab86e749010bc21138b5917"><code>dbe851d</code></a> on branch <code>main</code>, for **hatchway 0.0.83** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2531,7 +2531,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/c22d2ec35c1407ea8935c0d31601d9f96cd41112"><code>c22d2ec35c1407ea8935c0d31601d9f96cd41112</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/dbe851dea0e5c67acab86e749010bc21138b5917"><code>dbe851dea0e5c67acab86e749010bc21138b5917</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -2542,9 +2542,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/49057638072">49057638072</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/49095318190">49095318190</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>c22d2ec35c1407ea8935c0d31601d9f96cd41112</code> (in the history of the built commit) |
+| Event commit | <code>dbe851dea0e5c67acab86e749010bc21138b5917</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -2569,13 +2569,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.82/">0.0.82</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.83/">0.0.83</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout c22d2ec35c1407ea8935c0d31601d9f96cd41112
+git checkout dbe851dea0e5c67acab86e749010bc21138b5917
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

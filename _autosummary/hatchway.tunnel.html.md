@@ -71,8 +71,8 @@ environment: a `Match exec` that tests differently under launchd or systemd is n
 
 Only the far probe’s own output between its marks counts: `listening` is the line just
 before the last begin mark, and the socket listing is what lies between the begin and the
-end mark, so a login banner cannot pose as the listing (a banner ending in the listening
-line still can: #118).
+end mark, and the marks carry a token made for this probe, so nothing printed before the
+command ran (a login banner, even one ending in the listening line) can forge them (#118).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
