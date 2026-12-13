@@ -1,7 +1,9 @@
 """``hatchway tunnel``: the rendered job and the commands, asserted without loading anything."""
 
+import plistlib
 import re
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -533,7 +535,8 @@ def test_remove_cancels_with_the_installed_local_port_and_dry_run_cancels_nothin
 def test_status_reads_the_configuration_with_the_ssh_the_job_runs(tmp_path, platform):
     """The unit names the ssh it runs; a different `ssh` first on PATH must not be asked."""
     kw = {"home": tmp_path, "platform": platform, "which": lambda n: "/usr/bin/ssh"}
-    tunnel.install_tunnel("h", 2222, ssh="/opt/my ssh/ssh", run=FakeRun(), **kw)
+    mine = _an_ssh(tmp_path / "my ssh")  # it must exist: a gone one falls back (#120)
+    tunnel.install_tunnel("h", 2222, ssh=mine, run=FakeRun(), **kw)
     seen = []
 
     class Spy(Far):
@@ -542,7 +545,8 @@ def test_status_reads_the_configuration_with_the_ssh_the_job_runs(tmp_path, plat
             return super().__call__(argv, **k)
 
     tunnel.tunnel_status("h", 2222, run=Spy("LISTEN 0 1 127.0.0.1:2222 *:*"), **kw)
-    assert any("-G" in a and a[0] == "/opt/my ssh/ssh" for a in seen), seen
+    assert any("-G" in a and a[0] == mine for a in seen), seen
+    assert all(a[0] == mine for a in seen), seen  # the far probe too: one ssh for both
     # an explicit ssh wins over the unit's
     seen.clear()
     tunnel.tunnel_status(
@@ -626,7 +630,7 @@ def test_remove_falls_back_to_the_path_ssh_when_the_unit_s_is_gone(tmp_path):
 
 def test_a_reinstall_frees_the_old_job_s_forward_with_its_own_ssh(tmp_path):
     kw = {"home": tmp_path, "platform": "linux", "which": lambda n: f"/usr/bin/{n}"}
-    old = _an_ssh(tmp_path, "old-ssh")
+    old = _an_ssh(tmp_path, "ssh-old")  # a program not named ssh* is not taken for one
     tunnel.install_tunnel("host", 2222, local_port=2200, run=FakeRun(), ssh=old, **kw)
     run = FakeRun()
     tunnel.install_tunnel("host", 2222, run=run, **kw)
@@ -723,3 +727,124 @@ def test_a_forged_block_with_the_real_token_ahead_of_the_probe_is_not_read(tmp_p
     assert (
         nc_down["listening"] is None
     )  # the forged listening line is not the line before the real begin
+
+
+# --- #120: one ssh for both status questions; job files as systemd and launchd read them
+
+LISTENING = "LISTEN 0 1 127.0.0.1:2222 *:*"
+
+
+class Spy(Far):
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.programs = []
+
+    def __call__(self, argv, **k):
+        self.programs.append(argv[0])
+        return super().__call__(argv, **k)
+
+
+def test_an_explicit_ssh_asks_the_far_probe_too(tmp_path):
+    run = Spy(LISTENING)
+    tunnel.tunnel_status("h", 2222, home=tmp_path, platform="linux", ssh="/x/ssh", run=run)
+    assert run.programs == ["/x/ssh", "/x/ssh"]  # the probe and the config check
+
+
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_a_job_whose_ssh_is_gone_falls_back_to_the_path_ssh_for_both(tmp_path, platform):
+    kw = {"home": tmp_path, "platform": platform}
+    tunnel.install_tunnel("h", 2222, ssh="/nix/store/gone/bin/ssh", run=FakeRun(), **kw)
+    run = Spy(LISTENING)
+    res = tunnel.tunnel_status("h", 2222, run=run, which=lambda n: "/bin/path-ssh", **kw)
+    assert run.programs == ["/bin/path-ssh", "/bin/path-ssh"]
+    assert res["config_error"] is None and res["listening"] is True
+
+
+def _plist(tmp_path, job):
+    f = tmp_path / "t.plist"
+    f.write_bytes(plistlib.dumps(job))
+    return f
+
+
+@pytest.mark.parametrize(
+    ("job", "ssh"),
+    [
+        ({"ProgramArguments": [1, "-N"]}, None),  # a hand edit: not a crash
+        ({"ProgramArguments": "ssh"}, None),  # a string: not its first character
+        ({"ProgramArguments": []}, None),
+        ({"ProgramArguments": ["/usr/bin/env", "ssh", "-N"]}, None),  # a wrapper
+        ({"Program": "/opt/ssh", "ProgramArguments": ["ssh", "-N"]}, "/opt/ssh"),
+        ({"ProgramArguments": ["/opt/homebrew/bin/ssh", "-N"]}, "/opt/homebrew/bin/ssh"),
+    ],
+)
+def test_a_plist_names_its_ssh_only_as_a_path_to_an_ssh(tmp_path, job, ssh):
+    assert tunnel.installed_ssh(_plist(tmp_path, job)) == ssh
+
+
+@pytest.mark.parametrize(
+    ("text", "ssh"),
+    [
+        ("ExecStart=-/usr/bin/ssh -N h\n", "/usr/bin/ssh"),
+        ("ExecStart=@/usr/bin/ssh ssh -N h\n", "/usr/bin/ssh"),
+        ("ExecStart=+!:/usr/bin/ssh -N h\n", "/usr/bin/ssh"),
+        ("ExecStart=/old/ssh -N h\nExecStart=\nExecStart=/new/ssh -N h\n", "/new/ssh"),
+        ("ExecStart=/old/ssh -N h\nExecStart=\n", None),
+        ("ExecStart = /spaced/ssh -N h\n", "/spaced/ssh"),
+        ("ExecStart=/opt/my\\x20tools/ssh -N h\n", "/opt/my tools/ssh"),
+        ("ExecStart=%h/bin/ssh -N h\n", str(Path.home() / "bin/ssh")),
+        ('ExecStart="/a b/%%x/ssh" -N h\n', "/a b/%x/ssh"),
+        ("ExecStart=/usr/bin/env ssh -N h\n", None),
+        ("ExecStart=/bin/sh -c 'ssh -N h'\n", None),
+    ],
+)
+def test_a_unit_names_its_ssh_as_systemd_reads_it(tmp_path, text, ssh):
+    f = tmp_path / "t.service"
+    f.write_text("[Service]\n" + text)
+    assert tunnel.installed_ssh(f) == ssh
+
+
+def test_a_drop_in_s_exec_start_wins_over_the_unit_s(tmp_path):
+    f = tmp_path / "t.service"
+    f.write_text("[Service]\nExecStart=/usr/bin/ssh -N h\n")
+    (tmp_path / "t.service.d").mkdir()
+    (tmp_path / "t.service.d" / "override.conf").write_text(
+        "[Service]\nExecStart=\nExecStart=/opt/other/ssh -N h\n"
+    )
+    assert tunnel.installed_ssh(f) == "/opt/other/ssh"
+
+
+SOLARIS = """
+UDP: IPv4
+   Local Address         Remote Address       State
+-------------------- -------------------- ----------
+      *.2223                                Idle
+TCP: IPv4
+   Local Address        Remote Address    Swind Send-Q Rwind Recv-Q    State
+-------------------- -------------------- ----- ------ ----- ------ -----------
+      127.0.0.1.2222       *.*                0      0 128000      0 LISTEN
+TCP: IPv6
+   Local Address                     Remote Address                 Swind Send-Q Rwind  Recv-Q   State      If
+--------------------------------- --------------------------------- ----- ------ ------ ------ ----------- -----
+      ::1.2222                          *.*                            0      0 128000      0 LISTEN      lo0
+SCTP:
+        Local Address                   Remote Address          Swind  Send-Q Rwind  Recv-Q StrsI/O  State
+------------------------------- ------------------------------- ------ ------ ------ ------ ------- -----------
+0.0.0.0.2222                    0.0.0.0                              0      0 102400      0  32/32 LISTEN
+"""
+
+
+def test_solaris_sections_count_tcp_listeners_only_ipv6_with_its_interface():
+    assert tunnel.far_binds(SOLARIS, 2222) == ["127.0.0.1", "::1"]
+
+
+def test_a_solaris_sctp_listener_alone_is_not_a_tcp_one():
+    sctp = "SCTP:\n0.0.0.0.2222   0.0.0.0   0  0 102400  0  32/32 LISTEN\n"
+    assert tunnel.far_binds(sctp, 2222) == []
+
+
+def test_a_solaris_non_listener_through_status_is_not_listening(tmp_path):
+    row = "      10.0.0.5.2222   10.0.0.9.5000   64000      0 128000      0 ESTABLISHED"
+    res = tunnel.tunnel_status(
+        "h", 2222, home=tmp_path, platform="linux", run=Far(row, listening=False)
+    )
+    assert res["listening"] is False and res["exposed"] is None and res["bound"] == []
