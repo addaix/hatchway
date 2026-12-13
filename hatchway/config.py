@@ -41,7 +41,10 @@ from importlib import metadata, util
 from pathlib import Path
 
 from hatchway.policy import (
+    EXTENDING_KEYS,
     MCP_MODES,
+    NARROW_KEYS,
+    NARROW_VALUE_FLAG_KEYS,
     PROFILE_KEYS,
     Profile,
     Rule,
@@ -269,10 +272,6 @@ def _shadowed_by(name: str, path: Path, *, settings) -> Path | None:
     return later[0] if later else None
 
 
-#: What a ``[[narrow]]`` table may carry: the rule it names and the two kinds of pattern.
-_NARROW_KEYS = frozenset({"tool", "positional_pattern", "value_flags"})
-
-
 def _names(names) -> set[str]:
     """A value flag's ``names`` as a set of names: a plain string is one name, not its
     characters (``set("--title")`` would match ``--repo`` on the shared ``-``, ``t``...).
@@ -282,7 +281,7 @@ def _names(names) -> set[str]:
     """
     if names is None:
         return set()
-    return {names} if isinstance(names, str) else set(names)
+    return {names} if isinstance(names, str) else set(str_list(names, "value flag names"))
 
 
 def _narrowed(also: tuple[str, ...] | list[str], new: str) -> list[str]:
@@ -308,7 +307,7 @@ def _narrowed(also: tuple[str, ...] | list[str], new: str) -> list[str]:
 
 def _narrow_rule(rule: dict, narrow: dict) -> dict:
     """``rule`` with the patterns of ``narrow`` added as narrowings of its own."""
-    extra = set(narrow) - _NARROW_KEYS
+    extra = set(narrow) - NARROW_KEYS
     if extra:
         raise ValueError(
             f"[[narrow]] {narrow.get('tool')!r}: only patterns may be narrowed, not {sorted(extra)}"
@@ -338,7 +337,7 @@ def _narrow_rule(rule: dict, narrow: dict) -> dict:
             raise ValueError(
                 f"[[narrow]] {rule.get('tool')!r}: no value flag {want.get('names')!r}"
             )
-        extra = set(want) - {"names", "pattern"}
+        extra = set(want) - NARROW_VALUE_FLAG_KEYS
         if (
             extra
             or "pattern" not in want
@@ -505,10 +504,6 @@ def _naming(path: Path):
         raise ProfileError(f"{path}: {e}") from None
 
 
-#: The keys only a profile *file* carries: resolved away before the profile is built.
-EXTENDING_KEYS = frozenset({"extends", "drop", "narrow"})
-
-
 def _checked_file(d: dict, path: Path) -> dict:
     """One profile file's own tables, checked before ``extends`` merges it with another.
 
@@ -517,8 +512,6 @@ def _checked_file(d: dict, path: Path) -> dict:
     What only the whole profile can tell (a rule's class declared by a base) waits for it.
     """
     where = f"profile {path.stem!r}"
-    if not isinstance(d.get("rule", []), list):  # `[rule]` (a table) or `rule = ""`
-        raise ValueError(f"{where}: `rule` must be an array of tables: write [[rule]]")  # noqa: TRY004
     refuse_unknown_keys(d, PROFILE_KEYS | EXTENDING_KEYS, where)
     extends = d.get("extends", [])
     str_list([extends] if isinstance(extends, str) else extends, f"{where}: extends", "names")
@@ -567,7 +560,12 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
             below = _shadowed_by(base_name, path, settings=settings)
             if below is not None:
                 base_name = str(below)
-        one = _profile_dict(base_name, settings=settings, seen=(*seen, path))
+        try:
+            one = _profile_dict(base_name, settings=settings, seen=(*seen, path))
+        except ProfileError:
+            raise
+        except (OSError, ValueError) as e:  # the base is missing, or two packages give it
+            raise ProfileError(f"{path}: extends {base_name!r}: {e}") from None
         with _naming(path):
             base = _merge_profiles(base, one)
     drop = set(d.pop("drop", ()))  # tools this profile takes away from what it extends
@@ -586,10 +584,20 @@ def load_profile(
     long-lived callers that can say so (the MCP server, ``setup``), not the gate, which is
     a new process per request and must not pay for it or print it.
     """
-    path = profile_path(name_or_path, settings=settings)
-    resolved = _profile_dict(name_or_path, settings=settings)
-    with _naming(path):  # what only the whole profile can tell: refused as this file's
-        profile = Profile.from_dict(resolved, name=path.stem)
+    try:
+        path = profile_path(name_or_path, settings=settings)
+    except (OSError, ValueError) as e:  # not found, or contributed by two packages
+        raise ProfileError(f"profile {str(name_or_path)!r}: {e}") from None
+    try:
+        resolved = _profile_dict(name_or_path, settings=settings)
+        with _naming(path):  # what only the whole profile can tell: refused as this file's
+            profile = Profile.from_dict(resolved, name=path.stem)
+    except ProfileError:
+        raise
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+        # a refusal no check above words (a file unreadable mid-load, a shape nothing
+        # expected): still one line naming the file, never a traceback at the gate
+        raise ProfileError(f"{path}: {type(e).__name__}: {e}") from None
     if check:
         from dataclasses import replace
 

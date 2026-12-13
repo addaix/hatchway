@@ -91,6 +91,11 @@ VALUE_FLAG_KEYS = frozenset(
 REJECT_KEYS = frozenset({"pattern", "reason"})
 CLASS_KEYS = frozenset({"requires_flag", "destructive", "mcp"})
 SNAPSHOT_KEYS = frozenset({"request", "file"})
+#: The keys only a profile *file* carries, resolved away before the profile is built.
+EXTENDING_KEYS = frozenset({"extends", "drop", "narrow"})
+#: What a ``[[narrow]]`` table may carry: the rule it names and the two kinds of pattern.
+NARROW_KEYS = frozenset({"tool", "positional_pattern", "value_flags"})
+NARROW_VALUE_FLAG_KEYS = frozenset({"names", "pattern"})
 
 
 def refuse_unknown_keys(d: Mapping, known: frozenset[str], where: str) -> None:
@@ -479,6 +484,8 @@ def profile_parts(d: Mapping, *, name: str = "") -> dict:
         raise ValueError(f"profile {name!r} must be a table, got {d!r:.60}")  # noqa: TRY004
     where = f"profile {name!r}"
     refuse_unknown_keys(d, PROFILE_KEYS, where)
+    if not isinstance(d.get("rule", []), (list, tuple)):  # `[rule]` (a table) or `rule = ""`
+        raise ValueError(f"{where}: `rule` must be an array of tables: write [[rule]]")  # noqa: TRY004
     return {
         "rules": tuple(Rule.from_dict(r) for r in _tables(d, "rule", where)),
         "classes": _checked_classes(d.get("classes", {})),
