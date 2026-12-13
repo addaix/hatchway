@@ -60,6 +60,14 @@ project_name = "hatchway"
 [tool.wads.ci.install]
 extras = "dev"
 
+# test_the_probe_runs_in_any_login_shell skips the shells that are not there
+[tool.wads.ops.csh]
+description = "csh and tcsh: login shells the tunnel's far probe must survive"
+check.linux = "which csh && which tcsh"
+check.macos = "which csh && which tcsh"
+install.linux = "sudo apt-get install -y csh tcsh"
+install.macos = "true"
+
 [tool.wads.ci.testing]
 # POSIX only: an sshd forced command, fcntl locks, launchd/systemd timers
 python_versions = ["3.11", "3.12"]

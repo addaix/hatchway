@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import os
 import re
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -444,24 +445,26 @@ def tunnel_status(
 
     Only the far probe's own output between its marks counts: ``listening`` is the line just
     before the last begin mark, and the socket listing is what lies between the begin and the
-    end mark, so a login banner cannot pose as the listing (a banner ending in the listening
-    line still can: #118).
+    end mark, and the marks carry a token made for this probe, so nothing printed before the
+    command ran (a login banner, even one ending in the listening line) can forge them (#118).
     """
     _check(server, port, DFLT_LOCAL_PORT)
     plat = _platform(platform)
     installed = [
         p for p in tunnel_units(server, port, home=home, platform=plat) if Path(p).exists()
     ]
-    said = _far_probe(server, port, run=run, timeout=timeout).splitlines()
+    token = new_probe_token()
+    said = _far_probe(server, port, run=run, timeout=timeout, token=token).splitlines()
+    listening_mark, begin_mark, end_mark = probe_marks(token)
     sockets, listed, nc_said = "", False, False
-    begins = [i for i, line in enumerate(said) if line.strip() == SOCKETS_BEGIN]
+    begins = [i for i, line in enumerate(said) if line.strip() == begin_mark]
     if begins:  # a banner comes before the begin mark: read only what follows the last one
         begin = begins[-1]
-        nc_said = begin > 0 and said[begin - 1].strip() == LISTENING_MARK
+        nc_said = begin > 0 and said[begin - 1].strip() == listening_mark
         after = [line.strip() for line in said[begin + 1 :]]
-        listed = SOCKETS_MARK in after
+        listed = end_mark in after
         if listed:
-            sockets = "\n".join(said[begin + 1 : begin + 1 + after.index(SOCKETS_MARK)])
+            sockets = "\n".join(said[begin + 1 : begin + 1 + after.index(end_mark)])
     bound = far_binds(sockets, port)
     if nc_said:
         listening = True
@@ -524,23 +527,54 @@ SOCKETS_MARK = "hatchway:sockets"
 SOCKETS_BEGIN = "hatchway:sockets-begin"
 
 
-def far_probe_command(port: int) -> str:
+def probe_marks(token: str = "") -> tuple[str, str, str]:
+    """The three marks of one probe: ``(listening, sockets begin, sockets end)``.
+
+    With a ``token`` each mark ends in ``:token``, so nothing printed before the command ran (a
+    login banner) can forge one: it cannot know the token.
+
+    >>> probe_marks()
+    ('hatchway:listening', 'hatchway:sockets-begin', 'hatchway:sockets')
+    >>> probe_marks("ab12")[0]
+    'hatchway:listening:ab12'
+    """
+    return tuple(
+        f"{m}:{token}" if token else m for m in (LISTENING_MARK, SOCKETS_BEGIN, SOCKETS_MARK)
+    )
+
+
+def new_probe_token() -> str:
+    """A fresh random token for one probe (letters and digits only: it is typed into a shell)."""
+    return secrets.token_hex(PROBE_TOKEN_BYTES)
+
+
+#: Bytes of randomness in a probe's token (hex-encoded, so twice as many characters).
+PROBE_TOKEN_BYTES = 8
+
+
+def far_probe_command(port: int, *, token: str = "") -> str:
     """The one command :func:`tunnel_status` runs on the server.
 
     Its text is ``sh -c '...'``, so that any login shell (csh and tcsh read ``2>/dev/null``
-    differently) hands the script to a POSIX shell.
+    differently) hands the script to a POSIX shell. ``token`` goes into each mark (see
+    :func:`probe_marks`); it must be letters and digits.
 
     >>> far_probe_command(2222).startswith("sh -c ")
     True
+    >>> "hatchway:sockets:ab12" in far_probe_command(2222, token="ab12")
+    True
     """
+    if token and not token.isalnum():
+        raise ValueError("a probe token is letters and digits")
+    listening, begin, end = probe_marks(token)
     script = (
-        f"nc -z 127.0.0.1 {int(port)} && echo {LISTENING_MARK}; "
-        f"echo {SOCKETS_BEGIN}; {FAR_SOCKETS_COMMAND} && echo {SOCKETS_MARK}"
+        f"nc -z 127.0.0.1 {int(port)} && echo {listening}; "
+        f"echo {begin}; {FAR_SOCKETS_COMMAND} && echo {end}"
     )
     return f"sh -c {shlex.quote(script)}"
 
 
-def _far_probe(server: str, port: int, *, run: Callable, timeout: int) -> str:
+def _far_probe(server: str, port: int, *, run: Callable, timeout: int, token: str = "") -> str:
     """What the server says to :func:`far_probe_command` (``""``: ssh could not ask)."""
     # no forwards of its own (a RemoteForward in the config would open the very port it asks
     # about) and no shared master (ControlPersist would leave one behind)
@@ -558,7 +592,7 @@ def _far_probe(server: str, port: int, *, run: Callable, timeout: int) -> str:
     ]
     try:
         p = run(
-            [*argv, far_probe_command(port)],
+            [*argv, far_probe_command(port, token=token)],
             capture_output=True,
             text=True,
             errors="replace",  # a banner in another encoding is not a reason to fail

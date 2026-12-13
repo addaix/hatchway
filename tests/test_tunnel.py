@@ -1,5 +1,6 @@
 """``hatchway tunnel``: the rendered job and the commands, asserted without loading anything."""
 
+import re
 import subprocess
 
 import pytest
@@ -126,7 +127,9 @@ def test_status_asks_the_far_end_once_over_ssh(tmp_path):
     res = tunnel.tunnel_status("host", 2222, home=tmp_path, platform="linux", run=up)
     assert (res["listening"], res["exposed"]) == (True, False)
     probes = [c for c in up.calls if "-G" not in c]
-    assert len(probes) == 1 and probes[0][-2:] == ["host", tunnel.far_probe_command(2222)]
+    assert len(probes) == 1 and probes[0][-2] == "host"
+    assert probes[0][-1] == tunnel.far_probe_command(2222, token=_token_in(probes[0]))
+    assert _token_in(probes[0])  # a token made for this probe
     # nc said no and the socket list does not show the port: down
     down = Far("LISTEN 0 128 127.0.0.1:22 0.0.0.0:*\n", listening=False)
     assert (
@@ -240,6 +243,12 @@ def test_an_alias_without_forwards_has_nothing_to_refuse():
     assert tunnel.config_forwards("h", run=SshG("hostname h\nuser me\nport 22\n")) == []
 
 
+def _token_in(argv) -> str:
+    """The token the probe command was given (the marks it will print end in it)."""
+    m = re.search(r"hatchway:sockets-begin:(\w+)", argv[-1])
+    return m.group(1) if m else ""
+
+
 class Far(FakeRun):
     """The server: ``nc`` reaches the port when ``listening``; the socket listing is ``sockets``."""
 
@@ -251,14 +260,11 @@ class Far(FakeRun):
         self.calls.append(list(argv))
         if "-G" in argv:  # the config check: nothing added
             return subprocess.CompletedProcess(argv, 0, stdout="port 22\n", stderr="")
-        out = (
-            (tunnel.LISTENING_MARK + "\n" if self.listening else "")
-            + tunnel.SOCKETS_BEGIN
-            + "\n"
-        )
+        listening, begin, end = tunnel.probe_marks(_token_in(argv))
+        out = (listening + "\n" if self.listening else "") + begin + "\n"
         out += self.sockets
         if self.sockets:  # a listing that succeeded ends with its mark
-            out += ("" if out.endswith("\n") else "\n") + tunnel.SOCKETS_MARK + "\n"
+            out += ("" if out.endswith("\n") else "\n") + end + "\n"
         return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
 
 
@@ -458,6 +464,9 @@ def test_an_unreadable_configuration_is_reported_in_status_not_raised(tmp_path):
     assert "6.8" in res["config_error"]  # names the likely cause
 
 
+TOKEN = "ab12cd34"
+
+
 def _run_probe(shell, tmp_path, *, with_ss):
     """The probe text under ``shell -c`` with stub ``nc``/``ss`` (and ``sh``) as the only commands."""
     import shutil
@@ -474,7 +483,7 @@ def _run_probe(shell, tmp_path, *, with_ss):
     if not (bin_ / "sh").exists():
         (bin_ / "sh").symlink_to(sh)
     env = {"PATH": str(bin_)}
-    cmd = tunnel.far_probe_command(2222)
+    cmd = tunnel.far_probe_command(2222, token=TOKEN)
     return subprocess.run(
         [shell, "-c", cmd], capture_output=True, text=True, env=env, check=False
     ).stdout.split("\n")
@@ -488,13 +497,12 @@ def test_the_probe_runs_in_any_login_shell(tmp_path, shell):
         pytest.skip(f"no {shell}")
     shell = shutil.which(shell)
     out = _run_probe(shell, tmp_path, with_ss=True)
-    assert [tunnel.LISTENING_MARK, tunnel.SOCKETS_BEGIN] == out[
-        :2
-    ] and tunnel.SOCKETS_MARK in out
+    listening, begin, end = tunnel.probe_marks(TOKEN)
+    assert [listening, begin] == out[:2] and end in out
     # without ss or netstat there: the listing's mark never comes, but nc still answered
     (tmp_path / "nols").mkdir()
     out = _run_probe(shell, tmp_path / "nols", with_ss=False)
-    assert tunnel.LISTENING_MARK in out and tunnel.SOCKETS_MARK not in out
+    assert listening in out and end not in out
 
 
 def test_remove_cancels_with_the_installed_local_port_and_dry_run_cancels_nothing(tmp_path):
@@ -666,3 +674,27 @@ def test_a_listening_mark_away_from_the_begin_mark_is_not_the_probe_s(tmp_path):
         "h", 2222, home=tmp_path, platform="linux", run=Forged("", listening=False)
     )
     assert res["listening"] is None
+
+
+def test_a_banner_ending_in_the_listening_line_is_not_nc_saying_so(tmp_path):
+    class Banner(Far):
+        def __call__(self, argv, **kw):
+            res = super().__call__(argv, **kw)
+            if "-G" not in argv:  # nc failed there; the banner's last line is the bare mark
+                res.stdout = f"welcome\n{tunnel.LISTENING_MARK}\n" + res.stdout
+            return res
+
+    res = tunnel.tunnel_status(
+        "h", 2222, home=tmp_path, platform="linux", run=Banner("", listening=False)
+    )
+    assert res["listening"] is None
+
+
+def test_each_probe_gets_its_own_token_and_a_bad_one_is_refused(tmp_path):
+    run = Far("LISTEN 0 1 127.0.0.1:2222 *:*\n")
+    for _ in range(2):
+        tunnel.tunnel_status("h", 2222, home=tmp_path, platform="linux", run=run)
+    tokens = [_token_in(c) for c in run.calls if "-G" not in c]
+    assert len(tokens) == 2 and tokens[0] != tokens[1] and all(len(t) >= 16 for t in tokens)
+    with pytest.raises(ValueError):
+        tunnel.far_probe_command(2222, token="a;b")
