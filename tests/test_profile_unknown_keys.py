@@ -224,3 +224,27 @@ def test_a_narrowed_value_flag_s_names_are_checked_for_their_type(tmp_path, name
     )
     with pytest.raises(ProfileError, match="names must be a list of strings"):
         load_profile(str(child))
+
+
+@pytest.mark.parametrize("value_flags", ["1", '"x"'])
+def test_a_narrow_s_value_flags_must_be_tables_and_say_where(tmp_path, value_flags):
+    base = _write(
+        tmp_path, "base", '[[rule]]\nmatch = ["post"]\ntool = "post"\nargv = ["echo"]\n'
+    )
+    child = _write(
+        tmp_path,
+        "child",
+        f'extends = "{base}"\n[[narrow]]\ntool = "post"\nvalue_flags = {value_flags}\n',
+    )
+    with pytest.raises(
+        ProfileError, match=r"\[\[narrow\]\] 'post': value_flags must be a list"
+    ):
+        load_profile(str(child))
+
+
+def test_a_missing_profile_is_named_once(tmp_path, monkeypatch):
+    monkeypatch.setenv("HATCHWAY_CONFIG_DIR", str(tmp_path / "cfg"))
+    (tmp_path / "cfg" / "profiles" / "dirx.toml").mkdir(parents=True)
+    with pytest.raises(ProfileError) as e:
+        load_profile("no-such-x")
+    assert str(e.value).count("no-such-x") == 1 and "dirx" not in str(e.value)

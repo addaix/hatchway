@@ -48,6 +48,7 @@ from hatchway.policy import (
     PROFILE_KEYS,
     Profile,
     Rule,
+    _tables,
     is_match,
     profile_parts,
     refuse_unknown_keys,
@@ -257,7 +258,14 @@ def profile_path(name_or_path: str, *, settings: Settings | None = None) -> Path
     found = profile_candidates(name_or_path, settings=settings)
     if found:
         return found[0]
-    known = sorted({q.stem for d in profile_dirs(settings=settings) for q in d.glob("*.toml")})
+    known = sorted(
+        {
+            q.stem
+            for d in profile_dirs(settings=settings)
+            for q in d.glob("*.toml")
+            if q.is_file()
+        }
+    )
     raise FileNotFoundError(
         f"no profile {name_or_path!r}; known: {', '.join(known)}. A product's profiles come "
         f"from its package (entry-point group {PROFILES_ENTRY_POINT_GROUP!r}): is it "
@@ -272,7 +280,7 @@ def _shadowed_by(name: str, path: Path, *, settings) -> Path | None:
     return later[0] if later else None
 
 
-def _names(names) -> set[str]:
+def _names(names, where: str = "value flag") -> set[str]:
     """A value flag's ``names`` as a set of names: a plain string is one name, not its
     characters (``set("--title")`` would match ``--repo`` on the shared ``-``, ``t``...).
 
@@ -281,7 +289,7 @@ def _names(names) -> set[str]:
     """
     if names is None:
         return set()
-    return {names} if isinstance(names, str) else set(str_list(names, "value flag names"))
+    return {names} if isinstance(names, str) else set(str_list(names, f"{where} names"))
 
 
 def _narrowed(also: tuple[str, ...] | list[str], new: str) -> list[str]:
@@ -325,10 +333,10 @@ def _narrow_rule(rule: dict, narrow: dict) -> dict:
             effective.positional_also, narrow["positional_pattern"]
         )
     flags = [dict(vf) for vf in rule.get("value_flags", ())]
-    for want in narrow.get("value_flags", ()):
-        if not isinstance(want, dict):
-            raise ValueError(f"[[narrow]] {rule.get('tool')!r}: value_flags are tables")  # noqa: TRY004
-        hit = [vf for vf in flags if _names(vf.get("names")) & _names(want.get("names"))]
+    where = f"[[narrow]] {rule.get('tool')!r}"
+    for want in _tables(narrow, "value_flags", where):
+        wanted = _names(want.get("names"), f"{where} value flag")
+        hit = [vf for vf in flags if _names(vf.get("names")) & wanted]
         if len(hit) > 1:
             raise ValueError(
                 f"[[narrow]] {rule.get('tool')!r}: {want.get('names')!r} names more than one value flag"
@@ -556,11 +564,11 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
         base_names = [base_names]
     base: dict = {}
     for base_name in base_names:
-        if base_name == path.stem:  # a local copy extends the one it shadows
-            below = _shadowed_by(base_name, path, settings=settings)
-            if below is not None:
-                base_name = str(below)
         try:
+            if base_name == path.stem:  # a local copy extends the one it shadows
+                below = _shadowed_by(base_name, path, settings=settings)
+                if below is not None:
+                    base_name = str(below)
             one = _profile_dict(base_name, settings=settings, seen=(*seen, path))
         except ProfileError:
             raise
@@ -586,7 +594,9 @@ def load_profile(
     """
     try:
         path = profile_path(name_or_path, settings=settings)
-    except (OSError, ValueError) as e:  # not found, or contributed by two packages
+    except FileNotFoundError as e:  # its message names the profile already
+        raise ProfileError(str(e)) from None
+    except (OSError, ValueError) as e:  # contributed by two packages, say
         raise ProfileError(f"profile {str(name_or_path)!r}: {e}") from None
     try:
         resolved = _profile_dict(name_or_path, settings=settings)
@@ -594,7 +604,7 @@ def load_profile(
             profile = Profile.from_dict(resolved, name=path.stem)
     except ProfileError:
         raise
-    except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError) as e:
         # a refusal no check above words (a file unreadable mid-load, a shape nothing
         # expected): still one line naming the file, never a traceback at the gate
         raise ProfileError(f"{path}: {type(e).__name__}: {e}") from None
