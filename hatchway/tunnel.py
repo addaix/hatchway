@@ -94,7 +94,9 @@ def installed_server(path: str | Path) -> str | None:
         if path.suffix == ".plist":
             import plistlib
 
-            return plistlib.loads(path.read_bytes())["ProgramArguments"][-1]
+            args = plistlib.loads(path.read_bytes())["ProgramArguments"]
+            server = args[-1] if isinstance(args, list) and args else None
+            return server if isinstance(server, str) and server else None
         m = re.search(
             r"^Description=hatchway reverse tunnel to (\S+) \(", path.read_text(), re.MULTILINE
         )
@@ -103,11 +105,34 @@ def installed_server(path: str | Path) -> str | None:
         return None
 
 
-def installed_ssh(path: str | Path) -> str | None:
+def installed_ssh(path: str | Path, *, home: str | Path | None = None) -> str | None:
+    """The ssh program the tunnel job file at ``path`` runs, or ``None``, and the caller uses its own.
+
+    Always ``None`` for root: what a job file names would run as root (``sudo hatchway tunnel
+    status``), and a user can make a file root owns say what they like (a symlink to
+    ``/proc/PID/environ``), so no ownership check of the file makes it root's word. Otherwise
+    see :func:`_job_ssh`.
+    """
+    return None if _as_root() else _job_ssh(path, home=home)
+
+
+def _as_root() -> bool:
+    """Whether this process runs as root (never, where there is no ``geteuid``)."""
+    return getattr(os, "geteuid", lambda: -1)() == 0
+
+
+def _job_ssh(path: str | Path, *, home: str | Path | None = None) -> str | None:
     """The ssh program the tunnel job file at ``path`` runs, or ``None`` if it cannot be read.
 
     The job runs the path written into it at install time, which may not be the ``ssh`` that
-    is first on a later ``PATH``; a status check reads the configuration with this one.
+    is first on a later ``PATH``; a status check reads the configuration with this one. A
+    plist's ``Program`` key wins over ``ProgramArguments``; a systemd unit's last non-empty
+    ``ExecStart`` counts (``ExecStart=`` alone resets the list), in the unit or in a drop-in
+    beside it (``NAME.service.d/*.conf``; drop-ins in systemd's other folders are not read),
+    its first word read as systemd reads it (:func:`_systemd_first_word`), without its
+    prefixes (``-@+!:``), ``%h`` being ``home``. Only an absolute path whose name is ``ssh``
+    counts: anything else (an ``env`` or ``sh -c`` wrapper, ``ssh-keygen``, a value of the
+    wrong type) is ``None``.
 
     >>> import tempfile
     >>> for platform in ("linux", "darwin"):
@@ -115,7 +140,7 @@ def installed_ssh(path: str | Path) -> str | None:
     ...         [(f, t)] = tunnel_units("me@host", 2222, home=d, platform=platform, ssh="/opt/my ssh/ssh").items()
     ...         _ = Path(f).parent.mkdir(parents=True)
     ...         _ = Path(f).write_text(t)
-    ...         print(installed_ssh(f))
+    ...         print(_job_ssh(f))
     /opt/my ssh/ssh
     /opt/my ssh/ssh
     """
@@ -124,16 +149,120 @@ def installed_ssh(path: str | Path) -> str | None:
         if path.suffix == ".plist":
             import plistlib
 
-            return plistlib.loads(path.read_bytes())["ProgramArguments"][0] or None
-        m = re.search(r"^ExecStart=(.*)$", path.read_text(), re.MULTILINE)
-        if not m:
-            return None
-        import shlex
-
-        first = shlex.split(m.group(1))[0]  # systemd's quoting of a word is a shell's, here
-        return first.replace("%%", "%").replace("$$", "$") or None
-    except (OSError, ValueError, KeyError, IndexError, TypeError):
+            job = plistlib.loads(path.read_bytes())
+            program = job.get("Program") or (job.get("ProgramArguments") or [None])[0]
+        else:
+            program = _exec_start_program(path, home=home)
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
         return None
+    if not isinstance(program, str) or not program.startswith("/") or "\0" in program:
+        return None
+    return program if Path(program).name in ("ssh", "ssh.exe") else None
+
+
+def _unit_texts(path: Path) -> list[str]:
+    """The texts of a unit and of the drop-ins beside it, in systemd's order."""
+    folder = path.parent / f"{path.name}.d"
+    drop_ins = sorted(folder.glob("*.conf")) if folder.is_dir() else []
+    return [p.read_text() for p in (path, *drop_ins)]
+
+
+def _exec_start_program(path: Path, *, home: str | Path | None = None) -> str | None:
+    r"""The program of the ExecStart that systemd keeps from a unit and its drop-ins.
+
+    Only ``[Service]`` counts, a line ending in ``\`` continues on the next, ``ExecStart=``
+    alone empties the list, and a value systemd would reject (a bad escape, an open quote)
+    is ignored as systemd ignores it, keeping the one before.
+
+    >>> import tempfile
+    >>> with tempfile.TemporaryDirectory() as d:
+    ...     f = Path(d) / "t.service"
+    ...     _ = f.write_text('[Service]\nExecStart=/usr/bin/ssh h\nExecStart=\nExecStart = "-/opt/a\\x20b/ssh" h\nExecStart=/x\\q/ssh\n')
+    ...     _exec_start_program(f)
+    '/opt/a b/ssh'
+    """
+    first = None
+    for text in _unit_texts(path):
+        section = ""
+        for line in re.sub(r"\\\n", " ", text).split("\n"):
+            line = line.strip()
+            if line.startswith("[") and line.endswith("]"):
+                section = line[1:-1]
+            elif section == "Service" and (m := re.fullmatch(r"ExecStart\s*=\s*(.*)", line)):
+                if not m[1]:
+                    first = None  # `ExecStart=` alone empties the list
+                    continue
+                try:
+                    first = _systemd_first_word(m[1])
+                except ValueError:
+                    continue  # systemd ignores a value it cannot parse
+    if not first:
+        return None
+    first = re.sub(r"^[-@+!:]+", "", first)  # the prefixes: after unquoting, as systemd does
+    specifiers = {"%": "%", "h": str(Path(home).expanduser() if home else Path.home())}
+    first = re.sub(r"%(.)", lambda m: specifiers.get(m[1], m[0]), first)
+    return first.replace("$$", "$") or None
+
+
+#: systemd's one-letter C escapes (``\s`` is a space).
+_C_ESCAPES = {
+    "a": "\a", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t", "v": "\v",
+    "s": " ", "\\": "\\", '"': '"', "'": "'",
+}  # fmt: skip
+#: A numeric C escape: ``\xNN`` and ``\NNN`` (octal) are bytes, ``\uNNNN``/``\UNNNNNNNN`` characters.
+_C_NUMERIC = re.compile(
+    r"x([0-9A-Fa-f]{2})|([0-3][0-7]{2})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})"
+)
+
+
+def _systemd_first_word(line: str) -> str:
+    r"""The first word of an ExecStart value, unquoted and C-unescaped as systemd reads it.
+
+    A ``ValueError`` where systemd refuses the value: an unknown escape, a quote left open, a
+    trailing backslash, a NUL, bytes that are not UTF-8.
+
+    >>> _systemd_first_word(r'"/a b/ssh" -N'), _systemd_first_word(r"/a\x20b\\c/ssh -N")
+    ('/a b/ssh', '/a b\\c/ssh')
+    >>> _systemd_first_word(r"'/o p/s\040t' x"), _systemd_first_word(r"/\xc3\xa9\sb")
+    ('/o p/s t', '/é b')
+    """
+    word, quote, i = bytearray(), None, 0
+    line = line.lstrip(" \t")
+    while i < len(line):
+        c = line[i]
+        if c == "\\":
+            if i + 1 == len(line):
+                raise ValueError("a trailing backslash")
+            if m := _C_NUMERIC.match(line, i + 1):
+                hexa, octal, u4, u8 = m.groups()
+                if hexa or octal:
+                    word.append(int(hexa, 16) if hexa else int(octal, 8))
+                else:
+                    word += chr(int(u4 or u8, 16)).encode()
+                i = m.end()
+                continue
+            if line[i + 1] not in _C_ESCAPES:
+                raise ValueError(f"an unknown escape \\{line[i + 1]}")
+            word += _C_ESCAPES[line[i + 1]].encode()
+            i += 2
+            continue
+        if quote:
+            if c == quote:
+                quote = None
+            else:
+                word += c.encode()
+        elif c in "\"'":
+            quote = c
+        elif c in " \t":
+            break
+        else:
+            word += c.encode()
+        i += 1
+    if quote:
+        raise ValueError("a quote left open")
+    if 0 in word:
+        raise ValueError("a NUL")
+    return word.decode()
 
 
 def _refuse_other_server(units: Mapping[str, str], server: str) -> None:
@@ -306,7 +435,9 @@ def _cancel_old_master(
         pass
 
 
-def _installed_forward(paths, port: int) -> tuple[str | None, int | None]:
+def _installed_forward(
+    paths, port: int, *, home: str | Path | None = None
+) -> tuple[str | None, int | None]:
     """The ssh and the local port the tunnel job files at ``paths`` were installed with.
 
     A cancel must name the whole forward and reach the master through the same ssh (another
@@ -314,8 +445,11 @@ def _installed_forward(paths, port: int) -> tuple[str | None, int | None]:
     no file says, or when the ssh written there no longer exists (a garbage-collected store
     path): the caller then falls back to its own.
     """
-    found = next(filter(None, map(installed_ssh, paths)), None)
-    ssh = found if found and os.access(found, os.X_OK) else None
+    found = next(filter(None, (installed_ssh(p, home=home) for p in paths)), None)
+    try:
+        ssh = found if found and os.access(found, os.X_OK) else None
+    except (ValueError, OSError):  # a name the system cannot even look up
+        ssh = None
     local_port = None
     for path in paths:
         try:
@@ -351,7 +485,9 @@ def install_tunnel(
     if dry_run:
         return {"dry_run": True, "files": units}
     # a reinstall over another ssh or local port must free the old job's forward, not the new
-    old_ssh, old_local = _installed_forward([u for u in units if Path(u).exists()], port)
+    old_ssh, old_local = _installed_forward(
+        [u for u in units if Path(u).exists()], port, home=home
+    )
     name = label(server, port)
     loaded = load_user_job(
         name, units, unit=f"{name}.service", restart=True, platform=plat, run=run, which=which
@@ -395,7 +531,7 @@ def remove_tunnel(
     # a cancel names the whole forward and must reach the master through the job's own ssh,
     # both read before the unit files go; it is best effort, so a unit that cannot be read or
     # holds a bad port never blocks the removal
-    old_ssh, old_local = _installed_forward(present, port)
+    old_ssh, old_local = _installed_forward(present, port, home=home)
     local_port = old_local or local_port
     _check(server, port, local_port)
     ssh = ssh or old_ssh
@@ -453,8 +589,19 @@ def tunnel_status(
     installed = [
         p for p in tunnel_units(server, port, home=home, platform=plat) if Path(p).exists()
     ]
+    # the job runs the ssh written into its unit, so both questions are asked with that one
+    # (another ssh reads another system ssh_config, so the alias may name another host); an
+    # ssh that is gone since the install (a collected store path) falls back to this PATH's
+    ssh = (
+        ssh
+        or _installed_forward(installed, port, home=home)[0]
+        or which("ssh")
+        or "/usr/bin/ssh"
+    )
     token = new_probe_token()
-    said = _far_probe(server, port, run=run, timeout=timeout, token=token).splitlines()
+    said = _far_probe(
+        server, port, ssh=ssh, run=run, timeout=timeout, token=token
+    ).splitlines()
     listening_mark, begin_mark, end_mark = probe_marks(token)
     sockets, listed, nc_said = "", False, False
     begins = [i for i, line in enumerate(said) if line.strip() == begin_mark]
@@ -471,12 +618,8 @@ def tunnel_status(
     else:  # no `nc` there, or it said no: the socket list answers, when there is one
         listening = bool(bound) if listed else None
     config_forwards_found, config_error = [], None
-    # the job runs the ssh written into its unit, so its configuration is read with that one
-    ssh = ssh or next(filter(None, map(installed_ssh, installed)), None)
     try:
-        config_forwards_found = config_forwards(
-            server, ssh=ssh or which("ssh") or "/usr/bin/ssh", run=run
-        )
+        config_forwards_found = config_forwards(server, ssh=ssh, run=run)
     except ValueError as error:
         config_error = str(error)
     return {
@@ -574,12 +717,14 @@ def far_probe_command(port: int, *, token: str = "") -> str:
     return f"sh -c {shlex.quote(script)}"
 
 
-def _far_probe(server: str, port: int, *, run: Callable, timeout: int, token: str = "") -> str:
-    """What the server says to :func:`far_probe_command` (``""``: ssh could not ask)."""
+def _far_probe(
+    server: str, port: int, *, ssh: str = "ssh", run: Callable, timeout: int, token: str = ""
+) -> str:
+    """What the server says to :func:`far_probe_command`, asked with ``ssh`` (``""``: it could not ask)."""
     # no forwards of its own (a RemoteForward in the config would open the very port it asks
     # about) and no shared master (ControlPersist would leave one behind)
     argv = [
-        "ssh",
+        ssh,
         "-o",
         "BatchMode=yes",
         "-o",
@@ -622,17 +767,29 @@ def far_binds(sockets: str, port: int) -> list[str]:
     ['127.0.0.1']
     >>> far_binds("      10.0.0.5.2222   10.0.0.9.5000   64000      0 128000      0 ESTABLISHED", 2222)
     []
+    >>> far_binds("SCTP:\n  *.2222   0.0.0.0   0 0 102400 0 LISTEN\nTCP: IPv6\n  ::1.2222  ::.*  0 0 128000 0 LISTEN lo0", 2222)
+    ['::1']
     """
     found = []
+    section = ""  # Solaris `netstat -an` groups its rows under "TCP: IPv4", "SCTP:", ...
     for line in sockets.splitlines():
         words = line.split()
+        if header := re.fullmatch(r"([A-Z][A-Z0-9]*)(?:: IPv[46])?:?", line.strip()):
+            section = header.group(1)
+            continue
         # tcp listeners only: `ss -ltn` rows start with LISTEN, `netstat -an` rows with tcp*;
         # a unix socket's path may end in ".PORT" too
         if not words or "LISTEN" not in line.upper():
             continue
-        # Solaris and illumos `netstat -an` rows have no protocol word and end with the state:
+        # Solaris and illumos `netstat -an` rows have no protocol word and end with the state,
+        # or with the interface after it in the IPv6 section:
         # "      *.2222    *.*    0      0 128000      0 LISTEN"
-        solaris = words[-1].upper() == "LISTEN" and bool(re.search(r"[.:]\d+$", words[0]))
+        state = [w.upper() for w in words[-2:]]
+        solaris = (
+            section in ("", "TCP")
+            and (state[-1] == "LISTEN" or (section == "TCP" and state[0] == "LISTEN"))
+            and bool(re.search(r"[.:]\d+$", words[0]))
+        )
         if not (words[0].upper() == "LISTEN" or words[0].lower().startswith("tcp") or solaris):
             continue
         for word in line.split():
