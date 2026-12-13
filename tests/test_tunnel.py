@@ -878,3 +878,53 @@ def test_a_plist_server_of_the_wrong_type_is_none(tmp_path, args):
     f = tmp_path / "t.plist"
     f.write_bytes(plistlib.dumps({"ProgramArguments": args}))
     assert tunnel.installed_server(f) is None  # a string was its last character
+
+
+@pytest.mark.parametrize(
+    ("value", "ssh"),
+    [
+        ("/opt/a\\x00/ssh h", "/usr/bin/ssh"),  # a NUL: refused, the line before stays
+        ("/opt/\\uD800/ssh h", "/usr/bin/ssh"),  # a surrogate: not UTF-8
+        ("/opt/\\q/ssh h", "/usr/bin/ssh"),  # an unknown escape
+        ("'/opt/x/ssh h", "/usr/bin/ssh"),  # a quote left open
+        ("/opt/\\777/ssh h", "/usr/bin/ssh"),  # octal past a byte
+        ("/opt/\\xc3\\xa9/ssh h", "/opt/\u00e9/ssh"),  # bytes, read as UTF-8
+    ],
+)
+def test_a_value_systemd_rejects_is_ignored_as_systemd_ignores_it(tmp_path, value, ssh):
+    f = tmp_path / "t.service"
+    f.write_text(f"[Service]\nExecStart=/usr/bin/ssh -N h\nExecStart={value}\n")
+    assert tunnel.installed_ssh(f) == ssh
+
+
+def test_only_the_service_section_counts_and_a_backslash_continues_a_line(tmp_path):
+    f = tmp_path / "t.service"
+    f.write_text(
+        "[Unit]\nDescription=x \\\nExecStart=/unit/ssh\n"
+        "[Service]\nExecStart=/usr/bin/ssh \\\n  -N h\n[Install]\nExecStart=/x/ssh\n"
+    )
+    assert tunnel.installed_ssh(f) == "/usr/bin/ssh"
+
+
+def test_root_does_not_take_an_ssh_from_a_drop_in_it_does_not_own(tmp_path, monkeypatch):
+    f = tmp_path / "t.service"
+    f.write_text("[Service]\nExecStart=/usr/bin/ssh -N h\n")
+    (tmp_path / "t.service.d").mkdir()
+    drop_in = tmp_path / "t.service.d" / "x.conf"
+    drop_in.write_text("[Service]\nExecStart=\nExecStart=/home/bob/bin/ssh -N h\n")
+    if os.geteuid() != 0:
+        pytest.skip("needs root to give the unit and the drop-in different owners")
+    os.chown(drop_in, 12345, -1)
+    assert tunnel.installed_ssh(f) is None
+
+
+def test_a_nul_in_a_job_s_ssh_never_blocks_a_removal(tmp_path):
+    kw = {"home": tmp_path, "platform": "linux"}
+    tunnel.install_tunnel("h", 2222, run=FakeRun(), which=lambda n: "/usr/bin/ssh", **kw)
+    (unit,) = tunnel.tunnel_units("h", 2222, **kw)
+    text = (
+        Path(unit).read_text().replace("ExecStart=/usr/bin/ssh", "ExecStart=/opt/a\\x00/ssh")
+    )
+    Path(unit).write_text(text)
+    res = tunnel.remove_tunnel("h", 2222, run=FakeRun(), which=lambda n: "/usr/bin/ssh", **kw)
+    assert res["removed"] and not Path(unit).exists()

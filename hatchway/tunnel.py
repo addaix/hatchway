@@ -142,35 +142,62 @@ def installed_ssh(path: str | Path, *, home: str | Path | None = None) -> str | 
             program = _exec_start_program(path, home=home)
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
         return None
-    if not isinstance(program, str) or not program.startswith("/"):
+    if not isinstance(program, str) or not program.startswith("/") or "\0" in program:
         return None
     return program if Path(program).name in ("ssh", "ssh.exe") else None
 
 
 def _not_roots(path: Path) -> bool:
-    """Whether this runs as root and ``path`` is a file root does not own."""
+    """Whether this runs as root and ``path`` is a file or folder root does not own."""
     return getattr(os, "geteuid", lambda: -1)() == 0 and path.stat().st_uid != 0
 
 
+def _unit_texts(path: Path) -> list[str]:
+    """The texts of a unit and of the drop-ins beside it, in systemd's order.
+
+    Run as root, any of them that root does not own (or their folder) is refused: what it
+    names would be run as root (``sudo hatchway tunnel status``).
+    """
+    folder = path.parent / f"{path.name}.d"
+    drop_ins = sorted(folder.glob("*.conf")) if folder.is_dir() else []
+    for p in (path, *([folder] if drop_ins else []), *drop_ins):
+        if _not_roots(p):
+            raise PermissionError(f"{p} is not root's")
+    return [p.read_text() for p in (path, *drop_ins)]
+
+
 def _exec_start_program(path: Path, *, home: str | Path | None = None) -> str | None:
-    r"""The program of the last non-empty ``ExecStart`` of a systemd unit and its drop-ins.
+    r"""The program of the ExecStart that systemd keeps from a unit and its drop-ins.
+
+    Only ``[Service]`` counts, a line ending in ``\`` continues on the next, ``ExecStart=``
+    alone empties the list, and a value systemd would reject (a bad escape, an open quote)
+    is ignored as systemd ignores it, keeping the one before.
 
     >>> import tempfile
     >>> with tempfile.TemporaryDirectory() as d:
     ...     f = Path(d) / "t.service"
-    ...     _ = f.write_text("ExecStart=/usr/bin/ssh h\nExecStart=\nExecStart = \"-/opt/a\\x20b/ssh\" h\n")
+    ...     _ = f.write_text('[Service]\nExecStart=/usr/bin/ssh h\nExecStart=\nExecStart = "-/opt/a\\x20b/ssh" h\nExecStart=/x\\q/ssh\n')
     ...     _exec_start_program(f)
     '/opt/a b/ssh'
     """
-    texts = [path.read_text()]
-    texts += [p.read_text() for p in sorted(path.parent.glob(f"{path.name}.d/*.conf"))]
-    line = None
-    for text in texts:
-        for m in re.finditer(r"^[ \t]*ExecStart[ \t]*=[ \t]*(.*?)[ \t]*$", text, re.MULTILINE):
-            line = m.group(1) or None  # `ExecStart=` alone empties the list
-    if not line:
+    first = None
+    for text in _unit_texts(path):
+        section = ""
+        for line in re.sub(r"\\\n", " ", text).splitlines():
+            line = line.strip()
+            if line.startswith("[") and line.endswith("]"):
+                section = line[1:-1]
+            elif section == "Service" and (m := re.fullmatch(r"ExecStart\s*=\s*(.*)", line)):
+                if not m[1]:
+                    first = None  # `ExecStart=` alone empties the list
+                    continue
+                try:
+                    first = _systemd_first_word(m[1])
+                except ValueError:
+                    continue  # systemd ignores a value it cannot parse
+    if not first:
         return None
-    first = re.sub(r"^[-@+!:]+", "", _systemd_first_word(line))  # prefixes: after unquoting
+    first = re.sub(r"^[-@+!:]+", "", first)  # the prefixes: after unquoting, as systemd does
     specifiers = {"%": "%", "h": str(Path(home).expanduser() if home else Path.home())}
     first = re.sub(r"%(.)", lambda m: specifiers.get(m[1], m[0]), first)
     return first.replace("$$", "$") or None
@@ -181,44 +208,60 @@ _C_ESCAPES = {
     "a": "\a", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t", "v": "\v",
     "s": " ", "\\": "\\", '"': '"', "'": "'",
 }  # fmt: skip
-#: A numeric C escape: ``\xNN``, ``\NNN`` (octal), ``\uNNNN``, ``\UNNNNNNNN``.
-_C_NUMERIC = re.compile(r"x([0-9A-Fa-f]{2})|([0-7]{3})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})")
+#: A numeric C escape: ``\xNN`` and ``\NNN`` (octal) are bytes, ``\uNNNN``/``\UNNNNNNNN`` characters.
+_C_NUMERIC = re.compile(
+    r"x([0-9A-Fa-f]{2})|([0-3][0-7]{2})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})"
+)
 
 
 def _systemd_first_word(line: str) -> str:
-    r"""The first word of an ExecStart line, unquoted and C-unescaped as systemd reads it.
+    r"""The first word of an ExecStart value, unquoted and C-unescaped as systemd reads it.
+
+    A ``ValueError`` where systemd refuses the value: an unknown escape, a quote left open, a
+    trailing backslash, a NUL, bytes that are not UTF-8.
 
     >>> _systemd_first_word(r'"/a b/ssh" -N'), _systemd_first_word(r"/a\x20b\\c/ssh -N")
     ('/a b/ssh', '/a b\\c/ssh')
-    >>> _systemd_first_word(r"'/o p/s\040t' x"), _systemd_first_word(r"/a\sb")
-    ('/o p/s t', '/a b')
+    >>> _systemd_first_word(r"'/o p/s\040t' x"), _systemd_first_word(r"/\xc3\xa9\sb")
+    ('/o p/s t', '/é b')
     """
-    word, quote, i = [], None, 0
+    word, quote, i = bytearray(), None, 0
     line = line.lstrip(" \t")
     while i < len(line):
         c = line[i]
-        if c == "\\" and i + 1 < len(line):
+        if c == "\\":
+            if i + 1 == len(line):
+                raise ValueError("a trailing backslash")
             if m := _C_NUMERIC.match(line, i + 1):
                 hexa, octal, u4, u8 = m.groups()
-                word.append(chr(int(octal, 8) if octal else int(hexa or u4 or u8, 16)))
+                if hexa or octal:
+                    word.append(int(hexa, 16) if hexa else int(octal, 8))
+                else:
+                    word += chr(int(u4 or u8, 16)).encode()
                 i = m.end()
                 continue
-            word.append(_C_ESCAPES.get(line[i + 1], line[i + 1]))
+            if line[i + 1] not in _C_ESCAPES:
+                raise ValueError(f"an unknown escape \\{line[i + 1]}")
+            word += _C_ESCAPES[line[i + 1]].encode()
             i += 2
             continue
         if quote:
             if c == quote:
                 quote = None
             else:
-                word.append(c)
+                word += c.encode()
         elif c in "\"'":
             quote = c
         elif c in " \t":
             break
         else:
-            word.append(c)
+            word += c.encode()
         i += 1
-    return "".join(word)
+    if quote:
+        raise ValueError("a quote left open")
+    if 0 in word:
+        raise ValueError("a NUL")
+    return word.decode()
 
 
 def _refuse_other_server(units: Mapping[str, str], server: str) -> None:
@@ -402,7 +445,10 @@ def _installed_forward(
     path): the caller then falls back to its own.
     """
     found = next(filter(None, (installed_ssh(p, home=home) for p in paths)), None)
-    ssh = found if found and os.access(found, os.X_OK) else None
+    try:
+        ssh = found if found and os.access(found, os.X_OK) else None
+    except (ValueError, OSError):  # a name the system cannot even look up
+        ssh = None
     local_port = None
     for path in paths:
         try:
