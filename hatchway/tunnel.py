@@ -303,6 +303,27 @@ def _cancel_old_master(
         pass
 
 
+def _installed_forward(paths, port: int) -> tuple[str | None, int | None]:
+    """The ssh and the local port the tunnel job files at ``paths`` were installed with.
+
+    A cancel must name the whole forward and reach the master through the same ssh (another
+    ssh reads another system ``ssh_config``, so another ControlPath). Either is ``None`` when
+    no file says, or when the ssh written there no longer exists (a garbage-collected store
+    path): the caller then falls back to its own.
+    """
+    found = next(filter(None, map(installed_ssh, paths)), None)
+    ssh = found if found and os.access(found, os.X_OK) else None
+    local_port = None
+    for path in paths:
+        try:
+            m = re.search(rf"127\.0\.0\.1:{port}:127\.0\.0\.1:(\d+)", Path(path).read_text())
+            if m and 1 <= int(m.group(1)) <= 65535:
+                local_port = int(m.group(1))
+        except (OSError, ValueError):  # UnicodeDecodeError is a ValueError
+            pass
+    return ssh, local_port
+
+
 def install_tunnel(
     server: str,
     port: int,
@@ -326,6 +347,8 @@ def install_tunnel(
     _refuse_config_forwards(server, ssh=ssh, run=run)
     if dry_run:
         return {"dry_run": True, "files": units}
+    # a reinstall over another ssh or local port must free the old job's forward, not the new
+    old_ssh, old_local = _installed_forward([u for u in units if Path(u).exists()], port)
     name = label(server, port)
     loaded = load_user_job(
         name, units, unit=f"{name}.service", restart=True, platform=plat, run=run, which=which
@@ -334,7 +357,10 @@ def install_tunnel(
     # (own connection, restarted after 30 s) takes the port the master gives up. Nothing was
     # loaded without launchd or systemd: a tunnel run by hand keeps its forward.
     if loaded is not None:
-        _cancel_old_master(server, port, local_port, ssh=ssh, run=run)
+        for forward in dict.fromkeys(
+            [(ssh, local_port), (old_ssh or ssh, old_local or local_port)]
+        ):
+            _cancel_old_master(server, port, forward[1], ssh=forward[0], run=run)
     if loaded is None:
         loaded = "no launchd or systemd: run the ssh command yourself or from a supervisor"
     elif loaded.startswith("systemd"):
@@ -363,20 +389,13 @@ def remove_tunnel(
     _refuse_other_server(units, server)
     if dry_run:
         return {"dry_run": True, "would_remove": present}
-    # a cancel matches the whole forward, so use the local port the job was installed with;
-    # the cancel is best effort, so a unit that cannot be read or holds a bad port never blocks
-    # the removal
-    for path in present:
-        try:
-            m = re.search(rf"127\.0\.0\.1:{port}:127\.0\.0\.1:(\d+)", Path(path).read_text())
-            if m and 1 <= int(m.group(1)) <= 65535:
-                local_port = int(m.group(1))
-        except (OSError, ValueError):  # UnicodeDecodeError is a ValueError
-            pass
+    # a cancel names the whole forward and must reach the master through the job's own ssh,
+    # both read before the unit files go; it is best effort, so a unit that cannot be read or
+    # holds a bad port never blocks the removal
+    old_ssh, old_local = _installed_forward(present, port)
+    local_port = old_local or local_port
     _check(server, port, local_port)
-    # the cancel must reach the master the job's own ssh opened: another ssh reads another
-    # system ssh_config, so another ControlPath (read before the unit files go)
-    ssh = ssh or next(filter(None, map(installed_ssh, present)), None)
+    ssh = ssh or old_ssh
     name = label(server, port)
     if plat == "darwin":
         run(["launchctl", "bootout", f"gui/{_uid()}/{name}"], capture_output=True, check=False)
@@ -422,8 +441,9 @@ def tunnel_status(
     environment: a ``Match exec`` that tests differently under launchd or systemd is not seen.
 
     Only the far probe's own output between its marks counts: ``listening`` is the line just
-    before the last begin mark (a login banner comes before both, so it cannot pose as either),
-    and the socket listing is what lies between the begin and the end mark.
+    before the last begin mark, and the socket listing is what lies between the begin and the
+    end mark, so a login banner cannot pose as the listing (a banner ending in the listening
+    line still can: #118).
     """
     _check(server, port, DFLT_LOCAL_PORT)
     plat = _platform(platform)
@@ -539,6 +559,7 @@ def _far_probe(server: str, port: int, *, run: Callable, timeout: int) -> str:
             [*argv, far_probe_command(port)],
             capture_output=True,
             text=True,
+            errors="replace",  # a banner in another encoding is not a reason to fail
             timeout=timeout + 10,
             check=False,
         )

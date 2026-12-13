@@ -589,13 +589,44 @@ def test_without_a_supervisor_the_install_leaves_a_hand_run_tunnel_s_forward_alo
     assert not any("-O" in c for c in run.calls)
 
 
+def _an_ssh(tmp_path, name="ssh"):
+    """An executable file standing for an ssh installed somewhere else."""
+    path = tmp_path / "opt" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("#!/bin/sh\n")
+    path.chmod(0o755)
+    return str(path)
+
+
 def test_remove_cancels_with_the_ssh_written_in_the_unit(tmp_path):
     kw = {"home": tmp_path, "platform": "linux"}
-    tunnel.install_tunnel("host", 2222, run=FakeRun(), ssh="/opt/ssh/bin/ssh", **kw)
+    own = _an_ssh(tmp_path)
+    tunnel.install_tunnel("host", 2222, run=FakeRun(), ssh=own, **kw)
     run = FakeRun()
     tunnel.remove_tunnel("host", 2222, run=run, which=lambda n: "/usr/bin/ssh", **kw)
     cancels = [c for c in run.calls if "-O" in c]
-    assert cancels and all(c[0] == "/opt/ssh/bin/ssh" for c in cancels)
+    assert cancels and all(c[0] == own for c in cancels)
+
+
+def test_remove_falls_back_to_the_path_ssh_when_the_unit_s_is_gone(tmp_path):
+    kw = {"home": tmp_path, "platform": "linux"}
+    tunnel.install_tunnel("host", 2222, run=FakeRun(), ssh="/gone/bin/ssh", **kw)
+    run = FakeRun()
+    tunnel.remove_tunnel("host", 2222, run=run, which=lambda n: "/usr/bin/ssh", **kw)
+    assert [c[0] for c in run.calls if "-O" in c] == ["/usr/bin/ssh"]
+
+
+def test_a_reinstall_frees_the_old_job_s_forward_with_its_own_ssh(tmp_path):
+    kw = {"home": tmp_path, "platform": "linux", "which": lambda n: f"/usr/bin/{n}"}
+    old = _an_ssh(tmp_path, "old-ssh")
+    tunnel.install_tunnel("host", 2222, local_port=2200, run=FakeRun(), ssh=old, **kw)
+    run = FakeRun()
+    tunnel.install_tunnel("host", 2222, run=run, **kw)
+    cancels = [(c[0], c[-2]) for c in run.calls if "-O" in c]
+    assert cancels == [
+        ("/usr/bin/ssh", "127.0.0.1:2222:127.0.0.1:22"),
+        (old, "127.0.0.1:2222:127.0.0.1:2200"),
+    ]
 
 
 def test_the_status_probe_opens_no_forward_and_no_shared_master(tmp_path):
