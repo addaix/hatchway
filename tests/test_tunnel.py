@@ -666,3 +666,34 @@ def test_a_listening_mark_away_from_the_begin_mark_is_not_the_probe_s(tmp_path):
         "h", 2222, home=tmp_path, platform="linux", run=Forged("", listening=False)
     )
     assert res["listening"] is None
+
+
+def test_a_failed_reload_still_frees_the_old_job_s_forward(tmp_path):
+    kw = {"home": tmp_path, "platform": "linux", "which": lambda n: f"/usr/bin/{n}"}
+    old = _an_ssh(tmp_path, "old-ssh")
+    tunnel.install_tunnel("host", 2222, run=FakeRun(), ssh=old, **kw)
+
+    class RestartFails(FakeRun):
+        def __call__(self, argv, **k):
+            if "restart" in argv:
+                self.calls.append(list(argv))
+                raise subprocess.CalledProcessError(1, argv)
+            return super().__call__(argv, **k)
+
+    run = RestartFails()
+    with pytest.raises(subprocess.CalledProcessError):
+        tunnel.install_tunnel("host", 2222, local_port=2200, run=run, **kw)
+    # the new unit is on disk by now, so a retry could no longer name the old forward
+    assert (old, "127.0.0.1:2222:127.0.0.1:22") in [
+        (c[0], c[-2]) for c in run.calls if "-O" in c
+    ]
+
+
+def test_the_status_probe_runs_the_ssh_written_in_the_unit(tmp_path):
+    own = _an_ssh(tmp_path)
+    tunnel.install_tunnel(
+        "host", 2222, run=FakeRun(), ssh=own, home=tmp_path, platform="linux"
+    )
+    run = Far("LISTEN 0 1 127.0.0.1:2222 *:*")
+    tunnel.tunnel_status("host", 2222, home=tmp_path, platform="linux", run=run)
+    assert {c[0] for c in run.calls} == {own}
