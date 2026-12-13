@@ -57,6 +57,7 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`fan_out`](#hatchway.mcp.fan_out)(runners, \*[, label, is_down, ...])       | Ask every runner at once and merge their answers, each part labelled with its name.                                                                                                                                                                                                               |
 | [`first_to_accept`](#hatchway.mcp.first_to_accept)(runners, \*, none_status[, ...])  | For reads only: ask every runner at once and answer with the first exit 0, as soon as it comes (a record only one machine holds: which one does not matter to the caller).                                                                                                                        |
 | [`local_runner`](#hatchway.mcp.local_runner)(\*[, agent, profile, timeout, ...])  | Run each request through `hatchway gate` on this machine, as this user.                                                                                                                                                                                                                           |
+| [`mcp_checks`](#hatchway.mcp.mcp_checks)(profile, \*[, flags_present, ...])     | The machine's `[mcp] default` and the per-call check of a rule over MCP ([`mcp_refusal()`](#hatchway.mcp.mcp_refusal)).                                                                                                                                                         |
 | [`mcp_mode`](#hatchway.mcp.mcp_mode)(rule, profile, \*[, default])            | How `rule` may be reached over MCP: `on` (a `read` rule always), `confirm`, `flag` or `off`; `default` (the machine's `[mcp] default`) when its class says nothing.                                                                                                                               |
 | [`mcp_refusal`](#hatchway.mcp.mcp_refusal)(rule, profile, \*, flags_present)     | Why `rule` may not be called over MCP now, or `None` when it may.                                                                                                                                                                                                                                 |
 | [`mk_server`](#hatchway.mcp.mk_server)([profile, runner, settings, ...])       | A `FastMCP` server over `profile`'s rules.                                                                                                                                                                                                                                                        |
@@ -304,6 +305,17 @@ beside it.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](#hatchway.mcp.Result)]
 
+### hatchway.mcp.mcp_checks(profile, , flags_present=None, default_mode=None)
+
+The machine’s `[mcp] default` and the per-call check of a rule over MCP ([`mcp_refusal()`](#hatchway.mcp.mcp_refusal)).
+
+`flags_present` (`() -> flag file names`, called at each check) and `default_mode`
+default to this machine’s settings. One place for both the tools ([`mk_tools()`](#hatchway.mcp.mk_tools)) and the
+probe of [`probe_then_send()`](#hatchway.mcp.probe_then_send), so the two never check a rule differently.
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Rule`](hatchway.policy.html.md#hatchway.policy.Rule)], [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)]]
+
 ### hatchway.mcp.mcp_mode(rule, profile, , default='on')
 
 How `rule` may be reached over MCP: `on` (a `read` rule always), `confirm`,
@@ -413,18 +425,22 @@ anything but `True` or raises, the call is refused ([`confirmation_refusal()`](#
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)]
 
-### hatchway.mcp.probe_then_send(runners, \*, probe, probe_match, none_status, is_none=None, is_down=<function unreachable>, is_refusal=<function \_is_refusal>, confirms=None, ambiguous_status=126, probe_deadline=25.0, send_deadline=None, probe_class='read')
+### hatchway.mcp.probe_then_send(runners, \*, probe, probe_match, none_status, is_none=None, is_down=<function unreachable>, is_refusal=<function \_is_refusal>, confirms=None, ambiguous_status=126, probe_deadline=25.0, send_deadline=None, probe_class='read', profile, flags_present=None, default_mode=None)
 
 For a request exactly one machine may carry out (it changes something): ask every
 machine the read-only `probe(request)` at once (exit 0: “it is here”), then send the
 request to the one that said yes, and to no other.
 
-`probe_match` is the `match` of the read rule that serves the probe (its class is
-`probe_class`, `read` unless the profile files it elsewhere): the probe goes
-out expecting that rule, as an MCP tool’s call expects its own (a gate refuses a request
-it would decide with another), so it reaches a machine as that read or not at all (over
-ssh, only with `ssh_runner(mark=True)`: unmarked, no rule travels); the request itself
-keeps the caller’s expected rule. `none_status` is the probe command’s own “not here”
+`probe_match` is the `match` of the rule of `profile` (the server’s, as given to
+[`mk_tools()`](#hatchway.mcp.mk_tools)) that serves the probe, and `profile` says its class (`probe_class`
+may only repeat it). At each call, before any machine is asked, the probe is checked as a
+tool’s own call is: its words must be decided by that rule (not a longer one), and its
+class must be served over MCP ([`mcp_refusal()`](#hatchway.mcp.mcp_refusal), with `flags_present` and
+`default_mode` as [`mk_tools()`](#hatchway.mcp.mk_tools) takes them); a class served by `confirm` or `off`
+is refused when this is built. The probe then goes out expecting that rule, class and mode,
+so a gate that receives them (a local runner, or `ssh_runner(mark=True)`; unmarked,
+nothing travels) refuses it when it would decide it otherwise; the request itself keeps
+the caller’s expected rule. `none_status` is the probe command’s own “not here”
 ([`RESERVED_STATUSES`](#hatchway.mcp.RESERVED_STATUSES) are refused when this is built); `is_none(answer)` can ask
 for more than the status (say, the command’s own words on stderr). Each runner must be
 one machine: a [`fan_out()`](#hatchway.mcp.fan_out), [`with_fallback()`](#hatchway.mcp.with_fallback) or [`routed_runner()`](#hatchway.mcp.routed_runner) part may hide
@@ -447,6 +463,8 @@ The send waits for its runner, whose own timeout applies; a `send_deadline` answ
 the command’s own error.
 
 ```pycon
+>>> from hatchway.policy import Profile
+>>> has = Profile.from_dict({"rule": [{"match": ["has"], "argv": ["true"], "max_positional": 1}]})
 >>> sent = []
 >>> def machine(name, has):
 ...     def run(request):
@@ -457,11 +475,12 @@ the command’s own error.
 ...     return run
 >>> send = probe_then_send({"a": machine("a", False), "b": machine("b", True)},
 ...                        probe=lambda r: "has " + r.split(maxsplit=1)[1],
-...                        probe_match=["has"], none_status=3)
+...                        probe_match=["has"], none_status=3, profile=has)
 >>> send("tell x").out, sent
 ('done on b', ['b'])
 >>> both = probe_then_send({"a": machine("a", True), "b": machine("b", True)},
-...                        probe=lambda r: "has x", probe_match=["has"], none_status=3)
+...                        probe=lambda r: "has x", probe_match=["has"], none_status=3,
+...                        profile=has)
 >>> r = both("tell x"); r.status, r.err.splitlines()[0], sent
 (126, 'Nothing was sent: more than one machine said yes:', ['b'])
 ```

@@ -34,6 +34,7 @@ hatchway.mcp
       fan_out
       first_to_accept
       local_runner
+      mcp_checks
       mcp_mode
       mcp_refusal
       mk_server

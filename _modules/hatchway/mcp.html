@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=6b9736a6"></script>
+    <script src="../../_static/documentation_options.js?v=a01ea66b"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.83" />
+  <meta name="docsearch:version" content="0.0.84" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1441,6 +1441,53 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<div class="viewcode-block" id="mcp_checks">
+<a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.mcp_checks">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">mcp_checks</span><span class="p">(</span>
+    <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">flags_present</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">default_mode</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Rule</span><span class="p">],</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""The machine's ``[mcp] default`` and the per-call check of a rule over MCP (:func:`mcp_refusal`).</span>
+
+<span class="sd">    ``flags_present`` (``() -&gt; flag file names``, called at each check) and ``default_mode``</span>
+<span class="sd">    default to this machine's settings. One place for both the tools (:func:`mk_tools`) and the</span>
+<span class="sd">    probe of :func:`probe_then_send`, so the two never check a rule differently.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">flags_present</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">default_mode</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">settings</span> <span class="o">=</span> <span class="n">load_settings</span><span class="p">()</span>
+        <span class="n">flags_present</span> <span class="o">=</span> <span class="n">flags_present</span> <span class="ow">or</span> <span class="n">settings</span><span class="o">.</span><span class="n">flags_present</span>
+        <span class="n">default_mode</span> <span class="o">=</span> <span class="n">default_mode</span> <span class="ow">or</span> <span class="n">settings</span><span class="o">.</span><span class="n">mcp_default</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">refuse</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">mcp_refusal</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="n">flags_present</span><span class="p">(),</span> <span class="n">default</span><span class="o">=</span><span class="n">default_mode</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">default_mode</span><span class="p">,</span> <span class="n">refuse</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_probe_rule</span><span class="p">(</span><span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">probe_match</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="n">probe_class</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Rule</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The rule of ``profile`` that serves the probe; its class is the profile's to say.</span>
+
+<span class="sd">    &gt;&gt;&gt; p = Profile.from_dict({"rule": [{"match": ["has"], "argv": ["true"]}]})</span>
+<span class="sd">    &gt;&gt;&gt; _probe_rule(p, ("has",), "read").match</span>
+<span class="sd">    ('has',)</span>
+<span class="sd">    &gt;&gt;&gt; _probe_rule(p, ("is",), "read")</span>
+<span class="sd">    Traceback (most recent call last):</span>
+<span class="sd">    ...</span>
+<span class="sd">    ValueError: probe_match ['is'] is no rule of the profile</span>
+<span class="sd">    """</span>
+    <span class="n">rule</span> <span class="o">=</span> <span class="n">profile</span><span class="o">.</span><span class="n">rule_for</span><span class="p">(</span><span class="n">probe_match</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">rule</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">rule</span><span class="o">.</span><span class="n">match</span> <span class="o">!=</span> <span class="n">probe_match</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"probe_match </span><span class="si">{</span><span class="nb">list</span><span class="p">(</span><span class="n">probe_match</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> is no rule of the profile"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">probe_class</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"read"</span><span class="p">,</span> <span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"probe_class </span><span class="si">{</span><span class="n">probe_class</span><span class="si">!r}</span><span class="s2">: the profile files the probe in </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="si">!r}</span><span class="s2">"</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">rule</span>
+
+
 <div class="viewcode-block" id="probe_then_send">
 <a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.probe_then_send">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">probe_then_send</span><span class="p">(</span>
@@ -1457,17 +1504,24 @@ window.runMermaid = runMermaid;</script>
     <span class="n">probe_deadline</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">DFLT_FAN_OUT_DEADLINE</span><span class="p">,</span>
     <span class="n">send_deadline</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">probe_class</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"read"</span><span class="p">,</span>
+    <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span>
+    <span class="n">flags_present</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">default_mode</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Runner</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""For a request exactly one machine may carry out (it changes something): ask every</span>
 <span class="sd">    machine the read-only ``probe(request)`` at once (exit 0: "it is here"), then send the</span>
 <span class="sd">    request to the one that said yes, and to no other.</span>
 
-<span class="sd">    ``probe_match`` is the ``match`` of the read rule that serves the probe (its class is</span>
-<span class="sd">    ``probe_class``, ``read`` unless the profile files it elsewhere): the probe goes</span>
-<span class="sd">    out expecting that rule, as an MCP tool's call expects its own (a gate refuses a request</span>
-<span class="sd">    it would decide with another), so it reaches a machine as that read or not at all (over</span>
-<span class="sd">    ssh, only with ``ssh_runner(mark=True)``: unmarked, no rule travels); the request itself</span>
-<span class="sd">    keeps the caller's expected rule. ``none_status`` is the probe command's own "not here"</span>
+<span class="sd">    ``probe_match`` is the ``match`` of the rule of ``profile`` (the server's, as given to</span>
+<span class="sd">    :func:`mk_tools`) that serves the probe, and ``profile`` says its class (``probe_class``</span>
+<span class="sd">    may only repeat it). At each call, before any machine is asked, the probe is checked as a</span>
+<span class="sd">    tool's own call is: its words must be decided by that rule (not a longer one), and its</span>
+<span class="sd">    class must be served over MCP (:func:`mcp_refusal`, with ``flags_present`` and</span>
+<span class="sd">    ``default_mode`` as :func:`mk_tools` takes them); a class served by ``confirm`` or ``off``</span>
+<span class="sd">    is refused when this is built. The probe then goes out expecting that rule, class and mode,</span>
+<span class="sd">    so a gate that receives them (a local runner, or ``ssh_runner(mark=True)``; unmarked,</span>
+<span class="sd">    nothing travels) refuses it when it would decide it otherwise; the request itself keeps</span>
+<span class="sd">    the caller's expected rule. ``none_status`` is the probe command's own "not here"</span>
 <span class="sd">    (:data:`RESERVED_STATUSES` are refused when this is built); ``is_none(answer)`` can ask</span>
 <span class="sd">    for more than the status (say, the command's own words on stderr). Each runner must be</span>
 <span class="sd">    one machine: a :func:`fan_out`, :func:`with_fallback` or :func:`routed_runner` part may hide</span>
@@ -1489,6 +1543,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    (it is not stopped), so the caller does not repeat it blindly. The target may move between the probe and the send: the send then fails with</span>
 <span class="sd">    the command's own error.</span>
 
+<span class="sd">    &gt;&gt;&gt; from hatchway.policy import Profile</span>
+<span class="sd">    &gt;&gt;&gt; has = Profile.from_dict({"rule": [{"match": ["has"], "argv": ["true"], "max_positional": 1}]})</span>
 <span class="sd">    &gt;&gt;&gt; sent = []</span>
 <span class="sd">    &gt;&gt;&gt; def machine(name, has):</span>
 <span class="sd">    ...     def run(request):</span>
@@ -1499,11 +1555,12 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    ...     return run</span>
 <span class="sd">    &gt;&gt;&gt; send = probe_then_send({"a": machine("a", False), "b": machine("b", True)},</span>
 <span class="sd">    ...                        probe=lambda r: "has " + r.split(maxsplit=1)[1],</span>
-<span class="sd">    ...                        probe_match=["has"], none_status=3)</span>
+<span class="sd">    ...                        probe_match=["has"], none_status=3, profile=has)</span>
 <span class="sd">    &gt;&gt;&gt; send("tell x").out, sent</span>
 <span class="sd">    ('done on b', ['b'])</span>
 <span class="sd">    &gt;&gt;&gt; both = probe_then_send({"a": machine("a", True), "b": machine("b", True)},</span>
-<span class="sd">    ...                        probe=lambda r: "has x", probe_match=["has"], none_status=3)</span>
+<span class="sd">    ...                        probe=lambda r: "has x", probe_match=["has"], none_status=3,</span>
+<span class="sd">    ...                        profile=has)</span>
 <span class="sd">    &gt;&gt;&gt; r = both("tell x"); r.status, r.err.splitlines()[0], sent</span>
 <span class="sd">    (126, 'Nothing was sent: more than one machine said yes:', ['b'])</span>
 <span class="sd">    """</span>
@@ -1511,13 +1568,40 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">probe_match</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">probe_match</span><span class="p">):</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"probe_match is the probe rule's match: a non-empty list of words"</span><span class="p">)</span>
     <span class="n">names</span><span class="p">,</span> <span class="n">probe_rule</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">runners</span><span class="p">),</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">probe_match</span><span class="p">)</span>
+    <span class="n">rule</span> <span class="o">=</span> <span class="n">_probe_rule</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">probe_rule</span><span class="p">,</span> <span class="n">probe_class</span><span class="p">)</span>
+    <span class="n">default_mode</span><span class="p">,</span> <span class="n">refuse</span> <span class="o">=</span> <span class="n">mcp_checks</span><span class="p">(</span>
+        <span class="n">profile</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="n">flags_present</span><span class="p">,</span> <span class="n">default_mode</span><span class="o">=</span><span class="n">default_mode</span>
+    <span class="p">)</span>
+    <span class="n">served_as</span> <span class="o">=</span> <span class="n">mcp_mode</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="n">default_mode</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">served_as</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"on"</span><span class="p">,</span> <span class="s2">"flag"</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"the probe's class </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="si">!r}</span><span class="s2"> is served over MCP as </span><span class="si">{</span><span class="n">served_as</span><span class="si">!r}</span><span class="s2">: a probe "</span>
+            <span class="s2">"cannot be put to a person, and an 'off' class is never served"</span>
+        <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Result</span><span class="p">:</span>
-        <span class="c1"># _gather copies both into each probe part; the probe is a read, not the request's class</span>
-        <span class="n">token</span><span class="p">,</span> <span class="n">klass</span> <span class="o">=</span> <span class="n">_EXPECT</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">probe_rule</span><span class="p">),</span> <span class="n">_EXPECT_CLASS</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">probe_class</span><span class="p">)</span>
-        <span class="n">mode</span> <span class="o">=</span> <span class="n">_EXPECT_MODE</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">"on"</span> <span class="k">if</span> <span class="n">probe_class</span> <span class="o">==</span> <span class="s2">"read"</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>  <span class="c1"># a read is always on</span>
+        <span class="c1"># checked here as a tool's own call is (mk_tool), before any machine is asked: the</span>
+        <span class="c1"># words must be the probe rule's (not a longer rule), and its class served over MCP;</span>
+        <span class="c1"># a runner without a marker carries neither to the machine</span>
+        <span class="n">asked</span> <span class="o">=</span> <span class="n">probe</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">answers</span> <span class="o">=</span> <span class="n">_gather</span><span class="p">(</span><span class="n">runners</span><span class="p">,</span> <span class="n">probe</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="n">deadline</span><span class="o">=</span><span class="n">probe_deadline</span><span class="p">)</span>
+            <span class="n">words</span> <span class="o">=</span> <span class="n">shlex</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">asked</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+            <span class="n">words</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">if</span> <span class="n">profile</span><span class="o">.</span><span class="n">rule_for</span><span class="p">(</span><span class="n">words</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">rule</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Result</span><span class="p">(</span>
+                <span class="n">REFUSED</span><span class="p">,</span>
+                <span class="s2">""</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"hatchway: refused: the probe </span><span class="si">{</span><span class="n">asked</span><span class="p">[:</span><span class="mi">80</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> is not </span><span class="si">{</span><span class="nb">list</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">)</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">why</span> <span class="o">:=</span> <span class="n">refuse</span><span class="p">(</span><span class="n">rule</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="n">REFUSED</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"hatchway: refused: the probe: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+        <span class="c1"># _gather copies these into each probe part: the probe's own rule, class and mode,</span>
+        <span class="c1"># not the request's</span>
+        <span class="n">token</span><span class="p">,</span> <span class="n">klass</span> <span class="o">=</span> <span class="n">_EXPECT</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">probe_rule</span><span class="p">),</span> <span class="n">_EXPECT_CLASS</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="p">)</span>
+        <span class="n">mode</span> <span class="o">=</span> <span class="n">_EXPECT_MODE</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">served_as</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">answers</span> <span class="o">=</span> <span class="n">_gather</span><span class="p">(</span><span class="n">runners</span><span class="p">,</span> <span class="n">asked</span><span class="p">,</span> <span class="n">deadline</span><span class="o">=</span><span class="n">probe_deadline</span><span class="p">)</span>
         <span class="k">finally</span><span class="p">:</span>
             <span class="n">_EXPECT_MODE</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">mode</span><span class="p">)</span>
             <span class="n">_EXPECT_CLASS</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">klass</span><span class="p">)</span>
@@ -1621,7 +1705,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    [mac] (did not answer: ssh: connect to host x: Operation timed out)</span>
 <span class="sd">    """</span>
     <span class="n">names</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">runners</span><span class="p">)</span>
-    <span class="n">cache</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="n">Result</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="c1"># keyed on what the call expects as well as its words: a cached answer must not stand in</span>
+    <span class="c1"># for a call another tool makes with another rule, class or mode (the gate checks each)</span>
+    <span class="n">cache</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="n">Result</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">gather</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Result</span><span class="p">]:</span>
         <span class="n">answers</span> <span class="o">=</span> <span class="n">_gather</span><span class="p">(</span><span class="n">runners</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">deadline</span><span class="o">=</span><span class="n">deadline</span><span class="p">)</span>
@@ -1644,14 +1730,15 @@ window.runMermaid = runMermaid;</script>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Result</span><span class="p">:</span>
         <span class="n">now</span> <span class="o">=</span> <span class="n">clock</span><span class="p">()</span>
-        <span class="n">hit</span> <span class="o">=</span> <span class="n">cache</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">_EXPECT</span><span class="o">.</span><span class="n">get</span><span class="p">(),</span> <span class="n">_EXPECT_CLASS</span><span class="o">.</span><span class="n">get</span><span class="p">(),</span> <span class="n">_EXPECT_MODE</span><span class="o">.</span><span class="n">get</span><span class="p">())</span>
+        <span class="n">hit</span> <span class="o">=</span> <span class="n">cache</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">hit</span> <span class="ow">and</span> <span class="n">now</span> <span class="o">-</span> <span class="n">hit</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">ttl</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">hit</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
         <span class="n">result</span> <span class="o">=</span> <span class="n">merge</span><span class="p">(</span><span class="n">gather</span><span class="p">(</span><span class="n">request</span><span class="p">))</span>
         <span class="k">if</span> <span class="n">ttl</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
             <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">_</span><span class="p">)</span> <span class="ow">in</span> <span class="n">cache</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">now</span> <span class="o">-</span> <span class="n">t</span> <span class="o">&gt;=</span> <span class="n">ttl</span><span class="p">]:</span>
                 <span class="n">cache</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-            <span class="n">cache</span><span class="p">[</span><span class="n">request</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">now</span><span class="p">,</span> <span class="n">result</span><span class="p">)</span>
+            <span class="n">cache</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">now</span><span class="p">,</span> <span class="n">result</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">result</span>
 
     <span class="k">return</span> <span class="n">_composite</span><span class="p">(</span><span class="n">run</span><span class="p">)</span></div>
@@ -1866,13 +1953,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    seam for MCP elicitation or any out-of-band approval); with none wired, or when it says</span>
 <span class="sd">    anything but ``True`` or raises, the call is refused (:func:`confirmation_refusal`).</span>
 <span class="sd">    """</span>
-    <span class="k">if</span> <span class="n">flags_present</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">default_mode</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">settings</span> <span class="o">=</span> <span class="n">load_settings</span><span class="p">()</span>
-        <span class="n">flags_present</span> <span class="o">=</span> <span class="n">flags_present</span> <span class="ow">or</span> <span class="n">settings</span><span class="o">.</span><span class="n">flags_present</span>
-        <span class="n">default_mode</span> <span class="o">=</span> <span class="n">default_mode</span> <span class="ow">or</span> <span class="n">settings</span><span class="o">.</span><span class="n">mcp_default</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">refuse</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">mcp_refusal</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="n">flags_present</span><span class="p">(),</span> <span class="n">default</span><span class="o">=</span><span class="n">default_mode</span><span class="p">)</span>
+    <span class="n">default_mode</span><span class="p">,</span> <span class="n">refuse</span> <span class="o">=</span> <span class="n">mcp_checks</span><span class="p">(</span>
+        <span class="n">profile</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="n">flags_present</span><span class="p">,</span> <span class="n">default_mode</span><span class="o">=</span><span class="n">default_mode</span>
+    <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">confirm</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">words</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">confirmation_refusal</span><span class="p">(</span>

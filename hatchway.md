@@ -1,4 +1,4 @@
-> built 2026-12-13 09:57 UTC from dbe851d (main) · hatchway 0.0.83. Details: build_info.json
+> built 2026-12-13 21:35 UTC from 1e86ba8 (main) · hatchway 0.0.84. Details: build_info.json
 
 # index.html.md
 
@@ -73,7 +73,7 @@ runner = routed_runner(server, {"crowsnest": fan_out({"laptop": laptop, "server"
 app = mk_server("claude-ai", runner=runner, auth=..., classes=("read", "handoff")).http_app()
 ```
 
-The *runner* is the seam: `local_runner` runs the gate on this machine; `ssh_runner` sends the request to a key whose forced command is the gate, so a server process running as its own account reaches tools it holds no credentials for. `routed_runner` sends a request to the runner of the longest leading words it matches (`"crowsnest"`, `"crowsnest intent"`); `with_fallback` asks a second machine only when the first cannot be reached; `fan_out` asks several machines in parallel and merges their answers, each line tagged with its machine, and names on its own line any machine that did not answer, so a partial list never reads as a whole one. Use it for reads only: a request that changes something goes to one runner. Two more combinators are for a request only one machine can carry out: `first_to_accept` (reads) asks every machine at once and answers with the first that accepts (exit 0), else names each machine and why; `probe_then_send` (writes) first asks every machine a read-only probe, sends the request only when exactly one said yes and every other was checked (it answered the command’s own “not here” status), and otherwise sends nothing and says which machines said what. Both take the exit statuses that mean “not here” and “refused” as arguments, since they belong to the command. A rule’s `reply` (a template over `{out}`, the command’s output) shapes a successful answer for these transports, as `post_handoff` does to return a line to paste into Claude Code. Authentication is the job of whoever serves it on a network (`auth=` goes to `FastMCP`). Only the classes you name are offered (default: `read`). Long answers are paged: every tool takes `offset`, and the answer says where to resume. `tag=` (CLI `--tag`) is the name the client knows the connector by: every tool’s description starts with it and the instructions say to search for it, because a client holding many tools may offer some only through a tool search.
+The *runner* is the seam: `local_runner` runs the gate on this machine; `ssh_runner` sends the request to a key whose forced command is the gate, so a server process running as its own account reaches tools it holds no credentials for. `routed_runner` sends a request to the runner of the longest leading words it matches (`"crowsnest"`, `"crowsnest intent"`); `with_fallback` asks a second machine only when the first cannot be reached; `fan_out` asks several machines in parallel and merges their answers, each line tagged with its machine, and names on its own line any machine that did not answer, so a partial list never reads as a whole one. Use it for reads only: a request that changes something goes to one runner. Two more combinators are for a request only one machine can carry out: `first_to_accept` (reads) asks every machine at once and answers with the first that accepts (exit 0), else names each machine and why; `probe_then_send` (writes) first asks every machine a read-only probe, sends the request only when exactly one said yes and every other was checked (it answered the command’s own “not here” status), and otherwise sends nothing and says which machines said what (it takes the server’s `profile`, and checks the probe before any machine is asked as a tool’s own call is checked: its words must be the probe rule’s, and the rule’s class served over MCP; with `ssh_runner(mark=True)` or a local runner each machine’s gate checks the probe’s rule, class and mode too). Both take the exit statuses that mean “not here” and “refused” as arguments, since they belong to the command. A rule’s `reply` (a template over `{out}`, the command’s output) shapes a successful answer for these transports, as `post_handoff` does to return a line to paste into Claude Code. Authentication is the job of whoever serves it on a network (`auth=` goes to `FastMCP`). Only the classes you name are offered (default: `read`). Long answers are paged: every tool takes `offset`, and the answer says where to resume. `tag=` (CLI `--tag`) is the name the client knows the connector by: every tool’s description starts with it and the instructions say to search for it, because a client holding many tools may offer some only through a tool search.
 
 **A gateway may sit in front, never in place of the gate.** An MCP gateway (Cloudflare MCP server portals, agentgateway, Kong AI Gateway, MetaMCP) can put identity and per-user tool sets in front of `hatchway mcp --http`, with no change here. It decides which whole tools a caller may use; the gate decides the argv (fixed arguments, a pattern on each name, no shell, a flag file for a gated class) and still has to run behind it.
 
@@ -1377,6 +1377,7 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`fan_out`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.fan_out)(runners, \*[, label, is_down, ...])       | Ask every runner at once and merge their answers, each part labelled with its name.                                                                                                                                                                                                               |
 | [`first_to_accept`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.first_to_accept)(runners, \*, none_status[, ...])  | For reads only: ask every runner at once and answer with the first exit 0, as soon as it comes (a record only one machine holds: which one does not matter to the caller).                                                                                                                        |
 | [`local_runner`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.local_runner)(\*[, agent, profile, timeout, ...])  | Run each request through `hatchway gate` on this machine, as this user.                                                                                                                                                                                                                           |
+| [`mcp_checks`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mcp_checks)(profile, \*[, flags_present, ...])     | The machine's `[mcp] default` and the per-call check of a rule over MCP ([`mcp_refusal()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mcp_refusal)).                                                                                                                                                         |
 | [`mcp_mode`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mcp_mode)(rule, profile, \*[, default])            | How `rule` may be reached over MCP: `on` (a `read` rule always), `confirm`, `flag` or `off`; `default` (the machine's `[mcp] default`) when its class says nothing.                                                                                                                               |
 | [`mcp_refusal`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mcp_refusal)(rule, profile, \*, flags_present)     | Why `rule` may not be called over MCP now, or `None` when it may.                                                                                                                                                                                                                                 |
 | [`mk_server`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mk_server)([profile, runner, settings, ...])       | A `FastMCP` server over `profile`'s rules.                                                                                                                                                                                                                                                        |
@@ -1624,6 +1625,17 @@ beside it.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.Result)]
 
+### hatchway.mcp.mcp_checks(profile, , flags_present=None, default_mode=None)
+
+The machine’s `[mcp] default` and the per-call check of a rule over MCP ([`mcp_refusal()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mcp_refusal)).
+
+`flags_present` (`() -> flag file names`, called at each check) and `default_mode`
+default to this machine’s settings. One place for both the tools ([`mk_tools()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mk_tools)) and the
+probe of [`probe_then_send()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.probe_then_send), so the two never check a rule differently.
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Rule`](_autosummary/hatchway.policy.html.md#hatchway.policy.Rule)], [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)]]
+
 ### hatchway.mcp.mcp_mode(rule, profile, , default='on')
 
 How `rule` may be reached over MCP: `on` (a `read` rule always), `confirm`,
@@ -1733,18 +1745,22 @@ anything but `True` or raises, the call is refused ([`confirmation_refusal()`](_
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)]
 
-### hatchway.mcp.probe_then_send(runners, \*, probe, probe_match, none_status, is_none=None, is_down=<function unreachable>, is_refusal=<function \_is_refusal>, confirms=None, ambiguous_status=126, probe_deadline=25.0, send_deadline=None, probe_class='read')
+### hatchway.mcp.probe_then_send(runners, \*, probe, probe_match, none_status, is_none=None, is_down=<function unreachable>, is_refusal=<function \_is_refusal>, confirms=None, ambiguous_status=126, probe_deadline=25.0, send_deadline=None, probe_class='read', profile, flags_present=None, default_mode=None)
 
 For a request exactly one machine may carry out (it changes something): ask every
 machine the read-only `probe(request)` at once (exit 0: “it is here”), then send the
 request to the one that said yes, and to no other.
 
-`probe_match` is the `match` of the read rule that serves the probe (its class is
-`probe_class`, `read` unless the profile files it elsewhere): the probe goes
-out expecting that rule, as an MCP tool’s call expects its own (a gate refuses a request
-it would decide with another), so it reaches a machine as that read or not at all (over
-ssh, only with `ssh_runner(mark=True)`: unmarked, no rule travels); the request itself
-keeps the caller’s expected rule. `none_status` is the probe command’s own “not here”
+`probe_match` is the `match` of the rule of `profile` (the server’s, as given to
+[`mk_tools()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mk_tools)) that serves the probe, and `profile` says its class (`probe_class`
+may only repeat it). At each call, before any machine is asked, the probe is checked as a
+tool’s own call is: its words must be decided by that rule (not a longer one), and its
+class must be served over MCP ([`mcp_refusal()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mcp_refusal), with `flags_present` and
+`default_mode` as [`mk_tools()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.mk_tools) takes them); a class served by `confirm` or `off`
+is refused when this is built. The probe then goes out expecting that rule, class and mode,
+so a gate that receives them (a local runner, or `ssh_runner(mark=True)`; unmarked,
+nothing travels) refuses it when it would decide it otherwise; the request itself keeps
+the caller’s expected rule. `none_status` is the probe command’s own “not here”
 ([`RESERVED_STATUSES`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.RESERVED_STATUSES) are refused when this is built); `is_none(answer)` can ask
 for more than the status (say, the command’s own words on stderr). Each runner must be
 one machine: a [`fan_out()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.fan_out), [`with_fallback()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.with_fallback) or [`routed_runner()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.routed_runner) part may hide
@@ -1767,6 +1783,8 @@ The send waits for its runner, whose own timeout applies; a `send_deadline` answ
 the command’s own error.
 
 ```pycon
+>>> from hatchway.policy import Profile
+>>> has = Profile.from_dict({"rule": [{"match": ["has"], "argv": ["true"], "max_positional": 1}]})
 >>> sent = []
 >>> def machine(name, has):
 ...     def run(request):
@@ -1777,11 +1795,12 @@ the command’s own error.
 ...     return run
 >>> send = probe_then_send({"a": machine("a", False), "b": machine("b", True)},
 ...                        probe=lambda r: "has " + r.split(maxsplit=1)[1],
-...                        probe_match=["has"], none_status=3)
+...                        probe_match=["has"], none_status=3, profile=has)
 >>> send("tell x").out, sent
 ('done on b', ['b'])
 >>> both = probe_then_send({"a": machine("a", True), "b": machine("b", True)},
-...                        probe=lambda r: "has x", probe_match=["has"], none_status=3)
+...                        probe=lambda r: "has x", probe_match=["has"], none_status=3,
+...                        profile=has)
 >>> r = both("tell x"); r.status, r.err.splitlines()[0], sent
 (126, 'Nothing was sent: more than one machine said yes:', ['b'])
 ```
@@ -2522,7 +2541,7 @@ command ran (a login banner, even one ending in the listening line) can forge th
 
 # About this build
 
-This documentation was built on **2026-12-13 09:57 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/dbe851dea0e5c67acab86e749010bc21138b5917"><code>dbe851d</code></a> on branch <code>main</code>, for **hatchway 0.0.83** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-13 21:35 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/1e86ba8337ce116d8d4f1bdc10037276d7690fc8"><code>1e86ba8</code></a> on branch <code>main</code>, for **hatchway 0.0.84** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2531,7 +2550,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/dbe851dea0e5c67acab86e749010bc21138b5917"><code>dbe851dea0e5c67acab86e749010bc21138b5917</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/1e86ba8337ce116d8d4f1bdc10037276d7690fc8"><code>1e86ba8337ce116d8d4f1bdc10037276d7690fc8</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -2542,9 +2561,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/49095318190">49095318190</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/49166808037">49166808037</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>dbe851dea0e5c67acab86e749010bc21138b5917</code> (in the history of the built commit) |
+| Event commit | <code>1e86ba8337ce116d8d4f1bdc10037276d7690fc8</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -2569,13 +2588,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.83/">0.0.83</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.84/">0.0.84</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout dbe851dea0e5c67acab86e749010bc21138b5917
+git checkout 1e86ba8337ce116d8d4f1bdc10037276d7690fc8
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
