@@ -688,28 +688,60 @@ def first_to_accept(
     return _composite(run)
 
 
-def _probe_mode(probe_class: str, probe_mode: str) -> str:
-    """The mode a probe of ``probe_class`` travels with: ``on`` for a read, else ``probe_mode``,
-    which must be ``on`` or ``flag`` (an unchecked probe class is refused when it is built).
+def _probe_check(
+    probe_match: tuple[str, ...],
+    probe_class: str,
+    profile: Profile | None,
+    *,
+    flags_present: Callable[[], Iterable[str]] | None,
+    default_mode: str | None,
+) -> tuple[str, Callable[[], str | None]]:
+    """The mode a probe travels with, and its check on this server before any machine is asked.
 
-    >>> _probe_mode("read", ""), _probe_mode("w", "flag")
-    ('on', 'flag')
-    >>> _probe_mode("w", "")
+    A ``read`` probe is ``on`` and needs no check. A probe in another class is checked as a
+    tool's own rule is (:func:`mcp_refusal`), against this server's ``profile``, so a machine
+    reached without a marker (no mode travels) still cannot be probed in a class that is not
+    served: the profile is required, it decides the class, and a ``confirm`` or ``off`` class
+    is refused when this is built (a probe cannot be put to a person; ``off`` is never served).
+
+    >>> _probe_check(("has",), "read", None, flags_present=None, default_mode=None)[0]
+    'on'
+    >>> _probe_check(("has",), "w", None, flags_present=None, default_mode=None)
     Traceback (most recent call last):
     ...
-    ValueError: probe class 'w' is not read: name the mode it is served in over MCP with probe_mode = 'on' or 'flag' (not ''); a probe cannot be put to a person and an 'off' class is never served
+    ValueError: probe class 'w' is not read: pass the server's profile, so the probe is checked as a tool's own rule is
     """
-    if probe_class == "read":
-        if probe_mode not in ("", "on"):
-            raise ValueError(f"a read probe is always served on, not {probe_mode!r}")
-        return "on"
-    if probe_mode not in ("on", "flag"):
+    if profile is None:
+        if probe_class != "read":
+            raise ValueError(
+                f"probe class {probe_class!r} is not read: pass the server's profile, so the "
+                "probe is checked as a tool's own rule is"
+            )
+        return "on", lambda: None
+    rule = profile.rule_for(probe_match)
+    if rule is None or rule.match != probe_match:
+        raise ValueError(f"probe_match {list(probe_match)!r} is no rule of the profile")
+    if probe_class not in ("read", rule.klass):
         raise ValueError(
-            f"probe class {probe_class!r} is not read: name the mode it is served in over MCP "
-            f"with probe_mode = 'on' or 'flag' (not {probe_mode!r}); a probe cannot be put to "
-            "a person and an 'off' class is never served"
+            f"probe_class {probe_class!r}: the profile files the probe in {rule.klass!r}"
         )
-    return probe_mode
+    if rule.klass == "read":
+        return "on", lambda: None
+    if flags_present is None or default_mode is None:
+        settings = load_settings()
+        flags_present = flags_present or settings.flags_present
+        default_mode = default_mode or settings.mcp_default
+    mode = mcp_mode(rule, profile, default=default_mode)
+    if mode not in ("on", "flag"):
+        raise ValueError(
+            f"the probe's class {rule.klass!r} is served over MCP as {mode!r}: a probe cannot "
+            "be put to a person, and an 'off' class is never served"
+        )
+
+    def check() -> str | None:
+        return mcp_refusal(rule, profile, flags_present=flags_present(), default=default_mode)
+
+    return mode, check
 
 
 def probe_then_send(
@@ -726,7 +758,9 @@ def probe_then_send(
     probe_deadline: float = DFLT_FAN_OUT_DEADLINE,
     send_deadline: float | None = None,
     probe_class: str = "read",
-    probe_mode: str = "",
+    profile: Profile | None = None,
+    flags_present: Callable[[], Iterable[str]] | None = None,
+    default_mode: str | None = None,
 ) -> Runner:
     """For a request exactly one machine may carry out (it changes something): ask every
     machine the read-only ``probe(request)`` at once (exit 0: "it is here"), then send the
@@ -736,11 +770,11 @@ def probe_then_send(
     ``probe_class``, ``read`` unless the profile files it elsewhere): the probe goes
     out expecting that rule, as an MCP tool's call expects its own (a gate refuses a request
     it would decide with another), so it reaches a machine as that read or not at all. A
-    probe in a class that is not ``read`` must name ``probe_mode``, the mode that class is
-    served in over MCP: ``on``, or ``flag`` (the machine's ``allow-mcp-CLASS`` file must
-    exist). It travels with the probe, and each machine's gate refuses the probe when its own
-    mode for the class differs; a probe cannot be put to a person (``confirm``) and an ``off``
-    class is never served, so either is refused when this is built (over
+    probe the server's ``profile`` files in a class that is not ``read`` needs that
+    ``profile`` (and, as :func:`mk_tools` takes them, ``flags_present`` and ``default_mode``):
+    the probe is then checked here at each call as a tool's own rule is (:func:`mcp_refusal`),
+    before any machine is asked, and travels with its class and mode so each machine's gate
+    checks them too; a ``confirm`` or ``off`` class is refused when this is built (over
     ssh, only with ``ssh_runner(mark=True)``: unmarked, no rule travels); the request itself
     keeps the caller's expected rule. ``none_status`` is the probe command's own "not here"
     (:data:`RESERVED_STATUSES` are refused when this is built); ``is_none(answer)`` can ask
@@ -786,9 +820,19 @@ def probe_then_send(
     if isinstance(probe_match, str) or not tuple(probe_match):
         raise ValueError("probe_match is the probe rule's match: a non-empty list of words")
     names, probe_rule = list(runners), tuple(probe_match)
-    served_as = _probe_mode(probe_class, probe_mode)
+    served_as, probe_refusal = _probe_check(
+        probe_rule,
+        probe_class,
+        profile,
+        flags_present=flags_present,
+        default_mode=default_mode,
+    )
+    if profile is not None:
+        probe_class = profile.rule_for(probe_rule).klass
 
     def run(request: str) -> Result:
+        if why := probe_refusal():  # as a tool's own rule is checked: before any machine
+            return Result(REFUSED, "", f"hatchway: refused: the probe: {why}\n")
         # _gather copies these into each probe part: the probe's own rule, class and mode,
         # not the request's
         token, klass = _EXPECT.set(probe_rule), _EXPECT_CLASS.set(probe_class)
