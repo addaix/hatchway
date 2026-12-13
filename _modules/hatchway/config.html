@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=a01ea66b"></script>
+    <script src="../../_static/documentation_options.js?v=04662272"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.84" />
+  <meta name="docsearch:version" content="0.0.85" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -743,6 +743,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">contextlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
@@ -753,7 +754,20 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">importlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">metadata</span><span class="p">,</span> <span class="n">util</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">MCP_MODES</span><span class="p">,</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">is_match</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">EXTENDING_KEYS</span><span class="p">,</span>
+    <span class="n">MCP_MODES</span><span class="p">,</span>
+    <span class="n">NARROW_KEYS</span><span class="p">,</span>
+    <span class="n">NARROW_VALUE_FLAG_KEYS</span><span class="p">,</span>
+    <span class="n">PROFILE_KEYS</span><span class="p">,</span>
+    <span class="n">Profile</span><span class="p">,</span>
+    <span class="n">Rule</span><span class="p">,</span>
+    <span class="n">_tables</span><span class="p">,</span>
+    <span class="n">is_match</span><span class="p">,</span>
+    <span class="n">profile_parts</span><span class="p">,</span>
+    <span class="n">refuse_unknown_keys</span><span class="p">,</span>
+    <span class="n">str_list</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.tree</span><span class="w"> </span><span class="kn">import</span> <span class="n">Tree</span><span class="p">,</span> <span class="n">trees_from_config</span>
 
 <span class="n">DFLT_PROFILE</span> <span class="o">=</span> <span class="s2">"claude-fleet"</span>
@@ -981,7 +995,14 @@ window.runMermaid = runMermaid;</script>
     <span class="n">found</span> <span class="o">=</span> <span class="n">profile_candidates</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">found</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">found</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-    <span class="n">known</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">({</span><span class="n">q</span><span class="o">.</span><span class="n">stem</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">profile_dirs</span><span class="p">(</span><span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span> <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">d</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">"*.toml"</span><span class="p">)})</span>
+    <span class="n">known</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span>
+        <span class="p">{</span>
+            <span class="n">q</span><span class="o">.</span><span class="n">stem</span>
+            <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">profile_dirs</span><span class="p">(</span><span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">d</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">"*.toml"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">q</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span>
+        <span class="p">}</span>
+    <span class="p">)</span>
     <span class="k">raise</span> <span class="ne">FileNotFoundError</span><span class="p">(</span>
         <span class="sa">f</span><span class="s2">"no profile </span><span class="si">{</span><span class="n">name_or_path</span><span class="si">!r}</span><span class="s2">; known: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">known</span><span class="p">)</span><span class="si">}</span><span class="s2">. A product's profiles come "</span>
         <span class="sa">f</span><span class="s2">"from its package (entry-point group </span><span class="si">{</span><span class="n">PROFILES_ENTRY_POINT_GROUP</span><span class="si">!r}</span><span class="s2">): is it "</span>
@@ -997,11 +1018,7 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="n">later</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">later</span> <span class="k">else</span> <span class="kc">None</span>
 
 
-<span class="c1">#: What a ``[[narrow]]`` table may carry: the rule it names and the two kinds of pattern.</span>
-<span class="n">_NARROW_KEYS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"tool"</span><span class="p">,</span> <span class="s2">"positional_pattern"</span><span class="p">,</span> <span class="s2">"value_flags"</span><span class="p">})</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">_names</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_names</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="n">where</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"value flag"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""A value flag's ``names`` as a set of names: a plain string is one name, not its</span>
 <span class="sd">    characters (``set("--title")`` would match ``--repo`` on the shared ``-``, ``t``...).</span>
 
@@ -1010,7 +1027,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">names</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="nb">set</span><span class="p">()</span>
-    <span class="k">return</span> <span class="p">{</span><span class="n">names</span><span class="p">}</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="nb">set</span><span class="p">(</span><span class="n">names</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="n">names</span><span class="p">}</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="nb">set</span><span class="p">(</span><span class="n">str_list</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2"> names"</span><span class="p">))</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_narrowed</span><span class="p">(</span><span class="n">also</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">|</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">new</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
@@ -1036,7 +1053,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_narrow_rule</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">narrow</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""``rule`` with the patterns of ``narrow`` added as narrowings of its own."""</span>
-    <span class="n">extra</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">narrow</span><span class="p">)</span> <span class="o">-</span> <span class="n">_NARROW_KEYS</span>
+    <span class="n">extra</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">narrow</span><span class="p">)</span> <span class="o">-</span> <span class="n">NARROW_KEYS</span>
     <span class="k">if</span> <span class="n">extra</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"[[narrow]] </span><span class="si">{</span><span class="n">narrow</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'tool'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: only patterns may be narrowed, not </span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">extra</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
@@ -1054,10 +1071,10 @@ window.runMermaid = runMermaid;</script>
             <span class="n">effective</span><span class="o">.</span><span class="n">positional_also</span><span class="p">,</span> <span class="n">narrow</span><span class="p">[</span><span class="s2">"positional_pattern"</span><span class="p">]</span>
         <span class="p">)</span>
     <span class="n">flags</span> <span class="o">=</span> <span class="p">[</span><span class="nb">dict</span><span class="p">(</span><span class="n">vf</span><span class="p">)</span> <span class="k">for</span> <span class="n">vf</span> <span class="ow">in</span> <span class="n">rule</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"value_flags"</span><span class="p">,</span> <span class="p">())]</span>
-    <span class="k">for</span> <span class="n">want</span> <span class="ow">in</span> <span class="n">narrow</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"value_flags"</span><span class="p">,</span> <span class="p">()):</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">want</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[[narrow]] </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'tool'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: value_flags are tables"</span><span class="p">)</span>  <span class="c1"># noqa: TRY004</span>
-        <span class="n">hit</span> <span class="o">=</span> <span class="p">[</span><span class="n">vf</span> <span class="k">for</span> <span class="n">vf</span> <span class="ow">in</span> <span class="n">flags</span> <span class="k">if</span> <span class="n">_names</span><span class="p">(</span><span class="n">vf</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"names"</span><span class="p">))</span> <span class="o">&amp;</span> <span class="n">_names</span><span class="p">(</span><span class="n">want</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"names"</span><span class="p">))]</span>
+    <span class="n">where</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"[[narrow]] </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'tool'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">"</span>
+    <span class="k">for</span> <span class="n">want</span> <span class="ow">in</span> <span class="n">_tables</span><span class="p">(</span><span class="n">narrow</span><span class="p">,</span> <span class="s2">"value_flags"</span><span class="p">,</span> <span class="n">where</span><span class="p">):</span>
+        <span class="n">wanted</span> <span class="o">=</span> <span class="n">_names</span><span class="p">(</span><span class="n">want</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"names"</span><span class="p">),</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2"> value flag"</span><span class="p">)</span>
+        <span class="n">hit</span> <span class="o">=</span> <span class="p">[</span><span class="n">vf</span> <span class="k">for</span> <span class="n">vf</span> <span class="ow">in</span> <span class="n">flags</span> <span class="k">if</span> <span class="n">_names</span><span class="p">(</span><span class="n">vf</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"names"</span><span class="p">))</span> <span class="o">&amp;</span> <span class="n">wanted</span><span class="p">]</span>
         <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">hit</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"[[narrow]] </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'tool'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: </span><span class="si">{</span><span class="n">want</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'names'</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> names more than one value flag"</span>
@@ -1066,7 +1083,7 @@ window.runMermaid = runMermaid;</script>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"[[narrow]] </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'tool'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: no value flag </span><span class="si">{</span><span class="n">want</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'names'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">"</span>
             <span class="p">)</span>
-        <span class="n">extra</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">want</span><span class="p">)</span> <span class="o">-</span> <span class="p">{</span><span class="s2">"names"</span><span class="p">,</span> <span class="s2">"pattern"</span><span class="p">}</span>
+        <span class="n">extra</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">want</span><span class="p">)</span> <span class="o">-</span> <span class="n">NARROW_VALUE_FLAG_KEYS</span>
         <span class="k">if</span> <span class="p">(</span>
             <span class="n">extra</span>
             <span class="ow">or</span> <span class="s2">"pattern"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">want</span>
@@ -1214,6 +1231,44 @@ window.runMermaid = runMermaid;</script>
     <span class="p">}</span>
 
 
+<div class="viewcode-block" id="ProfileError">
+<a class="viewcode-back" href="../../_autosummary/hatchway.config.html#hatchway.ProfileError">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ProfileError</span><span class="p">(</span><span class="ne">ValueError</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""A profile refused when it loads, its message naming the file the refusal is in.</span>
+
+<span class="sd">    A ``ValueError``, as every load refusal is, so a caller catching that still does.</span>
+<span class="sd">    """</span></div>
+
+
+
+<span class="nd">@contextlib</span><span class="o">.</span><span class="n">contextmanager</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_naming</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Turn a load refusal raised inside into a :class:`ProfileError` naming ``path``</span>
+<span class="sd">    (one already naming its own file, a base's, passes through unchanged)."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">yield</span>
+    <span class="k">except</span> <span class="n">ProfileError</span><span class="p">:</span>
+        <span class="k">raise</span>
+    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># a TOMLDecodeError is one too</span>
+        <span class="k">raise</span> <span class="n">ProfileError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_checked_file</span><span class="p">(</span><span class="n">d</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""One profile file's own tables, checked before ``extends`` merges it with another.</span>
+
+<span class="sd">    So a refusal names the file it is in (not the profile that extends it), and a table is</span>
+<span class="sd">    checked as written, before a merge flattens it (``[snapshot]`` for ``[[snapshot]]``).</span>
+<span class="sd">    What only the whole profile can tell (a rule's class declared by a base) waits for it.</span>
+<span class="sd">    """</span>
+    <span class="n">where</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"profile </span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="si">!r}</span><span class="s2">"</span>
+    <span class="n">refuse_unknown_keys</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">PROFILE_KEYS</span> <span class="o">|</span> <span class="n">EXTENDING_KEYS</span><span class="p">,</span> <span class="n">where</span><span class="p">)</span>
+    <span class="n">extends</span> <span class="o">=</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"extends"</span><span class="p">,</span> <span class="p">[])</span>
+    <span class="n">str_list</span><span class="p">([</span><span class="n">extends</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">extends</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="n">extends</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: extends"</span><span class="p">,</span> <span class="s2">"names"</span><span class="p">)</span>
+    <span class="n">str_list</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"drop"</span><span class="p">,</span> <span class="p">[]),</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: drop"</span><span class="p">,</span> <span class="s2">"tool names"</span><span class="p">)</span>
+    <span class="n">profile_parts</span><span class="p">({</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">d</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">EXTENDING_KEYS</span><span class="p">},</span> <span class="n">name</span><span class="o">=</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">d</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_profile_dict</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">settings</span><span class="p">,</span> <span class="n">seen</span><span class="p">:</span> <span class="nb">tuple</span> <span class="o">=</span> <span class="p">())</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""A profile's TOML as a dict, with ``extends`` resolved.</span>
 
@@ -1231,36 +1286,40 @@ window.runMermaid = runMermaid;</script>
     <span class="n">path</span> <span class="o">=</span> <span class="n">profile_path</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">seen</span><span class="p">:</span>
         <span class="n">chain</span> <span class="o">=</span> <span class="s2">" -&gt; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">q</span><span class="o">.</span><span class="n">stem</span> <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="p">(</span><span class="o">*</span><span class="n">seen</span><span class="p">,</span> <span class="n">path</span><span class="p">))</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"profile </span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="si">!r}</span><span class="s2"> extends itself"</span>
+        <span class="k">raise</span> <span class="n">ProfileError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: profile </span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="si">!r}</span><span class="s2"> extends itself"</span>
             <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">" (cycle: </span><span class="si">{</span><span class="n">chain</span><span class="si">}</span><span class="s2">)"</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">seen</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
         <span class="p">)</span>
-    <span class="n">d</span> <span class="o">=</span> <span class="n">tomllib</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">())</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="p">[]),</span> <span class="nb">list</span><span class="p">):</span>  <span class="c1"># `[rule]` (a table) or `rule = ""`</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>  <span class="c1"># noqa: TRY004 - a profile refusal: callers catch ValueError</span>
-            <span class="sa">f</span><span class="s2">"profile </span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="si">!r}</span><span class="s2">: `rule` must be an array of tables: write [[rule]]"</span>
-        <span class="p">)</span>
+    <span class="k">with</span> <span class="n">_naming</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>
+        <span class="n">d</span> <span class="o">=</span> <span class="n">_checked_file</span><span class="p">(</span><span class="n">tomllib</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">()),</span> <span class="n">path</span><span class="p">)</span>
     <span class="n">d</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"name"</span><span class="p">,</span> <span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">)</span>
     <span class="n">base_names</span> <span class="o">=</span> <span class="n">d</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"extends"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">base_names</span><span class="p">:</span>
         <span class="n">d</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"drop"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">d</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"narrow"</span><span class="p">,</span> <span class="kc">None</span><span class="p">):</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"profile </span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="si">!r}</span><span class="s2">: [[narrow]] needs `extends`: there is nothing to narrow"</span>
+            <span class="k">raise</span> <span class="n">ProfileError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: profile </span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="si">!r}</span><span class="s2">: [[narrow]] needs `extends`: there is nothing to narrow"</span>
             <span class="p">)</span>
         <span class="k">return</span> <span class="n">d</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">base_names</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
         <span class="n">base_names</span> <span class="o">=</span> <span class="p">[</span><span class="n">base_names</span><span class="p">]</span>
     <span class="n">base</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="n">base_name</span> <span class="ow">in</span> <span class="n">base_names</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">base_name</span> <span class="o">==</span> <span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">:</span>  <span class="c1"># a local copy extends the one it shadows</span>
-            <span class="n">below</span> <span class="o">=</span> <span class="n">_shadowed_by</span><span class="p">(</span><span class="n">base_name</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">below</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="n">base_name</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">below</span><span class="p">)</span>
-        <span class="n">one</span> <span class="o">=</span> <span class="n">_profile_dict</span><span class="p">(</span><span class="n">base_name</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">,</span> <span class="n">seen</span><span class="o">=</span><span class="p">(</span><span class="o">*</span><span class="n">seen</span><span class="p">,</span> <span class="n">path</span><span class="p">))</span>
-        <span class="n">base</span> <span class="o">=</span> <span class="n">_merge_profiles</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">one</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">base_name</span> <span class="o">==</span> <span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">:</span>  <span class="c1"># a local copy extends the one it shadows</span>
+                <span class="n">below</span> <span class="o">=</span> <span class="n">_shadowed_by</span><span class="p">(</span><span class="n">base_name</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">below</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">base_name</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">below</span><span class="p">)</span>
+            <span class="n">one</span> <span class="o">=</span> <span class="n">_profile_dict</span><span class="p">(</span><span class="n">base_name</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">,</span> <span class="n">seen</span><span class="o">=</span><span class="p">(</span><span class="o">*</span><span class="n">seen</span><span class="p">,</span> <span class="n">path</span><span class="p">))</span>
+        <span class="k">except</span> <span class="n">ProfileError</span><span class="p">:</span>
+            <span class="k">raise</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># the base is missing, or two packages give it</span>
+            <span class="k">raise</span> <span class="n">ProfileError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: extends </span><span class="si">{</span><span class="n">base_name</span><span class="si">!r}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">with</span> <span class="n">_naming</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>
+            <span class="n">base</span> <span class="o">=</span> <span class="n">_merge_profiles</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">one</span><span class="p">)</span>
     <span class="n">drop</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"drop"</span><span class="p">,</span> <span class="p">()))</span>  <span class="c1"># tools this profile takes away from what it extends</span>
-    <span class="k">return</span> <span class="n">_merge_profiles</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">drop</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">_naming</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">_merge_profiles</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">drop</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="load_profile">
@@ -1276,8 +1335,22 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    long-lived callers that can say so (the MCP server, ``setup``), not the gate, which is</span>
 <span class="sd">    a new process per request and must not pay for it or print it.</span>
 <span class="sd">    """</span>
-    <span class="n">path</span> <span class="o">=</span> <span class="n">profile_path</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
-    <span class="n">profile</span> <span class="o">=</span> <span class="n">Profile</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">_profile_dict</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">),</span> <span class="n">name</span><span class="o">=</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">path</span> <span class="o">=</span> <span class="n">profile_path</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">FileNotFoundError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># its message names the profile already</span>
+        <span class="k">raise</span> <span class="n">ProfileError</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># contributed by two packages, say</span>
+        <span class="k">raise</span> <span class="n">ProfileError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"profile </span><span class="si">{</span><span class="nb">str</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">resolved</span> <span class="o">=</span> <span class="n">_profile_dict</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
+        <span class="k">with</span> <span class="n">_naming</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>  <span class="c1"># what only the whole profile can tell: refused as this file's</span>
+            <span class="n">profile</span> <span class="o">=</span> <span class="n">Profile</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">resolved</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">ProfileError</span><span class="p">:</span>
+        <span class="k">raise</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">,</span> <span class="ne">KeyError</span><span class="p">,</span> <span class="ne">AttributeError</span><span class="p">,</span> <span class="ne">RecursionError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="c1"># a refusal no check above words (a file unreadable mid-load, a shape nothing</span>
+        <span class="c1"># expected): still one line naming the file, never a traceback at the gate</span>
+        <span class="k">raise</span> <span class="n">ProfileError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
     <span class="k">if</span> <span class="n">check</span><span class="p">:</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace</span>
 

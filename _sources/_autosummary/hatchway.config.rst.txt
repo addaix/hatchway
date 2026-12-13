@@ -32,3 +32,9 @@ hatchway.config
    
       Settings
    
+   .. rubric:: Exceptions
+
+   .. autosummary::
+   
+      ProfileError
+   

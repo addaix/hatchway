@@ -8,6 +8,9 @@ hatchway.policy
 
    .. autosummary::
    
+      PROFILE_KEYS
+      EXTENDING_KEYS
+      NARROW_KEYS
       MCP_MODES
    
    .. rubric:: Functions
@@ -20,7 +23,10 @@ hatchway.policy
       effective_mcp_mode
       fullmatches
       is_match
+      profile_parts
+      refuse_unknown_keys
       repeated_matches
+      str_list
    
    .. rubric:: Classes
 

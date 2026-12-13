@@ -1,4 +1,4 @@
-> built 2026-12-13 21:35 UTC from 1e86ba8 (main) · hatchway 0.0.84. Details: build_info.json
+> built 2026-12-13 21:41 UTC from b03ad07 (main) · hatchway 0.0.85. Details: build_info.json
 
 # index.html.md
 
@@ -20,7 +20,7 @@ It is the “reach in” half of connecting an outside agent to the tools on you
 
 ## What you get
 
-- **An allowlist as data.** A rule names the words the agent sends, the command that actually runs (with fixed arguments the agent cannot remove, such as `--no-verify`), and exactly which flags and names it may add. Names are checked against a pattern and passed after `--`, so they can never be read as options. Shell characters are refused outright. A value flag given twice (`--note a --note b`) is refused: the target command might keep the first value, the last, or both, and the profile’s author checked only one. A flag without a value (`-q`) may repeat. A rule that carries the same flag name twice (two value flags sharing a name, or a name that is both a flag and a value flag) is refused when the profile loads, and `hatchway check-profile` reports it in a private profile (and exits 1); so are two rules of one file with the same `match` (only the first would ever decide a request) and a `match` that is not a non-empty list of non-empty words (an empty one would prefix every request).
+- **An allowlist as data.** A rule names the words the agent sends, the command that actually runs (with fixed arguments the agent cannot remove, such as `--no-verify`), and exactly which flags and names it may add. Names are checked against a pattern and passed after `--`, so they can never be read as options. Shell characters are refused outright. A value flag given twice (`--note a --note b`) is refused: the target command might keep the first value, the last, or both, and the profile’s author checked only one. A flag without a value (`-q`) may repeat. A rule that carries the same flag name twice (two value flags sharing a name, or a name that is both a flag and a value flag) is refused when the profile loads, and `hatchway check-profile` reports it in a private profile (and exits 1); so are two rules of one file with the same `match` (only the first would ever decide a request) and a `match` that is not a non-empty list of non-empty words (an empty one would prefix every request). A key that its table does not know is refused too, naming the key and the table with the nearest known key (`require_flag` would otherwise leave a class with no gate, `rejects` a value flag without its refusals); each file is checked before `extends` merges it, so a refusal names the file it is in. `hatchway check`, `help` and the gate answer a refused profile in one line (the gate tells the agent only that the profile does not load, and logs why).
 - **A confined key.** `hatchway authorize` writes one `authorized_keys` line with `command="hatchway gate --agent NAME"`, `restrict` (no shell, no port, agent or X11 forwarding, no pty), and `from=` set to what you pass as `--from`: the agent’s own address (what `tailscale ip -4` prints on its machine), so the key works from that one machine even if sshd is reachable elsewhere. `--from tailnet` admits every node of the tailnet (shared-in devices too) and `--anywhere` removes the restriction; both are warned about, and the command refuses to run without one of the three. `hatchway check-keys` lists the gate’s lines in `authorized_keys` that admit more than one machine. It keeps every other line, backs the file up first, and is idempotent. `hatchway revoke --agent NAME` takes it out.
 - **A log of every call** in `~/.local/share/hatchway/calls.jsonl`: when, which agent, from where, what was asked, allowed or refused, exit status. Never the output. `hatchway log` shows the tail.
 - **Gated classes.** A rule can belong to a class that stays off until a flag file exists. The bundled profile’s `dispatch` class (starting a Claude Code session) needs both `~/.config/hatchway/allow-dispatch` and a list of directories it may start sessions in.
@@ -140,10 +140,10 @@ A private profile that extends another can narrow one of its rules by `tool` wit
 extends = "claude-ai"
 [[narrow]]
 tool = "read_issue"
-positional_pattern = "myorg/[a-z-]+#[0-9]+"
+positional_pattern = "[0-9]{1,5}"
 [[narrow.value_flags]]
-names = ["--state"]
-pattern = "open"
+names = ["--repo"]
+pattern = "myorg/[A-Za-z0-9_.-]+"
 ```
 
 Only patterns may be narrowed (a rule’s positional pattern and its value flags’ patterns); `argv`, flags and class are inherited. A narrowing is kept as one more pattern beside the rule’s own (a value must fullmatch every one), so it can only remove what the rule allowed, whatever the new pattern says, and the “did you mean” hint still reads the rule’s names. A `[[narrow]]` that names no rule, carries anything but patterns, or holds a pattern that is not a valid expression is refused when the profile loads. Narrowing keeps a fix to the bundled rule reaching the machine; it does not stop the same profile from replacing a rule with `[[rule]]`. `hatchway check-profile` lists each `[[narrow]]` as an informational finding.
@@ -478,6 +478,11 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 | [`Settings`](_autosummary/hatchway.config.html.md#hatchway.config.Settings)([profile, path, timeout, ...])   | The resolved configuration the gate and the snapshot run with.   |
 |--------------------------------------------------------------------------------------------|------------------------------------------------------------------|
 
+### Exceptions
+
+| [`ProfileError`](_autosummary/hatchway.config.html.md#hatchway.config.ProfileError)   | A profile refused when it loads, its message naming the file the refusal is in.   |
+|-----------------------------------------------------------------|-----------------------------------------------------------------------------------|
+
 ### hatchway.config.DFLT_BUSY_QUEUE *= 4*
 
 How many calls per agent may wait at once; one more is answered `busy` straight away.
@@ -502,6 +507,14 @@ Each entry point names a package (`module`) whose folder holds `*.toml` profiles
 [project.entry-points."hatchway.profiles"]
 bosun = "bosun_fleet.data.profiles"
 ```
+
+### *exception* hatchway.config.ProfileError
+
+Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
+
+A profile refused when it loads, its message naming the file the refusal is in.
+
+A `ValueError`, as every load refusal is, so a caller catching that still does.
 
 ### *class* hatchway.config.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), trees=dict(), snapshot_to='', mcp_default='on', config_dir=config_dir(), data_dir=data_dir())
 
@@ -1932,8 +1945,11 @@ False
 
 ### Module Attributes
 
-| [`MCP_MODES`](_autosummary/hatchway.policy.html.md#hatchway.policy.MCP_MODES)   | How a class that is not `read` may be reached over MCP (`[classes.NAME] mcp = ...`): `flag` (the default: only while the file `allow-mcp-NAME` exists in the config folder), `on` (the profile says the class is safe without anyone present: reversible, audited), `confirm` (asked of a person at each call, through an injected confirmer: fails closed when none is wired), `off` (never over MCP).   |
-|--------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`PROFILE_KEYS`](_autosummary/hatchway.policy.html.md#hatchway.policy.PROFILE_KEYS)   | The keys each table of a profile may carry.                                                                                                                                                                                                                                                                                                                                                             |
+|-----------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`EXTENDING_KEYS`](_autosummary/hatchway.policy.html.md#hatchway.policy.EXTENDING_KEYS) | The keys only a profile *file* carries, resolved away before the profile is built.                                                                                                                                                                                                                                                                                                                      |
+| [`NARROW_KEYS`](_autosummary/hatchway.policy.html.md#hatchway.policy.NARROW_KEYS)    | the rule it names and the two kinds of pattern.                                                                                                                                                                                                                                                                                                                                                         |
+| [`MCP_MODES`](_autosummary/hatchway.policy.html.md#hatchway.policy.MCP_MODES)      | How a class that is not `read` may be reached over MCP (`[classes.NAME] mcp = ...`): `flag` (the default: only while the file `allow-mcp-NAME` exists in the config folder), `on` (the profile says the class is safe without anyone present: reversible, audited), `confirm` (asked of a person at each call, through an injected confirmer: fails closed when none is wired), `off` (never over MCP). |
 
 ### Functions
 
@@ -1944,7 +1960,10 @@ False
 | [`effective_mcp_mode`](_autosummary/hatchway.policy.html.md#hatchway.policy.effective_mcp_mode)(rule, profile, \*[, default])     | How `rule` may be reached over MCP: `on` (a `read` rule always), `confirm`, `flag` or `off`; `default` (the machine's `[mcp] default`) when its class says nothing. |
 | [`fullmatches`](_autosummary/hatchway.policy.html.md#hatchway.policy.fullmatches)(pattern, value[, also])                  | Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowings).                                                                                 |
 | [`is_match`](_autosummary/hatchway.policy.html.md#hatchway.policy.is_match)(match)                                      | Whether `match` is what a rule's `match` must be: a non-empty list of non-empty strings.                                                                            |
+| [`profile_parts`](_autosummary/hatchway.policy.html.md#hatchway.policy.profile_parts)(d, \*[, name])                         | The fields of a [`Profile`](_autosummary/hatchway.policy.html.md#hatchway.policy.Profile) read from one table, each checked for its keys and type.                                   |
+| [`refuse_unknown_keys`](_autosummary/hatchway.policy.html.md#hatchway.policy.refuse_unknown_keys)(d, known, where)                 | A `ValueError` naming `where` and the first key of `d` that `known` lacks, if any.                                                                                  |
 | [`repeated_matches`](_autosummary/hatchway.policy.html.md#hatchway.policy.repeated_matches)(matches)                            | Each `match` that appears more than once, in the order of its second appearance.                                                                                    |
+| [`str_list`](_autosummary/hatchway.policy.html.md#hatchway.policy.str_list)(value, where[, what])                       | `value` as a tuple when it is a list of strings, else a `ValueError` naming `where`.                                                                                |
 
 ### Classes
 
@@ -1975,6 +1994,10 @@ Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueEr
 
 A rule names the same flag twice (see [`duplicate_flag_names()`](_autosummary/hatchway.policy.html.md#hatchway.policy.duplicate_flag_names)).
 
+### hatchway.policy.EXTENDING_KEYS *= frozenset({'drop', 'extends', 'narrow'})*
+
+The keys only a profile *file* carries, resolved away before the profile is built.
+
 ### hatchway.policy.MCP_MODES *= ('on', 'confirm', 'flag', 'off')*
 
 How a class that is not `read` may be reached over MCP (`[classes.NAME] mcp = ...`):
@@ -1982,6 +2005,21 @@ How a class that is not `read` may be reached over MCP (`[classes.NAME] mcp = ..
 `on` (the profile says the class is safe without anyone present: reversible, audited),
 `confirm` (asked of a person at each call, through an injected confirmer: fails closed
 when none is wired), `off` (never over MCP). Strictest last.
+
+### hatchway.policy.NARROW_KEYS *= frozenset({'positional_pattern', 'tool', 'value_flags'})*
+
+the rule it names and the two kinds of pattern.
+
+* **Type:**
+  What a `[[narrow]]` table may carry
+
+### hatchway.policy.PROFILE_KEYS *= frozenset({'classes', 'instructions', 'name', 'rule', 'serve', 'snapshot'})*
+
+The keys each table of a profile may carry. Any other key is refused when the profile loads:
+an unknown key would be ignored, and some ignored keys widen access (`require_flag` for
+`requires_flag` leaves a class with no gate; `rejects` for `reject` drops a value
+flag’s refusals). Every load error is a `ValueError` (a `TypeError` would slip past the
+loaders’ `except ValueError`), named by the table it is in.
 
 ### *class* hatchway.policy.Profile(rules, classes=dict(), name='', snapshot=(), instructions='', serve=(), warnings=())
 
@@ -2059,6 +2097,13 @@ a value must fullmatch every one as well
 
 * **Type:**
   narrowings of `pattern` (`[[narrow]]`)
+
+#### *classmethod* from_dict(d, , where='')
+
+A value flag from its table; `where` names what holds it (`rule ['gh', 'x']`).
+
+* **Return type:**
+  [`ValueFlag`](_autosummary/hatchway.policy.html.md#hatchway.policy.ValueFlag)
 
 #### rejection(value)
 
@@ -2181,6 +2226,32 @@ Whether `match` is what a rule’s `match` must be: a non-empty list of non-empt
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
+### hatchway.policy.profile_parts(d, , name='')
+
+The fields of a [`Profile`](_autosummary/hatchway.policy.html.md#hatchway.policy.Profile) read from one table, each checked for its keys and type.
+
+What one profile file can be refused for on its own, before `extends` merges it with
+another, so a refusal names the file it is in. `Profile.from_dict()` adds what only the
+whole profile can tell (a match given twice, a class with no table).
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+### hatchway.policy.refuse_unknown_keys(d, known, where)
+
+A `ValueError` naming `where` and the first key of `d` that `known` lacks, if any.
+
+```pycon
+>>> refuse_unknown_keys({"requires_flag": "x"}, CLASS_KEYS, "class 'w'")
+>>> refuse_unknown_keys({"require_flag": "x"}, CLASS_KEYS, "class 'w'")
+Traceback (most recent call last):
+...
+ValueError: class 'w': unknown key 'require_flag' (did you mean 'requires_flag'?); known: destructive, mcp, requires_flag
+```
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
 ### hatchway.policy.repeated_matches(matches)
 
 Each `match` that appears more than once, in the order of its second appearance.
@@ -2194,6 +2265,15 @@ Each `match` that appears more than once, in the order of its second appearance.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]]
+
+### hatchway.policy.str_list(value, where, what='strings')
+
+`value` as a tuple when it is a list of strings, else a `ValueError` naming `where`.
+
+A bare string is refused: it would load as its characters.
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]
 
 
 # _autosummary/hatchway.tree.html.md
@@ -2541,16 +2621,18 @@ command ran (a login banner, even one ending in the listening line) can forge th
 
 # About this build
 
-This documentation was built on **2026-12-13 21:35 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/1e86ba8337ce116d8d4f1bdc10037276d7690fc8"><code>1e86ba8</code></a> on branch <code>main</code>, for **hatchway 0.0.84** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-13 21:41 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/b03ad07f2e8c6060d9a6a0c0f0d53d4c87a82057"><code>b03ad07</code></a> on branch <code>main</code>, for **hatchway 0.0.85** (from <code>pyproject.toml</code>).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.85) is behind the latest release on PyPI (0.0.86): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/1e86ba8337ce116d8d4f1bdc10037276d7690fc8"><code>1e86ba8337ce116d8d4f1bdc10037276d7690fc8</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/b03ad07f2e8c6060d9a6a0c0f0d53d4c87a82057"><code>b03ad07f2e8c6060d9a6a0c0f0d53d4c87a82057</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -2561,9 +2643,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/49166808037">49166808037</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/49167400754">49167400754</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>1e86ba8337ce116d8d4f1bdc10037276d7690fc8</code> (in the history of the built commit) |
+| Event commit | <code>b03ad07f2e8c6060d9a6a0c0f0d53d4c87a82057</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -2588,13 +2670,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.84/">0.0.84</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.86/">0.0.86</a>, newer than the documented version (0.0.85).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 1e86ba8337ce116d8d4f1bdc10037276d7690fc8
+git checkout b03ad07f2e8c6060d9a6a0c0f0d53d4c87a82057
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

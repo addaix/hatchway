@@ -23,8 +23,11 @@ False
 
 ### Module Attributes
 
-| [`MCP_MODES`](#hatchway.policy.MCP_MODES)   | How a class that is not `read` may be reached over MCP (`[classes.NAME] mcp = ...`): `flag` (the default: only while the file `allow-mcp-NAME` exists in the config folder), `on` (the profile says the class is safe without anyone present: reversible, audited), `confirm` (asked of a person at each call, through an injected confirmer: fails closed when none is wired), `off` (never over MCP).   |
-|--------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`PROFILE_KEYS`](#hatchway.policy.PROFILE_KEYS)   | The keys each table of a profile may carry.                                                                                                                                                                                                                                                                                                                                                             |
+|-----------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`EXTENDING_KEYS`](#hatchway.policy.EXTENDING_KEYS) | The keys only a profile *file* carries, resolved away before the profile is built.                                                                                                                                                                                                                                                                                                                      |
+| [`NARROW_KEYS`](#hatchway.policy.NARROW_KEYS)    | the rule it names and the two kinds of pattern.                                                                                                                                                                                                                                                                                                                                                         |
+| [`MCP_MODES`](#hatchway.policy.MCP_MODES)      | How a class that is not `read` may be reached over MCP (`[classes.NAME] mcp = ...`): `flag` (the default: only while the file `allow-mcp-NAME` exists in the config folder), `on` (the profile says the class is safe without anyone present: reversible, audited), `confirm` (asked of a person at each call, through an injected confirmer: fails closed when none is wired), `off` (never over MCP). |
 
 ### Functions
 
@@ -35,7 +38,10 @@ False
 | [`effective_mcp_mode`](#hatchway.policy.effective_mcp_mode)(rule, profile, \*[, default])     | How `rule` may be reached over MCP: `on` (a `read` rule always), `confirm`, `flag` or `off`; `default` (the machine's `[mcp] default`) when its class says nothing. |
 | [`fullmatches`](#hatchway.policy.fullmatches)(pattern, value[, also])                  | Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowings).                                                                                 |
 | [`is_match`](#hatchway.policy.is_match)(match)                                      | Whether `match` is what a rule's `match` must be: a non-empty list of non-empty strings.                                                                            |
+| [`profile_parts`](#hatchway.policy.profile_parts)(d, \*[, name])                         | The fields of a [`Profile`](#hatchway.policy.Profile) read from one table, each checked for its keys and type.                                   |
+| [`refuse_unknown_keys`](#hatchway.policy.refuse_unknown_keys)(d, known, where)                 | A `ValueError` naming `where` and the first key of `d` that `known` lacks, if any.                                                                                  |
 | [`repeated_matches`](#hatchway.policy.repeated_matches)(matches)                            | Each `match` that appears more than once, in the order of its second appearance.                                                                                    |
+| [`str_list`](#hatchway.policy.str_list)(value, where[, what])                       | `value` as a tuple when it is a list of strings, else a `ValueError` naming `where`.                                                                                |
 
 ### Classes
 
@@ -66,6 +72,10 @@ Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueEr
 
 A rule names the same flag twice (see [`duplicate_flag_names()`](#hatchway.policy.duplicate_flag_names)).
 
+### hatchway.policy.EXTENDING_KEYS *= frozenset({'drop', 'extends', 'narrow'})*
+
+The keys only a profile *file* carries, resolved away before the profile is built.
+
 ### hatchway.policy.MCP_MODES *= ('on', 'confirm', 'flag', 'off')*
 
 How a class that is not `read` may be reached over MCP (`[classes.NAME] mcp = ...`):
@@ -73,6 +83,21 @@ How a class that is not `read` may be reached over MCP (`[classes.NAME] mcp = ..
 `on` (the profile says the class is safe without anyone present: reversible, audited),
 `confirm` (asked of a person at each call, through an injected confirmer: fails closed
 when none is wired), `off` (never over MCP). Strictest last.
+
+### hatchway.policy.NARROW_KEYS *= frozenset({'positional_pattern', 'tool', 'value_flags'})*
+
+the rule it names and the two kinds of pattern.
+
+* **Type:**
+  What a `[[narrow]]` table may carry
+
+### hatchway.policy.PROFILE_KEYS *= frozenset({'classes', 'instructions', 'name', 'rule', 'serve', 'snapshot'})*
+
+The keys each table of a profile may carry. Any other key is refused when the profile loads:
+an unknown key would be ignored, and some ignored keys widen access (`require_flag` for
+`requires_flag` leaves a class with no gate; `rejects` for `reject` drops a value
+flag’s refusals). Every load error is a `ValueError` (a `TypeError` would slip past the
+loaders’ `except ValueError`), named by the table it is in.
 
 ### *class* hatchway.policy.Profile(rules, classes=dict(), name='', snapshot=(), instructions='', serve=(), warnings=())
 
@@ -150,6 +175,13 @@ a value must fullmatch every one as well
 
 * **Type:**
   narrowings of `pattern` (`[[narrow]]`)
+
+#### *classmethod* from_dict(d, , where='')
+
+A value flag from its table; `where` names what holds it (`rule ['gh', 'x']`).
+
+* **Return type:**
+  [`ValueFlag`](#hatchway.policy.ValueFlag)
 
 #### rejection(value)
 
@@ -272,6 +304,32 @@ Whether `match` is what a rule’s `match` must be: a non-empty list of non-empt
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
+### hatchway.policy.profile_parts(d, , name='')
+
+The fields of a [`Profile`](#hatchway.policy.Profile) read from one table, each checked for its keys and type.
+
+What one profile file can be refused for on its own, before `extends` merges it with
+another, so a refusal names the file it is in. `Profile.from_dict()` adds what only the
+whole profile can tell (a match given twice, a class with no table).
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+### hatchway.policy.refuse_unknown_keys(d, known, where)
+
+A `ValueError` naming `where` and the first key of `d` that `known` lacks, if any.
+
+```pycon
+>>> refuse_unknown_keys({"requires_flag": "x"}, CLASS_KEYS, "class 'w'")
+>>> refuse_unknown_keys({"require_flag": "x"}, CLASS_KEYS, "class 'w'")
+Traceback (most recent call last):
+...
+ValueError: class 'w': unknown key 'require_flag' (did you mean 'requires_flag'?); known: destructive, mcp, requires_flag
+```
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
 ### hatchway.policy.repeated_matches(matches)
 
 Each `match` that appears more than once, in the order of its second appearance.
@@ -285,3 +343,12 @@ Each `match` that appears more than once, in the order of its second appearance.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]]
+
+### hatchway.policy.str_list(value, where, what='strings')
+
+`value` as a tuple when it is a list of strings, else a `ValueError` naming `where`.
+
+A bare string is refused: it would load as its characters.
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]

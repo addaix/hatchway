@@ -55,6 +55,11 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 | [`Settings`](#hatchway.config.Settings)([profile, path, timeout, ...])   | The resolved configuration the gate and the snapshot run with.   |
 |--------------------------------------------------------------------------------------------|------------------------------------------------------------------|
 
+### Exceptions
+
+| [`ProfileError`](#hatchway.config.ProfileError)   | A profile refused when it loads, its message naming the file the refusal is in.   |
+|-----------------------------------------------------------------|-----------------------------------------------------------------------------------|
+
 ### hatchway.config.DFLT_BUSY_QUEUE *= 4*
 
 How many calls per agent may wait at once; one more is answered `busy` straight away.
@@ -79,6 +84,14 @@ Each entry point names a package (`module`) whose folder holds `*.toml` profiles
 [project.entry-points."hatchway.profiles"]
 bosun = "bosun_fleet.data.profiles"
 ```
+
+### *exception* hatchway.config.ProfileError
+
+Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
+
+A profile refused when it loads, its message naming the file the refusal is in.
+
+A `ValueError`, as every load refusal is, so a caller catching that still does.
 
 ### *class* hatchway.config.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), trees=dict(), snapshot_to='', mcp_default='on', config_dir=config_dir(), data_dir=data_dir())
 
