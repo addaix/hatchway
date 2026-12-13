@@ -352,29 +352,17 @@ def install_tunnel(
     # a reinstall over another ssh or local port must free the old job's forward, not the new
     old_ssh, old_local = _installed_forward([u for u in units if Path(u).exists()], port)
     name = label(server, port)
-    loaded, failed = None, True
-    try:
-        loaded = load_user_job(
-            name,
-            units,
-            unit=f"{name}.service",
-            restart=True,
-            platform=plat,
-            run=run,
-            which=which,
-        )
-        failed = False
-    finally:
-        # the new job (own connection, restarted after 30 s) takes the port the master gives
-        # up. A master's forward is never a job's own (jobs run with ControlPath=none), so it is
-        # freed even when the load failed: the new unit is written by then, and a retry would
-        # read it instead of the old one. Nothing was loaded without launchd or systemd: a
-        # tunnel run by hand keeps its forward.
-        if failed or loaded is not None:
-            for forward in dict.fromkeys(
-                [(ssh, local_port), (old_ssh or ssh, old_local or local_port)]
-            ):
-                _cancel_old_master(server, port, forward[1], ssh=forward[0], run=run)
+    loaded = load_user_job(
+        name, units, unit=f"{name}.service", restart=True, platform=plat, run=run, which=which
+    )
+    # after the load, so a failed install leaves the old job's forward alone; the new job
+    # (own connection, restarted after 30 s) takes the port the master gives up. Nothing was
+    # loaded without launchd or systemd: a tunnel run by hand keeps its forward.
+    if loaded is not None:
+        for forward in dict.fromkeys(
+            [(ssh, local_port), (old_ssh or ssh, old_local or local_port)]
+        ):
+            _cancel_old_master(server, port, forward[1], ssh=forward[0], run=run)
     if loaded is None:
         loaded = "no launchd or systemd: run the ssh command yourself or from a supervisor"
     elif loaded.startswith("systemd"):
@@ -464,11 +452,7 @@ def tunnel_status(
     installed = [
         p for p in tunnel_units(server, port, home=home, platform=plat) if Path(p).exists()
     ]
-    # the job runs the ssh written into its unit: the probe and the configuration read use it
-    ssh = ssh or next(filter(None, map(installed_ssh, installed)), None)
-    said = _far_probe(
-        server, port, ssh=ssh or which("ssh") or "ssh", run=run, timeout=timeout
-    ).splitlines()
+    said = _far_probe(server, port, run=run, timeout=timeout).splitlines()
     sockets, listed, nc_said = "", False, False
     begins = [i for i, line in enumerate(said) if line.strip() == SOCKETS_BEGIN]
     if begins:  # a banner comes before the begin mark: read only what follows the last one
@@ -484,6 +468,8 @@ def tunnel_status(
     else:  # no `nc` there, or it said no: the socket list answers, when there is one
         listening = bool(bound) if listed else None
     config_forwards_found, config_error = [], None
+    # the job runs the ssh written into its unit, so its configuration is read with that one
+    ssh = ssh or next(filter(None, map(installed_ssh, installed)), None)
     try:
         config_forwards_found = config_forwards(
             server, ssh=ssh or which("ssh") or "/usr/bin/ssh", run=run
@@ -554,14 +540,12 @@ def far_probe_command(port: int) -> str:
     return f"sh -c {shlex.quote(script)}"
 
 
-def _far_probe(
-    server: str, port: int, *, run: Callable, timeout: int, ssh: str = "ssh"
-) -> str:
+def _far_probe(server: str, port: int, *, run: Callable, timeout: int) -> str:
     """What the server says to :func:`far_probe_command` (``""``: ssh could not ask)."""
     # no forwards of its own (a RemoteForward in the config would open the very port it asks
     # about) and no shared master (ControlPersist would leave one behind)
     argv = [
-        ssh,
+        "ssh",
         "-o",
         "BatchMode=yes",
         "-o",
