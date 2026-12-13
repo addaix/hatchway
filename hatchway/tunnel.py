@@ -94,7 +94,9 @@ def installed_server(path: str | Path) -> str | None:
         if path.suffix == ".plist":
             import plistlib
 
-            return plistlib.loads(path.read_bytes())["ProgramArguments"][-1]
+            args = plistlib.loads(path.read_bytes())["ProgramArguments"]
+            server = args[-1] if isinstance(args, list) and args else None
+            return server if isinstance(server, str) and server else None
         m = re.search(
             r"^Description=hatchway reverse tunnel to (\S+) \(", path.read_text(), re.MULTILINE
         )
@@ -103,16 +105,19 @@ def installed_server(path: str | Path) -> str | None:
         return None
 
 
-def installed_ssh(path: str | Path) -> str | None:
+def installed_ssh(path: str | Path, *, home: str | Path | None = None) -> str | None:
     """The ssh program the tunnel job file at ``path`` runs, or ``None`` if it cannot be read.
 
     The job runs the path written into it at install time, which may not be the ``ssh`` that
     is first on a later ``PATH``; a status check reads the configuration with this one. A
     plist's ``Program`` key wins over ``ProgramArguments``; a systemd unit's last non-empty
-    ``ExecStart`` counts (``ExecStart=`` alone resets the list), in the unit or a drop-in
-    beside it (``NAME.service.d/*.conf``), without its prefixes (``-@+!:``) and with ``\\xNN``
-    and ``%h`` read as systemd does. A program that is not an ``ssh`` (an ``env`` or ``sh -c``
-    wrapper, a value of the wrong type) is ``None``: the caller then uses its own.
+    ``ExecStart`` counts (``ExecStart=`` alone resets the list), in the unit or in a drop-in
+    beside it (``NAME.service.d/*.conf``; drop-ins in systemd's other folders are not read),
+    its first word read as systemd reads it (:func:`_systemd_first_word`), without its
+    prefixes (``-@+!:``), ``%h`` being ``home``. Only an absolute path whose name is ``ssh``
+    counts: anything else (an ``env`` or ``sh -c`` wrapper, ``ssh-keygen``, a value of the
+    wrong type), or, for root, a file root does not own, is ``None``, and the caller uses its
+    own ssh.
 
     >>> import tempfile
     >>> for platform in ("linux", "darwin"):
@@ -126,27 +131,34 @@ def installed_ssh(path: str | Path) -> str | None:
     """
     path = Path(path)
     try:
+        if _not_roots(path):  # `sudo hatchway tunnel status` must not run a user's program
+            return None
         if path.suffix == ".plist":
             import plistlib
 
             job = plistlib.loads(path.read_bytes())
             program = job.get("Program") or (job.get("ProgramArguments") or [None])[0]
         else:
-            program = _exec_start_program(path)
+            program = _exec_start_program(path, home=home)
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
         return None
-    if not isinstance(program, str) or not Path(program).name.startswith("ssh"):
+    if not isinstance(program, str) or not program.startswith("/"):
         return None
-    return program
+    return program if Path(program).name in ("ssh", "ssh.exe") else None
 
 
-def _exec_start_program(path: Path) -> str | None:
+def _not_roots(path: Path) -> bool:
+    """Whether this runs as root and ``path`` is a file root does not own."""
+    return getattr(os, "geteuid", lambda: -1)() == 0 and path.stat().st_uid != 0
+
+
+def _exec_start_program(path: Path, *, home: str | Path | None = None) -> str | None:
     r"""The program of the last non-empty ``ExecStart`` of a systemd unit and its drop-ins.
 
     >>> import tempfile
     >>> with tempfile.TemporaryDirectory() as d:
     ...     f = Path(d) / "t.service"
-    ...     _ = f.write_text("ExecStart=/usr/bin/ssh h\nExecStart=\nExecStart = -/opt/a\\x20b/ssh h\n")
+    ...     _ = f.write_text("ExecStart=/usr/bin/ssh h\nExecStart=\nExecStart = \"-/opt/a\\x20b/ssh\" h\n")
     ...     _exec_start_program(f)
     '/opt/a b/ssh'
     """
@@ -158,21 +170,55 @@ def _exec_start_program(path: Path) -> str | None:
             line = m.group(1) or None  # `ExecStart=` alone empties the list
     if not line:
         return None
-    line = re.sub(r"^[-@+!:]+", "", line)
-    # systemd's quoting of a word is a shell's, here; a `\xNN` escape is one character of the
-    # word (a space in it does not split it), so it is held aside while the line is split
-    held = re.sub(r"\\x([0-9A-Fa-f]{2})", lambda m: chr(_HELD + int(m.group(1), 16)), line)
-    first = shlex.split(held)[0]
-    first = re.sub(
-        f"[{chr(_HELD)}-{chr(_HELD + 255)}]", lambda m: chr(ord(m[0]) - _HELD), first
-    )
-    specifiers = {"%": "%", "h": str(Path.home())}  # `%%` is a `%`; `%h` the user's home
+    first = re.sub(r"^[-@+!:]+", "", _systemd_first_word(line))  # prefixes: after unquoting
+    specifiers = {"%": "%", "h": str(Path(home).expanduser() if home else Path.home())}
     first = re.sub(r"%(.)", lambda m: specifiers.get(m[1], m[0]), first)
     return first.replace("$$", "$") or None
 
 
-#: Where a ``\xNN`` escape waits while an ExecStart line is split: a private-use plane.
-_HELD = 0xF0000
+#: systemd's one-letter C escapes (``\s`` is a space).
+_C_ESCAPES = {
+    "a": "\a", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t", "v": "\v",
+    "s": " ", "\\": "\\", '"': '"', "'": "'",
+}  # fmt: skip
+#: A numeric C escape: ``\xNN``, ``\NNN`` (octal), ``\uNNNN``, ``\UNNNNNNNN``.
+_C_NUMERIC = re.compile(r"x([0-9A-Fa-f]{2})|([0-7]{3})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})")
+
+
+def _systemd_first_word(line: str) -> str:
+    r"""The first word of an ExecStart line, unquoted and C-unescaped as systemd reads it.
+
+    >>> _systemd_first_word(r'"/a b/ssh" -N'), _systemd_first_word(r"/a\x20b\\c/ssh -N")
+    ('/a b/ssh', '/a b\\c/ssh')
+    >>> _systemd_first_word(r"'/o p/s\040t' x"), _systemd_first_word(r"/a\sb")
+    ('/o p/s t', '/a b')
+    """
+    word, quote, i = [], None, 0
+    line = line.lstrip(" \t")
+    while i < len(line):
+        c = line[i]
+        if c == "\\" and i + 1 < len(line):
+            if m := _C_NUMERIC.match(line, i + 1):
+                hexa, octal, u4, u8 = m.groups()
+                word.append(chr(int(octal, 8) if octal else int(hexa or u4 or u8, 16)))
+                i = m.end()
+                continue
+            word.append(_C_ESCAPES.get(line[i + 1], line[i + 1]))
+            i += 2
+            continue
+        if quote:
+            if c == quote:
+                quote = None
+            else:
+                word.append(c)
+        elif c in "\"'":
+            quote = c
+        elif c in " \t":
+            break
+        else:
+            word.append(c)
+        i += 1
+    return "".join(word)
 
 
 def _refuse_other_server(units: Mapping[str, str], server: str) -> None:
@@ -345,7 +391,9 @@ def _cancel_old_master(
         pass
 
 
-def _installed_forward(paths, port: int) -> tuple[str | None, int | None]:
+def _installed_forward(
+    paths, port: int, *, home: str | Path | None = None
+) -> tuple[str | None, int | None]:
     """The ssh and the local port the tunnel job files at ``paths`` were installed with.
 
     A cancel must name the whole forward and reach the master through the same ssh (another
@@ -353,7 +401,7 @@ def _installed_forward(paths, port: int) -> tuple[str | None, int | None]:
     no file says, or when the ssh written there no longer exists (a garbage-collected store
     path): the caller then falls back to its own.
     """
-    found = next(filter(None, map(installed_ssh, paths)), None)
+    found = next(filter(None, (installed_ssh(p, home=home) for p in paths)), None)
     ssh = found if found and os.access(found, os.X_OK) else None
     local_port = None
     for path in paths:
@@ -390,7 +438,9 @@ def install_tunnel(
     if dry_run:
         return {"dry_run": True, "files": units}
     # a reinstall over another ssh or local port must free the old job's forward, not the new
-    old_ssh, old_local = _installed_forward([u for u in units if Path(u).exists()], port)
+    old_ssh, old_local = _installed_forward(
+        [u for u in units if Path(u).exists()], port, home=home
+    )
     name = label(server, port)
     loaded = load_user_job(
         name, units, unit=f"{name}.service", restart=True, platform=plat, run=run, which=which
@@ -434,7 +484,7 @@ def remove_tunnel(
     # a cancel names the whole forward and must reach the master through the job's own ssh,
     # both read before the unit files go; it is best effort, so a unit that cannot be read or
     # holds a bad port never blocks the removal
-    old_ssh, old_local = _installed_forward(present, port)
+    old_ssh, old_local = _installed_forward(present, port, home=home)
     local_port = old_local or local_port
     _check(server, port, local_port)
     ssh = ssh or old_ssh
@@ -495,7 +545,12 @@ def tunnel_status(
     # the job runs the ssh written into its unit, so both questions are asked with that one
     # (another ssh reads another system ssh_config, so the alias may name another host); an
     # ssh that is gone since the install (a collected store path) falls back to this PATH's
-    ssh = ssh or _installed_forward(installed, port)[0] or which("ssh") or "/usr/bin/ssh"
+    ssh = (
+        ssh
+        or _installed_forward(installed, port, home=home)[0]
+        or which("ssh")
+        or "/usr/bin/ssh"
+    )
     token = new_probe_token()
     said = _far_probe(
         server, port, ssh=ssh, run=run, timeout=timeout, token=token
