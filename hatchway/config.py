@@ -29,6 +29,7 @@ The config file is optional; every key has a default::
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import sys
@@ -39,7 +40,16 @@ from functools import lru_cache
 from importlib import metadata, util
 from pathlib import Path
 
-from hatchway.policy import MCP_MODES, Profile, Rule, is_match
+from hatchway.policy import (
+    MCP_MODES,
+    PROFILE_KEYS,
+    Profile,
+    Rule,
+    is_match,
+    profile_parts,
+    refuse_unknown_keys,
+    str_list,
+)
 from hatchway.tree import Tree, trees_from_config
 
 DFLT_PROFILE = "claude-fleet"
@@ -476,6 +486,47 @@ def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
     }
 
 
+class ProfileError(ValueError):
+    """A profile refused when it loads, its message naming the file the refusal is in.
+
+    A ``ValueError``, as every load refusal is, so a caller catching that still does.
+    """
+
+
+@contextlib.contextmanager
+def _naming(path: Path):
+    """Turn a load refusal raised inside into a :class:`ProfileError` naming ``path``
+    (one already naming its own file, a base's, passes through unchanged)."""
+    try:
+        yield
+    except ProfileError:
+        raise
+    except ValueError as e:  # a TOMLDecodeError is one too
+        raise ProfileError(f"{path}: {e}") from None
+
+
+#: The keys only a profile *file* carries: resolved away before the profile is built.
+EXTENDING_KEYS = frozenset({"extends", "drop", "narrow"})
+
+
+def _checked_file(d: dict, path: Path) -> dict:
+    """One profile file's own tables, checked before ``extends`` merges it with another.
+
+    So a refusal names the file it is in (not the profile that extends it), and a table is
+    checked as written, before a merge flattens it (``[snapshot]`` for ``[[snapshot]]``).
+    What only the whole profile can tell (a rule's class declared by a base) waits for it.
+    """
+    where = f"profile {path.stem!r}"
+    if not isinstance(d.get("rule", []), list):  # `[rule]` (a table) or `rule = ""`
+        raise ValueError(f"{where}: `rule` must be an array of tables: write [[rule]]")  # noqa: TRY004
+    refuse_unknown_keys(d, PROFILE_KEYS | EXTENDING_KEYS, where)
+    extends = d.get("extends", [])
+    str_list([extends] if isinstance(extends, str) else extends, f"{where}: extends", "names")
+    str_list(d.get("drop", []), f"{where}: drop", "tool names")
+    profile_parts({k: v for k, v in d.items() if k not in EXTENDING_KEYS}, name=path.stem)
+    return d
+
+
 def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
     """A profile's TOML as a dict, with ``extends`` resolved.
 
@@ -493,22 +544,19 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
     path = profile_path(name_or_path, settings=settings)
     if path in seen:
         chain = " -> ".join(q.stem for q in (*seen, path))
-        raise ValueError(
-            f"profile {path.stem!r} extends itself"
+        raise ProfileError(
+            f"{path}: profile {path.stem!r} extends itself"
             + (f" (cycle: {chain})" if len(seen) else "")
         )
-    d = tomllib.loads(path.read_text())
-    if not isinstance(d.get("rule", []), list):  # `[rule]` (a table) or `rule = ""`
-        raise ValueError(  # noqa: TRY004 - a profile refusal: callers catch ValueError
-            f"profile {path.stem!r}: `rule` must be an array of tables: write [[rule]]"
-        )
+    with _naming(path):
+        d = _checked_file(tomllib.loads(path.read_text()), path)
     d.setdefault("name", path.stem)
     base_names = d.pop("extends", None)
     if not base_names:
         d.pop("drop", None)
         if d.pop("narrow", None):
-            raise ValueError(
-                f"profile {path.stem!r}: [[narrow]] needs `extends`: there is nothing to narrow"
+            raise ProfileError(
+                f"{path}: profile {path.stem!r}: [[narrow]] needs `extends`: there is nothing to narrow"
             )
         return d
     if isinstance(base_names, str):
@@ -520,9 +568,11 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
             if below is not None:
                 base_name = str(below)
         one = _profile_dict(base_name, settings=settings, seen=(*seen, path))
-        base = _merge_profiles(base, one)
+        with _naming(path):
+            base = _merge_profiles(base, one)
     drop = set(d.pop("drop", ()))  # tools this profile takes away from what it extends
-    return _merge_profiles(base, d, drop)
+    with _naming(path):
+        return _merge_profiles(base, d, drop)
 
 
 def load_profile(
@@ -537,7 +587,9 @@ def load_profile(
     a new process per request and must not pay for it or print it.
     """
     path = profile_path(name_or_path, settings=settings)
-    profile = Profile.from_dict(_profile_dict(name_or_path, settings=settings), name=path.stem)
+    resolved = _profile_dict(name_or_path, settings=settings)
+    with _naming(path):  # what only the whole profile can tell: refused as this file's
+        profile = Profile.from_dict(resolved, name=path.stem)
     if check:
         from dataclasses import replace
 

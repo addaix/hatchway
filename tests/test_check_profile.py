@@ -173,7 +173,9 @@ def test_each_narrow_table_is_an_informational_finding(tmp_path, monkeypatch):
     )
     base = base.replace(
         'argv = ["gh", "issue", "close"]\n',
-        'argv = ["gh", "issue", "close"]\n[[rule.value_flags]]\nnames = ["--x"]\npattern = "[a-z]+"\n',
+        # inline: a `[[rule.value_flags]]` header here would take the rule's later keys
+        # (its class) into the value flag, which is refused as an unknown key (#121)
+        'argv = ["gh", "issue", "close"]\nvalue_flags = [{ names = ["--x"], pattern = "[a-z]+" }]\n',
     )
     (tmp_path / "base.toml").write_text(base)
     own = tmp_path / "mine.toml"

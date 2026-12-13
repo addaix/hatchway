@@ -20,6 +20,7 @@ False
 
 from __future__ import annotations
 
+import difflib
 import re
 import shlex
 import string
@@ -61,7 +62,7 @@ def _check_pattern(pattern: object, where: str) -> str:
     return pattern
 
 
-def _str_list(value: object, where: str, what: str = "strings") -> tuple[str, ...]:
+def str_list(value: object, where: str, what: str = "strings") -> tuple[str, ...]:
     """``value`` as a tuple when it is a list of strings, else a ``ValueError`` naming ``where``.
 
     A bare string is refused: it would load as its characters.
@@ -71,10 +72,43 @@ def _str_list(value: object, where: str, what: str = "strings") -> tuple[str, ..
     return tuple(value)
 
 
-def _bad(message: str) -> ValueError:
-    """The error of a profile value of the wrong type: a ``ValueError``, as every load error is
-    (a ``TypeError`` would slip past the loaders' ``except ValueError``)."""
-    return ValueError(message)
+#: The keys each table of a profile may carry. Any other key is refused when the profile loads:
+#: an unknown key would be ignored, and some ignored keys widen access (``require_flag`` for
+#: ``requires_flag`` leaves a class with no gate; ``rejects`` for ``reject`` drops a value
+#: flag's refusals). Every load error is a ``ValueError`` (a ``TypeError`` would slip past the
+#: loaders' ``except ValueError``), named by the table it is in.
+PROFILE_KEYS = frozenset({"name", "rule", "classes", "snapshot", "instructions", "serve"})
+RULE_KEYS = frozenset(
+    {
+        "match", "argv", "kind", "class", "flags", "value_flags", "max_positional",
+        "min_positional", "positional_pattern", "positional_also", "root", "help", "tool",
+        "arg", "param", "stdin", "reply", "tail", "tree", "action",
+    }
+)  # fmt: skip
+VALUE_FLAG_KEYS = frozenset(
+    {"names", "pattern", "free", "path_under_roots", "required", "reject", "also"}
+)
+REJECT_KEYS = frozenset({"pattern", "reason"})
+CLASS_KEYS = frozenset({"requires_flag", "destructive", "mcp"})
+SNAPSHOT_KEYS = frozenset({"request", "file"})
+
+
+def refuse_unknown_keys(d: Mapping, known: frozenset[str], where: str) -> None:
+    """A ``ValueError`` naming ``where`` and the first key of ``d`` that ``known`` lacks, if any.
+
+    >>> refuse_unknown_keys({"requires_flag": "x"}, CLASS_KEYS, "class 'w'")
+    >>> refuse_unknown_keys({"require_flag": "x"}, CLASS_KEYS, "class 'w'")
+    Traceback (most recent call last):
+    ...
+    ValueError: class 'w': unknown key 'require_flag' (did you mean 'requires_flag'?); known: destructive, mcp, requires_flag
+    """
+    for key in d:
+        if key not in known:
+            near = difflib.get_close_matches(str(key), known, n=1)
+            hint = f" (did you mean {near[0]!r}?)" if near else ""
+            raise ValueError(
+                f"{where}: unknown key {key!r}{hint}; known: {', '.join(sorted(known))}"
+            )
 
 
 def _bool(d: Mapping, key: str, where: str, default: bool = False) -> bool:
@@ -84,7 +118,9 @@ def _bool(d: Mapping, key: str, where: str, default: bool = False) -> bool:
     """
     value = d.get(key, default)
     if not isinstance(value, bool):
-        raise _bad(f"{where}: {key} must be true or false (not quoted), got {value!r:.60}")
+        raise ValueError(  # noqa: TRY004
+            f"{where}: {key} must be true or false (not quoted), got {value!r:.60}"
+        )
     return value
 
 
@@ -92,7 +128,7 @@ def _text(d: Mapping, key: str, where: str, default: str = "") -> str:
     """``d[key]`` when it is a string, else a ``ValueError`` naming ``where``."""
     value = d.get(key, default)
     if not isinstance(value, str):
-        raise _bad(f"{where}: {key} must be a string, got {value!r:.60}")
+        raise ValueError(f"{where}: {key} must be a string, got {value!r:.60}")  # noqa: TRY004
     return value
 
 
@@ -117,7 +153,7 @@ def _int(d: Mapping, key: str, where: str, default: int = 0) -> int:
 def _also(d: Mapping, key: str, where: str = "") -> tuple[str, ...]:
     """The narrowing patterns of a rule or value flag (``key``), each checked to compile."""
     where = f"{where} {key}".strip()
-    also = _str_list(d.get(key, ()), where, "patterns")
+    also = str_list(d.get(key, ()), where, "patterns")
     for a in also:
         _check_pattern(
             a, where
@@ -169,28 +205,34 @@ class ValueFlag:
     also: tuple[str, ...] = ()
 
     @classmethod
-    def from_dict(cls, d: Mapping) -> ValueFlag:
+    def from_dict(cls, d: Mapping, *, where: str = "") -> ValueFlag:
+        """A value flag from its table; ``where`` names what holds it (``rule ['gh', 'x']``)."""
         names = d.get("names")
         names = (names,) if isinstance(names, str) else names
-        names = _str_list(names if names is not None else None, "value flag names")
+        names = str_list(
+            names if names is not None else None, f"{where} value flag names".strip()
+        )
         if not names or not all(n.strip() for n in names):
-            raise ValueError(f"value flag names must be non-empty strings, got {names!r}")
-        where = f"value flag {names!r}"
+            raise ValueError(
+                f"{where} value flag names must be non-empty strings, got {names!r}".strip()
+            )
+        where = f"{where} value flag {names!r}".strip()
+        refuse_unknown_keys(d, VALUE_FLAG_KEYS, where)
         free, under_roots = _bool(d, "free", where), _bool(d, "path_under_roots", where)
-        also = _also(d, "also", f"value flag {names!r}")
+        also = _also(d, "also", where)
         if also and (free or under_roots):
             raise ValueError(
-                f"value flag {names!r}: `also` narrows a pattern, which a free or path flag has none of"
+                f"{where}: `also` narrows a pattern, which a free or path flag has none of"
             )
         return cls(
             names=names,
             pattern=_check_pattern(
-                d.get("pattern", DFLT_POSITIONAL_PATTERN), f"value flag {names!r} pattern"
+                d.get("pattern", DFLT_POSITIONAL_PATTERN), f"{where} pattern"
             ),
             free=free,
             path_under_roots=under_roots,
             required=_bool(d, "required", where),
-            reject=tuple(_reject_pair(names, r) for r in _tables(d, "reject", where)),
+            reject=tuple(_reject_pair(r, where) for r in _tables(d, "reject", where)),
             also=also,
         )
 
@@ -204,11 +246,12 @@ class ValueFlag:
         return next((why for pat, why in self.reject if re.search(pat, value)), "")
 
 
-def _reject_pair(names: tuple[str, ...], r: Mapping) -> tuple[str, str]:
+def _reject_pair(r: Mapping, where: str) -> tuple[str, str]:
+    refuse_unknown_keys(r, REJECT_KEYS, f"{where} reject")
     pattern, reason = r.get("pattern", ""), r.get("reason", "")
     if not (isinstance(pattern, str) and isinstance(reason, str) and pattern and reason):
-        raise ValueError(f"value flag {names!r}: a reject entry needs a pattern and a reason")
-    _check_pattern(pattern, f"value flag {names!r} reject")  # fails at load, not on a request
+        raise ValueError(f"{where}: a reject entry needs a pattern and a reason")
+    _check_pattern(pattern, f"{where} reject")  # fails at load, not on a request
     return pattern, reason
 
 
@@ -231,6 +274,7 @@ def _checked_classes(classes: Mapping) -> dict:
     ):
         raise ValueError("[classes] must be a table of tables")
     for klass, table in classes.items():
+        refuse_unknown_keys(table, CLASS_KEYS, f"class {klass!r}")
         if "requires_flag" in table:
             flag = table["requires_flag"]
             if not isinstance(flag, str) or not flag.strip():
@@ -301,54 +345,50 @@ class Rule:
 
     @classmethod
     def from_dict(cls, d: Mapping) -> Rule:
-        kind = d.get("kind", "exec")
-        if kind not in ("exec", "file", "tree"):
-            raise ValueError(f"rule {d.get('match')!r}: unknown kind {kind!r}")
+        if not isinstance(d, Mapping):
+            raise ValueError(f"a rule must be a table ([[rule]]), got {d!r:.60}")  # noqa: TRY004
         match = d.get("match")
+        where = f"rule {match!r}"
         if not is_match(match):
             # an empty match (or an empty word) prefixes every request: a catch-all no profile
             # means to write; a word that is not a string never matches a request at all
-            raise ValueError(f"rule {match!r}: match must be a non-empty list of words")
+            raise ValueError(f"{where}: match must be a non-empty list of words")
+        refuse_unknown_keys(d, RULE_KEYS, where)
+        kind = d.get("kind", "exec")
+        if kind not in ("exec", "file", "tree"):
+            raise ValueError(f"{where}: unknown kind {kind!r}")
         # a bare string would load as its characters: `argv = "gh"` would run `g h`
-        argv = _str_list(d.get("argv", ()), f"rule {d.get('match')!r}: argv")
-        tail = _str_list(d.get("tail", ()), f"rule {d.get('match')!r}: tail")
+        argv = str_list(d.get("argv", ()), f"{where}: argv")
+        tail = str_list(d.get("tail", ()), f"{where}: tail")
         if kind == "exec" and not argv:
-            raise ValueError(f"rule {d.get('match')!r}: an exec rule needs argv")
+            raise ValueError(f"{where}: an exec rule needs argv")
         action = d.get("action", "")
         if kind == "tree":
             if action not in ("list", "read"):
-                raise ValueError(
-                    f"rule {d.get('match')!r}: a tree rule's action is list or read"
-                )
+                raise ValueError(f"{where}: a tree rule's action is list or read")
             if argv or tail or d.get("value_flags") or d.get("flags") or d.get("stdin"):
-                raise ValueError(
-                    f"rule {d.get('match')!r}: a tree rule takes one path and nothing else"
-                )
+                raise ValueError(f"{where}: a tree rule takes one path and nothing else")
         elif action or d.get("tree"):
-            raise ValueError(f"rule {d.get('match')!r}: action and tree are for a tree rule")
-        flags = _str_list(d.get("flags", ()), f"rule {d.get('match')!r}: flags")
+            raise ValueError(f"{where}: action and tree are for a tree rule")
+        flags = str_list(d.get("flags", ()), f"{where}: flags")
         value_flags = tuple(
-            ValueFlag.from_dict(v)
-            for v in _tables(d, "value_flags", f"rule {d.get('match')!r}")
+            ValueFlag.from_dict(v, where=where) for v in _tables(d, "value_flags", where)
         )
         if dup := duplicate_flag_names(flags, value_flags):
             raise DuplicateFlagName(
-                f"rule {d.get('match')!r}: flag name {dup!r} appears twice among its flags and value flags"
+                f"{where}: flag name {dup!r} appears twice among its flags and value flags"
             )
-        where = f"rule {d.get('match')!r}"
         stdin = _text(d, "stdin", where)
         if stdin and not any(stdin in v.names and v.free for v in value_flags):
-            raise ValueError(
-                f"rule {d.get('match')!r}: stdin {stdin!r} must name a free value flag"
-            )
+            raise ValueError(f"{where}: stdin {stdin!r} must name a free value flag")
         reply = _text(d, "reply", where)
         fields = {f for _, f, _, _ in string.Formatter().parse(reply) if f is not None}
         if fields - {"out"}:
             raise ValueError(
-                f"rule {d.get('match')!r}: reply may only use {{out}}, not {sorted(fields - {'out'})}"
+                f"{where}: reply may only use {{out}}, not {sorted(fields - {'out'})}"
             )
         return cls(
-            match=tuple(d["match"]),
+            match=tuple(match),
             argv=tuple(argv),
             kind=kind,
             klass=_text(d, "class", where, "read"),
@@ -367,9 +407,9 @@ class Rule:
                         kind, DFLT_POSITIONAL_PATTERN
                     ),
                 ),
-                f"rule {d.get('match')!r} positional_pattern",
+                f"{where} positional_pattern",
             ),
-            positional_also=_also(d, "positional_also", f"rule {d.get('match')!r}"),
+            positional_also=_also(d, "positional_also", where),
             root=_text(d, "root", where),
             help=_text(d, "help", where),
             tool=_text(d, "tool", where),
@@ -416,6 +456,41 @@ def repeated_matches(matches: Iterable[Sequence[str]]) -> list[tuple[str, ...]]:
     return repeated
 
 
+def _snapshot_entry(entry: Mapping, where: str) -> Mapping:
+    """A ``[[snapshot]]`` table, when it names a request and a plain file name to keep it in."""
+    refuse_unknown_keys(entry, SNAPSHOT_KEYS, where)
+    request, file = entry.get("request"), entry.get("file")
+    if not (isinstance(request, str) and request.strip()):
+        raise ValueError(f"{where}: request must be a non-empty string, got {request!r:.60}")
+    if not (isinstance(file, str) and re.fullmatch(DFLT_FILE_PATTERN, file)):
+        # the answer is written to this name in the snapshot folder: never a path
+        raise ValueError(f"{where}: file must be a plain file name, got {file!r:.60}")
+    return entry
+
+
+def profile_parts(d: Mapping, *, name: str = "") -> dict:
+    """The fields of a :class:`Profile` read from one table, each checked for its keys and type.
+
+    What one profile file can be refused for on its own, before ``extends`` merges it with
+    another, so a refusal names the file it is in. :meth:`Profile.from_dict` adds what only the
+    whole profile can tell (a match given twice, a class with no table).
+    """
+    if not isinstance(d, Mapping):
+        raise ValueError(f"profile {name!r} must be a table, got {d!r:.60}")  # noqa: TRY004
+    where = f"profile {name!r}"
+    refuse_unknown_keys(d, PROFILE_KEYS, where)
+    return {
+        "rules": tuple(Rule.from_dict(r) for r in _tables(d, "rule", where)),
+        "classes": _checked_classes(d.get("classes", {})),
+        "name": _text(d, "name", where, name),
+        "snapshot": tuple(
+            _snapshot_entry(e, f"{where} snapshot") for e in _tables(d, "snapshot", where)
+        ),
+        "instructions": _text(d, "instructions", where),
+        "serve": str_list(d.get("serve", ()), f"{where}: serve"),
+    }
+
+
 @dataclass(frozen=True)
 class Profile:
     """A named set of rules plus the gating of their classes."""
@@ -434,32 +509,26 @@ class Profile:
 
     @classmethod
     def from_dict(cls, d: Mapping, *, name: str = "") -> Profile:
-        rules = tuple(Rule.from_dict(r) for r in d.get("rule", ()))
+        parts = profile_parts(d, name=name)
+        where = f"profile {parts['name'] or name!r}"
+        rules = parts["rules"]
         if twice := repeated_matches(r.match for r in rules):
             # rule_for keeps the first, so a later one never decides a request: its tool is
             # served and then always refused, and its class or argv silently does nothing
             raise ValueError(
-                f"profile {d.get('name', name)!r}: more than one rule has the match "
+                f"{where}: more than one rule has the match "
                 f"{', '.join(repr(list(m)) for m in twice)}; keep one of each (a profile that "
                 "extends another replaces a rule by its match)"
             )
-        classes = _checked_classes(d.get("classes", {}))
-        undeclared = sorted({r.klass for r in rules} - set(classes) - {"read"})
+        undeclared = sorted({r.klass for r in rules} - set(parts["classes"]) - {"read"})
         if undeclared:
             # a class with no [classes] table has no gate at all: a typo ("W" for "w")
             # would turn a gated rule into an open one
             raise ValueError(
-                f"profile {d.get('name', name)!r}: rule class(es) {undeclared} have no "
+                f"{where}: rule class(es) {undeclared} have no "
                 "[classes.NAME] table; declare each (with its requires_flag) or use 'read'"
             )
-        return cls(
-            rules=rules,
-            classes=classes,
-            name=_text(d, "name", f"profile {name!r}", name),
-            snapshot=_tables(d, "snapshot", f"profile {name!r}"),
-            instructions=_text(d, "instructions", f"profile {name!r}"),
-            serve=_str_list(d.get("serve", ()), f"profile {name!r}: serve"),
-        )
+        return cls(**parts)
 
     def rule_for(self, tokens: Sequence[str]) -> Rule | None:
         """The rule with the longest ``match`` that prefixes ``tokens``."""
