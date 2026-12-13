@@ -106,6 +106,22 @@ def installed_server(path: str | Path) -> str | None:
 
 
 def installed_ssh(path: str | Path, *, home: str | Path | None = None) -> str | None:
+    """The ssh program the tunnel job file at ``path`` runs, or ``None``, and the caller uses its own.
+
+    Always ``None`` for root: what a job file names would run as root (``sudo hatchway tunnel
+    status``), and a user can make a file root owns say what they like (a symlink to
+    ``/proc/PID/environ``), so no ownership check of the file makes it root's word. Otherwise
+    see :func:`_job_ssh`.
+    """
+    return None if _as_root() else _job_ssh(path, home=home)
+
+
+def _as_root() -> bool:
+    """Whether this process runs as root (never, where there is no ``geteuid``)."""
+    return getattr(os, "geteuid", lambda: -1)() == 0
+
+
+def _job_ssh(path: str | Path, *, home: str | Path | None = None) -> str | None:
     """The ssh program the tunnel job file at ``path`` runs, or ``None`` if it cannot be read.
 
     The job runs the path written into it at install time, which may not be the ``ssh`` that
@@ -116,8 +132,7 @@ def installed_ssh(path: str | Path, *, home: str | Path | None = None) -> str | 
     its first word read as systemd reads it (:func:`_systemd_first_word`), without its
     prefixes (``-@+!:``), ``%h`` being ``home``. Only an absolute path whose name is ``ssh``
     counts: anything else (an ``env`` or ``sh -c`` wrapper, ``ssh-keygen``, a value of the
-    wrong type), or, for root, a file root does not own, is ``None``, and the caller uses its
-    own ssh.
+    wrong type) is ``None``.
 
     >>> import tempfile
     >>> for platform in ("linux", "darwin"):
@@ -125,14 +140,12 @@ def installed_ssh(path: str | Path, *, home: str | Path | None = None) -> str | 
     ...         [(f, t)] = tunnel_units("me@host", 2222, home=d, platform=platform, ssh="/opt/my ssh/ssh").items()
     ...         _ = Path(f).parent.mkdir(parents=True)
     ...         _ = Path(f).write_text(t)
-    ...         print(installed_ssh(f))
+    ...         print(_job_ssh(f))
     /opt/my ssh/ssh
     /opt/my ssh/ssh
     """
     path = Path(path)
     try:
-        if _not_roots(path):  # `sudo hatchway tunnel status` must not run a user's program
-            return None
         if path.suffix == ".plist":
             import plistlib
 
@@ -147,22 +160,10 @@ def installed_ssh(path: str | Path, *, home: str | Path | None = None) -> str | 
     return program if Path(program).name in ("ssh", "ssh.exe") else None
 
 
-def _not_roots(path: Path) -> bool:
-    """Whether this runs as root and ``path`` is a file or folder root does not own."""
-    return getattr(os, "geteuid", lambda: -1)() == 0 and path.stat().st_uid != 0
-
-
 def _unit_texts(path: Path) -> list[str]:
-    """The texts of a unit and of the drop-ins beside it, in systemd's order.
-
-    Run as root, any of them that root does not own (or their folder) is refused: what it
-    names would be run as root (``sudo hatchway tunnel status``).
-    """
+    """The texts of a unit and of the drop-ins beside it, in systemd's order."""
     folder = path.parent / f"{path.name}.d"
     drop_ins = sorted(folder.glob("*.conf")) if folder.is_dir() else []
-    for p in (path, *([folder] if drop_ins else []), *drop_ins):
-        if _not_roots(p):
-            raise PermissionError(f"{p} is not root's")
     return [p.read_text() for p in (path, *drop_ins)]
 
 
@@ -183,7 +184,7 @@ def _exec_start_program(path: Path, *, home: str | Path | None = None) -> str | 
     first = None
     for text in _unit_texts(path):
         section = ""
-        for line in re.sub(r"\\\n", " ", text).splitlines():
+        for line in re.sub(r"\\\n", " ", text).split("\n"):
             line = line.strip()
             if line.startswith("[") and line.endswith("]"):
                 section = line[1:-1]

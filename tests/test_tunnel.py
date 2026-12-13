@@ -1,6 +1,5 @@
 """``hatchway tunnel``: the rendered job and the commands, asserted without loading anything."""
 
-import os
 import plistlib
 import re
 import subprocess
@@ -10,6 +9,12 @@ import pytest
 
 from hatchway import tunnel
 from hatchway.__main__ import main
+
+
+@pytest.fixture(autouse=True)
+def _not_root(monkeypatch):
+    """These tests read job files as their owner would; root's own path has its tests."""
+    monkeypatch.setattr(tunnel, "_as_root", lambda: False)
 
 
 class FakeRun:
@@ -864,13 +869,24 @@ def test_percent_h_is_the_home_the_caller_names(tmp_path):
     assert tunnel.installed_ssh(f, home=tmp_path) == str(tmp_path / "bin/ssh")
 
 
-def test_root_does_not_take_the_ssh_of_a_job_file_it_does_not_own(tmp_path, monkeypatch):
+def test_root_never_takes_the_ssh_of_a_job_file(tmp_path, monkeypatch):
+    """Not even a file root owns: a user can make one say what they like (/proc/PID/environ)."""
     f = tmp_path / "t.service"
     f.write_text("[Service]\nExecStart=/usr/bin/ssh -N h\n")
-    if os.geteuid() == 0:
-        os.chown(f, 12345, -1)
-    monkeypatch.setattr(tunnel.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(tunnel, "_as_root", lambda: True)
     assert tunnel.installed_ssh(f) is None
+    monkeypatch.setattr(tunnel, "_as_root", lambda: False)
+    assert tunnel.installed_ssh(f) == "/usr/bin/ssh"
+
+
+def test_root_s_status_asks_with_its_own_ssh(tmp_path, monkeypatch):
+    """Through tunnel_status, root runs the ssh on its PATH, never the job's."""
+    monkeypatch.setattr(tunnel, "_as_root", lambda: True)
+    job = _an_ssh(tmp_path / "old")
+    kw = {"home": tmp_path, "platform": "linux"}
+    tunnel.install_tunnel("h", 2222, run=FakeRun(), which=lambda n: str(job), **kw)
+    units = list(tunnel.tunnel_units("h", 2222, **kw))
+    assert tunnel._installed_forward(units, 2222, home=tmp_path)[0] is None
 
 
 @pytest.mark.parametrize("args", [[1], "me@host", [], [""]])
@@ -906,16 +922,12 @@ def test_only_the_service_section_counts_and_a_backslash_continues_a_line(tmp_pa
     assert tunnel.installed_ssh(f) == "/usr/bin/ssh"
 
 
-def test_root_does_not_take_an_ssh_from_a_drop_in_it_does_not_own(tmp_path, monkeypatch):
+def test_a_unicode_line_separator_is_not_a_line_end(tmp_path):
     f = tmp_path / "t.service"
-    f.write_text("[Service]\nExecStart=/usr/bin/ssh -N h\n")
-    (tmp_path / "t.service.d").mkdir()
-    drop_in = tmp_path / "t.service.d" / "x.conf"
-    drop_in.write_text("[Service]\nExecStart=\nExecStart=/home/bob/bin/ssh -N h\n")
-    if os.geteuid() != 0:
-        pytest.skip("needs root to give the unit and the drop-in different owners")
-    os.chown(drop_in, 12345, -1)
-    assert tunnel.installed_ssh(f) is None
+    f.write_text(
+        "[Service]\nExecStart=/usr/bin/ssh -N h\nDescription=a\u2028ExecStart=/opt/b/ssh\n"
+    )
+    assert tunnel.installed_ssh(f) == "/usr/bin/ssh"  # systemd ends a line only at \n
 
 
 def test_a_nul_in_a_job_s_ssh_never_blocks_a_removal(tmp_path):
