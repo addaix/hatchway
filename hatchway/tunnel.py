@@ -169,7 +169,9 @@ def config_forwards(
     """
     argv = [ssh, "-G", *SSH_OPTIONS, server]
     try:
-        p = run(argv, capture_output=True, text=True, check=False, timeout=20)
+        p = run(
+            argv, capture_output=True, text=True, errors="replace", check=False, timeout=20
+        )
     except (OSError, subprocess.SubprocessError) as error:
         raise ValueError(
             f"cannot read the ssh configuration for {server!r}: {error}"
@@ -303,6 +305,27 @@ def _cancel_old_master(
         pass
 
 
+def _installed_forward(paths, port: int) -> tuple[str | None, int | None]:
+    """The ssh and the local port the tunnel job files at ``paths`` were installed with.
+
+    A cancel must name the whole forward and reach the master through the same ssh (another
+    ssh reads another system ``ssh_config``, so another ControlPath). Either is ``None`` when
+    no file says, or when the ssh written there no longer exists (a garbage-collected store
+    path): the caller then falls back to its own.
+    """
+    found = next(filter(None, map(installed_ssh, paths)), None)
+    ssh = found if found and os.access(found, os.X_OK) else None
+    local_port = None
+    for path in paths:
+        try:
+            m = re.search(rf"127\.0\.0\.1:{port}:127\.0\.0\.1:(\d+)", Path(path).read_text())
+            if m and 1 <= int(m.group(1)) <= 65535:
+                local_port = int(m.group(1))
+        except (OSError, ValueError):  # UnicodeDecodeError is a ValueError
+            pass
+    return ssh, local_port
+
+
 def install_tunnel(
     server: str,
     port: int,
@@ -326,13 +349,20 @@ def install_tunnel(
     _refuse_config_forwards(server, ssh=ssh, run=run)
     if dry_run:
         return {"dry_run": True, "files": units}
+    # a reinstall over another ssh or local port must free the old job's forward, not the new
+    old_ssh, old_local = _installed_forward([u for u in units if Path(u).exists()], port)
     name = label(server, port)
     loaded = load_user_job(
         name, units, unit=f"{name}.service", restart=True, platform=plat, run=run, which=which
     )
     # after the load, so a failed install leaves the old job's forward alone; the new job
-    # (own connection, restarted after 30 s) takes the port the master gives up
-    _cancel_old_master(server, port, local_port, ssh=ssh, run=run)
+    # (own connection, restarted after 30 s) takes the port the master gives up. Nothing was
+    # loaded without launchd or systemd: a tunnel run by hand keeps its forward.
+    if loaded is not None:
+        for forward in dict.fromkeys(
+            [(ssh, local_port), (old_ssh or ssh, old_local or local_port)]
+        ):
+            _cancel_old_master(server, port, forward[1], ssh=forward[0], run=run)
     if loaded is None:
         loaded = "no launchd or systemd: run the ssh command yourself or from a supervisor"
     elif loaded.startswith("systemd"):
@@ -361,17 +391,13 @@ def remove_tunnel(
     _refuse_other_server(units, server)
     if dry_run:
         return {"dry_run": True, "would_remove": present}
-    # a cancel matches the whole forward, so use the local port the job was installed with;
-    # the cancel is best effort, so a unit that cannot be read or holds a bad port never blocks
-    # the removal
-    for path in present:
-        try:
-            m = re.search(rf"127\.0\.0\.1:{port}:127\.0\.0\.1:(\d+)", Path(path).read_text())
-            if m and 1 <= int(m.group(1)) <= 65535:
-                local_port = int(m.group(1))
-        except (OSError, ValueError):  # UnicodeDecodeError is a ValueError
-            pass
+    # a cancel names the whole forward and must reach the master through the job's own ssh,
+    # both read before the unit files go; it is best effort, so a unit that cannot be read or
+    # holds a bad port never blocks the removal
+    old_ssh, old_local = _installed_forward(present, port)
+    local_port = old_local or local_port
     _check(server, port, local_port)
+    ssh = ssh or old_ssh
     name = label(server, port)
     if plat == "darwin":
         run(["launchctl", "bootout", f"gui/{_uid()}/{name}"], capture_output=True, check=False)
@@ -412,8 +438,14 @@ def tunnel_status(
     the sockets also say whether it listens; with neither, ``listening`` is ``None``.
 
     The ssh configuration is read again (the job reads ``~/.ssh/config`` on each restart, so a
-    forward added since the install, or one under ``Match exec``, shows up only now):
-    ``config_forwards`` lists what it adds, and ``config_error`` says why it could not be read.
+    forward added since the install shows up only now): ``config_forwards`` lists what it adds,
+    and ``config_error`` says why it could not be read. It is read here, in this shell's
+    environment: a ``Match exec`` that tests differently under launchd or systemd is not seen.
+
+    Only the far probe's own output between its marks counts: ``listening`` is the line just
+    before the last begin mark, and the socket listing is what lies between the begin and the
+    end mark, so a login banner cannot pose as the listing (a banner ending in the listening
+    line still can: #118).
     """
     _check(server, port, DFLT_LOCAL_PORT)
     plat = _platform(platform)
@@ -421,15 +453,17 @@ def tunnel_status(
         p for p in tunnel_units(server, port, home=home, platform=plat) if Path(p).exists()
     ]
     said = _far_probe(server, port, run=run, timeout=timeout).splitlines()
-    marks = {line.strip() for line in said}
-    sockets, listed = "", False
+    sockets, listed, nc_said = "", False, False
     begins = [i for i, line in enumerate(said) if line.strip() == SOCKETS_BEGIN]
     if begins:  # a banner comes before the begin mark: read only what follows the last one
-        body = [line for line in said[begins[-1] + 1 :] if line.strip() != SOCKETS_MARK]
-        listed = len(body) < len(said[begins[-1] + 1 :])
-        sockets = "\n".join(body) if listed else ""
+        begin = begins[-1]
+        nc_said = begin > 0 and said[begin - 1].strip() == LISTENING_MARK
+        after = [line.strip() for line in said[begin + 1 :]]
+        listed = SOCKETS_MARK in after
+        if listed:
+            sockets = "\n".join(said[begin + 1 : begin + 1 + after.index(SOCKETS_MARK)])
     bound = far_binds(sockets, port)
-    if LISTENING_MARK in marks:
+    if nc_said:
         listening = True
     else:  # no `nc` there, or it said no: the socket list answers, when there is one
         listening = bool(bound) if listed else None
@@ -508,12 +542,26 @@ def far_probe_command(port: int) -> str:
 
 def _far_probe(server: str, port: int, *, run: Callable, timeout: int) -> str:
     """What the server says to :func:`far_probe_command` (``""``: ssh could not ask)."""
-    argv = ["ssh", "-o", "BatchMode=yes", "-o", f"ConnectTimeout={timeout}", server]
+    # no forwards of its own (a RemoteForward in the config would open the very port it asks
+    # about) and no shared master (ControlPersist would leave one behind)
+    argv = [
+        "ssh",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        f"ConnectTimeout={timeout}",
+        "-o",
+        "ClearAllForwardings=yes",
+        "-o",
+        "ControlPath=none",
+        server,
+    ]
     try:
         p = run(
             [*argv, far_probe_command(port)],
             capture_output=True,
             text=True,
+            errors="replace",  # a banner in another encoding is not a reason to fail
             timeout=timeout + 10,
             check=False,
         )
