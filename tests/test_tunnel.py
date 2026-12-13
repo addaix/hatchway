@@ -573,3 +573,65 @@ def test_a_solaris_netstat_listener_is_read_and_a_non_listener_is_not():
         "h", 2222, home="/nonexistent", platform="linux", run=Far(solaris, listening=False)
     )
     assert res["listening"] is True and res["exposed"] is True
+
+
+def test_without_a_supervisor_the_install_leaves_a_hand_run_tunnel_s_forward_alone(tmp_path):
+    run = FakeRun()
+    res = tunnel.install_tunnel(
+        "host",
+        2222,
+        home=tmp_path,
+        platform="linux",
+        run=run,
+        which=lambda n: "/usr/bin/ssh" if n == "ssh" else None,
+    )
+    assert "run the ssh command yourself" in res["loaded"]
+    assert not any("-O" in c for c in run.calls)
+
+
+def test_remove_cancels_with_the_ssh_written_in_the_unit(tmp_path):
+    kw = {"home": tmp_path, "platform": "linux"}
+    tunnel.install_tunnel("host", 2222, run=FakeRun(), ssh="/opt/ssh/bin/ssh", **kw)
+    run = FakeRun()
+    tunnel.remove_tunnel("host", 2222, run=run, which=lambda n: "/usr/bin/ssh", **kw)
+    cancels = [c for c in run.calls if "-O" in c]
+    assert cancels and all(c[0] == "/opt/ssh/bin/ssh" for c in cancels)
+
+
+def test_the_status_probe_opens_no_forward_and_no_shared_master(tmp_path):
+    run = Far("LISTEN 0 1 127.0.0.1:2222 *:*")
+    tunnel.tunnel_status("host", 2222, home=tmp_path, platform="linux", run=run)
+    (probe,) = [c for c in run.calls if "-G" not in c]
+    assert "ClearAllForwardings=yes" in probe and "ControlPath=none" in probe
+
+
+def test_only_what_lies_between_the_marks_is_the_socket_listing(tmp_path):
+    class Trailer(Far):
+        def __call__(self, argv, **kw):
+            res = super().__call__(argv, **kw)
+            if "-G" not in argv:  # an exit handler prints after the probe
+                res.stdout += "LISTEN 0 1 0.0.0.0:2222 *:*\n"
+            return res
+
+    res = tunnel.tunnel_status(
+        "h",
+        2222,
+        home=tmp_path,
+        platform="linux",
+        run=Trailer("LISTEN 0 1 127.0.0.1:2222 *:*"),
+    )
+    assert res["exposed"] is False and res["bound"] == ["127.0.0.1"]
+
+
+def test_a_listening_mark_away_from_the_begin_mark_is_not_the_probe_s(tmp_path):
+    class Forged(Far):
+        def __call__(self, argv, **kw):
+            res = super().__call__(argv, **kw)
+            if "-G" not in argv:  # a banner that says it, then more banner
+                res.stdout = f"{tunnel.LISTENING_MARK}\nwelcome\n" + res.stdout
+            return res
+
+    res = tunnel.tunnel_status(
+        "h", 2222, home=tmp_path, platform="linux", run=Forged("", listening=False)
+    )
+    assert res["listening"] is None

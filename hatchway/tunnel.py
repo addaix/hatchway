@@ -331,8 +331,10 @@ def install_tunnel(
         name, units, unit=f"{name}.service", restart=True, platform=plat, run=run, which=which
     )
     # after the load, so a failed install leaves the old job's forward alone; the new job
-    # (own connection, restarted after 30 s) takes the port the master gives up
-    _cancel_old_master(server, port, local_port, ssh=ssh, run=run)
+    # (own connection, restarted after 30 s) takes the port the master gives up. Nothing was
+    # loaded without launchd or systemd: a tunnel run by hand keeps its forward.
+    if loaded is not None:
+        _cancel_old_master(server, port, local_port, ssh=ssh, run=run)
     if loaded is None:
         loaded = "no launchd or systemd: run the ssh command yourself or from a supervisor"
     elif loaded.startswith("systemd"):
@@ -372,6 +374,9 @@ def remove_tunnel(
         except (OSError, ValueError):  # UnicodeDecodeError is a ValueError
             pass
     _check(server, port, local_port)
+    # the cancel must reach the master the job's own ssh opened: another ssh reads another
+    # system ssh_config, so another ControlPath (read before the unit files go)
+    ssh = ssh or next(filter(None, map(installed_ssh, present)), None)
     name = label(server, port)
     if plat == "darwin":
         run(["launchctl", "bootout", f"gui/{_uid()}/{name}"], capture_output=True, check=False)
@@ -412,8 +417,13 @@ def tunnel_status(
     the sockets also say whether it listens; with neither, ``listening`` is ``None``.
 
     The ssh configuration is read again (the job reads ``~/.ssh/config`` on each restart, so a
-    forward added since the install, or one under ``Match exec``, shows up only now):
-    ``config_forwards`` lists what it adds, and ``config_error`` says why it could not be read.
+    forward added since the install shows up only now): ``config_forwards`` lists what it adds,
+    and ``config_error`` says why it could not be read. It is read here, in this shell's
+    environment: a ``Match exec`` that tests differently under launchd or systemd is not seen.
+
+    Only the far probe's own output between its marks counts: ``listening`` is the line just
+    before the last begin mark (a login banner comes before both, so it cannot pose as either),
+    and the socket listing is what lies between the begin and the end mark.
     """
     _check(server, port, DFLT_LOCAL_PORT)
     plat = _platform(platform)
@@ -421,15 +431,17 @@ def tunnel_status(
         p for p in tunnel_units(server, port, home=home, platform=plat) if Path(p).exists()
     ]
     said = _far_probe(server, port, run=run, timeout=timeout).splitlines()
-    marks = {line.strip() for line in said}
-    sockets, listed = "", False
+    sockets, listed, nc_said = "", False, False
     begins = [i for i, line in enumerate(said) if line.strip() == SOCKETS_BEGIN]
     if begins:  # a banner comes before the begin mark: read only what follows the last one
-        body = [line for line in said[begins[-1] + 1 :] if line.strip() != SOCKETS_MARK]
-        listed = len(body) < len(said[begins[-1] + 1 :])
-        sockets = "\n".join(body) if listed else ""
+        begin = begins[-1]
+        nc_said = begin > 0 and said[begin - 1].strip() == LISTENING_MARK
+        after = [line.strip() for line in said[begin + 1 :]]
+        listed = SOCKETS_MARK in after
+        if listed:
+            sockets = "\n".join(said[begin + 1 : begin + 1 + after.index(SOCKETS_MARK)])
     bound = far_binds(sockets, port)
-    if LISTENING_MARK in marks:
+    if nc_said:
         listening = True
     else:  # no `nc` there, or it said no: the socket list answers, when there is one
         listening = bool(bound) if listed else None
@@ -508,7 +520,20 @@ def far_probe_command(port: int) -> str:
 
 def _far_probe(server: str, port: int, *, run: Callable, timeout: int) -> str:
     """What the server says to :func:`far_probe_command` (``""``: ssh could not ask)."""
-    argv = ["ssh", "-o", "BatchMode=yes", "-o", f"ConnectTimeout={timeout}", server]
+    # no forwards of its own (a RemoteForward in the config would open the very port it asks
+    # about) and no shared master (ControlPersist would leave one behind)
+    argv = [
+        "ssh",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        f"ConnectTimeout={timeout}",
+        "-o",
+        "ClearAllForwardings=yes",
+        "-o",
+        "ControlPath=none",
+        server,
+    ]
     try:
         p = run(
             [*argv, far_probe_command(port)],
