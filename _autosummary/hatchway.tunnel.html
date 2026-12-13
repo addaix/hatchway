@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=f81738d5"></script>
+    <script src="../_static/documentation_options.js?v=cfefb2bf"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.81" />
+  <meta name="docsearch:version" content="0.0.82" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -481,8 +481,13 @@ and something accepting on its loopback port are one fact), then its listening s
 loopback, <code class="docutils literal notranslate"><span class="pre">None</span></code> when they could not be read (unknown, never safe). Without <code class="docutils literal notranslate"><span class="pre">nc</span></code> there
 the sockets also say whether it listens; with neither, <code class="docutils literal notranslate"><span class="pre">listening</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
 <p>The ssh configuration is read again (the job reads <code class="docutils literal notranslate"><span class="pre">~/.ssh/config</span></code> on each restart, so a
-forward added since the install, or one under <code class="docutils literal notranslate"><span class="pre">Match</span> <span class="pre">exec</span></code>, shows up only now):
-<code class="docutils literal notranslate"><span class="pre">config_forwards</span></code> lists what it adds, and <code class="docutils literal notranslate"><span class="pre">config_error</span></code> says why it could not be read.</p>
+forward added since the install shows up only now): <code class="docutils literal notranslate"><span class="pre">config_forwards</span></code> lists what it adds,
+and <code class="docutils literal notranslate"><span class="pre">config_error</span></code> says why it could not be read. It is read here, in this shell’s
+environment: a <code class="docutils literal notranslate"><span class="pre">Match</span> <span class="pre">exec</span></code> that tests differently under launchd or systemd is not seen.</p>
+<p>Only the far probe’s own output between its marks counts: <code class="docutils literal notranslate"><span class="pre">listening</span></code> is the line just
+before the last begin mark, and the socket listing is what lies between the begin and the
+end mark, so a login banner cannot pose as the listing (a banner ending in the listening
+line still can: #118).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a></span></p>

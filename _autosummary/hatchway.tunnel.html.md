@@ -65,8 +65,14 @@ loopback, `None` when they could not be read (unknown, never safe). Without `nc`
 the sockets also say whether it listens; with neither, `listening` is `None`.
 
 The ssh configuration is read again (the job reads `~/.ssh/config` on each restart, so a
-forward added since the install, or one under `Match exec`, shows up only now):
-`config_forwards` lists what it adds, and `config_error` says why it could not be read.
+forward added since the install shows up only now): `config_forwards` lists what it adds,
+and `config_error` says why it could not be read. It is read here, in this shell’s
+environment: a `Match exec` that tests differently under launchd or systemd is not seen.
+
+Only the far probe’s own output between its marks counts: `listening` is the line just
+before the last begin mark, and the socket listing is what lies between the begin and the
+end mark, so a login banner cannot pose as the listing (a banner ending in the listening
+line still can: #118).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
