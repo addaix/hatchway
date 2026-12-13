@@ -527,6 +527,10 @@ SOCKETS_MARK = "hatchway:sockets"
 SOCKETS_BEGIN = "hatchway:sockets-begin"
 
 
+#: Bytes of randomness in a probe's token (hex-encoded, so twice as many characters).
+PROBE_TOKEN_BYTES = 8
+
+
 def probe_marks(token: str = "") -> tuple[str, str, str]:
     """The three marks of one probe: ``(listening, sockets begin, sockets end)``.
 
@@ -548,10 +552,6 @@ def new_probe_token() -> str:
     return secrets.token_hex(PROBE_TOKEN_BYTES)
 
 
-#: Bytes of randomness in a probe's token (hex-encoded, so twice as many characters).
-PROBE_TOKEN_BYTES = 8
-
-
 def far_probe_command(port: int, *, token: str = "") -> str:
     """The one command :func:`tunnel_status` runs on the server.
 
@@ -564,7 +564,7 @@ def far_probe_command(port: int, *, token: str = "") -> str:
     >>> "hatchway:sockets:ab12" in far_probe_command(2222, token="ab12")
     True
     """
-    if token and not token.isalnum():
+    if token and not re.fullmatch(r"[0-9A-Za-z]+", token):
         raise ValueError("a probe token is letters and digits")
     listening, begin, end = probe_marks(token)
     script = (

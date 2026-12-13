@@ -698,3 +698,28 @@ def test_each_probe_gets_its_own_token_and_a_bad_one_is_refused(tmp_path):
     assert len(tokens) == 2 and tokens[0] != tokens[1] and all(len(t) >= 16 for t in tokens)
     with pytest.raises(ValueError):
         tunnel.far_probe_command(2222, token="a;b")
+
+
+def test_a_forged_block_with_the_real_token_ahead_of_the_probe_is_not_read(tmp_path):
+    """The second layer: only what follows the last begin mark counts (an rc file that echoes)."""
+
+    class Echo(Far):
+        def __call__(self, argv, **kw):
+            res = super().__call__(argv, **kw)
+            if "-G" not in argv:
+                listening, begin, end = tunnel.probe_marks(_token_in(argv))
+                res.stdout = (
+                    f"{listening}\n{begin}\nLISTEN 0 1 0.0.0.0:2222 *:*\n{end}\n" + res.stdout
+                )
+            return res
+
+    res = tunnel.tunnel_status(
+        "h", 2222, home=tmp_path, platform="linux", run=Echo("LISTEN 0 1 127.0.0.1:2222 *:*\n")
+    )
+    assert res["exposed"] is False and res["bound"] == ["127.0.0.1"]
+    nc_down = tunnel.tunnel_status(
+        "h", 2222, home=tmp_path, platform="linux", run=Echo("", listening=False)
+    )
+    assert (
+        nc_down["listening"] is None
+    )  # the forged listening line is not the line before the real begin

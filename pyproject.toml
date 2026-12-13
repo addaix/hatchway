@@ -65,7 +65,7 @@ extras = "dev"
 description = "csh and tcsh: login shells the tunnel's far probe must survive"
 check.linux = "which csh && which tcsh"
 check.macos = "which csh && which tcsh"
-install.linux = "sudo apt-get install -y csh tcsh"
+install.linux = ["sudo apt-get update", "sudo apt-get install -y csh tcsh"]
 install.macos = "true"
 
 [tool.wads.ci.testing]
