@@ -106,15 +106,25 @@ def test_a_drop_reaches_a_tool_of_any_base_in_a_list(tmp_path):
         load_profile(str(tmp_path / "d.toml"))
 
 
-@pytest.mark.parametrize("tool", ["remove_all", "zap"])
-def test_a_drop_the_profile_restates_by_match_is_refused(tmp_path, tool):
-    """Abuse: the drop passes the name check, but the profile's own rule serves the match again."""
+def test_a_drop_the_profile_restates_by_match_under_another_name_is_refused(tmp_path):
+    """Abuse: the drop passes the name check, but the request stays served as ``zap``."""
     body = (
-        f'drop = ["remove_all"]\n[[rule]]\ntool = "{tool}"\n'
+        'drop = ["remove_all"]\n[[rule]]\ntool = "zap"\n'
         'match = ["thing", "remove"]\nargv = ["true"]\n'
     )
-    with pytest.raises(ProfileError, match="restates its match"):
+    with pytest.raises(ProfileError, match="again as 'zap'"):
         load_profile(_mine(tmp_path, body))
+
+
+def test_a_drop_then_a_restatement_under_the_same_name_is_a_replacement(tmp_path):
+    """A machine's own rule for a base tool, written beside a drop of it (as bosun-fleet does)."""
+    body = (
+        'drop = ["remove_all"]\n[[rule]]\ntool = "remove_all"\n'
+        'match = ["thing", "remove"]\nargv = ["false"]\nclass = "read"\n'
+    )
+    p = load_profile(_mine(tmp_path, body))
+    (rule,) = [r for r in p.rules if r.tool == "remove_all"]
+    assert rule.argv == ("false",)
 
 
 def test_restating_a_rule_without_dropping_it_still_loads(tmp_path):
@@ -156,14 +166,14 @@ def test_a_rule_with_a_tool_key_is_not_dropped_by_its_joined_words(tmp_path):
         load_profile(_mine(tmp_path, 'drop = ["thing_remove"]\n'))
 
 
-def test_a_drop_whose_name_the_profile_serves_again_is_refused(tmp_path):
-    """Abuse: the drop takes ``thing remove`` away, and a new rule brings the name back."""
+def test_a_drop_whose_name_a_new_rule_takes_replaces_the_tool(tmp_path):
+    """The drop takes ``thing remove`` away; the new rule serves the name for ``thing zap``."""
     body = (
         'drop = ["remove_all"]\n[[rule]]\ntool = "remove_all"\n'
         'match = ["thing", "zap"]\nargv = ["true"]\n'
     )
-    with pytest.raises(ProfileError, match="serves the name again"):
-        load_profile(_mine(tmp_path, body))
+    p = load_profile(_mine(tmp_path, body))
+    assert not _ok(p, "thing remove") and _ok(p, "thing zap")
 
 
 def test_a_drop_beside_a_new_rule_of_another_name_loads(tmp_path):

@@ -364,35 +364,31 @@ def _served_as(rule: dict) -> str:
 
 
 def _refuse_idle_drop(base: dict, d: dict, drop) -> None:
-    """Refuse a ``drop`` name that would take nothing away.
+    """Refuse a ``drop`` that leaves what it names served without saying so.
 
-    A misspelled name would otherwise drop nothing and leave the tool it meant to take away
-    served: access wider than written. So would a name the profile serves again itself (a
-    ``[[rule]]`` restating the base rule's ``match``, or one of its own rules under that
-    name). A name is a rule's ``tool``, else the name its words give it
-    (:func:`hatchway.policy.tool_name`), as the MCP server shows it.
+    A misspelled name would drop nothing and leave the tool it meant to take away served:
+    access wider than written. So would a ``[[rule]]`` of the profile that restates a dropped
+    rule's ``match`` under another name: the request stays served, under a name the drop
+    does not mention. A restatement under the same name is a replacement written in the same
+    file (the drop is redundant, as it was before drops were checked), and so is a new rule
+    that takes the dropped name for another match. A name is a rule's ``tool``, else the name
+    its words give it (:func:`hatchway.policy.tool_name`), as the MCP server shows it.
     """
-    own = list(d.get("rule", ()))
-    restated = {tuple(r["match"]) for r in own}
     known = {_served_as(r) for r in base.get("rule", ())}
+    own_names = {tuple(r["match"]): _served_as(r) for r in d.get("rule", ())}
     for name in sorted(set(drop)):
         if name not in known:
             near = difflib.get_close_matches(name, known, n=1)
             hint = f" (did you mean {near[0]!r}?)" if near else ""
             raise ValueError(f"drop {name!r}: names no tool of the profile it extends{hint}")
-        if any(
-            _served_as(r) == name and tuple(r["match"]) in restated
-            for r in base.get("rule", ())
-        ):
-            raise ValueError(
-                f"drop {name!r}: this profile restates its match with its own [[rule]], so "
-                "the drop would take nothing away; remove one of the two"
-            )
-        if any(_served_as(r) == name for r in own):
-            raise ValueError(
-                f"drop {name!r}: this profile serves the name again with its own [[rule]]; "
-                "rename one of the two"
-            )
+        for r in base.get("rule", ()):
+            renamed = own_names.get(tuple(r["match"]))
+            if _served_as(r) == name and renamed not in (None, name):
+                raise ValueError(
+                    f"drop {name!r}: this profile serves its match {list(r['match'])!r} again "
+                    f"as {renamed!r}, so the request stays allowed; drop nothing, or remove "
+                    "that [[rule]]"
+                )
 
 
 def _apply_narrows(rules: list[dict], narrows) -> list[dict]:
