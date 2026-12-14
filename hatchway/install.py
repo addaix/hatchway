@@ -20,7 +20,7 @@ from pathlib import Path
 
 from hatchway._bundled import claude_homes, install_bundled
 from hatchway.config import Settings, load_profile, load_settings
-from hatchway.jobs import load_user_job, refuse_steerable_units
+from hatchway.jobs import load_user_job, refuse_foreign_home, refuse_steerable_units
 
 # Tailscale's address ranges (CGNAT IPv4 and its ULA IPv6): with `from=` set to these,
 # the key is refused from anywhere but the tailnet, even if sshd is reachable otherwise.
@@ -336,7 +336,7 @@ def whenthen_available(*, python: str | None = None) -> bool:
     """
     try:
         r = subprocess.run(
-            [python or sys.executable, "-m", "whenthen", "--help"],
+            [python or sys.executable, "-P", "-m", "whenthen", "--help"],
             capture_output=True,
             timeout=60,
             check=False,
@@ -348,7 +348,10 @@ def whenthen_available(*, python: str | None = None) -> bool:
 
 def _whenthen(*args: str) -> tuple[int, dict | list | str]:
     r = subprocess.run(
-        [sys.executable, "-m", "whenthen", *args], capture_output=True, text=True, check=False
+        [sys.executable, "-P", "-m", "whenthen", *args],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     out = r.stdout.strip() or r.stderr.strip()
     try:
@@ -482,6 +485,8 @@ def install_schedule(
     ``home``, ``platform``, ``run`` and ``which`` are the seams a test replaces (see
     :func:`hatchway.jobs.load_user_job`).
     """
+    if use_whenthen is not False and every >= 60:
+        refuse_foreign_home(home)  # as root: before whenthen runs at all
     if use_whenthen is None:
         use_whenthen = every >= 60 and whenthen_available()
     if use_whenthen:

@@ -1256,3 +1256,31 @@ def test_a_link_that_leads_nowhere_is_a_refusal_not_a_traceback(tmp_path):
     (home / ".config").symlink_to(tmp_path / "missing")
     with pytest.raises(ValueError, match="leads nowhere"):
         jobs.refuse_steerable_path(home / ".config" / "systemd" / "user" / "u.service")
+
+
+def test_a_job_file_not_trusted_is_not_even_read_for_its_forward(tmp_path, monkeypatch):
+    """Round 3 of #128's review: as root, `--status` read a planted FIFO and hung."""
+    kw = {"home": tmp_path, "platform": "linux"}
+    tunnel.install_tunnel("h", 2222, run=FakeRun(), which=lambda n: "/usr/bin/ssh", **kw)
+    units = tunnel.tunnel_units("h", 2222, **kw)
+    monkeypatch.setattr(tunnel, "_trusts_job_files", lambda home=None: False)
+
+    def no_read(self, *a, **k):
+        raise AssertionError(f"read {self}")
+
+    monkeypatch.setattr(tunnel.Path, "read_text", no_read)
+    assert tunnel._installed_forward(units, 2222, home=tmp_path) == (None, None)
+
+
+@pytest.mark.skipif(not hasattr(tunnel.os, "geteuid"), reason="no user ids on this platform")
+def test_root_s_schedule_in_another_home_never_runs_whenthen(tmp_path, monkeypatch):
+    """Round 3: `python -m whenthen` from a user's folder, with its store in their HOME."""
+    from hatchway import install
+
+    monkeypatch.setattr(jobs, "effective_uid", lambda: 0)
+    ran = []
+    monkeypatch.setattr(install, "whenthen_available", lambda *a, **k: ran.append(1) or True)
+    for use in (None, True):
+        with pytest.raises(ValueError, match="not root's home"):
+            install.install_schedule(every=300, use_whenthen=use, home=tmp_path, dry_run=True)
+    assert ran == []

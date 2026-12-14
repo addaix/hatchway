@@ -295,7 +295,7 @@ def local_runner(
         loaded = load_settings()
         return loaded.busy_wait + loaded.timeout + GATE_MARGIN_S
 
-    argv = [sys.executable, "-m", "hatchway", "gate", "--agent", agent]
+    argv = [sys.executable, "-P", "-m", "hatchway", "gate", "--agent", agent]
     if profile:
         argv += ["--profile", profile]
 

@@ -2,7 +2,15 @@
 
 import json
 
-from hatchway import install
+import pytest
+
+from hatchway import install, jobs
+
+
+@pytest.fixture(autouse=True)
+def _a_plain_user(monkeypatch):
+    """These tests run under a temporary HOME: as a plain user, whoever runs the suite."""
+    monkeypatch.setattr(jobs, "effective_uid", lambda: 1000)
 
 
 class FakeWhenthen:

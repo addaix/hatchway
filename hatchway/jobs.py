@@ -26,7 +26,13 @@ import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-__all__ = ["effective_uid", "load_user_job", "refuse_steerable_path", "refuse_steerable_units"]
+__all__ = [
+    "effective_uid",
+    "load_user_job",
+    "refuse_foreign_home",
+    "refuse_steerable_path",
+    "refuse_steerable_units",
+]
 
 
 def load_user_job(
@@ -82,6 +88,27 @@ def load_user_job(
 def effective_uid() -> int:
     """This process's effective user id (-1 where there is none, as on Windows)."""
     return os.geteuid() if hasattr(os, "geteuid") else -1
+
+
+def refuse_foreign_home(
+    home: str | Path | None = None, *, euid: Callable[[], int] | None = None
+) -> None:
+    """As root, a ``ValueError`` (a refusal) unless ``home`` (default ``HOME``) is root's own home.
+
+    For what runs as root from a user's ``HOME`` rather than writing one file there: whenthen
+    keeps its store under it, so a user who owns it could change the command root runs
+    (``sudo`` without ``-H`` keeps the invoker's ``HOME``).
+    """
+    if (euid or effective_uid)() != 0:
+        return
+    import pwd
+
+    used = os.path.realpath(Path(home).expanduser() if home else Path.home())
+    if used != os.path.realpath(pwd.getpwuid(0).pw_dir):
+        raise ValueError(
+            f"{used} is not root's home: as root, this runs only in root's own HOME "
+            "(use `sudo -H`, or run it as that user)"
+        )
 
 
 def refuse_steerable_units(paths, *, euid: Callable[[], int] | None = None) -> None:

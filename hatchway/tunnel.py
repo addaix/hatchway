@@ -573,6 +573,8 @@ def _installed_forward(
     no file says, or when the ssh written there no longer exists (a garbage-collected store
     path): the caller then falls back to its own.
     """
+    if not _trusts_job_files(home):  # as root: not even read (a planted FIFO would hang it)
+        return None, None
     found = next(filter(None, (installed_ssh(p, home=home) for p in paths)), None)
     try:
         ssh = found if found and os.access(found, os.X_OK) else None
