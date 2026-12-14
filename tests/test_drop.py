@@ -180,3 +180,33 @@ def test_a_drop_beside_a_new_rule_of_another_name_loads(tmp_path):
     body = 'drop = ["remove_all"]\n[[rule]]\ntool = "zap"\nmatch = ["thing", "zap"]\nargv = ["true"]\n'
     p = load_profile(_mine(tmp_path, body))
     assert not _ok(p, "thing remove") and _ok(p, "thing zap")
+
+
+@pytest.mark.parametrize(
+    ("base", "restated", "named"),
+    [
+        # two base rules named x: one restated as x, the other as z
+        (
+            '[[rule]]\ntool = "x"\nmatch = ["thing", "a"]\nargv = ["true"]\n'
+            '[[rule]]\ntool = "x"\nmatch = ["thing", "b"]\nargv = ["true"]\n',
+            '[[rule]]\ntool = "x"\nmatch = ["thing", "a"]\nargv = ["true"]\n'
+            '[[rule]]\ntool = "z"\nmatch = ["thing", "b"]\nargv = ["true"]\n',
+            "'z'",
+        ),
+        # a tool-keyed base rule restated with no tool: served as its joined words
+        (
+            '[[rule]]\ntool = "x"\nmatch = ["thing", "a"]\nargv = ["true"]\n',
+            '[[rule]]\nmatch = ["thing", "a"]\nargv = ["true"]\n',
+            "'thing_a'",
+        ),
+    ],
+)
+def test_every_dropped_rule_restated_under_another_name_is_refused(
+    tmp_path, base, restated, named
+):
+    (tmp_path / "base.toml").write_text('name = "base"\n' + base)
+    (tmp_path / "mine.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mine"\ndrop = ["x"]\n' + restated
+    )
+    with pytest.raises(ProfileError, match=f"again as {named}"):
+        load_profile(str(tmp_path / "mine.toml"))
