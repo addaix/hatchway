@@ -799,7 +799,7 @@ def test_a_plist_names_its_ssh_only_as_a_path_to_an_ssh(tmp_path, job, ssh):
         ("ExecStart=/old/ssh -N h\nExecStart=\n", None),
         ("ExecStart = /spaced/ssh -N h\n", "/spaced/ssh"),
         ("ExecStart=/opt/my\\x20tools/ssh -N h\n", "/opt/my tools/ssh"),
-        ("ExecStart=/opt/a\\\\x41/ssh -N h\n", "/opt/a\\x41/ssh"),  # an escaped backslash
+        ("ExecStart=/opt/a\\\\x41/ssh -N h\n", None),  # an escaped backslash: unsafe path
         ("ExecStart=/opt/o\\040p/ssh -N h\n", "/opt/o p/ssh"),  # octal
         ('ExecStart="-/usr/bin/ssh" -N h\n', "/usr/bin/ssh"),  # prefixes after unquoting
         ("ExecStart=ssh -N h\n", None),  # not an absolute path
@@ -901,15 +901,16 @@ def test_a_plist_server_of_the_wrong_type_is_none(tmp_path, args):
 @pytest.mark.parametrize(
     ("value", "ssh"),
     [
-        ("/opt/a\\x00/ssh h", "/usr/bin/ssh"),  # a NUL: refused, the line before stays
-        ("/opt/\\uD800/ssh h", "/usr/bin/ssh"),  # a surrogate: not UTF-8
-        ("/opt/\\q/ssh h", "/usr/bin/ssh"),  # an unknown escape
-        ("'/opt/x/ssh h", "/usr/bin/ssh"),  # a quote left open
-        ("/opt/\\777/ssh h", "/usr/bin/ssh"),  # octal past a byte
+        ("/opt/a\\x00/ssh h", None),  # a NUL: kept as written, an unsafe path fails the unit
+        ("/opt/\\uD800/ssh h", None),  # a surrogate: the same
+        ("/opt/\\q/ssh h", None),  # an unknown escape: the same
+        ("-/opt/\\q/ssh h", "/usr/bin/ssh"),  # ... unless `-`: the line is dropped
+        ("'/opt/x/ssh h", "/usr/bin/ssh"),  # a quote left open in the first word: ignored
+        ("/opt/\\777/ssh h", None),  # octal past a byte: an unknown escape
         ("/opt/\\xc3\\xa9/ssh h", None),  # valid: two in force, a unit systemd refuses
     ],
 )
-def test_a_value_systemd_rejects_is_ignored_as_systemd_ignores_it(tmp_path, value, ssh):
+def test_a_value_systemd_rejects_is_read_as_systemd_reads_it(tmp_path, value, ssh):
     f = tmp_path / "t.service"
     f.write_text(f"[Service]\nExecStart=/usr/bin/ssh -N h\nExecStart={value}\n")
     assert tunnel.installed_ssh(f) == ssh
@@ -977,15 +978,49 @@ def test_a_reset_in_a_drop_in_leaves_its_own_exec_start(tmp_path):
     assert _unit(tmp_path, "ExecStart=/usr/bin/ssh -N h\n") == "/opt/b/ssh"
 
 
-def test_a_bad_escape_in_a_later_word_fails_the_unit(tmp_path):
-    """systemd parses every word: a bad later word fails the unit, so no ssh of it runs."""
-    assert _unit(tmp_path, "ExecStart=/a/ssh h\nExecStart=\nExecStart=/b/ssh -N \\q\n") is None
-    assert _unit(tmp_path, "ExecStart=/a/ssh h\nExecStart=/b/ssh -N \\q\n") is None
+def test_an_unknown_escape_is_kept_as_written_as_systemd_s_relaxed_retry_does(tmp_path):
+    r"""Round 2 of #128's review: systemd warns and keeps ``\q``; only the path must be safe."""
+    assert _unit(tmp_path, "ExecStart=/b/ssh -N \\q h\n") == "/b/ssh"
+    assert _unit(tmp_path, "ExecStart=/b/ssh -N h \\\n") == "/b/ssh"  # a trailing backslash
 
 
-def test_a_bad_value_starting_with_a_dash_is_ignored(tmp_path):
-    body = "ExecStart=/a/ssh h\nExecStart=-/b/ssh -N \\q\n"
-    assert _unit(tmp_path, body) == "/a/ssh"
+@pytest.mark.parametrize(
+    "program",
+    ["/x\\q/ssh", "/opt/[x]/ssh", "/opt/*/ssh", "/a\\x00/ssh", '"/a\\"b/ssh"', "/a\\x01/ssh"],
+)
+def test_a_program_path_systemd_refuses_fails_the_unit(tmp_path, program):
+    """string_is_safe: no backslash, quote, glob or control character; the unit fails."""
+    assert _unit(tmp_path, f"ExecStart=/a/ssh h\nExecStart={program} h\n") is None
+    # with a `-` prefix the line is dropped instead, and the other one stays
+    assert _unit(tmp_path, f"ExecStart=/a/ssh h\nExecStart=-{program} h\n") == "/a/ssh"
+
+
+def test_a_dash_anywhere_in_the_prefix_drops_the_line(tmp_path):
+    assert _unit(tmp_path, "ExecStart=/a/ssh h\nExecStart=@-/x\\q/ssh ssh h\n") == "/a/ssh"
+
+
+def test_bytes_that_are_not_utf8_in_the_program_fail_the_unit(tmp_path):
+    assert _unit(tmp_path, "ExecStart=/a/ssh h\nExecStart=/opt/\\xff/ssh h\n") is None
+
+
+def test_a_quote_left_open(tmp_path):
+    """systemd cannot split it: in a first word the rest is ignored, after one the unit fails."""
+    assert _unit(tmp_path, "ExecStart=/a/ssh h\nExecStart='/b/ssh h\n") == "/a/ssh"
+    assert _unit(tmp_path, "ExecStart=/a/ssh h\nExecStart=/b/ssh 'h\n") is None
+    assert _unit(tmp_path, "ExecStart=/a/ssh h\nExecStart=-/b/ssh 'h\n") == "/a/ssh"
+    assert _unit(tmp_path, "ExecStart=/a/ssh h ; '/b/ssh h\n") == "/a/ssh"
+
+
+def test_a_home_with_a_quote_makes_the_program_unsafe(tmp_path):
+    home = tmp_path / 'a"b'
+    home.mkdir()
+    f = home / "t.service"
+    f.write_text("[Service]\nExecStart=%h/bin/ssh h\n")
+    assert tunnel.installed_ssh(f, home=home) is None
+
+
+def test_dollars_in_the_program_path_are_kept(tmp_path):
+    assert _unit(tmp_path, "ExecStart=/opt/a$$b/ssh h\n") == "/opt/a$$b/ssh"
 
 
 def test_a_lone_semicolon_separates_two_commands(tmp_path):
@@ -1212,3 +1247,12 @@ def test_root_s_schedule_into_a_home_another_user_owns_is_a_refusal_not_a_traceb
                 every=300, dry_run=dry_run, use_whenthen=False, platform="linux", home=home,
                 run=FakeRun(), which=lambda n: "/usr/bin/" + n,
             )  # fmt: skip
+
+
+@_AS_ROOT
+def test_a_link_that_leads_nowhere_is_a_refusal_not_a_traceback(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".config").symlink_to(tmp_path / "missing")
+    with pytest.raises(ValueError, match="leads nowhere"):
+        jobs.refuse_steerable_path(home / ".config" / "systemd" / "user" / "u.service")

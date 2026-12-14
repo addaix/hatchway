@@ -115,7 +115,14 @@ def refuse_steerable_path(path: str | Path) -> None:
             except FileNotFoundError:
                 # the folder it would be made in (a link: where it leads, which the
                 # resolved chain checks in full)
-                if above is not None and above.stat().st_mode & 0o022:
+                try:
+                    mode = above.stat().st_mode if above is not None else 0
+                except OSError:  # a link that leads nowhere: no place to make it in
+                    raise ValueError(
+                        f"{above} is a link that leads nowhere: as root, a job file is written "
+                        "only through folders that exist (use `sudo -H`, or run this as that user)"
+                    ) from None
+                if mode & 0o022:
                     raise ValueError(
                         f"{part} does not exist yet and {above} is writable by others: as root, "
                         "a job file is written only where no other user can make that part "
