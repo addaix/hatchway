@@ -1972,3 +1972,15 @@ def test_the_gate_asks_for_the_machines_own_mcp_flag_in_flag_mode(tmp_path):
     settings.config_dir.mkdir(parents=True, exist_ok=True)
     (settings.config_dir / "allow-mcp-w").write_text("")
     assert gate(marked, agent="ssh", profile=far, settings=settings) == 0
+
+
+def test_local_runner_starts_the_gate_with_safe_path(monkeypatch):
+    """`-P`: a `hatchway` module in the working folder never shadows the gate."""
+    import hatchway.mcp as m
+
+    seen = []
+    monkeypatch.setattr(
+        m, "_run_gate", lambda argv, **k: seen.append(argv) or Result(0, "", "")
+    )
+    m.local_runner()("crowsnest triage")
+    assert seen[0][1:5] == ["-P", "-m", "hatchway", "gate"]

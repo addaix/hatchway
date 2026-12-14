@@ -20,12 +20,19 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
 import subprocess
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-__all__ = ["load_user_job"]
+__all__ = [
+    "effective_uid",
+    "load_user_job",
+    "refuse_foreign_home",
+    "refuse_steerable_path",
+    "refuse_steerable_units",
+]
 
 
 def load_user_job(
@@ -38,6 +45,7 @@ def load_user_job(
     run: Callable = subprocess.run,
     which: Callable = shutil.which,
     uid: Callable[[], int] = os.getuid,
+    euid: Callable[[], int] | None = None,
 ) -> str | None:
     """Write ``units`` (path -> text, each replaced atomically, mode 0600) and load the job; say
     how, or ``None`` when nothing here can.
@@ -48,9 +56,14 @@ def load_user_job(
     is enabled; ``restart=True`` restarts it instead of ``enable --now``, for a unit that may
     already be running with the old text. Returns ``launchd gui/<uid>/<name>`` or
     ``systemd --user <unit>``; ``None`` (files written, nothing loaded) without launchd or systemd.
+
+    As root (``euid()``, default :func:`effective_uid`, is 0), a unit is written only where no other user can steer the write
+    (:func:`refuse_steerable_path`): ``sudo`` without ``-H`` keeps the invoker's ``HOME``, and a
+    link they plant there would make root overwrite its target.
     """
     from hatchway.snapshot import write_atomic
 
+    refuse_steerable_units(units, euid=euid)
     for path, text in units.items():
         # replaced whole: launchd or systemd reading the file mid-write never sees half a job
         # through a link to its target, as a plain write would, rather than over the link
@@ -70,3 +83,83 @@ def load_user_job(
     else:
         run(["systemctl", "--user", "enable", "--now", unit], check=True)
     return f"systemd --user {unit}"
+
+
+def effective_uid() -> int:
+    """This process's effective user id (-1 where there is none, as on Windows)."""
+    return os.geteuid() if hasattr(os, "geteuid") else -1
+
+
+def refuse_foreign_home(
+    home: str | Path | None = None, *, euid: Callable[[], int] | None = None
+) -> None:
+    """As root, a ``ValueError`` (a refusal) unless ``home`` (default ``HOME``) is root's own home.
+
+    For what runs as root from a user's ``HOME`` rather than writing one file there: whenthen
+    keeps its store under it, so a user who owns it could change the command root runs
+    (``sudo`` without ``-H`` keeps the invoker's ``HOME``).
+    """
+    if (euid or effective_uid)() != 0:
+        return
+    import pwd
+
+    used = os.path.realpath(Path(home).expanduser() if home else Path.home())
+    if used != os.path.realpath(pwd.getpwuid(0).pw_dir):
+        raise ValueError(
+            f"{used} is not root's home: as root, this runs only in root's own HOME "
+            "(use `sudo -H`, or run it as that user)"
+        )
+
+
+def refuse_steerable_units(paths, *, euid: Callable[[], int] | None = None) -> None:
+    """As root (``euid()``, default :func:`effective_uid`, is 0), :func:`refuse_steerable_path` each of ``paths``.
+
+    The one check every root write or removal of a job file goes through: the tunnel's
+    install (before its dry run) and removal, the snapshot timer's install, and
+    :func:`load_user_job` itself.
+    """
+    if (euid or effective_uid)() == 0:
+        for path in paths:
+            refuse_steerable_path(path)
+
+
+def refuse_steerable_path(path: str | Path) -> None:
+    """A ``ValueError`` (a refusal) when a user other than root could change where a write to ``path`` lands.
+
+    Every folder from ``/`` down to ``path``, as written and as its links resolve, and
+    ``path`` itself when it exists, must be root's. A folder that exists may be writable by
+    others only with the sticky bit (which keeps them from renaming what root made there);
+    but the folder in which a missing part would be made must not be writable by others at
+    all, sticky or not, or another user could make that part first (a link, between this
+    check and the write).
+    """
+    path = Path(path).expanduser().absolute()
+    for chain in (path, path.resolve()):
+        parts = (*reversed(chain.parents), chain)
+        for above, part in zip((None, *parts), parts):
+            try:
+                st = part.lstat()
+            except FileNotFoundError:
+                # the folder it would be made in (a link: where it leads, which the
+                # resolved chain checks in full)
+                try:
+                    mode = above.stat().st_mode if above is not None else 0
+                except OSError:  # a link that leads nowhere: no place to make it in
+                    raise ValueError(
+                        f"{above} is a link that leads nowhere: as root, a job file is written "
+                        "only through folders that exist (use `sudo -H`, or run this as that user)"
+                    ) from None
+                if mode & 0o022:
+                    raise ValueError(
+                        f"{part} does not exist yet and {above} is writable by others: as root, "
+                        "a job file is written only where no other user can make that part "
+                        "first (use `sudo -H`, or run this as that user)"
+                    ) from None
+                break  # made by root, when the write makes it
+            loose = stat.S_ISDIR(st.st_mode) and st.st_mode & 0o022 and not st.st_mode & 0o1000
+            if st.st_uid != 0 or loose:
+                why = f"owned by uid {st.st_uid}" if st.st_uid != 0 else "writable by others"
+                raise ValueError(
+                    f"{part} is {why}: as root, a job file is written only where no other user "
+                    "can redirect the write (use `sudo -H`, or run this as that user)"
+                )
