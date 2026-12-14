@@ -746,6 +746,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Mapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway</span><span class="w"> </span><span class="kn">import</span> <span class="n">jobs</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.jobs</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_user_job</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"install_tunnel"</span><span class="p">,</span> <span class="s2">"remove_tunnel"</span><span class="p">,</span> <span class="s2">"tunnel_argv"</span><span class="p">,</span> <span class="s2">"tunnel_status"</span><span class="p">,</span> <span class="s2">"tunnel_units"</span><span class="p">]</span>
@@ -822,17 +823,38 @@ window.runMermaid = runMermaid;</script>
 <span class="k">def</span><span class="w"> </span><span class="nf">installed_ssh</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">home</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The ssh program the tunnel job file at ``path`` runs, or ``None``, and the caller uses its own.</span>
 
-<span class="sd">    Always ``None`` for root: what a job file names would run as root (``sudo hatchway tunnel</span>
-<span class="sd">    status``), and a user can make a file root owns say what they like (a symlink to</span>
-<span class="sd">    ``/proc/PID/environ``), so no ownership check of the file makes it root's word. Otherwise</span>
-<span class="sd">    see :func:`_job_ssh`.</span>
+<span class="sd">    ``None`` unless this process may take a job file's word (:func:`_trusts_job_files`): never</span>
+<span class="sd">    as root, since what a job file names would run as root (``sudo hatchway tunnel status``)</span>
+<span class="sd">    and a user can make a file root owns say what they like (a symlink to</span>
+<span class="sd">    ``/proc/PID/environ``), so no ownership check of the file makes it root's word; and never</span>
+<span class="sd">    as one user reading another's home (``sudo -u other`` keeping ``HOME``). Otherwise see</span>
+<span class="sd">    :func:`_job_ssh`.</span>
 <span class="sd">    """</span>
-    <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">_as_root</span><span class="p">()</span> <span class="k">else</span> <span class="n">_job_ssh</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">home</span><span class="o">=</span><span class="n">home</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">_job_ssh</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">home</span><span class="o">=</span><span class="n">home</span><span class="p">)</span> <span class="k">if</span> <span class="n">_trusts_job_files</span><span class="p">(</span><span class="n">home</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_as_root</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Whether this process runs as root (never, where there is no ``geteuid``)."""</span>
-    <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">os</span><span class="p">,</span> <span class="s2">"geteuid"</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="o">-</span><span class="mi">1</span><span class="p">)()</span> <span class="o">==</span> <span class="mi">0</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_trusts_job_files</span><span class="p">(</span><span class="n">home</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether a job file's ssh may run in this process: one plain, non-root user in its own home.</span>
+
+<span class="sd">    The real, effective and saved user ids must be one non-zero id (with a real or saved id</span>
+<span class="sd">    of 0 a child can take root back), and the home the job files are read from must be that</span>
+<span class="sd">    user's home in the password database (``sudo -u other`` keeps the invoker's ``HOME``, and</span>
+<span class="sd">    the invoker would choose the ssh ``other`` runs). Where there is no saved id (macOS), the</span>
+<span class="sd">    real and effective ids; where there are no user ids at all (Windows), True.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">os</span><span class="p">,</span> <span class="s2">"geteuid"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">True</span>
+    <span class="n">ids</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">getresuid</span><span class="p">()</span> <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">os</span><span class="p">,</span> <span class="s2">"getresuid"</span><span class="p">)</span> <span class="k">else</span> <span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">getuid</span><span class="p">(),</span> <span class="n">os</span><span class="o">.</span><span class="n">geteuid</span><span class="p">())</span>
+    <span class="k">if</span> <span class="mi">0</span> <span class="ow">in</span> <span class="n">ids</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">ids</span><span class="p">))</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">pwd</span>
+
+        <span class="n">own</span> <span class="o">=</span> <span class="n">pwd</span><span class="o">.</span><span class="n">getpwuid</span><span class="p">(</span><span class="n">ids</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">pw_dir</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">ImportError</span><span class="p">,</span> <span class="ne">KeyError</span><span class="p">):</span>  <span class="c1"># a uid with no entry has no home to trust</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="n">used</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">home</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span> <span class="k">if</span> <span class="n">home</span> <span class="k">else</span> <span class="n">Path</span><span class="o">.</span><span class="n">home</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">used</span><span class="p">)</span> <span class="o">==</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">own</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_job_ssh</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">home</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
@@ -840,10 +862,10 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    The job runs the path written into it at install time, which may not be the ``ssh`` that</span>
 <span class="sd">    is first on a later ``PATH``; a status check reads the configuration with this one. A</span>
-<span class="sd">    plist's ``Program`` key wins over ``ProgramArguments``; a systemd unit's last non-empty</span>
-<span class="sd">    ``ExecStart`` counts (``ExecStart=`` alone resets the list), in the unit or in a drop-in</span>
+<span class="sd">    plist's ``Program`` key wins over ``ProgramArguments``; a systemd unit's one</span>
+<span class="sd">    ``ExecStart`` left in force counts (``ExecStart=`` alone resets the list; two in force is no ssh), in the unit or in a drop-in</span>
 <span class="sd">    beside it (``NAME.service.d/*.conf``; drop-ins in systemd's other folders are not read),</span>
-<span class="sd">    its first word read as systemd reads it (:func:`_systemd_first_word`), without its</span>
+<span class="sd">    its first word read as systemd reads it (:func:`_systemd_words`), without its</span>
 <span class="sd">    prefixes (``-@+!:``), ``%h`` being ``home``. Only an absolute path whose name is ``ssh``</span>
 <span class="sd">    counts: anything else (an ``env`` or ``sh -c`` wrapper, ``ssh-keygen``, a value of the</span>
 <span class="sd">    wrong type) is ``None``.</span>
@@ -884,38 +906,105 @@ window.runMermaid = runMermaid;</script>
 <span class="k">def</span><span class="w"> </span><span class="nf">_exec_start_program</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">home</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sa">r</span><span class="sd">"""The program of the ExecStart that systemd keeps from a unit and its drop-ins.</span>
 
-<span class="sd">    Only ``[Service]`` counts, a line ending in ``\`` continues on the next, ``ExecStart=``</span>
-<span class="sd">    alone empties the list, and a value systemd would reject (a bad escape, an open quote)</span>
-<span class="sd">    is ignored as systemd ignores it, keeping the one before.</span>
+<span class="sd">    Read as systemd reads it (``config_parse_exec``): only ``[Service]`` counts; a comment</span>
+<span class="sd">    line (``#`` or ``;``) is dropped before a line ending in ``\`` is joined to the next;</span>
+<span class="sd">    ``ExecStart=`` alone empties the list; a lone ``;`` separates two commands; each word is</span>
+<span class="sd">    unquoted and unescaped (an escape systemd does not know is kept as written), then its</span>
+<span class="sd">    specifiers expanded (``%h`` is ``home``, ``%%`` is ``%``). A program path systemd</span>
+<span class="sd">    refuses (a quote left open in its command, a backslash, a quote, a glob or a control</span>
+<span class="sd">    character in it) fails the unit, unless its command's prefix has a ``-``, which drops</span>
+<span class="sd">    that command and the rest of its line. ``None`` when the unit fails, or when other than</span>
+<span class="sd">    one command is left in force (the tunnel's unit is a simple service, and systemd refuses</span>
+<span class="sd">    one with two), so no ssh of it ever runs.</span>
 
 <span class="sd">    &gt;&gt;&gt; import tempfile</span>
 <span class="sd">    &gt;&gt;&gt; with tempfile.TemporaryDirectory() as d:</span>
 <span class="sd">    ...     f = Path(d) / "t.service"</span>
-<span class="sd">    ...     _ = f.write_text('[Service]\nExecStart=/usr/bin/ssh h\nExecStart=\nExecStart = "-/opt/a\\x20b/ssh" h\nExecStart=/x\\q/ssh\n')</span>
+<span class="sd">    ...     _ = f.write_text('[Service]\nExecStart=/usr/bin/ssh h\nExecStart=\nExecStart = "/opt/a\\x20b/ssh" \\q h\nExecStart=-/x\\q/ssh\n')</span>
 <span class="sd">    ...     _exec_start_program(f)</span>
 <span class="sd">    '/opt/a b/ssh'</span>
 <span class="sd">    """</span>
-    <span class="n">first</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">commands</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">for</span> <span class="n">text</span> <span class="ow">in</span> <span class="n">_unit_texts</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>
         <span class="n">section</span> <span class="o">=</span> <span class="s2">""</span>
-        <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"</span><span class="se">\\</span><span class="s2">\n"</span><span class="p">,</span> <span class="s2">" "</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">):</span>
+        <span class="n">lines</span> <span class="o">=</span> <span class="p">[</span><span class="n">line</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">text</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">line</span><span class="o">.</span><span class="n">lstrip</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">((</span><span class="s2">"#"</span><span class="p">,</span> <span class="s2">";"</span><span class="p">))]</span>
+        <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"</span><span class="se">\\</span><span class="s2">\n"</span><span class="p">,</span> <span class="s2">" "</span><span class="p">,</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span><span class="p">))</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">):</span>
             <span class="n">line</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
             <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"["</span><span class="p">)</span> <span class="ow">and</span> <span class="n">line</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">"]"</span><span class="p">):</span>
                 <span class="n">section</span> <span class="o">=</span> <span class="n">line</span><span class="p">[</span><span class="mi">1</span><span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
             <span class="k">elif</span> <span class="n">section</span> <span class="o">==</span> <span class="s2">"Service"</span> <span class="ow">and</span> <span class="p">(</span><span class="n">m</span> <span class="o">:=</span> <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="sa">r</span><span class="s2">"ExecStart\s*=\s*(.*)"</span><span class="p">,</span> <span class="n">line</span><span class="p">)):</span>
                 <span class="k">if</span> <span class="ow">not</span> <span class="n">m</span><span class="p">[</span><span class="mi">1</span><span class="p">]:</span>
-                    <span class="n">first</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># `ExecStart=` alone empties the list</span>
+                    <span class="n">commands</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># `ExecStart=` alone empties the list</span>
                     <span class="k">continue</span>
                 <span class="k">try</span><span class="p">:</span>
-                    <span class="n">first</span> <span class="o">=</span> <span class="n">_systemd_first_word</span><span class="p">(</span><span class="n">m</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
-                <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
-                    <span class="k">continue</span>  <span class="c1"># systemd ignores a value it cannot parse</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">first</span><span class="p">:</span>
-        <span class="k">return</span> <span class="kc">None</span>
-    <span class="n">first</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^[-@+!:]+"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">first</span><span class="p">)</span>  <span class="c1"># the prefixes: after unquoting, as systemd does</span>
+                    <span class="n">kept</span> <span class="o">=</span> <span class="n">_exec_programs</span><span class="p">(</span><span class="n">m</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">home</span><span class="o">=</span><span class="n">home</span><span class="p">)</span>
+                <span class="k">except</span> <span class="n">_UnitFails</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="kc">None</span>  <span class="c1"># systemd fails the unit: nothing starts</span>
+                <span class="n">commands</span> <span class="o">+=</span> <span class="n">kept</span>
+    <span class="k">return</span> <span class="n">commands</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">commands</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="kc">None</span>  <span class="c1"># more than one: no ssh starts</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_UnitFails</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""An ExecStart value that makes systemd fail the whole unit."""</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_exec_programs</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">home</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""The program of each command of one ExecStart value that systemd keeps.</span>
+
+<span class="sd">    A command systemd cannot take ends the value: the commands before it are kept, it and</span>
+<span class="sd">    the rest dropped when its prefix has a ``-`` (or a quote is left open in its first</span>
+<span class="sd">    word), else :class:`_UnitFails`.</span>
+
+<span class="sd">    &gt;&gt;&gt; _exec_programs(r"/a/ssh h ; -/b\q/ssh ; /c"), _exec_programs(r"/a/ssh h ; '/b c")</span>
+<span class="sd">    (['/a/ssh'], ['/a/ssh'])</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">words</span><span class="p">,</span> <span class="n">cut</span> <span class="o">=</span> <span class="n">_systemd_words</span><span class="p">(</span><span class="n">value</span><span class="p">),</span> <span class="kc">False</span>
+    <span class="k">except</span> <span class="n">_BadWord</span> <span class="k">as</span> <span class="n">bad</span><span class="p">:</span>  <span class="c1"># a quote left open: the command it is in never completes</span>
+        <span class="n">words</span><span class="p">,</span> <span class="n">cut</span> <span class="o">=</span> <span class="n">bad</span><span class="o">.</span><span class="n">words</span><span class="p">,</span> <span class="kc">True</span>
+    <span class="n">commands</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[[]]</span>
+    <span class="k">for</span> <span class="n">word</span> <span class="ow">in</span> <span class="n">words</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">word</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">commands</span><span class="o">.</span><span class="n">append</span><span class="p">([])</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">commands</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">word</span><span class="p">)</span>
+    <span class="n">last</span> <span class="o">=</span> <span class="n">commands</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span> <span class="k">if</span> <span class="n">cut</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="n">kept</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">command</span> <span class="ow">in</span> <span class="nb">filter</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">commands</span><span class="p">):</span>
+        <span class="n">prefix</span> <span class="o">=</span> <span class="n">_prefix</span><span class="p">(</span><span class="n">command</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+        <span class="n">program</span> <span class="o">=</span> <span class="n">_expand_specifiers</span><span class="p">(</span><span class="n">command</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="nb">len</span><span class="p">(</span><span class="n">prefix</span><span class="p">)</span> <span class="p">:],</span> <span class="n">home</span><span class="o">=</span><span class="n">home</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_path_is_safe</span><span class="p">(</span><span class="n">program</span><span class="p">):</span>
+            <span class="k">if</span> <span class="s2">"-"</span> <span class="ow">in</span> <span class="n">prefix</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">kept</span>
+            <span class="k">raise</span> <span class="n">_UnitFails</span><span class="p">(</span><span class="n">program</span><span class="p">)</span>
+        <span class="n">kept</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">program</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">last</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">last</span> <span class="ow">and</span> <span class="s2">"-"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_prefix</span><span class="p">(</span><span class="n">last</span><span class="p">[</span><span class="mi">0</span><span class="p">]):</span>
+        <span class="k">raise</span> <span class="n">_UnitFails</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>  <span class="c1"># a quote left open after a command's first word</span>
+    <span class="k">return</span> <span class="n">kept</span>  <span class="c1"># (one left open in a first word: systemd ignores the rest)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_prefix</span><span class="p">(</span><span class="n">word</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The run of ExecStart prefixes (``-@+!:``) a command's first word starts with."""</span>
+    <span class="k">return</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[-@+!:]*"</span><span class="p">,</span> <span class="n">word</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_path_is_safe</span><span class="p">(</span><span class="n">program</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""Whether systemd takes ``program`` as a command's path (``string_is_safe``).</span>
+
+<span class="sd">    &gt;&gt;&gt; [_path_is_safe(p) for p in ("/a b/ssh", "/a\\b", "/[x]/ssh", "/a\tb", "")]</span>
+<span class="sd">    [True, False, False, False, False]</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">program</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[\x00-\x1f\x7f</span><span class="se">\\\"</span><span class="s2">'*?\[\]\ud800-\udfff]"</span><span class="p">,</span> <span class="n">program</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_expand_specifiers</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">home</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""One unescaped word with ``%h`` (``home``) and ``%%`` expanded, any other specifier left as written.</span>
+
+<span class="sd">    &gt;&gt;&gt; _expand_specifiers("%h/bin/ssh %% %x", home="/u")</span>
+<span class="sd">    '/u/bin/ssh % %x'</span>
+<span class="sd">    """</span>
     <span class="n">specifiers</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"%"</span><span class="p">:</span> <span class="s2">"%"</span><span class="p">,</span> <span class="s2">"h"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">home</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span> <span class="k">if</span> <span class="n">home</span> <span class="k">else</span> <span class="n">Path</span><span class="o">.</span><span class="n">home</span><span class="p">())}</span>
-    <span class="n">first</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"%(.)"</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">m</span><span class="p">:</span> <span class="n">specifiers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">m</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">m</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="n">first</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">first</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"$$"</span><span class="p">,</span> <span class="s2">"$"</span><span class="p">)</span> <span class="ow">or</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"%(.)"</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">m</span><span class="p">:</span> <span class="n">specifiers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">m</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">m</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="n">value</span><span class="p">)</span>
 
 
 <span class="c1">#: systemd's one-letter C escapes (``\s`` is a space).</span>
@@ -929,36 +1018,72 @@ window.runMermaid = runMermaid;</script>
 <span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_systemd_first_word</span><span class="p">(</span><span class="n">line</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sa">r</span><span class="sd">"""The first word of an ExecStart value, unquoted and C-unescaped as systemd reads it.</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_c_escape</span><span class="p">(</span><span class="n">line</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">at</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">bytes</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The bytes of the C escape starting at ``line[at]`` (after its backslash) and where it ends; ``None`` if systemd does not know it."""</span>
+    <span class="k">if</span> <span class="n">m</span> <span class="o">:=</span> <span class="n">_C_NUMERIC</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">line</span><span class="p">,</span> <span class="n">at</span><span class="p">):</span>
+        <span class="n">hexa</span><span class="p">,</span> <span class="n">octal</span><span class="p">,</span> <span class="n">u4</span><span class="p">,</span> <span class="n">u8</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">groups</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">hexa</span> <span class="ow">or</span> <span class="n">octal</span><span class="p">:</span>
+            <span class="n">byte</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">hexa</span><span class="p">,</span> <span class="mi">16</span><span class="p">)</span> <span class="k">if</span> <span class="n">hexa</span> <span class="k">else</span> <span class="nb">int</span><span class="p">(</span><span class="n">octal</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+            <span class="k">return</span> <span class="p">(</span><span class="nb">bytes</span><span class="p">([</span><span class="n">byte</span><span class="p">]),</span> <span class="n">m</span><span class="o">.</span><span class="n">end</span><span class="p">())</span> <span class="k">if</span> <span class="n">byte</span> <span class="k">else</span> <span class="kc">None</span>  <span class="c1"># a NUL is refused</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">char</span> <span class="o">=</span> <span class="nb">chr</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">u4</span> <span class="ow">or</span> <span class="n">u8</span><span class="p">,</span> <span class="mi">16</span><span class="p">))</span>
+            <span class="k">return</span> <span class="p">(</span><span class="n">char</span><span class="o">.</span><span class="n">encode</span><span class="p">(),</span> <span class="n">m</span><span class="o">.</span><span class="n">end</span><span class="p">())</span> <span class="k">if</span> <span class="n">char</span> <span class="o">!=</span> <span class="s2">"</span><span class="se">\0</span><span class="s2">"</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">UnicodeEncodeError</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">line</span><span class="p">[</span><span class="n">at</span><span class="p">]</span> <span class="ow">in</span> <span class="n">_C_ESCAPES</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_C_ESCAPES</span><span class="p">[</span><span class="n">line</span><span class="p">[</span><span class="n">at</span><span class="p">]]</span><span class="o">.</span><span class="n">encode</span><span class="p">(),</span> <span class="n">at</span> <span class="o">+</span> <span class="mi">1</span>
+    <span class="k">return</span> <span class="kc">None</span>
 
-<span class="sd">    A ``ValueError`` where systemd refuses the value: an unknown escape, a quote left open, a</span>
-<span class="sd">    trailing backslash, a NUL, bytes that are not UTF-8.</span>
 
-<span class="sd">    &gt;&gt;&gt; _systemd_first_word(r'"/a b/ssh" -N'), _systemd_first_word(r"/a\x20b\\c/ssh -N")</span>
-<span class="sd">    ('/a b/ssh', '/a b\\c/ssh')</span>
-<span class="sd">    &gt;&gt;&gt; _systemd_first_word(r"'/o p/s\040t' x"), _systemd_first_word(r"/\xc3\xa9\sb")</span>
-<span class="sd">    ('/o p/s t', '/é b')</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">_BadWord</span><span class="p">(</span><span class="ne">ValueError</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""An ExecStart value systemd cannot split: ``words`` are those before the bad one."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">why</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">words</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">why</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">words</span> <span class="o">=</span> <span class="n">words</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_systemd_words</span><span class="p">(</span><span class="n">line</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]:</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""The words of an ExecStart value, each unquoted and C-unescaped as systemd reads it.</span>
+
+<span class="sd">    A lone unquoted ``;`` (a command separator) is ``None``. An escape systemd does not</span>
+<span class="sd">    know (``\q``, a NUL, a trailing backslash) is kept as written, as its relaxed retry does;</span>
+<span class="sd">    bytes that are not UTF-8 come back as surrogates. A quote left open is a</span>
+<span class="sd">    :class:`_BadWord` (a ``ValueError``), the one word systemd cannot split.</span>
+
+<span class="sd">    &gt;&gt;&gt; _systemd_words(r'"/a b/ssh" -N'), _systemd_words(r"/a\x20b\\c/ssh -N")</span>
+<span class="sd">    (['/a b/ssh', '-N'], ['/a b\\c/ssh', '-N'])</span>
+<span class="sd">    &gt;&gt;&gt; _systemd_words(r"'/o p/s\040t' x ; /b"), _systemd_words(r"/\xc3\xa9\sb \; \q\x00\\")</span>
+<span class="sd">    (['/o p/s t', 'x', None, '/b'], ['/é b', ';', '\\q\\x00\\'])</span>
 <span class="sd">    """</span>
-    <span class="n">word</span><span class="p">,</span> <span class="n">quote</span><span class="p">,</span> <span class="n">i</span> <span class="o">=</span> <span class="nb">bytearray</span><span class="p">(),</span> <span class="kc">None</span><span class="p">,</span> <span class="mi">0</span>
-    <span class="n">line</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(</span><span class="s2">" </span><span class="se">\t</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">words</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">word</span><span class="p">,</span> <span class="n">quote</span><span class="p">,</span> <span class="n">started</span><span class="p">,</span> <span class="n">plain</span><span class="p">,</span> <span class="n">i</span> <span class="o">=</span> <span class="nb">bytearray</span><span class="p">(),</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">False</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="mi">0</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">end</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="n">word</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="n">errors</span><span class="o">=</span><span class="s2">"surrogateescape"</span><span class="p">)</span>
+        <span class="n">words</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="kc">None</span> <span class="k">if</span> <span class="n">plain</span> <span class="ow">and</span> <span class="n">text</span> <span class="o">==</span> <span class="s2">";"</span> <span class="k">else</span> <span class="n">text</span><span class="p">)</span>
+        <span class="n">word</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+
     <span class="k">while</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">line</span><span class="p">):</span>
         <span class="n">c</span> <span class="o">=</span> <span class="n">line</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
         <span class="k">if</span> <span class="n">c</span> <span class="o">==</span> <span class="s2">"</span><span class="se">\\</span><span class="s2">"</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">==</span> <span class="nb">len</span><span class="p">(</span><span class="n">line</span><span class="p">):</span>
-                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"a trailing backslash"</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">m</span> <span class="o">:=</span> <span class="n">_C_NUMERIC</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">line</span><span class="p">,</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
-                <span class="n">hexa</span><span class="p">,</span> <span class="n">octal</span><span class="p">,</span> <span class="n">u4</span><span class="p">,</span> <span class="n">u8</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">groups</span><span class="p">()</span>
-                <span class="k">if</span> <span class="n">hexa</span> <span class="ow">or</span> <span class="n">octal</span><span class="p">:</span>
-                    <span class="n">word</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">hexa</span><span class="p">,</span> <span class="mi">16</span><span class="p">)</span> <span class="k">if</span> <span class="n">hexa</span> <span class="k">else</span> <span class="nb">int</span><span class="p">(</span><span class="n">octal</span><span class="p">,</span> <span class="mi">8</span><span class="p">))</span>
-                <span class="k">else</span><span class="p">:</span>
-                    <span class="n">word</span> <span class="o">+=</span> <span class="nb">chr</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">u4</span> <span class="ow">or</span> <span class="n">u8</span><span class="p">,</span> <span class="mi">16</span><span class="p">))</span><span class="o">.</span><span class="n">encode</span><span class="p">()</span>
-                <span class="n">i</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">end</span><span class="p">()</span>
+                <span class="n">word</span> <span class="o">+=</span> <span class="sa">b</span><span class="s2">"</span><span class="se">\\</span><span class="s2">"</span>  <span class="c1"># kept as written</span>
+                <span class="n">started</span><span class="p">,</span> <span class="n">plain</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="kc">False</span>
+                <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span>
                 <span class="k">continue</span>
-            <span class="k">if</span> <span class="n">line</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_C_ESCAPES</span><span class="p">:</span>
-                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"an unknown escape </span><span class="se">\\</span><span class="si">{</span><span class="n">line</span><span class="p">[</span><span class="n">i</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-            <span class="n">word</span> <span class="o">+=</span> <span class="n">_C_ESCAPES</span><span class="p">[</span><span class="n">line</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]]</span><span class="o">.</span><span class="n">encode</span><span class="p">()</span>
-            <span class="n">i</span> <span class="o">+=</span> <span class="mi">2</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">started</span> <span class="ow">and</span> <span class="n">line</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="s2">";"</span> <span class="ow">and</span> <span class="n">line</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">2</span> <span class="p">:</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">3</span><span class="p">]</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="s2">" "</span><span class="p">,</span> <span class="s2">"</span><span class="se">\t</span><span class="s2">"</span><span class="p">):</span>
+                <span class="n">word</span> <span class="o">+=</span> <span class="sa">b</span><span class="s2">";"</span>  <span class="c1"># the word `\;` is a literal `;`, not a separator</span>
+                <span class="n">started</span><span class="p">,</span> <span class="n">plain</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="kc">False</span>
+                <span class="n">i</span> <span class="o">+=</span> <span class="mi">2</span>
+                <span class="k">continue</span>
+            <span class="n">started</span><span class="p">,</span> <span class="n">plain</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="kc">False</span>
+            <span class="k">if</span> <span class="n">escaped</span> <span class="o">:=</span> <span class="n">_c_escape</span><span class="p">(</span><span class="n">line</span><span class="p">,</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+                <span class="n">word</span> <span class="o">+=</span> <span class="n">escaped</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+                <span class="n">i</span> <span class="o">=</span> <span class="n">escaped</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+                <span class="k">continue</span>
+            <span class="n">word</span> <span class="o">+=</span> <span class="sa">b</span><span class="s2">"</span><span class="se">\\</span><span class="s2">"</span>  <span class="c1"># an escape systemd does not know: kept as written</span>
+            <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span>
             <span class="k">continue</span>
         <span class="k">if</span> <span class="n">quote</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">c</span> <span class="o">==</span> <span class="n">quote</span><span class="p">:</span>
@@ -966,17 +1091,20 @@ window.runMermaid = runMermaid;</script>
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">word</span> <span class="o">+=</span> <span class="n">c</span><span class="o">.</span><span class="n">encode</span><span class="p">()</span>
         <span class="k">elif</span> <span class="n">c</span> <span class="ow">in</span> <span class="s2">"</span><span class="se">\"</span><span class="s2">'"</span><span class="p">:</span>
-            <span class="n">quote</span> <span class="o">=</span> <span class="n">c</span>
+            <span class="n">quote</span><span class="p">,</span> <span class="n">started</span><span class="p">,</span> <span class="n">plain</span> <span class="o">=</span> <span class="n">c</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="kc">False</span>
         <span class="k">elif</span> <span class="n">c</span> <span class="ow">in</span> <span class="s2">" </span><span class="se">\t</span><span class="s2">"</span><span class="p">:</span>
-            <span class="k">break</span>
+            <span class="k">if</span> <span class="n">started</span><span class="p">:</span>
+                <span class="n">end</span><span class="p">()</span>
+                <span class="n">started</span><span class="p">,</span> <span class="n">plain</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="kc">True</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">word</span> <span class="o">+=</span> <span class="n">c</span><span class="o">.</span><span class="n">encode</span><span class="p">()</span>
+            <span class="n">started</span> <span class="o">=</span> <span class="kc">True</span>
         <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span>
     <span class="k">if</span> <span class="n">quote</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"a quote left open"</span><span class="p">)</span>
-    <span class="k">if</span> <span class="mi">0</span> <span class="ow">in</span> <span class="n">word</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"a NUL"</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">word</span><span class="o">.</span><span class="n">decode</span><span class="p">()</span>
+        <span class="k">raise</span> <span class="n">_BadWord</span><span class="p">(</span><span class="s2">"a quote left open"</span><span class="p">,</span> <span class="n">words</span><span class="o">=</span><span class="n">words</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">started</span><span class="p">:</span>
+        <span class="n">end</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">words</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_refuse_other_server</span><span class="p">(</span><span class="n">units</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="n">server</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -1165,6 +1293,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    no file says, or when the ssh written there no longer exists (a garbage-collected store</span>
 <span class="sd">    path): the caller then falls back to its own.</span>
 <span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">_trusts_job_files</span><span class="p">(</span><span class="n">home</span><span class="p">):</span>  <span class="c1"># as root: not even read (a planted FIFO would hang it)</span>
+        <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span>
     <span class="n">found</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="nb">filter</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="p">(</span><span class="n">installed_ssh</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">home</span><span class="o">=</span><span class="n">home</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">paths</span><span class="p">)),</span> <span class="kc">None</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">ssh</span> <span class="o">=</span> <span class="n">found</span> <span class="k">if</span> <span class="n">found</span> <span class="ow">and</span> <span class="n">os</span><span class="o">.</span><span class="n">access</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">X_OK</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
@@ -1202,6 +1332,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">server</span><span class="p">,</span> <span class="n">port</span><span class="p">,</span> <span class="n">local_port</span><span class="o">=</span><span class="n">local_port</span><span class="p">,</span> <span class="n">home</span><span class="o">=</span><span class="n">home</span><span class="p">,</span> <span class="n">platform</span><span class="o">=</span><span class="n">plat</span><span class="p">,</span> <span class="n">ssh</span><span class="o">=</span><span class="n">ssh</span>
     <span class="p">)</span>
     <span class="c1"># read-only checks first, so a dry run says what the install would refuse</span>
+    <span class="n">jobs</span><span class="o">.</span><span class="n">refuse_steerable_units</span><span class="p">(</span><span class="n">units</span><span class="p">)</span>  <span class="c1"># as root; load_user_job checks again</span>
     <span class="n">_refuse_other_server</span><span class="p">(</span><span class="n">units</span><span class="p">,</span> <span class="n">server</span><span class="p">)</span>
     <span class="n">_refuse_config_forwards</span><span class="p">(</span><span class="n">server</span><span class="p">,</span> <span class="n">ssh</span><span class="o">=</span><span class="n">ssh</span><span class="p">,</span> <span class="n">run</span><span class="o">=</span><span class="n">run</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">dry_run</span><span class="p">:</span>
@@ -1250,7 +1381,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">plat</span> <span class="o">=</span> <span class="n">_platform</span><span class="p">(</span><span class="n">platform</span><span class="p">)</span>
     <span class="n">units</span> <span class="o">=</span> <span class="n">tunnel_units</span><span class="p">(</span><span class="n">server</span><span class="p">,</span> <span class="n">port</span><span class="p">,</span> <span class="n">home</span><span class="o">=</span><span class="n">home</span><span class="p">,</span> <span class="n">platform</span><span class="o">=</span><span class="n">plat</span><span class="p">)</span>
     <span class="n">present</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">units</span> <span class="k">if</span> <span class="n">Path</span><span class="p">(</span><span class="n">p</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">()]</span>
-    <span class="n">_refuse_other_server</span><span class="p">(</span><span class="n">units</span><span class="p">,</span> <span class="n">server</span><span class="p">)</span>
+    <span class="n">jobs</span><span class="o">.</span><span class="n">refuse_steerable_units</span><span class="p">(</span><span class="n">present</span><span class="p">)</span>  <span class="c1"># as root, before reading them: a planted link or</span>
+    <span class="n">_refuse_other_server</span><span class="p">(</span><span class="n">units</span><span class="p">,</span> <span class="n">server</span><span class="p">)</span>  <span class="c1"># FIFO would steer the unlink or hang the read</span>
     <span class="k">if</span> <span class="n">dry_run</span><span class="p">:</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"dry_run"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"would_remove"</span><span class="p">:</span> <span class="n">present</span><span class="p">}</span>
     <span class="c1"># a cancel names the whole forward and must reach the master through the job's own ssh,</span>

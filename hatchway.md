@@ -1,4 +1,4 @@
-> built 2026-12-14 05:52 UTC from 71a395f (main) · hatchway 0.0.88. Details: build_info.json
+> built 2026-12-14 06:26 UTC from 7a2238b (main) · hatchway 0.0.88. Details: build_info.json
 
 # index.html.md
 
@@ -150,7 +150,7 @@ Only patterns may be narrowed (a rule’s positional pattern and its value flags
 
 ## A reverse tunnel for a machine nobody can reach
 
-A laptop behind NAT, or a server that is not on your tailnet, can still serve the gate to a server’s MCP transport: `hatchway tunnel --to SERVER --port 2222` writes and loads a launchd agent (macOS) or a systemd user unit (Linux) that keeps `ssh -N -R 127.0.0.1:2222:127.0.0.1:22 SERVER` up (restarted after 30 s if it drops; on Linux it runs while you are logged in, so run `loginctl enable-linger $USER` to keep it after logout, and run `ssh SERVER true` once by hand first: the job is non-interactive, so an unknown host key or a passphrase-locked key makes it fail silently every 30 s). `--status` says whether the job is installed here, whether the far end is listening on the server (`nc` there, else its socket list; `null` means it could not tell; the probe runs as `sh -c`, so a csh or tcsh login shell is fine, and a login banner is not read as a socket list or as `nc`’s answer: the probe’s marks carry a token made for that one run; the probe opens no port forward and no shared master of its own), where it is bound (`bound`, from `ss` or `netstat` on the server) and whether that reaches beyond loopback (`exposed`); it reads the ssh configuration again (`config_forwards`, `config_error`), since the job re-reads it on each restart, and exits 1 when the far end is down, exposed, or listening where the binding could not be read, or when the configuration now adds forwards. The install (once it has loaded a job; on a reinstall, the old job’s forward too) and `--remove` (with the ssh written in the job, when it still exists) also ask an old shared master connection to drop this tunnel’s forward (`ssh -O cancel`, result ignored), which a job installed before `ControlPath=none` may have left holding the server’s port (as root, with a `ControlPath` in a shared folder such as `/tmp` that has no `%u` in it, that cancel can also drop another local account’s identical forward: give your ssh configuration a per-user `ControlPath`, or run the tunnel as a normal user). `--remove` stops it and deletes its files; `--dry-run` prints the files and changes nothing, after the same checks the install makes (`ssh -G`, which `--status` also runs, executes any `Match exec` command in your configuration). The install refuses an ssh host entry that adds its own forwards, or sets `ClearAllForwardings yes`, `Tunnel` or `ForkAfterAuthentication yes`, and one `ssh -G` cannot read (an ssh before OpenSSH 6.8 or Dropbear has no `-G`; read with the ssh the job runs and its options; the job never shares a master connection): use another alias, or `user@host`.
+A laptop behind NAT, or a server that is not on your tailnet, can still serve the gate to a server’s MCP transport: `hatchway tunnel --to SERVER --port 2222` writes and loads a launchd agent (macOS) or a systemd user unit (Linux) that keeps `ssh -N -R 127.0.0.1:2222:127.0.0.1:22 SERVER` up (restarted after 30 s if it drops; on Linux it runs while you are logged in, so run `loginctl enable-linger $USER` to keep it after logout, and run `ssh SERVER true` once by hand first: the job is non-interactive, so an unknown host key or a passphrase-locked key makes it fail silently every 30 s). `--status` says whether the job is installed here, whether the far end is listening on the server (`nc` there, else its socket list; `null` means it could not tell; the probe runs as `sh -c`, so a csh or tcsh login shell is fine, and a login banner is not read as a socket list or as `nc`’s answer: the probe’s marks carry a token made for that one run; the probe opens no port forward and no shared master of its own), where it is bound (`bound`, from `ss` or `netstat` on the server) and whether that reaches beyond loopback (`exposed`); it reads the ssh configuration again (`config_forwards`, `config_error`), since the job re-reads it on each restart, and exits 1 when the far end is down, exposed, or listening where the binding could not be read, or when the configuration now adds forwards. The install (once it has loaded a job; on a reinstall, the old job’s forward too) and `--remove` (with the ssh written in the job, when it still exists) also ask an old shared master connection to drop this tunnel’s forward (`ssh -O cancel`, result ignored), which a job installed before `ControlPath=none` may have left holding the server’s port (as root, with a `ControlPath` in a shared folder such as `/tmp` that has no `%u` in it, that cancel can also drop another local account’s identical forward: give your ssh configuration a per-user `ControlPath`, or run the tunnel as a normal user). `--remove` stops it and deletes its files; `--dry-run` prints the files and changes nothing, after the same checks the install makes (`ssh -G`, which `--status` also runs, executes any `Match exec` command in your configuration). The install refuses an ssh host entry that adds its own forwards, or sets `ClearAllForwardings yes`, `Tunnel` or `ForkAfterAuthentication yes`, and one `ssh -G` cannot read (an ssh before OpenSSH 6.8 or Dropbear has no `-G`; read with the ssh the job runs and its options; the job never shares a master connection): use another alias, or `user@host`. `--status`, `--remove` and a reinstall run the ssh written in the job only for one plain user in their own home (real, effective and saved user ids equal and not root, `HOME` that user’s home); as root, or under `sudo -u` with someone else’s `HOME`, they use the ssh on `PATH`. As root, the install, `--remove` and `hatchway schedule` refuse to write or delete a job file in a folder another user owns or can redirect (`sudo` without `-H` keeps your `HOME`): use `sudo -H`, or run it as that user.
 
 Security: the tunnel asks the server to bind loopback only, which the server honours unless its `sshd_config` has `GatewayPorts yes` (`sshd -T | grep -i gatewayports` shows it; `--status` reports it as `exposed`), but anyone who can log in on the server can open that port, and it reaches this machine’s whole sshd, not only the gate: what protects you is the confined key (`restrict`, the forced command), not the port, and no other key or password login should work for that account. `from=127.0.0.1,::1` limits the key to connections that start on this machine, which is where a tunnelled connection comes from. Authorise the key for the tunnel’s source address, which is loopback on the server: `hatchway authorize KEY --agent NAME --from 127.0.0.1,::1`. Do not enable `GatewayPorts` on the server.
 
@@ -1106,6 +1106,7 @@ Every function here is idempotent, backs a file up before changing it (into
 | [`install_schedule`](_autosummary/hatchway.install.html.md#hatchway.install.install_schedule)(\*[, every, dry_run, ...])        | Run the snapshot every `every` seconds.                                                                                                        |
 | [`install_skills`](_autosummary/hatchway.install.html.md#hatchway.install.install_skills)(\*[, homes, force, dry_run])        | Link the bundled skills (and agents, if any) into each Claude home.                                                                            |
 | [`key_line`](_autosummary/hatchway.install.html.md#hatchway.install.key_line)(public_key, \*, agent[, profile, ...])    | The `authorized_keys` line that confines `public_key` to the gate.                                                                             |
+| [`refuse_whenthen_as_root`](_autosummary/hatchway.install.html.md#hatchway.install.refuse_whenthen_as_root)()                          | As root, a `ValueError` (a refusal) unless whenthen's store would be root's own.                                                               |
 | [`resolve_from`](_autosummary/hatchway.install.html.md#hatchway.install.resolve_from)(spec)                                 | The `from=` value a `--from` argument means: `tailnet` is the whole Tailscale range, anything else is used as given.                           |
 | [`revoke`](_autosummary/hatchway.install.html.md#hatchway.install.revoke)(agent, \*[, authorized_keys, dry_run, ...]) | Remove every line whose forced command is the gate for `agent`.                                                                                |
 | [`schedule_status`](_autosummary/hatchway.install.html.md#hatchway.install.schedule_status)()                                  | Who schedules the snapshot, and its state: the whenthen job when there is one.                                                                 |
@@ -1207,6 +1208,18 @@ The `authorized_keys` line that confines `public_key` to the gate.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
+### hatchway.install.refuse_whenthen_as_root()
+
+As root, a `ValueError` (a refusal) unless whenthen’s store would be root’s own.
+
+whenthen keeps its jobs under `$WHENTHEN_DATA_DIR`, else `~/.local/share/whenthen`: in
+a store another user can write, they could change the command root runs. So as root,
+`HOME` must be root’s home and `WHENTHEN_DATA_DIR` unset (`su` without `-`,
+`sudo -E` and `env_keep` carry it). Every whenthen call hatchway makes checks this.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
 ### hatchway.install.resolve_from(spec)
 
 The `from=` value a `--from` argument means: `tailnet` is the whole Tailscale range, anything else is used as given.
@@ -1273,6 +1286,7 @@ config, self-test, authorize, snapshot and its timer, skills. Idempotent.
 True when `python -m whenthen --help` works under the interpreter this package runs in.
 
 whenthen is the scheduler the fleet hands its schedules to; it is never a hard dependency.
+As root, a refusal first ([`refuse_whenthen_as_root()`](_autosummary/hatchway.install.html.md#hatchway.install.refuse_whenthen_as_root)).
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
@@ -1310,10 +1324,21 @@ so a test asserts on the commands and the files without a real `launchctl` or `s
 
 ### Functions
 
-| [`load_user_job`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.load_user_job)(name, units, \*[, unit, ...])   | Write `units` (path -> text, each replaced atomically, mode 0600) and load the job; say how, or `None` when nothing here can.   |
-|------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------|
+| [`effective_uid`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.effective_uid)()                             | This process's effective user id (-1 where there is none, as on Windows).                                                                                                                     |
+|----------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`load_user_job`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.load_user_job)(name, units, \*[, unit, ...]) | Write `units` (path -> text, each replaced atomically, mode 0600) and load the job; say how, or `None` when nothing here can.                                                                 |
+| [`refuse_foreign_home`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.refuse_foreign_home)([home, euid])           | As root, a `ValueError` (a refusal) unless `home` (default `HOME`) is root's own home.                                                                                                        |
+| [`refuse_steerable_path`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.refuse_steerable_path)(path)                 | A `ValueError` (a refusal) when a user other than root could change where a write to `path` lands.                                                                                            |
+| [`refuse_steerable_units`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.refuse_steerable_units)(paths, \*[, euid])   | As root (`euid()`, default [`effective_uid()`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.effective_uid), is 0), [`refuse_steerable_path()`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.refuse_steerable_path) each of `paths`. |
 
-### hatchway.jobs.load_user_job(name, units, \*, unit='', restart=False, platform=None, run=<function run>, which=<function which>, uid=<built-in function getuid>)
+### hatchway.jobs.effective_uid()
+
+This process’s effective user id (-1 where there is none, as on Windows).
+
+* **Return type:**
+  [`int`](https://docs.python.org/3/builtins/functions.html#int)
+
+### hatchway.jobs.load_user_job(name, units, \*, unit='', restart=False, platform=None, run=<function run>, which=<function which>, uid=<built-in function getuid>, euid=None)
 
 Write `units` (path -> text, each replaced atomically, mode 0600) and load the job; say
 how, or `None` when nothing here can.
@@ -1325,8 +1350,48 @@ is enabled; `restart=True` restarts it instead of `enable --now`, for a unit tha
 already be running with the old text. Returns `launchd gui/<uid>/<name>` or
 `systemd --user <unit>`; `None` (files written, nothing loaded) without launchd or systemd.
 
+As root (`euid()`, default [`effective_uid()`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.effective_uid), is 0), a unit is written only where no other user can steer the write
+([`refuse_steerable_path()`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.refuse_steerable_path)): `sudo` without `-H` keeps the invoker’s `HOME`, and a
+link they plant there would make root overwrite its target.
+
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### hatchway.jobs.refuse_foreign_home(home=None, , euid=None)
+
+As root, a `ValueError` (a refusal) unless `home` (default `HOME`) is root’s own home.
+
+For what runs as root from a user’s `HOME` rather than writing one file there: whenthen
+keeps its store under it, so a user who owns it could change the command root runs
+(`sudo` without `-H` keeps the invoker’s `HOME`).
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### hatchway.jobs.refuse_steerable_path(path)
+
+A `ValueError` (a refusal) when a user other than root could change where a write to `path` lands.
+
+Every folder from `/` down to `path`, as written and as its links resolve, and
+`path` itself when it exists, must be root’s. A folder that exists may be writable by
+others only with the sticky bit (which keeps them from renaming what root made there);
+but the folder in which a missing part would be made must not be writable by others at
+all, sticky or not, or another user could make that part first (a link, between this
+check and the write).
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### hatchway.jobs.refuse_steerable_units(paths, , euid=None)
+
+As root (`euid()`, default [`effective_uid()`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.effective_uid), is 0), [`refuse_steerable_path()`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.refuse_steerable_path) each of `paths`.
+
+The one check every root write or removal of a job file goes through: the tunnel’s
+install (before its dry run) and removal, the snapshot timer’s install, and
+[`load_user_job()`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.load_user_job) itself.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
 
 # _autosummary/hatchway.mcp.html.md
@@ -2647,20 +2712,18 @@ command ran (a login banner, even one ending in the listening line) can forge th
 
 # About this build
 
-This documentation was built on **2026-12-14 05:52 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/71a395f0eda87652bb0440aa0147accf2c72e238"><code>71a395f</code></a> on branch <code>main</code>, for **hatchway 0.0.88** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-14 06:26 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/7a2238b6d6cdc810382d1ceb1b5b6d8e3b332775"><code>7a2238b</code></a> on branch <code>main</code>, for **hatchway 0.0.88** (from <code>pyproject.toml</code>).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.88) is ahead of the latest release on PyPI (0.0.87): these docs describe unreleased code.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/71a395f0eda87652bb0440aa0147accf2c72e238"><code>71a395f0eda87652bb0440aa0147accf2c72e238</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/7a2238b6d6cdc810382d1ceb1b5b6d8e3b332775"><code>7a2238b6d6cdc810382d1ceb1b5b6d8e3b332775</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
-| Tags at this commit | <code>0.0.88</code>                                                                                                                                    |
+| Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
 | Remote              | <code>https://github.com/addaix/hatchway</code>                                                                                                        |
 
@@ -2669,9 +2732,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/49222270886">49222270886</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/49226711075">49226711075</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>cb2110cb91d03436319fff31327d4bc414b54acf</code> (in the history of the built commit) |
+| Event commit | <code>7a2238b6d6cdc810382d1ceb1b5b6d8e3b332775</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -2696,13 +2759,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.87/">0.0.87</a>, older than the documented version (0.0.88).
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.88/">0.0.88</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 71a395f0eda87652bb0440aa0147accf2c72e238
+git checkout 7a2238b6d6cdc810382d1ceb1b5b6d8e3b332775
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

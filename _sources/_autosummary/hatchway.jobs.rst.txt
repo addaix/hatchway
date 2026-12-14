@@ -8,5 +8,9 @@ hatchway.jobs
 
    .. autosummary::
    
+      effective_uid
       load_user_job
+      refuse_foreign_home
+      refuse_steerable_path
+      refuse_steerable_units
    

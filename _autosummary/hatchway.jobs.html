@@ -417,15 +417,38 @@ so a test asserts on the commands and the files without a real <code class="docu
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.jobs.load_user_job" title="hatchway.jobs.load_user_job"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_user_job</span></code></a>(name, units, *[, unit, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.jobs.effective_uid" title="hatchway.jobs.effective_uid"><code class="xref py py-obj docutils literal notranslate"><span class="pre">effective_uid</span></code></a>()</p></td>
+<td><p>This process's effective user id (-1 where there is none, as on Windows).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.jobs.load_user_job" title="hatchway.jobs.load_user_job"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_user_job</span></code></a>(name, units, *[, unit, ...])</p></td>
 <td><p>Write <code class="docutils literal notranslate"><span class="pre">units</span></code> (path -&gt; text, each replaced atomically, mode 0600) and load the job; say how, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when nothing here can.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.jobs.refuse_foreign_home" title="hatchway.jobs.refuse_foreign_home"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_foreign_home</span></code></a>([home, euid])</p></td>
+<td><p>As root, a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> (a refusal) unless <code class="docutils literal notranslate"><span class="pre">home</span></code> (default <code class="docutils literal notranslate"><span class="pre">HOME</span></code>) is root's own home.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.jobs.refuse_steerable_path" title="hatchway.jobs.refuse_steerable_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_steerable_path</span></code></a>(path)</p></td>
+<td><p>A <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> (a refusal) when a user other than root could change where a write to <code class="docutils literal notranslate"><span class="pre">path</span></code> lands.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.jobs.refuse_steerable_units" title="hatchway.jobs.refuse_steerable_units"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_steerable_units</span></code></a>(paths, *[, euid])</p></td>
+<td><p>As root (<code class="docutils literal notranslate"><span class="pre">euid()</span></code>, default <a class="reference internal" href="#hatchway.jobs.effective_uid" title="hatchway.jobs.effective_uid"><code class="xref py py-func docutils literal notranslate"><span class="pre">effective_uid()</span></code></a>, is 0), <a class="reference internal" href="#hatchway.jobs.refuse_steerable_path" title="hatchway.jobs.refuse_steerable_path"><code class="xref py py-func docutils literal notranslate"><span class="pre">refuse_steerable_path()</span></code></a> each of <code class="docutils literal notranslate"><span class="pre">paths</span></code>.</p></td>
 </tr>
 </tbody>
 </table>
 </div>
 <dl class="py function">
+<dt class="sig sig-object py" id="hatchway.jobs.effective_uid">
+<span class="sig-prename descclassname"><span class="pre">hatchway.jobs.</span></span><span class="sig-name descname"><span class="pre">effective_uid</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/jobs.html#effective_uid"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.jobs.effective_uid" title="Link to this definition">#</a></dt>
+<dd><p>This process’s effective user id (-1 where there is none, as on Windows).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="hatchway.jobs.load_user_job">
-<span class="sig-prename descclassname"><span class="pre">hatchway.jobs.</span></span><span class="sig-name descname"><span class="pre">load_user_job</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">units</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">restart</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">platform</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">run&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">which</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">which&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uid</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;built-in</span> <span class="pre">function</span> <span class="pre">getuid&gt;</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/jobs.html#load_user_job"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.jobs.load_user_job" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">hatchway.jobs.</span></span><span class="sig-name descname"><span class="pre">load_user_job</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">units</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">restart</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">platform</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">run&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">which</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">which&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uid</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;built-in</span> <span class="pre">function</span> <span class="pre">getuid&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">euid</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/jobs.html#load_user_job"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.jobs.load_user_job" title="Link to this definition">#</a></dt>
 <dd><p>Write <code class="docutils literal notranslate"><span class="pre">units</span></code> (path -&gt; text, each replaced atomically, mode 0600) and load the job; say
 how, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when nothing here can.</p>
 <p>On macOS the first path is the launchd plist: any old job of that label is booted out, then
@@ -434,9 +457,57 @@ user manager reloads and <code class="docutils literal notranslate"><span class=
 is enabled; <code class="docutils literal notranslate"><span class="pre">restart=True</span></code> restarts it instead of <code class="docutils literal notranslate"><span class="pre">enable</span> <span class="pre">--now</span></code>, for a unit that may
 already be running with the old text. Returns <code class="docutils literal notranslate"><span class="pre">launchd</span> <span class="pre">gui/&lt;uid&gt;/&lt;name&gt;</span></code> or
 <code class="docutils literal notranslate"><span class="pre">systemd</span> <span class="pre">--user</span> <span class="pre">&lt;unit&gt;</span></code>; <code class="docutils literal notranslate"><span class="pre">None</span></code> (files written, nothing loaded) without launchd or systemd.</p>
+<p>As root (<code class="docutils literal notranslate"><span class="pre">euid()</span></code>, default <a class="reference internal" href="#hatchway.jobs.effective_uid" title="hatchway.jobs.effective_uid"><code class="xref py py-func docutils literal notranslate"><span class="pre">effective_uid()</span></code></a>, is 0), a unit is written only where no other user can steer the write
+(<a class="reference internal" href="#hatchway.jobs.refuse_steerable_path" title="hatchway.jobs.refuse_steerable_path"><code class="xref py py-func docutils literal notranslate"><span class="pre">refuse_steerable_path()</span></code></a>): <code class="docutils literal notranslate"><span class="pre">sudo</span></code> without <code class="docutils literal notranslate"><span class="pre">-H</span></code> keeps the invoker’s <code class="docutils literal notranslate"><span class="pre">HOME</span></code>, and a
+link they plant there would make root overwrite its target.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> | <span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.jobs.refuse_foreign_home">
+<span class="sig-prename descclassname"><span class="pre">hatchway.jobs.</span></span><span class="sig-name descname"><span class="pre">refuse_foreign_home</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">home</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">euid</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/jobs.html#refuse_foreign_home"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.jobs.refuse_foreign_home" title="Link to this definition">#</a></dt>
+<dd><p>As root, a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> (a refusal) unless <code class="docutils literal notranslate"><span class="pre">home</span></code> (default <code class="docutils literal notranslate"><span class="pre">HOME</span></code>) is root’s own home.</p>
+<p>For what runs as root from a user’s <code class="docutils literal notranslate"><span class="pre">HOME</span></code> rather than writing one file there: whenthen
+keeps its store under it, so a user who owns it could change the command root runs
+(<code class="docutils literal notranslate"><span class="pre">sudo</span></code> without <code class="docutils literal notranslate"><span class="pre">-H</span></code> keeps the invoker’s <code class="docutils literal notranslate"><span class="pre">HOME</span></code>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.jobs.refuse_steerable_path">
+<span class="sig-prename descclassname"><span class="pre">hatchway.jobs.</span></span><span class="sig-name descname"><span class="pre">refuse_steerable_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/jobs.html#refuse_steerable_path"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.jobs.refuse_steerable_path" title="Link to this definition">#</a></dt>
+<dd><p>A <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> (a refusal) when a user other than root could change where a write to <code class="docutils literal notranslate"><span class="pre">path</span></code> lands.</p>
+<p>Every folder from <code class="docutils literal notranslate"><span class="pre">/</span></code> down to <code class="docutils literal notranslate"><span class="pre">path</span></code>, as written and as its links resolve, and
+<code class="docutils literal notranslate"><span class="pre">path</span></code> itself when it exists, must be root’s. A folder that exists may be writable by
+others only with the sticky bit (which keeps them from renaming what root made there);
+but the folder in which a missing part would be made must not be writable by others at
+all, sticky or not, or another user could make that part first (a link, between this
+check and the write).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.jobs.refuse_steerable_units">
+<span class="sig-prename descclassname"><span class="pre">hatchway.jobs.</span></span><span class="sig-name descname"><span class="pre">refuse_steerable_units</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">paths</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">euid</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/jobs.html#refuse_steerable_units"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.jobs.refuse_steerable_units" title="Link to this definition">#</a></dt>
+<dd><p>As root (<code class="docutils literal notranslate"><span class="pre">euid()</span></code>, default <a class="reference internal" href="#hatchway.jobs.effective_uid" title="hatchway.jobs.effective_uid"><code class="xref py py-func docutils literal notranslate"><span class="pre">effective_uid()</span></code></a>, is 0), <a class="reference internal" href="#hatchway.jobs.refuse_steerable_path" title="hatchway.jobs.refuse_steerable_path"><code class="xref py py-func docutils literal notranslate"><span class="pre">refuse_steerable_path()</span></code></a> each of <code class="docutils literal notranslate"><span class="pre">paths</span></code>.</p>
+<p>The one check every root write or removal of a job file goes through: the tunnel’s
+install (before its dry run) and removal, the snapshot timer’s install, and
+<a class="reference internal" href="#hatchway.jobs.load_user_job" title="hatchway.jobs.load_user_job"><code class="xref py py-func docutils literal notranslate"><span class="pre">load_user_job()</span></code></a> itself.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -490,7 +561,11 @@ already be running with the old text. Returns <code class="docutils literal notr
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.jobs.effective_uid"><code class="docutils literal notranslate"><span class="pre">effective_uid()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.jobs.load_user_job"><code class="docutils literal notranslate"><span class="pre">load_user_job()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.jobs.refuse_foreign_home"><code class="docutils literal notranslate"><span class="pre">refuse_foreign_home()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.jobs.refuse_steerable_path"><code class="docutils literal notranslate"><span class="pre">refuse_steerable_path()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.jobs.refuse_steerable_units"><code class="docutils literal notranslate"><span class="pre">refuse_steerable_units()</span></code></a></li>
 </ul>
   </nav></div>
 

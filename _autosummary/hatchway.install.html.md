@@ -21,6 +21,7 @@ Every function here is idempotent, backs a file up before changing it (into
 | [`install_schedule`](#hatchway.install.install_schedule)(\*[, every, dry_run, ...])        | Run the snapshot every `every` seconds.                                                                                                        |
 | [`install_skills`](#hatchway.install.install_skills)(\*[, homes, force, dry_run])        | Link the bundled skills (and agents, if any) into each Claude home.                                                                            |
 | [`key_line`](#hatchway.install.key_line)(public_key, \*, agent[, profile, ...])    | The `authorized_keys` line that confines `public_key` to the gate.                                                                             |
+| [`refuse_whenthen_as_root`](#hatchway.install.refuse_whenthen_as_root)()                          | As root, a `ValueError` (a refusal) unless whenthen's store would be root's own.                                                               |
 | [`resolve_from`](#hatchway.install.resolve_from)(spec)                                 | The `from=` value a `--from` argument means: `tailnet` is the whole Tailscale range, anything else is used as given.                           |
 | [`revoke`](#hatchway.install.revoke)(agent, \*[, authorized_keys, dry_run, ...]) | Remove every line whose forced command is the gate for `agent`.                                                                                |
 | [`schedule_status`](#hatchway.install.schedule_status)()                                  | Who schedules the snapshot, and its state: the whenthen job when there is one.                                                                 |
@@ -122,6 +123,18 @@ The `authorized_keys` line that confines `public_key` to the gate.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
+### hatchway.install.refuse_whenthen_as_root()
+
+As root, a `ValueError` (a refusal) unless whenthen’s store would be root’s own.
+
+whenthen keeps its jobs under `$WHENTHEN_DATA_DIR`, else `~/.local/share/whenthen`: in
+a store another user can write, they could change the command root runs. So as root,
+`HOME` must be root’s home and `WHENTHEN_DATA_DIR` unset (`su` without `-`,
+`sudo -E` and `env_keep` carry it). Every whenthen call hatchway makes checks this.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
 ### hatchway.install.resolve_from(spec)
 
 The `from=` value a `--from` argument means: `tailnet` is the whole Tailscale range, anything else is used as given.
@@ -188,6 +201,7 @@ config, self-test, authorize, snapshot and its timer, skills. Idempotent.
 True when `python -m whenthen --help` works under the interpreter this package runs in.
 
 whenthen is the scheduler the fleet hands its schedules to; it is never a hard dependency.
+As root, a refusal first ([`refuse_whenthen_as_root()`](#hatchway.install.refuse_whenthen_as_root)).
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)

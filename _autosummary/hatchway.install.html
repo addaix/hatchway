@@ -437,31 +437,34 @@
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.key_line" title="hatchway.install.key_line"><code class="xref py py-obj docutils literal notranslate"><span class="pre">key_line</span></code></a>(public_key, *, agent[, profile, ...])</p></td>
 <td><p>The <code class="docutils literal notranslate"><span class="pre">authorized_keys</span></code> line that confines <code class="docutils literal notranslate"><span class="pre">public_key</span></code> to the gate.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.resolve_from" title="hatchway.install.resolve_from"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_from</span></code></a>(spec)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.refuse_whenthen_as_root" title="hatchway.install.refuse_whenthen_as_root"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_whenthen_as_root</span></code></a>()</p></td>
+<td><p>As root, a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> (a refusal) unless whenthen's store would be root's own.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.resolve_from" title="hatchway.install.resolve_from"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_from</span></code></a>(spec)</p></td>
 <td><p>The <code class="docutils literal notranslate"><span class="pre">from=</span></code> value a <code class="docutils literal notranslate"><span class="pre">--from</span></code> argument means: <code class="docutils literal notranslate"><span class="pre">tailnet</span></code> is the whole Tailscale range, anything else is used as given.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.revoke" title="hatchway.install.revoke"><code class="xref py py-obj docutils literal notranslate"><span class="pre">revoke</span></code></a>(agent, *[, authorized_keys, dry_run, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.revoke" title="hatchway.install.revoke"><code class="xref py py-obj docutils literal notranslate"><span class="pre">revoke</span></code></a>(agent, *[, authorized_keys, dry_run, ...])</p></td>
 <td><p>Remove every line whose forced command is the gate for <code class="docutils literal notranslate"><span class="pre">agent</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.schedule_status" title="hatchway.install.schedule_status"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_status</span></code></a>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.schedule_status" title="hatchway.install.schedule_status"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_status</span></code></a>()</p></td>
 <td><p>Who schedules the snapshot, and its state: the whenthen job when there is one.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.schedule_units" title="hatchway.install.schedule_units"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_units</span></code></a>(*[, every, binary, platform, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.schedule_units" title="hatchway.install.schedule_units"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_units</span></code></a>(*[, every, binary, platform, ...])</p></td>
 <td><p>The files that run <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">snapshot</span></code> every <code class="docutils literal notranslate"><span class="pre">every</span></code> seconds, for this OS (<code class="docutils literal notranslate"><span class="pre">platform</span></code>) under <code class="docutils literal notranslate"><span class="pre">home</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.schedule_via_whenthen" title="hatchway.install.schedule_via_whenthen"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_via_whenthen</span></code></a>(*[, every, source, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.schedule_via_whenthen" title="hatchway.install.schedule_via_whenthen"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_via_whenthen</span></code></a>(*[, every, source, ...])</p></td>
 <td><p>Register the snapshot as a whenthen job; take over from this package's own OS timer.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.self_test" title="hatchway.install.self_test"><code class="xref py py-obj docutils literal notranslate"><span class="pre">self_test</span></code></a>(*[, settings])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.self_test" title="hatchway.install.self_test"><code class="xref py py-obj docutils literal notranslate"><span class="pre">self_test</span></code></a>(*[, settings])</p></td>
 <td><p>Run the gate as sshd would (empty environment) on one allowed and one forbidden request.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.setup" title="hatchway.install.setup"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setup</span></code></a>(public_key, *, agent[, every, skills, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.setup" title="hatchway.install.setup"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setup</span></code></a>(public_key, *, agent[, every, skills, ...])</p></td>
 <td><p>Everything a machine needs, in order, stopping before the key if the gate fails: config, self-test, authorize, snapshot and its timer, skills.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.whenthen_available" title="hatchway.install.whenthen_available"><code class="xref py py-obj docutils literal notranslate"><span class="pre">whenthen_available</span></code></a>(*[, python])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.whenthen_available" title="hatchway.install.whenthen_available"><code class="xref py py-obj docutils literal notranslate"><span class="pre">whenthen_available</span></code></a>(*[, python])</p></td>
 <td><p>True when <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">whenthen</span> <span class="pre">--help</span></code> works under the interpreter this package runs in.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.write_config" title="hatchway.install.write_config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">write_config</span></code></a>(*[, tools, profile, settings])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.write_config" title="hatchway.install.write_config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">write_config</span></code></a>(*[, tools, profile, settings])</p></td>
 <td><p>Write <code class="docutils literal notranslate"><span class="pre">config.toml</span></code> with <code class="docutils literal notranslate"><span class="pre">path</span></code> set to where <code class="docutils literal notranslate"><span class="pre">tools</span></code> live, unless one exists.</p></td>
 </tr>
 </tbody>
@@ -585,6 +588,21 @@ Rows are those of <code class="xref py py-func docutils literal notranslate"><sp
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="hatchway.install.refuse_whenthen_as_root">
+<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">refuse_whenthen_as_root</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#refuse_whenthen_as_root"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.refuse_whenthen_as_root" title="Link to this definition">#</a></dt>
+<dd><p>As root, a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> (a refusal) unless whenthen’s store would be root’s own.</p>
+<p>whenthen keeps its jobs under <code class="docutils literal notranslate"><span class="pre">$WHENTHEN_DATA_DIR</span></code>, else <code class="docutils literal notranslate"><span class="pre">~/.local/share/whenthen</span></code>: in
+a store another user can write, they could change the command root runs. So as root,
+<code class="docutils literal notranslate"><span class="pre">HOME</span></code> must be root’s home and <code class="docutils literal notranslate"><span class="pre">WHENTHEN_DATA_DIR</span></code> unset (<code class="docutils literal notranslate"><span class="pre">su</span></code> without <code class="docutils literal notranslate"><span class="pre">-</span></code>,
+<code class="docutils literal notranslate"><span class="pre">sudo</span> <span class="pre">-E</span></code> and <code class="docutils literal notranslate"><span class="pre">env_keep</span></code> carry it). Every whenthen call hatchway makes checks this.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="hatchway.install.resolve_from">
 <span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">resolve_from</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">spec</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#resolve_from"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.resolve_from" title="Link to this definition">#</a></dt>
 <dd><p>The <code class="docutils literal notranslate"><span class="pre">from=</span></code> value a <code class="docutils literal notranslate"><span class="pre">--from</span></code> argument means: <code class="docutils literal notranslate"><span class="pre">tailnet</span></code> is the whole Tailscale range, anything else is used as given.</p>
@@ -675,7 +693,8 @@ config, self-test, authorize, snapshot and its timer, skills. Idempotent.</p>
 <dt class="sig sig-object py" id="hatchway.install.whenthen_available">
 <span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">whenthen_available</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">python</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#whenthen_available"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.whenthen_available" title="Link to this definition">#</a></dt>
 <dd><p>True when <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">whenthen</span> <span class="pre">--help</span></code> works under the interpreter this package runs in.</p>
-<p>whenthen is the scheduler the fleet hands its schedules to; it is never a hard dependency.</p>
+<p>whenthen is the scheduler the fleet hands its schedules to; it is never a hard dependency.
+As root, a refusal first (<a class="reference internal" href="#hatchway.install.refuse_whenthen_as_root" title="hatchway.install.refuse_whenthen_as_root"><code class="xref py py-func docutils literal notranslate"><span class="pre">refuse_whenthen_as_root()</span></code></a>).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span></p>
@@ -751,6 +770,7 @@ config, self-test, authorize, snapshot and its timer, skills. Idempotent.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.install_schedule"><code class="docutils literal notranslate"><span class="pre">install_schedule()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.install_skills"><code class="docutils literal notranslate"><span class="pre">install_skills()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.key_line"><code class="docutils literal notranslate"><span class="pre">key_line()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.refuse_whenthen_as_root"><code class="docutils literal notranslate"><span class="pre">refuse_whenthen_as_root()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.resolve_from"><code class="docutils literal notranslate"><span class="pre">resolve_from()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.revoke"><code class="docutils literal notranslate"><span class="pre">revoke()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.schedule_status"><code class="docutils literal notranslate"><span class="pre">schedule_status()</span></code></a></li>

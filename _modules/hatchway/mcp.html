@@ -1030,7 +1030,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">loaded</span> <span class="o">=</span> <span class="n">load_settings</span><span class="p">()</span>
         <span class="k">return</span> <span class="n">loaded</span><span class="o">.</span><span class="n">busy_wait</span> <span class="o">+</span> <span class="n">loaded</span><span class="o">.</span><span class="n">timeout</span> <span class="o">+</span> <span class="n">GATE_MARGIN_S</span>
 
-    <span class="n">argv</span> <span class="o">=</span> <span class="p">[</span><span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="s2">"-m"</span><span class="p">,</span> <span class="s2">"hatchway"</span><span class="p">,</span> <span class="s2">"gate"</span><span class="p">,</span> <span class="s2">"--agent"</span><span class="p">,</span> <span class="n">agent</span><span class="p">]</span>
+    <span class="n">argv</span> <span class="o">=</span> <span class="p">[</span><span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="s2">"-P"</span><span class="p">,</span> <span class="s2">"-m"</span><span class="p">,</span> <span class="s2">"hatchway"</span><span class="p">,</span> <span class="s2">"gate"</span><span class="p">,</span> <span class="s2">"--agent"</span><span class="p">,</span> <span class="n">agent</span><span class="p">]</span>
     <span class="k">if</span> <span class="n">profile</span><span class="p">:</span>
         <span class="n">argv</span> <span class="o">+=</span> <span class="p">[</span><span class="s2">"--profile"</span><span class="p">,</span> <span class="n">profile</span><span class="p">]</span>
 

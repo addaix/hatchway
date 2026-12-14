@@ -734,12 +734,19 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">stat</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Mapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
-<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"load_user_job"</span><span class="p">]</span>
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="s2">"effective_uid"</span><span class="p">,</span>
+    <span class="s2">"load_user_job"</span><span class="p">,</span>
+    <span class="s2">"refuse_foreign_home"</span><span class="p">,</span>
+    <span class="s2">"refuse_steerable_path"</span><span class="p">,</span>
+    <span class="s2">"refuse_steerable_units"</span><span class="p">,</span>
+<span class="p">]</span>
 
 
 <div class="viewcode-block" id="load_user_job">
@@ -754,6 +761,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">run</span><span class="p">:</span> <span class="n">Callable</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">,</span>
     <span class="n">which</span><span class="p">:</span> <span class="n">Callable</span> <span class="o">=</span> <span class="n">shutil</span><span class="o">.</span><span class="n">which</span><span class="p">,</span>
     <span class="n">uid</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">getuid</span><span class="p">,</span>
+    <span class="n">euid</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Write ``units`` (path -&gt; text, each replaced atomically, mode 0600) and load the job; say</span>
 <span class="sd">    how, or ``None`` when nothing here can.</span>
@@ -764,9 +772,14 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    is enabled; ``restart=True`` restarts it instead of ``enable --now``, for a unit that may</span>
 <span class="sd">    already be running with the old text. Returns ``launchd gui/&lt;uid&gt;/&lt;name&gt;`` or</span>
 <span class="sd">    ``systemd --user &lt;unit&gt;``; ``None`` (files written, nothing loaded) without launchd or systemd.</span>
+
+<span class="sd">    As root (``euid()``, default :func:`effective_uid`, is 0), a unit is written only where no other user can steer the write</span>
+<span class="sd">    (:func:`refuse_steerable_path`): ``sudo`` without ``-H`` keeps the invoker's ``HOME``, and a</span>
+<span class="sd">    link they plant there would make root overwrite its target.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.snapshot</span><span class="w"> </span><span class="kn">import</span> <span class="n">write_atomic</span>
 
+    <span class="n">refuse_steerable_units</span><span class="p">(</span><span class="n">units</span><span class="p">,</span> <span class="n">euid</span><span class="o">=</span><span class="n">euid</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">path</span><span class="p">,</span> <span class="n">text</span> <span class="ow">in</span> <span class="n">units</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="c1"># replaced whole: launchd or systemd reading the file mid-write never sees half a job</span>
         <span class="c1"># through a link to its target, as a plain write would, rather than over the link</span>
@@ -786,6 +799,98 @@ window.runMermaid = runMermaid;</script>
     <span class="k">else</span><span class="p">:</span>
         <span class="n">run</span><span class="p">([</span><span class="s2">"systemctl"</span><span class="p">,</span> <span class="s2">"--user"</span><span class="p">,</span> <span class="s2">"enable"</span><span class="p">,</span> <span class="s2">"--now"</span><span class="p">,</span> <span class="n">unit</span><span class="p">],</span> <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="k">return</span> <span class="sa">f</span><span class="s2">"systemd --user </span><span class="si">{</span><span class="n">unit</span><span class="si">}</span><span class="s2">"</span></div>
+
+
+
+<div class="viewcode-block" id="effective_uid">
+<a class="viewcode-back" href="../../_autosummary/hatchway.jobs.html#hatchway.jobs.effective_uid">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">effective_uid</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""This process's effective user id (-1 where there is none, as on Windows)."""</span>
+    <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">geteuid</span><span class="p">()</span> <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">os</span><span class="p">,</span> <span class="s2">"geteuid"</span><span class="p">)</span> <span class="k">else</span> <span class="o">-</span><span class="mi">1</span></div>
+
+
+
+<div class="viewcode-block" id="refuse_foreign_home">
+<a class="viewcode-back" href="../../_autosummary/hatchway.jobs.html#hatchway.jobs.refuse_foreign_home">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">refuse_foreign_home</span><span class="p">(</span>
+    <span class="n">home</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">euid</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""As root, a ``ValueError`` (a refusal) unless ``home`` (default ``HOME``) is root's own home.</span>
+
+<span class="sd">    For what runs as root from a user's ``HOME`` rather than writing one file there: whenthen</span>
+<span class="sd">    keeps its store under it, so a user who owns it could change the command root runs</span>
+<span class="sd">    (``sudo`` without ``-H`` keeps the invoker's ``HOME``).</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">euid</span> <span class="ow">or</span> <span class="n">effective_uid</span><span class="p">)()</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">pwd</span>
+
+    <span class="n">used</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">home</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span> <span class="k">if</span> <span class="n">home</span> <span class="k">else</span> <span class="n">Path</span><span class="o">.</span><span class="n">home</span><span class="p">())</span>
+    <span class="k">if</span> <span class="n">used</span> <span class="o">!=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">pwd</span><span class="o">.</span><span class="n">getpwuid</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">pw_dir</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">used</span><span class="si">}</span><span class="s2"> is not root's home: as root, this runs only in root's own HOME "</span>
+            <span class="s2">"(use `sudo -H`, or run it as that user)"</span>
+        <span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="refuse_steerable_units">
+<a class="viewcode-back" href="../../_autosummary/hatchway.jobs.html#hatchway.jobs.refuse_steerable_units">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">refuse_steerable_units</span><span class="p">(</span><span class="n">paths</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">euid</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""As root (``euid()``, default :func:`effective_uid`, is 0), :func:`refuse_steerable_path` each of ``paths``.</span>
+
+<span class="sd">    The one check every root write or removal of a job file goes through: the tunnel's</span>
+<span class="sd">    install (before its dry run) and removal, the snapshot timer's install, and</span>
+<span class="sd">    :func:`load_user_job` itself.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">euid</span> <span class="ow">or</span> <span class="n">effective_uid</span><span class="p">)()</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">paths</span><span class="p">:</span>
+            <span class="n">refuse_steerable_path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="refuse_steerable_path">
+<a class="viewcode-back" href="../../_autosummary/hatchway.jobs.html#hatchway.jobs.refuse_steerable_path">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">refuse_steerable_path</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A ``ValueError`` (a refusal) when a user other than root could change where a write to ``path`` lands.</span>
+
+<span class="sd">    Every folder from ``/`` down to ``path``, as written and as its links resolve, and</span>
+<span class="sd">    ``path`` itself when it exists, must be root's. A folder that exists may be writable by</span>
+<span class="sd">    others only with the sticky bit (which keeps them from renaming what root made there);</span>
+<span class="sd">    but the folder in which a missing part would be made must not be writable by others at</span>
+<span class="sd">    all, sticky or not, or another user could make that part first (a link, between this</span>
+<span class="sd">    check and the write).</span>
+<span class="sd">    """</span>
+    <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">absolute</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">chain</span> <span class="ow">in</span> <span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">path</span><span class="o">.</span><span class="n">resolve</span><span class="p">()):</span>
+        <span class="n">parts</span> <span class="o">=</span> <span class="p">(</span><span class="o">*</span><span class="nb">reversed</span><span class="p">(</span><span class="n">chain</span><span class="o">.</span><span class="n">parents</span><span class="p">),</span> <span class="n">chain</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">above</span><span class="p">,</span> <span class="n">part</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">((</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="n">parts</span><span class="p">),</span> <span class="n">parts</span><span class="p">):</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">st</span> <span class="o">=</span> <span class="n">part</span><span class="o">.</span><span class="n">lstat</span><span class="p">()</span>
+            <span class="k">except</span> <span class="ne">FileNotFoundError</span><span class="p">:</span>
+                <span class="c1"># the folder it would be made in (a link: where it leads, which the</span>
+                <span class="c1"># resolved chain checks in full)</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="n">mode</span> <span class="o">=</span> <span class="n">above</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span><span class="o">.</span><span class="n">st_mode</span> <span class="k">if</span> <span class="n">above</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="mi">0</span>
+                <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>  <span class="c1"># a link that leads nowhere: no place to make it in</span>
+                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">above</span><span class="si">}</span><span class="s2"> is a link that leads nowhere: as root, a job file is written "</span>
+                        <span class="s2">"only through folders that exist (use `sudo -H`, or run this as that user)"</span>
+                    <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+                <span class="k">if</span> <span class="n">mode</span> <span class="o">&amp;</span> <span class="mo">0o022</span><span class="p">:</span>
+                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">part</span><span class="si">}</span><span class="s2"> does not exist yet and </span><span class="si">{</span><span class="n">above</span><span class="si">}</span><span class="s2"> is writable by others: as root, "</span>
+                        <span class="s2">"a job file is written only where no other user can make that part "</span>
+                        <span class="s2">"first (use `sudo -H`, or run this as that user)"</span>
+                    <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+                <span class="k">break</span>  <span class="c1"># made by root, when the write makes it</span>
+            <span class="n">loose</span> <span class="o">=</span> <span class="n">stat</span><span class="o">.</span><span class="n">S_ISDIR</span><span class="p">(</span><span class="n">st</span><span class="o">.</span><span class="n">st_mode</span><span class="p">)</span> <span class="ow">and</span> <span class="n">st</span><span class="o">.</span><span class="n">st_mode</span> <span class="o">&amp;</span> <span class="mo">0o022</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">st</span><span class="o">.</span><span class="n">st_mode</span> <span class="o">&amp;</span> <span class="mo">0o1000</span>
+            <span class="k">if</span> <span class="n">st</span><span class="o">.</span><span class="n">st_uid</span> <span class="o">!=</span> <span class="mi">0</span> <span class="ow">or</span> <span class="n">loose</span><span class="p">:</span>
+                <span class="n">why</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"owned by uid </span><span class="si">{</span><span class="n">st</span><span class="o">.</span><span class="n">st_uid</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">st</span><span class="o">.</span><span class="n">st_uid</span> <span class="o">!=</span> <span class="mi">0</span> <span class="k">else</span> <span class="s2">"writable by others"</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">part</span><span class="si">}</span><span class="s2"> is </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">: as root, a job file is written only where no other user "</span>
+                    <span class="s2">"can redirect the write (use `sudo -H`, or run this as that user)"</span>
+                <span class="p">)</span></div>
 
 </pre></div>
 

@@ -732,9 +732,10 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway</span><span class="w"> </span><span class="kn">import</span> <span class="n">jobs</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway._bundled</span><span class="w"> </span><span class="kn">import</span> <span class="n">claude_homes</span><span class="p">,</span> <span class="n">install_bundled</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">Settings</span><span class="p">,</span> <span class="n">load_profile</span><span class="p">,</span> <span class="n">load_settings</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.jobs</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_user_job</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.jobs</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_user_job</span><span class="p">,</span> <span class="n">refuse_foreign_home</span><span class="p">,</span> <span class="n">refuse_steerable_units</span>
 
 <span class="c1"># Tailscale's address ranges (CGNAT IPv4 and its ULA IPv6): with `from=` set to these,</span>
 <span class="c1"># the key is refused from anywhere but the tailnet, even if sshd is reachable otherwise.</span>
@@ -1067,16 +1068,37 @@ window.runMermaid = runMermaid;</script>
 <span class="n">INTENT_FILE</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span> <span class="o">/</span> <span class="s2">"data"</span> <span class="o">/</span> <span class="s2">"intents"</span> <span class="o">/</span> <span class="s2">"hatchway-snapshot.json"</span>
 
 
+<div class="viewcode-block" id="refuse_whenthen_as_root">
+<a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.refuse_whenthen_as_root">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">refuse_whenthen_as_root</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""As root, a ``ValueError`` (a refusal) unless whenthen's store would be root's own.</span>
+
+<span class="sd">    whenthen keeps its jobs under ``$WHENTHEN_DATA_DIR``, else ``~/.local/share/whenthen``: in</span>
+<span class="sd">    a store another user can write, they could change the command root runs. So as root,</span>
+<span class="sd">    ``HOME`` must be root's home and ``WHENTHEN_DATA_DIR`` unset (``su`` without ``-``,</span>
+<span class="sd">    ``sudo -E`` and ``env_keep`` carry it). Every whenthen call hatchway makes checks this.</span>
+<span class="sd">    """</span>
+    <span class="n">refuse_foreign_home</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">jobs</span><span class="o">.</span><span class="n">effective_uid</span><span class="p">()</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"WHENTHEN_DATA_DIR"</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="s2">"WHENTHEN_DATA_DIR is set: as root, whenthen runs only on root's own store "</span>
+            <span class="s2">"(unset it, or run this as that user)"</span>
+        <span class="p">)</span></div>
+
+
+
 <div class="viewcode-block" id="whenthen_available">
 <a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.whenthen_available">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">whenthen_available</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">python</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""True when ``python -m whenthen --help`` works under the interpreter this package runs in.</span>
 
 <span class="sd">    whenthen is the scheduler the fleet hands its schedules to; it is never a hard dependency.</span>
+<span class="sd">    As root, a refusal first (:func:`refuse_whenthen_as_root`).</span>
 <span class="sd">    """</span>
+    <span class="n">refuse_whenthen_as_root</span><span class="p">()</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">r</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
-            <span class="p">[</span><span class="n">python</span> <span class="ow">or</span> <span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="s2">"-m"</span><span class="p">,</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="s2">"--help"</span><span class="p">],</span>
+            <span class="p">[</span><span class="n">python</span> <span class="ow">or</span> <span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="s2">"-P"</span><span class="p">,</span> <span class="s2">"-m"</span><span class="p">,</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="s2">"--help"</span><span class="p">],</span>
             <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
             <span class="n">timeout</span><span class="o">=</span><span class="mi">60</span><span class="p">,</span>
             <span class="n">check</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
@@ -1088,8 +1110,12 @@ window.runMermaid = runMermaid;</script>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_whenthen</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">dict</span> <span class="o">|</span> <span class="nb">list</span> <span class="o">|</span> <span class="nb">str</span><span class="p">]:</span>
+    <span class="n">refuse_whenthen_as_root</span><span class="p">()</span>
     <span class="n">r</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
-        <span class="p">[</span><span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="s2">"-m"</span><span class="p">,</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">],</span> <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">text</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">check</span><span class="o">=</span><span class="kc">False</span>
+        <span class="p">[</span><span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="s2">"-P"</span><span class="p">,</span> <span class="s2">"-m"</span><span class="p">,</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">],</span>
+        <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">text</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">check</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="n">out</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">stdout</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">or</span> <span class="n">r</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
     <span class="k">try</span><span class="p">:</span>
@@ -1194,7 +1220,11 @@ window.runMermaid = runMermaid;</script>
 <a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.schedule_status">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">schedule_status</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Who schedules the snapshot, and its state: the whenthen job when there is one."""</span>
-    <span class="k">if</span> <span class="n">whenthen_available</span><span class="p">():</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">available</span> <span class="o">=</span> <span class="n">whenthen_available</span><span class="p">()</span>
+    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">refusal</span><span class="p">:</span>  <span class="c1"># as root, in another user's HOME or store</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"scheduler"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span> <span class="s2">"refused"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">refusal</span><span class="p">),</span> <span class="s2">"installed"</span><span class="p">:</span> <span class="n">_os_timer_present</span><span class="p">()}</span>
+    <span class="k">if</span> <span class="n">available</span><span class="p">:</span>
         <span class="n">code</span><span class="p">,</span> <span class="n">job</span> <span class="o">=</span> <span class="n">_whenthen</span><span class="p">(</span><span class="s2">"show"</span><span class="p">,</span> <span class="n">WHENTHEN_JOB</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">code</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">job</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
             <span class="k">return</span> <span class="p">{</span>
@@ -1231,11 +1261,14 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    ``home``, ``platform``, ``run`` and ``which`` are the seams a test replaces (see</span>
 <span class="sd">    :func:`hatchway.jobs.load_user_job`).</span>
 <span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">use_whenthen</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">False</span><span class="p">:</span>
+        <span class="n">refuse_foreign_home</span><span class="p">(</span><span class="n">home</span><span class="p">)</span>  <span class="c1"># as root: before whenthen runs at all (it checks again)</span>
     <span class="k">if</span> <span class="n">use_whenthen</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">use_whenthen</span> <span class="o">=</span> <span class="n">every</span> <span class="o">&gt;=</span> <span class="mi">60</span> <span class="ow">and</span> <span class="n">whenthen_available</span><span class="p">()</span>
     <span class="k">if</span> <span class="n">use_whenthen</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">schedule_via_whenthen</span><span class="p">(</span><span class="n">every</span><span class="o">=</span><span class="n">every</span><span class="p">,</span> <span class="n">source</span><span class="o">=</span><span class="n">source</span><span class="p">,</span> <span class="n">quote</span><span class="o">=</span><span class="n">quote</span><span class="p">,</span> <span class="n">dry_run</span><span class="o">=</span><span class="n">dry_run</span><span class="p">)</span>
     <span class="n">units</span> <span class="o">=</span> <span class="n">schedule_units</span><span class="p">(</span><span class="n">every</span><span class="o">=</span><span class="n">every</span><span class="p">,</span> <span class="n">platform</span><span class="o">=</span><span class="n">platform</span><span class="p">,</span> <span class="n">home</span><span class="o">=</span><span class="n">home</span><span class="p">)</span>
+    <span class="n">refuse_steerable_units</span><span class="p">(</span><span class="n">units</span><span class="p">)</span>  <span class="c1"># as root: before the dry run, so it says so too</span>
     <span class="k">if</span> <span class="n">dry_run</span><span class="p">:</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"dry_run"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"files"</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="n">units</span><span class="p">)}</span>
     <span class="n">loaded</span> <span class="o">=</span> <span class="n">load_user_job</span><span class="p">(</span>
@@ -1366,7 +1399,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">report</span><span class="p">[</span><span class="s2">"snapshot"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"status"</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">index</span><span class="p">[</span><span class="s2">"files"</span><span class="p">]</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">report</span><span class="p">[</span><span class="s2">"schedule"</span><span class="p">]</span> <span class="o">=</span> <span class="n">install_schedule</span><span class="p">(</span><span class="n">every</span><span class="o">=</span><span class="n">every</span><span class="p">)</span>
-        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">CalledProcessError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">CalledProcessError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="n">report</span><span class="p">[</span><span class="s2">"schedule"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
                 <span class="s2">"error"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">),</span>
                 <span class="s2">"cron"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"*/</span><span class="si">{</span><span class="nb">max</span><span class="p">(</span><span class="n">every</span><span class="w"> </span><span class="o">//</span><span class="w"> </span><span class="mi">60</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="si">}</span><span class="s2"> * * * * </span><span class="si">{</span><span class="n">hatchway_bin</span><span class="p">()</span><span class="si">}</span><span class="s2"> snapshot"</span><span class="p">,</span>

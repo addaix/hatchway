@@ -2,20 +2,18 @@
 
 # About this build
 
-This documentation was built on **2026-12-14 05:52 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/71a395f0eda87652bb0440aa0147accf2c72e238"><code>71a395f</code></a> on branch <code>main</code>, for **hatchway 0.0.88** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-14 06:26 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/7a2238b6d6cdc810382d1ceb1b5b6d8e3b332775"><code>7a2238b</code></a> on branch <code>main</code>, for **hatchway 0.0.88** (from <code>pyproject.toml</code>).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.88) is ahead of the latest release on PyPI (0.0.87): these docs describe unreleased code.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/71a395f0eda87652bb0440aa0147accf2c72e238"><code>71a395f0eda87652bb0440aa0147accf2c72e238</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/7a2238b6d6cdc810382d1ceb1b5b6d8e3b332775"><code>7a2238b6d6cdc810382d1ceb1b5b6d8e3b332775</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
-| Tags at this commit | <code>0.0.88</code>                                                                                                                                    |
+| Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
 | Remote              | <code>https://github.com/addaix/hatchway</code>                                                                                                        |
 
@@ -24,9 +22,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/49222270886">49222270886</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/49226711075">49226711075</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>cb2110cb91d03436319fff31327d4bc414b54acf</code> (in the history of the built commit) |
+| Event commit | <code>7a2238b6d6cdc810382d1ceb1b5b6d8e3b332775</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -51,13 +49,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.87/">0.0.87</a>, older than the documented version (0.0.88).
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.88/">0.0.88</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 71a395f0eda87652bb0440aa0147accf2c72e238
+git checkout 7a2238b6d6cdc810382d1ceb1b5b6d8e3b332775
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

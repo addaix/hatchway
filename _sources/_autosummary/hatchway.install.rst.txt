@@ -22,6 +22,7 @@ hatchway.install
       install_schedule
       install_skills
       key_line
+      refuse_whenthen_as_root
       resolve_from
       revoke
       schedule_status
