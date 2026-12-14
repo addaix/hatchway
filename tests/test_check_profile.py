@@ -462,6 +462,15 @@ def test_a_profile_nested_thousands_deep_is_a_finding_not_a_traceback(world, cap
 def test_a_profile_nested_thousands_deep_is_refused_at_load_in_one_line(world):
     settings, folder = world
     name = _private(folder, "a = " + "[" * _DEEP + "]" * _DEEP + "\n", name="deep")
-    with pytest.raises(config.ProfileError, match="RecursionError") as e:
+    with pytest.raises(config.ProfileError, match="nested too deeply") as e:
         config.load_profile(name, settings=settings)
     assert "deep.toml" in str(e.value) and "\n" not in str(e.value)
+
+
+def test_a_base_nested_thousands_deep_is_refused_naming_the_base(world):
+    settings, folder = world
+    _private(folder, "a = " + "[" * _DEEP + "]" * _DEEP + "\n", name="deep")
+    name = _private(folder, 'extends = "deep"\n', name="child")
+    with pytest.raises(config.ProfileError, match="nested too deeply") as e:
+        config.load_profile(name, settings=settings)
+    assert str(e.value).startswith(str(folder / "deep.toml"))

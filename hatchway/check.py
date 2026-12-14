@@ -165,9 +165,8 @@ def check_profile(
         parsed = tomllib.loads(path.read_text())
     except tomllib.TOMLDecodeError as e:
         return [Finding(path.stem, "(profile)", "invalid", f"not valid TOML: {e}")]
-    except (
-        RecursionError
-    ):  # tomllib recurses per nesting level: thousands deep is not TOML anyone wrote
+    except RecursionError:
+        # tomllib recurses once per nesting level: thousands deep is not TOML anyone wrote
         return [
             Finding(
                 path.stem, "(profile)", "invalid", "not valid TOML: nested too deeply to read"

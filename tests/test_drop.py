@@ -104,3 +104,53 @@ def test_a_drop_reaches_a_tool_of_any_base_in_a_list(tmp_path):
     (tmp_path / "d.toml").write_text(f'extends = {bases}\nname = "d"\ndrop = ["only_c"]\n')
     with pytest.raises(ProfileError, match="'only_c'"):
         load_profile(str(tmp_path / "d.toml"))
+
+
+@pytest.mark.parametrize("tool", ["remove_all", "zap"])
+def test_a_drop_the_profile_restates_by_match_is_refused(tmp_path, tool):
+    """Abuse: the drop passes the name check, but the profile's own rule serves the match again."""
+    body = (
+        f'drop = ["remove_all"]\n[[rule]]\ntool = "{tool}"\n'
+        'match = ["thing", "remove"]\nargv = ["true"]\n'
+    )
+    with pytest.raises(ProfileError, match="serves it again"):
+        load_profile(_mine(tmp_path, body))
+
+
+def test_restating_a_rule_without_dropping_it_still_loads(tmp_path):
+    body = '[[rule]]\ntool = "remove_all"\nmatch = ["thing", "remove"]\nargv = ["false"]\n'
+    assert _ok(load_profile(_mine(tmp_path, body)), "thing remove")
+
+
+def test_a_drop_takes_every_rule_served_under_its_name(tmp_path):
+    """Two base rules served under one name (a ``tool`` key and joined words): both go."""
+    (tmp_path / "base.toml").write_text(
+        'name = "base"\n[[rule]]\ntool = "x"\nmatch = ["y"]\nargv = ["true"]\n'
+        '[[rule]]\nmatch = ["x"]\nargv = ["true"]\n'
+        '[[rule]]\nmatch = ["z"]\nargv = ["true"]\n'
+    )
+    (tmp_path / "mine.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mine"\ndrop = ["x"]\n'
+    )
+    p = load_profile(str(tmp_path / "mine.toml"))
+    assert not _ok(p, "y") and not _ok(p, "x") and _ok(p, "z")
+
+
+def test_a_narrow_naming_two_rules_served_under_one_name_is_refused(tmp_path):
+    (tmp_path / "base.toml").write_text(
+        'name = "base"\n[[rule]]\ntool = "x"\nmatch = ["y"]\nargv = ["true"]\n'
+        'max_positional = 1\npositional_pattern = "[a-z]+"\n'
+        '[[rule]]\nmatch = ["x"]\nargv = ["true"]\nmax_positional = 1\npositional_pattern = "[a-z]+"\n'
+    )
+    (tmp_path / "mine.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mine"\n'
+        '[[narrow]]\ntool = "x"\npositional_pattern = "a"\n'
+    )
+    with pytest.raises(ProfileError, match="names more than one rule"):
+        load_profile(str(tmp_path / "mine.toml"))
+
+
+def test_a_rule_with_a_tool_key_is_not_dropped_by_its_joined_words(tmp_path):
+    """``remove_all`` is served as ``remove_all``: ``thing_remove`` names nothing."""
+    with pytest.raises(ProfileError, match="'thing_remove'"):
+        load_profile(_mine(tmp_path, 'drop = ["thing_remove"]\n'))

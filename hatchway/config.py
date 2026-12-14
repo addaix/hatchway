@@ -363,18 +363,31 @@ def _served_as(rule: dict) -> str:
     return tool_name(rule.get("tool") or "", rule["match"])
 
 
-def _refuse_unknown_drop(base: dict, drop) -> None:
-    """Refuse a ``drop`` name that names no tool of the (merged) base.
+def _refuse_unknown_drop(base: dict, d: dict, drop) -> None:
+    """Refuse a ``drop`` name that would take nothing away.
 
     A misspelled name would otherwise drop nothing and leave the tool it meant to take away
-    served: access wider than written. A name is a rule's ``tool``, else the name its words
-    give it (:func:`hatchway.policy.tool_name`), as the MCP server shows it.
+    served: access wider than written. So would a name the profile serves again itself (a
+    ``[[rule]]`` restating the base rule's ``match``, or one of its own rules under that
+    name). A name is a rule's ``tool``, else the name its words give it
+    (:func:`hatchway.policy.tool_name`), as the MCP server shows it.
     """
+    own = list(d.get("rule", ()))
+    restated = {tuple(r["match"]) for r in own}
     known = {_served_as(r) for r in base.get("rule", ())}
-    for name in sorted(set(drop) - known):
-        near = difflib.get_close_matches(name, known, n=1)
-        hint = f" (did you mean {near[0]!r}?)" if near else ""
-        raise ValueError(f"drop {name!r}: names no tool of the profile it extends{hint}")
+    for name in sorted(set(drop)):
+        if name not in known:
+            near = difflib.get_close_matches(name, known, n=1)
+            hint = f" (did you mean {near[0]!r}?)" if near else ""
+            raise ValueError(f"drop {name!r}: names no tool of the profile it extends{hint}")
+        if any(_served_as(r) == name for r in own) or any(
+            _served_as(r) == name and tuple(r["match"]) in restated
+            for r in base.get("rule", ())
+        ):
+            raise ValueError(
+                f"drop {name!r}: this profile serves it again with its own [[rule]], so the "
+                "drop would take nothing away; remove one of the two"
+            )
 
 
 def _apply_narrows(rules: list[dict], narrows) -> list[dict]:
@@ -495,7 +508,7 @@ def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
     _refuse_renamed_gate(base, d)
     _refuse_leaving_a_gated_class(base, d, classes)
     _refuse_loosened_mcp(base, d, classes)
-    _refuse_unknown_drop(base, drop)
+    _refuse_unknown_drop(base, d, drop)
     rules = [
         r
         for r in base.get("rule", ())
@@ -567,7 +580,11 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
             + (f" (cycle: {chain})" if len(seen) else "")
         )
     with _naming(path):
-        d = _checked_file(tomllib.loads(path.read_text()), path)
+        try:
+            parsed = tomllib.loads(path.read_text())
+        except RecursionError:  # tomllib recurses once per nesting level
+            raise ValueError("not valid TOML: nested too deeply to read") from None
+        d = _checked_file(parsed, path)
     d.setdefault("name", path.stem)
     base_names = d.pop("extends", None)
     if not base_names:
