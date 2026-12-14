@@ -18,6 +18,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
+from hatchway import jobs
 from hatchway._bundled import claude_homes, install_bundled
 from hatchway.config import Settings, load_profile, load_settings
 from hatchway.jobs import load_user_job, refuse_foreign_home, refuse_steerable_units
@@ -329,11 +330,29 @@ WHENTHEN_JOB = "hatchway-snapshot"
 INTENT_FILE = Path(__file__).parent / "data" / "intents" / "hatchway-snapshot.json"
 
 
+def refuse_whenthen_as_root() -> None:
+    """As root, a ``ValueError`` (a refusal) unless whenthen's store would be root's own.
+
+    whenthen keeps its jobs under ``$WHENTHEN_DATA_DIR``, else ``~/.local/share/whenthen``: in
+    a store another user can write, they could change the command root runs. So as root,
+    ``HOME`` must be root's home and ``WHENTHEN_DATA_DIR`` unset (``su`` without ``-``,
+    ``sudo -E`` and ``env_keep`` carry it). Every whenthen call hatchway makes checks this.
+    """
+    refuse_foreign_home()
+    if jobs.effective_uid() == 0 and os.environ.get("WHENTHEN_DATA_DIR"):
+        raise ValueError(
+            "WHENTHEN_DATA_DIR is set: as root, whenthen runs only on root's own store "
+            "(unset it, or run this as that user)"
+        )
+
+
 def whenthen_available(*, python: str | None = None) -> bool:
     """True when ``python -m whenthen --help`` works under the interpreter this package runs in.
 
     whenthen is the scheduler the fleet hands its schedules to; it is never a hard dependency.
+    As root, a refusal first (:func:`refuse_whenthen_as_root`).
     """
+    refuse_whenthen_as_root()
     try:
         r = subprocess.run(
             [python or sys.executable, "-P", "-m", "whenthen", "--help"],
@@ -347,6 +366,7 @@ def whenthen_available(*, python: str | None = None) -> bool:
 
 
 def _whenthen(*args: str) -> tuple[int, dict | list | str]:
+    refuse_whenthen_as_root()
     r = subprocess.run(
         [sys.executable, "-P", "-m", "whenthen", *args],
         capture_output=True,
@@ -451,7 +471,11 @@ def schedule_via_whenthen(
 
 def schedule_status() -> dict:
     """Who schedules the snapshot, and its state: the whenthen job when there is one."""
-    if whenthen_available():
+    try:
+        available = whenthen_available()
+    except ValueError as refusal:  # as root, in another user's HOME or store
+        return {"scheduler": None, "refused": str(refusal), "installed": _os_timer_present()}
+    if available:
         code, job = _whenthen("show", WHENTHEN_JOB)
         if code == 0 and isinstance(job, dict):
             return {
@@ -485,8 +509,8 @@ def install_schedule(
     ``home``, ``platform``, ``run`` and ``which`` are the seams a test replaces (see
     :func:`hatchway.jobs.load_user_job`).
     """
-    if use_whenthen is not False and every >= 60:
-        refuse_foreign_home(home)  # as root: before whenthen runs at all
+    if use_whenthen is not False:
+        refuse_foreign_home(home)  # as root: before whenthen runs at all (it checks again)
     if use_whenthen is None:
         use_whenthen = every >= 60 and whenthen_available()
     if use_whenthen:
