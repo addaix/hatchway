@@ -27,6 +27,8 @@ hatchway.policy
       refuse_unknown_keys
       repeated_matches
       str_list
+      tables
+      tool_name
    
    .. rubric:: Classes
 

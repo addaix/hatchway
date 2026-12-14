@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=339ea818"></script>
+    <script src="../../_static/documentation_options.js?v=7ffc8fc3"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.86" />
+  <meta name="docsearch:version" content="0.0.88" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -759,6 +759,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">DFLT_BUSY_WAIT</span><span class="p">,</span> <span class="n">DFLT_TIMEOUT</span><span class="p">,</span> <span class="n">Settings</span><span class="p">,</span> <span class="n">load_profile</span><span class="p">,</span> <span class="n">load_settings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.gate</span><span class="w"> </span><span class="kn">import</span> <span class="n">CLASS_ENV</span><span class="p">,</span> <span class="n">EXPECT_ENV</span><span class="p">,</span> <span class="n">MODE_ENV</span><span class="p">,</span> <span class="n">mark_request</span><span class="p">,</span> <span class="n">printable</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">effective_mcp_mode</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">tool_name</span> <span class="k">as</span> <span class="n">policy_tool_name</span>
 
 <span class="c1">#: how many characters of a command's output one tool call returns; the rest is paged</span>
 <span class="n">DFLT_MAX_CHARS</span> <span class="o">=</span> <span class="mi">6000</span>
@@ -1754,7 +1755,7 @@ window.runMermaid = runMermaid;</script>
 <a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.tool_name">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">tool_name</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The MCP name of a rule: its ``tool`` key, else its words joined by underscores."""</span>
-    <span class="k">return</span> <span class="n">rule</span><span class="o">.</span><span class="n">tool</span> <span class="ow">or</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[^0-9A-Za-z_]"</span><span class="p">,</span> <span class="s2">"_"</span><span class="p">,</span> <span class="s2">"_"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">))</span></div>
+    <span class="k">return</span> <span class="n">policy_tool_name</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">tool</span><span class="p">,</span> <span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">)</span></div>
 
 
 

@@ -42,6 +42,8 @@ False
 | [`refuse_unknown_keys`](#hatchway.policy.refuse_unknown_keys)(d, known, where)                 | A `ValueError` naming `where` and the first key of `d` that `known` lacks, if any.                                                                                  |
 | [`repeated_matches`](#hatchway.policy.repeated_matches)(matches)                            | Each `match` that appears more than once, in the order of its second appearance.                                                                                    |
 | [`str_list`](#hatchway.policy.str_list)(value, where[, what])                       | `value` as a tuple when it is a list of strings, else a `ValueError` naming `where`.                                                                                |
+| [`tables`](#hatchway.policy.tables)(d, key, where)                                | `d[key]` when it is a list of tables (a bare table or string is refused).                                                                                           |
+| [`tool_name`](#hatchway.policy.tool_name)(tool, match)                               | The name a rule is served under: its `tool` key, else its words joined by underscores.                                                                              |
 
 ### Classes
 
@@ -352,3 +354,27 @@ A bare string is refused: it would load as its characters.
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]
+
+### hatchway.policy.tables(d, key, where)
+
+`d[key]` when it is a list of tables (a bare table or string is refused).
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`Mapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Mapping), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]
+
+### hatchway.policy.tool_name(tool, match)
+
+The name a rule is served under: its `tool` key, else its words joined by underscores.
+
+The one spelling every name lookup uses (an MCP tool, a `drop`, a `[[narrow]]`), so a
+name the operator reads in one place finds the same rule in another.
+
+```pycon
+>>> tool_name("", ["gh", "issue", "list"]), tool_name("issues", ["gh", "issue", "list"])
+('gh_issue_list', 'issues')
+>>> tool_name("", ["crowsnest", "--brief"])
+'crowsnest___brief'
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)

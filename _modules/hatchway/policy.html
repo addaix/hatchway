@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=339ea818"></script>
+    <script src="../../_static/documentation_options.js?v=7ffc8fc3"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.86" />
+  <meta name="docsearch:version" content="0.0.88" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -860,12 +860,15 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="n">value</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_tables</span><span class="p">(</span><span class="n">d</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">where</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Mapping</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
+<div class="viewcode-block" id="tables">
+<a class="viewcode-back" href="../../_autosummary/hatchway.policy.html#hatchway.tables">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">tables</span><span class="p">(</span><span class="n">d</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">where</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Mapping</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""``d[key]`` when it is a list of tables (a bare table or string is refused)."""</span>
     <span class="n">value</span> <span class="o">=</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="p">())</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">))</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">value</span><span class="p">):</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2"> must be a list of tables, got </span><span class="si">{</span><span class="n">value</span><span class="si">!r:</span><span class="s2">.60</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">value</span><span class="p">)</span></div>
+
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_int</span><span class="p">(</span><span class="n">d</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">where</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">default</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
@@ -970,7 +973,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">free</span><span class="o">=</span><span class="n">free</span><span class="p">,</span>
             <span class="n">path_under_roots</span><span class="o">=</span><span class="n">under_roots</span><span class="p">,</span>
             <span class="n">required</span><span class="o">=</span><span class="n">_bool</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="s2">"required"</span><span class="p">,</span> <span class="n">where</span><span class="p">),</span>
-            <span class="n">reject</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">_reject_pair</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">where</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">_tables</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="s2">"reject"</span><span class="p">,</span> <span class="n">where</span><span class="p">)),</span>
+            <span class="n">reject</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">_reject_pair</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">where</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">tables</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="s2">"reject"</span><span class="p">,</span> <span class="n">where</span><span class="p">)),</span>
             <span class="n">also</span><span class="o">=</span><span class="n">also</span><span class="p">,</span>
         <span class="p">)</span></div>
 
@@ -1117,7 +1120,7 @@ window.runMermaid = runMermaid;</script>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: action and tree are for a tree rule"</span><span class="p">)</span>
         <span class="n">flags</span> <span class="o">=</span> <span class="n">str_list</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"flags"</span><span class="p">,</span> <span class="p">()),</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: flags"</span><span class="p">)</span>
         <span class="n">value_flags</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span>
-            <span class="n">ValueFlag</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">where</span><span class="o">=</span><span class="n">where</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">_tables</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="s2">"value_flags"</span><span class="p">,</span> <span class="n">where</span><span class="p">)</span>
+            <span class="n">ValueFlag</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">where</span><span class="o">=</span><span class="n">where</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">tables</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="s2">"value_flags"</span><span class="p">,</span> <span class="n">where</span><span class="p">)</span>
         <span class="p">)</span>
         <span class="k">if</span> <span class="n">dup</span> <span class="o">:=</span> <span class="n">duplicate_flag_names</span><span class="p">(</span><span class="n">flags</span><span class="p">,</span> <span class="n">value_flags</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">DuplicateFlagName</span><span class="p">(</span>
@@ -1188,6 +1191,23 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<div class="viewcode-block" id="tool_name">
+<a class="viewcode-back" href="../../_autosummary/hatchway.policy.html#hatchway.tool_name">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">tool_name</span><span class="p">(</span><span class="n">tool</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">match</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The name a rule is served under: its ``tool`` key, else its words joined by underscores.</span>
+
+<span class="sd">    The one spelling every name lookup uses (an MCP tool, a ``drop``, a ``[[narrow]]``), so a</span>
+<span class="sd">    name the operator reads in one place finds the same rule in another.</span>
+
+<span class="sd">    &gt;&gt;&gt; tool_name("", ["gh", "issue", "list"]), tool_name("issues", ["gh", "issue", "list"])</span>
+<span class="sd">    ('gh_issue_list', 'issues')</span>
+<span class="sd">    &gt;&gt;&gt; tool_name("", ["crowsnest", "--brief"])</span>
+<span class="sd">    'crowsnest___brief'</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">tool</span> <span class="ow">or</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[^0-9A-Za-z_]"</span><span class="p">,</span> <span class="s2">"_"</span><span class="p">,</span> <span class="s2">"_"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">match</span><span class="p">))</span></div>
+
+
+
 <div class="viewcode-block" id="repeated_matches">
 <a class="viewcode-back" href="../../_autosummary/hatchway.policy.html#hatchway.repeated_matches">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">repeated_matches</span><span class="p">(</span><span class="n">matches</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]]:</span>
@@ -1236,11 +1256,11 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="p">[]),</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)):</span>  <span class="c1"># `[rule]` (a table) or `rule = ""`</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: `rule` must be an array of tables: write [[rule]]"</span><span class="p">)</span>  <span class="c1"># noqa: TRY004</span>
     <span class="k">return</span> <span class="p">{</span>
-        <span class="s2">"rules"</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">Rule</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">_tables</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="s2">"rule"</span><span class="p">,</span> <span class="n">where</span><span class="p">)),</span>
+        <span class="s2">"rules"</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">Rule</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">tables</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="s2">"rule"</span><span class="p">,</span> <span class="n">where</span><span class="p">)),</span>
         <span class="s2">"classes"</span><span class="p">:</span> <span class="n">_checked_classes</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"classes"</span><span class="p">,</span> <span class="p">{})),</span>
         <span class="s2">"name"</span><span class="p">:</span> <span class="n">_text</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">,</span> <span class="n">where</span><span class="p">,</span> <span class="n">name</span><span class="p">),</span>
         <span class="s2">"snapshot"</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">(</span>
-            <span class="n">_snapshot_entry</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2"> snapshot"</span><span class="p">)</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">_tables</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="s2">"snapshot"</span><span class="p">,</span> <span class="n">where</span><span class="p">)</span>
+            <span class="n">_snapshot_entry</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2"> snapshot"</span><span class="p">)</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">tables</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="s2">"snapshot"</span><span class="p">,</span> <span class="n">where</span><span class="p">)</span>
         <span class="p">),</span>
         <span class="s2">"instructions"</span><span class="p">:</span> <span class="n">_text</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="s2">"instructions"</span><span class="p">,</span> <span class="n">where</span><span class="p">),</span>
         <span class="s2">"serve"</span><span class="p">:</span> <span class="n">str_list</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"serve"</span><span class="p">,</span> <span class="p">()),</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: serve"</span><span class="p">),</span>

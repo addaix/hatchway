@@ -1,4 +1,4 @@
-> built 2026-12-13 21:45 UTC from 7dee00c (main) · hatchway 0.0.86. Details: build_info.json
+> built 2026-12-14 05:52 UTC from 71a395f (main) · hatchway 0.0.88. Details: build_info.json
 
 # index.html.md
 
@@ -146,7 +146,7 @@ names = ["--repo"]
 pattern = "myorg/[A-Za-z0-9_.-]+"
 ```
 
-Only patterns may be narrowed (a rule’s positional pattern and its value flags’ patterns); `argv`, flags and class are inherited. A narrowing is kept as one more pattern beside the rule’s own (a value must fullmatch every one), so it can only remove what the rule allowed, whatever the new pattern says, and the “did you mean” hint still reads the rule’s names. A `[[narrow]]` that names no rule, carries anything but patterns, or holds a pattern that is not a valid expression is refused when the profile loads. Narrowing keeps a fix to the bundled rule reaching the machine; it does not stop the same profile from replacing a rule with `[[rule]]`. `hatchway check-profile` lists each `[[narrow]]` as an informational finding.
+Only patterns may be narrowed (a rule’s positional pattern and its value flags’ patterns); `argv`, flags and class are inherited. A narrowing is kept as one more pattern beside the rule’s own (a value must fullmatch every one), so it can only remove what the rule allowed, whatever the new pattern says, and the “did you mean” hint still reads the rule’s names. A `[[narrow]]` that names no rule, carries anything but patterns, or holds a pattern that is not a valid expression is refused when the profile loads. Narrowing keeps a fix to the bundled rule reaching the machine; it does not stop the same profile from replacing a rule with `[[rule]]`. `hatchway check-profile` lists each `[[narrow]]` as an informational finding. A `[[narrow]]`’s `tool` and each `drop = [...]` name are the names the MCP server shows (a rule’s `tool`, else its words joined by `_`, every other character but letters, digits and `_` also becoming `_`). A `drop` is refused when the profile loads if it names no tool of the profile it extends, if a `[[rule]]` of the profile serves the dropped match again under another name, or if the profile has no `extends`: a name that names no tool never loads with the tool it meant to take away still served. A rule restated under the same name, or a new rule that takes the dropped name, replaces it as written. A `drop` removes a rule, not a request: a wider rule of the profile’s own can still allow what the dropped rule did.
 
 ## A reverse tunnel for a machine nobody can reach
 
@@ -1964,6 +1964,8 @@ False
 | [`refuse_unknown_keys`](_autosummary/hatchway.policy.html.md#hatchway.policy.refuse_unknown_keys)(d, known, where)                 | A `ValueError` naming `where` and the first key of `d` that `known` lacks, if any.                                                                                  |
 | [`repeated_matches`](_autosummary/hatchway.policy.html.md#hatchway.policy.repeated_matches)(matches)                            | Each `match` that appears more than once, in the order of its second appearance.                                                                                    |
 | [`str_list`](_autosummary/hatchway.policy.html.md#hatchway.policy.str_list)(value, where[, what])                       | `value` as a tuple when it is a list of strings, else a `ValueError` naming `where`.                                                                                |
+| [`tables`](_autosummary/hatchway.policy.html.md#hatchway.policy.tables)(d, key, where)                                | `d[key]` when it is a list of tables (a bare table or string is refused).                                                                                           |
+| [`tool_name`](_autosummary/hatchway.policy.html.md#hatchway.policy.tool_name)(tool, match)                               | The name a rule is served under: its `tool` key, else its words joined by underscores.                                                                              |
 
 ### Classes
 
@@ -2274,6 +2276,30 @@ A bare string is refused: it would load as its characters.
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]
+
+### hatchway.policy.tables(d, key, where)
+
+`d[key]` when it is a list of tables (a bare table or string is refused).
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`Mapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Mapping), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]
+
+### hatchway.policy.tool_name(tool, match)
+
+The name a rule is served under: its `tool` key, else its words joined by underscores.
+
+The one spelling every name lookup uses (an MCP tool, a `drop`, a `[[narrow]]`), so a
+name the operator reads in one place finds the same rule in another.
+
+```pycon
+>>> tool_name("", ["gh", "issue", "list"]), tool_name("issues", ["gh", "issue", "list"])
+('gh_issue_list', 'issues')
+>>> tool_name("", ["crowsnest", "--brief"])
+'crowsnest___brief'
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 
 # _autosummary/hatchway.tree.html.md
@@ -2621,20 +2647,20 @@ command ran (a login banner, even one ending in the listening line) can forge th
 
 # About this build
 
-This documentation was built on **2026-12-13 21:45 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/7dee00c75a3136277bc9521821243d5941bb220d"><code>7dee00c</code></a> on branch <code>main</code>, for **hatchway 0.0.86** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-14 05:52 UTC** from commit <a href="https://github.com/addaix/hatchway/commit/71a395f0eda87652bb0440aa0147accf2c72e238"><code>71a395f</code></a> on branch <code>main</code>, for **hatchway 0.0.88** (from <code>pyproject.toml</code>).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.86) is behind the latest release on PyPI (0.0.87): `pip install hatchway` gives newer code than these docs describe.
+- The documented version (0.0.88) is ahead of the latest release on PyPI (0.0.87): these docs describe unreleased code.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/hatchway/commit/7dee00c75a3136277bc9521821243d5941bb220d"><code>7dee00c75a3136277bc9521821243d5941bb220d</code></a> |
+| Commit              | <a href="https://github.com/addaix/hatchway/commit/71a395f0eda87652bb0440aa0147accf2c72e238"><code>71a395f0eda87652bb0440aa0147accf2c72e238</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
-| Tags at this commit | none                                                                                                                                                   |
+| Tags at this commit | <code>0.0.88</code>                                                                                                                                    |
 | Working tree        | clean                                                                                                                                                  |
 | Remote              | <code>https://github.com/addaix/hatchway</code>                                                                                                        |
 
@@ -2643,9 +2669,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/hatchway</code>                                                               |
-| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/49167782908">49167782908</a>      |
+| Run          | <a href="https://github.com/addaix/hatchway/actions/runs/49222270886">49222270886</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>7dee00c75a3136277bc9521821243d5941bb220d</code> (in the history of the built commit) |
+| Event commit | <code>cb2110cb91d03436319fff31327d4bc414b54acf</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -2670,13 +2696,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/hatchway/0.0.87/">0.0.87</a>, newer than the documented version (0.0.86).
+Latest release: <a href="https://pypi.org/project/hatchway/0.0.87/">0.0.87</a>, older than the documented version (0.0.88).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 7dee00c75a3136277bc9521821243d5941bb220d
+git checkout 71a395f0eda87652bb0440aa0147accf2c72e238
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
