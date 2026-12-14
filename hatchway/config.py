@@ -329,28 +329,28 @@ def _narrow_rule(rule: dict, narrow: dict) -> dict:
     if "positional_pattern" in narrow:
         if not effective.max_positional:
             raise ValueError(
-                f"[[narrow]] {rule.get('tool')!r}: the rule takes no positional argument"
+                f"[[narrow]] {_served_as(rule)!r}: the rule takes no positional argument"
             )
         out["positional_also"] = _narrowed(
             effective.positional_also, narrow["positional_pattern"]
         )
     flags = [dict(vf) for vf in rule.get("value_flags", ())]
-    where = f"[[narrow]] {rule.get('tool')!r}"
+    where = f"[[narrow]] {_served_as(rule)!r}"
     for want in tables(narrow, "value_flags", where):
         refuse_unknown_keys(want, NARROW_VALUE_FLAG_KEYS, f"{where} value flag")
         wanted = _names(want.get("names"), f"{where} value flag")
         hit = [vf for vf in flags if _names(vf.get("names")) & wanted]
         if len(hit) > 1:
             raise ValueError(
-                f"[[narrow]] {rule.get('tool')!r}: {want.get('names')!r} names more than one value flag"
+                f"[[narrow]] {_served_as(rule)!r}: {want.get('names')!r} names more than one value flag"
             )
         if not hit:
             raise ValueError(
-                f"[[narrow]] {rule.get('tool')!r}: no value flag {want.get('names')!r}"
+                f"[[narrow]] {_served_as(rule)!r}: no value flag {want.get('names')!r}"
             )
         if "pattern" not in want or hit[0].get("free") or hit[0].get("path_under_roots"):
             raise ValueError(
-                f"[[narrow]] {rule.get('tool')!r}: a value flag is narrowed by `names` and "
+                f"[[narrow]] {_served_as(rule)!r}: a value flag is narrowed by `names` and "
                 "`pattern` only, and not a free or path flag"
             )
         hit[0]["also"] = _narrowed(hit[0].get("also", ()), want["pattern"])
@@ -363,7 +363,7 @@ def _served_as(rule: dict) -> str:
     return tool_name(rule.get("tool") or "", rule["match"])
 
 
-def _refuse_unknown_drop(base: dict, d: dict, drop) -> None:
+def _refuse_idle_drop(base: dict, d: dict, drop) -> None:
     """Refuse a ``drop`` name that would take nothing away.
 
     A misspelled name would otherwise drop nothing and leave the tool it meant to take away
@@ -380,18 +380,23 @@ def _refuse_unknown_drop(base: dict, d: dict, drop) -> None:
             near = difflib.get_close_matches(name, known, n=1)
             hint = f" (did you mean {near[0]!r}?)" if near else ""
             raise ValueError(f"drop {name!r}: names no tool of the profile it extends{hint}")
-        if any(_served_as(r) == name for r in own) or any(
+        if any(
             _served_as(r) == name and tuple(r["match"]) in restated
             for r in base.get("rule", ())
         ):
             raise ValueError(
-                f"drop {name!r}: this profile serves it again with its own [[rule]], so the "
-                "drop would take nothing away; remove one of the two"
+                f"drop {name!r}: this profile restates its match with its own [[rule]], so "
+                "the drop would take nothing away; remove one of the two"
+            )
+        if any(_served_as(r) == name for r in own):
+            raise ValueError(
+                f"drop {name!r}: this profile serves the name again with its own [[rule]]; "
+                "rename one of the two"
             )
 
 
 def _apply_narrows(rules: list[dict], narrows) -> list[dict]:
-    """``rules`` with each ``[[narrow]]`` applied to the rule whose ``tool`` it names."""
+    """``rules`` with each ``[[narrow]]`` applied to the rule it names (:func:`_served_as`)."""
     rules = list(rules)
     if narrows and not (
         isinstance(narrows, list) and all(isinstance(n, dict) for n in narrows)
@@ -508,7 +513,7 @@ def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
     _refuse_renamed_gate(base, d)
     _refuse_leaving_a_gated_class(base, d, classes)
     _refuse_loosened_mcp(base, d, classes)
-    _refuse_unknown_drop(base, d, drop)
+    _refuse_idle_drop(base, d, drop)
     rules = [
         r
         for r in base.get("rule", ())

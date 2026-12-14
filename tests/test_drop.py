@@ -113,7 +113,7 @@ def test_a_drop_the_profile_restates_by_match_is_refused(tmp_path, tool):
         f'drop = ["remove_all"]\n[[rule]]\ntool = "{tool}"\n'
         'match = ["thing", "remove"]\nargv = ["true"]\n'
     )
-    with pytest.raises(ProfileError, match="serves it again"):
+    with pytest.raises(ProfileError, match="restates its match"):
         load_profile(_mine(tmp_path, body))
 
 
@@ -154,3 +154,19 @@ def test_a_rule_with_a_tool_key_is_not_dropped_by_its_joined_words(tmp_path):
     """``remove_all`` is served as ``remove_all``: ``thing_remove`` names nothing."""
     with pytest.raises(ProfileError, match="'thing_remove'"):
         load_profile(_mine(tmp_path, 'drop = ["thing_remove"]\n'))
+
+
+def test_a_drop_whose_name_the_profile_serves_again_is_refused(tmp_path):
+    """Abuse: the drop takes ``thing remove`` away, and a new rule brings the name back."""
+    body = (
+        'drop = ["remove_all"]\n[[rule]]\ntool = "remove_all"\n'
+        'match = ["thing", "zap"]\nargv = ["true"]\n'
+    )
+    with pytest.raises(ProfileError, match="serves the name again"):
+        load_profile(_mine(tmp_path, body))
+
+
+def test_a_drop_beside_a_new_rule_of_another_name_loads(tmp_path):
+    body = 'drop = ["remove_all"]\n[[rule]]\ntool = "zap"\nmatch = ["thing", "zap"]\nargv = ["true"]\n'
+    p = load_profile(_mine(tmp_path, body))
+    assert not _ok(p, "thing remove") and _ok(p, "thing zap")
