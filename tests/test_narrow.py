@@ -204,3 +204,26 @@ def test_a_narrow_naming_a_flag_by_a_plain_string_touches_only_that_flag(tmp_pat
     p = load_profile(str(tmp_path / "mine.toml"))
     assert _ok(p, "t --title safe --repo anything")
     assert not _ok(p, "t --title danger")
+
+
+def test_a_rule_without_a_tool_key_is_narrowed_by_the_name_it_is_served_under(tmp_path):
+    (tmp_path / "base.toml").write_text(
+        'name = "base"\n[[rule]]\nmatch = ["thing", "show"]\nargv = ["true"]\n'
+        'max_positional = 1\nmin_positional = 1\npositional_pattern = "[a-z]+"\n'
+    )
+    (tmp_path / "mine.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mine"\n'
+        '[[narrow]]\ntool = "thing_show"\npositional_pattern = "ab+"\n'
+    )
+    p = load_profile(str(tmp_path / "mine.toml"))
+    assert _ok(p, "thing show abb")
+    assert not _ok(p, "thing show cd")
+
+
+def test_a_misspelled_key_in_a_narrowed_value_flag_is_named(tmp_path):
+    body = (
+        '[[narrow]]\ntool = "read_thing"\n[[narrow.value_flags]]\n'
+        'names = ["--state"]\npatern = "open"\n'
+    )
+    with pytest.raises(ValueError, match=r"unknown key 'patern' \(did you mean 'pattern'\?\)"):
+        _profile(tmp_path, body)

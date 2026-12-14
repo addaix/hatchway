@@ -1,0 +1,106 @@
+"""``drop``: a profile takes tools away from the one it extends, and a name that drops nothing is refused.
+
+A misspelled ``drop`` name used to load, drop nothing, and leave served the tool it was
+written to take away: access wider than written, with no word from the load or the check.
+"""
+
+import pytest
+
+from hatchway import decide, load_profile
+from hatchway.check import check_profile
+from hatchway.config import ProfileError
+
+BASE = """\
+name = "base"
+[[rule]]
+tool = "remove_all"
+match = ["thing", "remove"]
+argv = ["true"]
+[[rule]]
+tool = "read_thing"
+match = ["thing", "read"]
+argv = ["true"]
+[[rule]]
+match = ["thing", "list"]
+argv = ["true"]
+"""
+
+
+def _mine(tmp_path, body):
+    (tmp_path / "base.toml").write_text(BASE)
+    (tmp_path / "mine.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mine"\n{body}'
+    )
+    return str(tmp_path / "mine.toml")
+
+
+def _ok(profile, request):
+    return decide(request, profile).allowed
+
+
+def test_a_dropped_tool_is_no_longer_served(tmp_path):
+    p = load_profile(_mine(tmp_path, 'drop = ["remove_all"]\n'))
+    assert not _ok(p, "thing remove")
+    assert _ok(p, "thing read")
+
+
+def test_a_rule_without_a_tool_key_is_dropped_by_the_name_it_is_served_under(tmp_path):
+    """The MCP server shows ``thing list`` as ``thing_list``: that name drops it."""
+    p = load_profile(_mine(tmp_path, 'drop = ["thing_list"]\n'))
+    assert not _ok(p, "thing list")
+    assert _ok(p, "thing remove")
+
+
+def test_a_misspelled_drop_is_refused_naming_it_and_the_near_name(tmp_path):
+    """Abuse: ``remove_al`` for ``remove_all`` must not load with ``remove_all`` still served."""
+    path = _mine(tmp_path, 'drop = ["remove_al"]\n')
+    with pytest.raises(ProfileError, match=r"'remove_al'.*did you mean 'remove_all'") as e:
+        load_profile(path)
+    assert "mine.toml" in str(e.value)
+    found = check_profile(path)
+    assert any(f.kind == "invalid" and "remove_al" in f.message for f in found)
+
+
+def test_one_good_and_one_misspelled_drop_is_still_refused(tmp_path):
+    with pytest.raises(ProfileError, match="'remove_al'"):
+        load_profile(_mine(tmp_path, 'drop = ["read_thing", "remove_al"]\n'))
+
+
+def test_dropping_a_tool_only_this_profile_defines_is_refused(tmp_path):
+    """``drop`` takes from the base: naming one of the profile's own tools drops nothing."""
+    body = 'drop = ["mine_only"]\n[[rule]]\ntool = "mine_only"\nmatch = ["mine"]\nargv = ["true"]\n'
+    with pytest.raises(ProfileError, match="'mine_only'"):
+        load_profile(_mine(tmp_path, body))
+
+
+def test_drop_without_extends_is_refused(tmp_path):
+    f = tmp_path / "solo.toml"
+    f.write_text(
+        'name = "solo"\ndrop = ["x"]\n[[rule]]\ntool = "x"\nmatch = ["x"]\nargv = ["true"]\n'
+    )
+    with pytest.raises(ProfileError, match="`drop` needs `extends`"):
+        load_profile(str(f))
+
+
+def test_an_empty_drop_without_extends_still_loads(tmp_path):
+    f = tmp_path / "solo.toml"
+    f.write_text(
+        'name = "solo"\ndrop = []\n[[rule]]\ntool = "x"\nmatch = ["x"]\nargv = ["true"]\n'
+    )
+    assert _ok(load_profile(str(f)), "x")
+
+
+def test_a_drop_reaches_a_tool_of_any_base_in_a_list(tmp_path):
+    (tmp_path / "a.toml").write_text(
+        'name = "a"\n[[rule]]\ntool = "only_a"\nmatch = ["a"]\nargv = ["true"]\n'
+    )
+    (tmp_path / "b.toml").write_text(
+        'name = "b"\n[[rule]]\ntool = "only_b"\nmatch = ["b"]\nargv = ["true"]\n'
+    )
+    bases = f'["{tmp_path / "a.toml"}", "{tmp_path / "b.toml"}"]'
+    (tmp_path / "c.toml").write_text(f'extends = {bases}\nname = "c"\ndrop = ["only_b"]\n')
+    p = load_profile(str(tmp_path / "c.toml"))
+    assert _ok(p, "a") and not _ok(p, "b")
+    (tmp_path / "d.toml").write_text(f'extends = {bases}\nname = "d"\ndrop = ["only_c"]\n')
+    with pytest.raises(ProfileError, match="'only_c'"):
+        load_profile(str(tmp_path / "d.toml"))

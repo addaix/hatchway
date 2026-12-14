@@ -95,7 +95,7 @@ def _reference_rules(*, skip: Path) -> list[dict]:
                 continue
             try:
                 found = tomllib.loads(path.read_text()).get("rule", [])
-            except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+            except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, RecursionError):
                 continue
             rules += (
                 [r for r in found if isinstance(r, dict) and loads(r)]
@@ -165,6 +165,14 @@ def check_profile(
         parsed = tomllib.loads(path.read_text())
     except tomllib.TOMLDecodeError as e:
         return [Finding(path.stem, "(profile)", "invalid", f"not valid TOML: {e}")]
+    except (
+        RecursionError
+    ):  # tomllib recurses per nesting level: thousands deep is not TOML anyone wrote
+        return [
+            Finding(
+                path.stem, "(profile)", "invalid", "not valid TOML: nested too deeply to read"
+            )
+        ]
     except (OSError, UnicodeDecodeError, ValueError) as e:
         # missing, unreadable, a folder, not text, a name two packages contribute
         stem = Path(str(name_or_path)).stem

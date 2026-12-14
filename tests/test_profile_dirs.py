@@ -218,3 +218,43 @@ def test_the_profiles_command_marks_a_shadow_that_does_not_extend(
     assert _print_profiles("chantey") == 0
     out = capsys.readouterr().out
     assert "(replaces, does not extend)" in out and "shadows" in out
+
+
+def _second_contributor(tmp_path, monkeypatch, eps, name, body):
+    other = tmp_path / "site2" / "otherprod" / "profiles"
+    other.mkdir(parents=True)
+    (other / f"{name}.toml").write_text(body)
+    monkeypatch.syspath_prepend(str(tmp_path / "site2"))
+    eps.append(
+        metadata.EntryPoint(
+            name="otherprod", value="otherprod.profiles", group=PROFILES_ENTRY_POINT_GROUP
+        )
+    )
+    config.contributed_profile_dirs.cache_clear()
+    return other
+
+
+def test_loading_a_twice_contributed_profile_by_name_names_it_once(
+    contributed, settings, tmp_path, monkeypatch
+):
+    folder, eps = contributed
+    (folder / "productx.toml").write_text(_rule("hello"))
+    _second_contributor(tmp_path, monkeypatch, eps, "productx", _rule("impostor"))
+    with pytest.raises(config.ProfileError, match="more than one installed package") as e:
+        config.load_profile("productx", settings=settings)
+    assert str(e.value).count("'productx'") == 1
+
+
+def test_extending_a_base_two_packages_contribute_is_refused_naming_the_extending_file(
+    contributed, settings, tmp_path, monkeypatch
+):
+    """Abuse: which base a profile extends must not depend on discovery order either."""
+    folder, eps = contributed
+    (folder / "productx.toml").write_text(_rule("hello"))
+    other = _second_contributor(tmp_path, monkeypatch, eps, "productx", _rule("impostor"))
+    mine = settings.config_dir / "profiles" / "mine.toml"
+    mine.write_text('extends = "productx"\n' + _rule("extra"))
+    with pytest.raises(config.ProfileError, match="more than one installed package") as e:
+        config.load_profile("mine", settings=settings)
+    msg = str(e.value)
+    assert msg.startswith(str(mine)) and str(folder) in msg and str(other) in msg

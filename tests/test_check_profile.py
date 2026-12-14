@@ -443,3 +443,25 @@ def test_a_rule_that_is_not_an_array_is_refused_by_the_load_too(world, rule):
     with pytest.raises(ValueError, match=r"\[\[rule\]\]"):
         load_profile("mine", settings=settings)
     assert main(["check-profile", "mine"]) == 1
+
+
+_DEEP = 5000  # tomllib recurses once per nesting level: far past the interpreter's limit
+
+
+def test_a_profile_nested_thousands_deep_is_a_finding_not_a_traceback(world, capsys):
+    settings, folder = world
+    name = _private(folder, "a = " + "[" * _DEEP + "]" * _DEEP + "\n", name="deep")
+    found = check_profile(name, settings=settings)
+    assert [f.kind for f in found] == ["invalid"] and "nested too deeply" in found[0].message
+    from hatchway.__main__ import main
+
+    assert main(["check-profile", name]) == 1
+    assert "nested too deeply" in capsys.readouterr().out
+
+
+def test_a_profile_nested_thousands_deep_is_refused_at_load_in_one_line(world):
+    settings, folder = world
+    name = _private(folder, "a = " + "[" * _DEEP + "]" * _DEEP + "\n", name="deep")
+    with pytest.raises(config.ProfileError, match="RecursionError") as e:
+        config.load_profile(name, settings=settings)
+    assert "deep.toml" in str(e.value) and "\n" not in str(e.value)
