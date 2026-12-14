@@ -20,7 +20,7 @@ from pathlib import Path
 
 from hatchway._bundled import claude_homes, install_bundled
 from hatchway.config import Settings, load_profile, load_settings
-from hatchway.jobs import load_user_job
+from hatchway.jobs import load_user_job, refuse_steerable_units
 
 # Tailscale's address ranges (CGNAT IPv4 and its ULA IPv6): with `from=` set to these,
 # the key is refused from anywhere but the tailnet, even if sshd is reachable otherwise.
@@ -487,6 +487,7 @@ def install_schedule(
     if use_whenthen:
         return schedule_via_whenthen(every=every, source=source, quote=quote, dry_run=dry_run)
     units = schedule_units(every=every, platform=platform, home=home)
+    refuse_steerable_units(units)  # as root: before the dry run, so it says so too
     if dry_run:
         return {"dry_run": True, "files": list(units)}
     loaded = load_user_job(
@@ -605,7 +606,7 @@ def setup(
         report["snapshot"] = {k: v.get("status") for k, v in index["files"].items()}
         try:
             report["schedule"] = install_schedule(every=every)
-        except (OSError, subprocess.CalledProcessError) as e:
+        except (OSError, ValueError, subprocess.CalledProcessError) as e:
             report["schedule"] = {
                 "error": str(e),
                 "cron": f"*/{max(every // 60, 1)} * * * * {hatchway_bin()} snapshot",

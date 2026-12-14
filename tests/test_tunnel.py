@@ -977,10 +977,24 @@ def test_a_reset_in_a_drop_in_leaves_its_own_exec_start(tmp_path):
     assert _unit(tmp_path, "ExecStart=/usr/bin/ssh -N h\n") == "/opt/b/ssh"
 
 
-def test_a_bad_escape_in_a_later_word_ignores_the_line(tmp_path):
-    """systemd parses every word: a bad escape anywhere and the line is not taken."""
-    body = "ExecStart=/usr/bin/ssh -N h\nExecStart=\nExecStart=/opt/b/ssh -N \\q\n"
-    assert _unit(tmp_path, body) is None  # the reset stands, the bad line is ignored
+def test_a_bad_escape_in_a_later_word_fails_the_unit(tmp_path):
+    """systemd parses every word: a bad later word fails the unit, so no ssh of it runs."""
+    assert _unit(tmp_path, "ExecStart=/a/ssh h\nExecStart=\nExecStart=/b/ssh -N \\q\n") is None
+    assert _unit(tmp_path, "ExecStart=/a/ssh h\nExecStart=/b/ssh -N \\q\n") is None
+
+
+def test_a_bad_value_starting_with_a_dash_is_ignored(tmp_path):
+    body = "ExecStart=/a/ssh h\nExecStart=-/b/ssh -N \\q\n"
+    assert _unit(tmp_path, body) == "/a/ssh"
+
+
+def test_a_lone_semicolon_separates_two_commands(tmp_path):
+    """Two commands in one value: a simple unit with two is refused, as with two lines."""
+    assert _unit(tmp_path, "ExecStart=/a/ssh h ; /b/ssh h\n") is None
+    assert (
+        _unit(tmp_path, "ExecStart=/a/ssh h \\; x\n") == "/a/ssh"
+    )  # an escaped one is a word
+    assert _unit(tmp_path, "ExecStart=/a/ssh h ;\n") == "/a/ssh"  # nothing after it
 
 
 def test_a_comment_ending_in_a_backslash_does_not_swallow_the_next_line(tmp_path):
@@ -988,11 +1002,18 @@ def test_a_comment_ending_in_a_backslash_does_not_swallow_the_next_line(tmp_path
     assert _unit(tmp_path, body) == "/opt/b/ssh"
 
 
-def test_an_escaped_percent_is_not_a_specifier(tmp_path):
-    """Specifiers are expanded on the raw value: ``\\x25h`` is the text ``%h``, not the home."""
-    assert _unit(tmp_path, "ExecStart=/opt/\\x25h/ssh h\n") == "/opt/%h/ssh"
+def test_specifiers_are_expanded_per_word_after_unescaping(tmp_path):
+    """As ``config_parse_exec`` does: unquote and unescape a word, then expand its specifiers."""
+    assert _unit(tmp_path, "ExecStart=/opt/\\x25h/ssh h\n") == f"/opt/{tmp_path}/ssh"
     assert _unit(tmp_path, "ExecStart=%h/bin/ssh h\n") == str(tmp_path / "bin/ssh")
     assert _unit(tmp_path, "ExecStart=/opt/%%h/ssh h\n") == "/opt/%h/ssh"
+    spaced = tmp_path / "a b"
+    spaced.mkdir()
+    f = spaced / "t.service"
+    f.write_text('[Service]\nExecStart="%h/bin/ssh" h\n')
+    assert tunnel.installed_ssh(f, home=spaced) == str(spaced / "bin/ssh")
+    f.write_text("[Service]\nExecStart=%h/bin/ssh h\n")
+    assert tunnel.installed_ssh(f, home=spaced) == str(spaced / "bin/ssh")
 
 
 @pytest.mark.parametrize("platform", ["linux", "darwin"])
@@ -1101,15 +1122,93 @@ def test_root_installs_into_its_own_home(tmp_path):
     assert out["files"]
 
 
-@pytest.mark.skipif(
-    not hasattr(tunnel.os, "geteuid") or tunnel.os.geteuid() != 0,
-    reason="as another user, the owner check refuses it first",
+_AS_ROOT = pytest.mark.skipif(
+    not hasattr(tunnel.os, "geteuid") or tunnel.os.geteuid() != 0, reason="needs root"
 )
+
+
+@_AS_ROOT
 def test_a_folder_others_can_write_without_the_sticky_bit_is_refused(tmp_path):
     loose = tmp_path / "loose"
     loose.mkdir()
     loose.chmod(0o777)
     with pytest.raises(ValueError, match="writable by others"):
         jobs.refuse_steerable_path(loose / "x" / "u.service")
-    loose.chmod(0o1777)  # sticky: others cannot rename what root made there
-    jobs.refuse_steerable_path(loose / "x" / "u.service")
+
+
+@_AS_ROOT
+def test_a_part_still_to_make_in_a_folder_others_can_write_is_refused_even_sticky(tmp_path):
+    """Round 1 of #128's review: another user could make ``h`` first (a link) before root does."""
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    shared.chmod(0o1777)
+    with pytest.raises(ValueError, match="does not exist yet"):
+        jobs.refuse_steerable_path(shared / "h" / ".config" / "u.service")
+    (shared / "h").mkdir()  # made by root: others cannot rename it (sticky)
+    jobs.refuse_steerable_path(shared / "h" / ".config" / "u.service")
+
+
+@_AS_ROOT
+def test_a_user_s_link_inside_root_s_home_is_refused(tmp_path):
+    home = tmp_path / "home"
+    (home / ".config").mkdir(parents=True)
+    victim = tmp_path / "victim"
+    victim.mkdir()
+    link = home / ".config" / "systemd"
+    link.symlink_to(victim)
+    tunnel.os.lchown(link, 65534, 65534)
+    with pytest.raises(ValueError, match="owned by uid 65534"):
+        jobs.refuse_steerable_path(link / "u.service")
+
+
+@_AS_ROOT
+def test_root_s_link_into_a_user_s_folder_is_refused_by_where_it_resolves(tmp_path):
+    users = tmp_path / "users"
+    users.mkdir()
+    tunnel.os.chown(users, 65534, 65534)
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "units").symlink_to(users)  # root's own link
+    with pytest.raises(ValueError, match="owned by uid 65534"):
+        jobs.refuse_steerable_path(home / "units" / "u.service")
+
+
+@_AS_ROOT
+def test_a_dot_dot_path_is_checked_as_written_and_as_resolved(tmp_path):
+    users = tmp_path / "users"
+    (users / "sub").mkdir(parents=True)
+    tunnel.os.chown(users, 65534, 65534)
+    with pytest.raises(ValueError, match="owned by uid 65534"):
+        jobs.refuse_steerable_path(users / "sub" / ".." / "u.service")
+
+
+@pytest.mark.skipif(not hasattr(tunnel.os, "geteuid"), reason="no user ids on this platform")
+def test_root_does_not_remove_through_a_home_another_user_owns(tmp_path, monkeypatch):
+    kw = {"home": tmp_path / "home", "platform": "linux"}
+    (tmp_path / "home").mkdir()
+    tunnel.install_tunnel("h", 2222, run=FakeRun(), which=lambda n: "/usr/bin/ssh", **kw)
+    _not_roots(tmp_path / "home")
+    monkeypatch.setattr(jobs, "effective_uid", lambda: 0)
+    run = FakeRun()
+    for dry_run in (True, False):
+        with pytest.raises(ValueError, match="owned by uid"):
+            tunnel.remove_tunnel("h", 2222, run=run, dry_run=dry_run, **kw)
+    assert run.calls == [] and list((tmp_path / "home").rglob("*.service"))
+
+
+@pytest.mark.skipif(not hasattr(tunnel.os, "geteuid"), reason="no user ids on this platform")
+def test_root_s_schedule_into_a_home_another_user_owns_is_a_refusal_not_a_traceback(
+    tmp_path, monkeypatch, capsys
+):
+    from hatchway import install
+
+    home = tmp_path / "home"
+    home.mkdir()
+    _not_roots(home)
+    monkeypatch.setattr(jobs, "effective_uid", lambda: 0)
+    for dry_run in (True, False):
+        with pytest.raises(ValueError, match="owned by uid"):
+            install.install_schedule(
+                every=300, dry_run=dry_run, use_whenthen=False, platform="linux", home=home,
+                run=FakeRun(), which=lambda n: "/usr/bin/" + n,
+            )  # fmt: skip

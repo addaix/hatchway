@@ -26,7 +26,7 @@ import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-__all__ = ["effective_uid", "load_user_job", "refuse_steerable_path"]
+__all__ = ["effective_uid", "load_user_job", "refuse_steerable_path", "refuse_steerable_units"]
 
 
 def load_user_job(
@@ -57,9 +57,7 @@ def load_user_job(
     """
     from hatchway.snapshot import write_atomic
 
-    if (euid or effective_uid)() == 0:
-        for path in units:
-            refuse_steerable_path(path)
+    refuse_steerable_units(units, euid=euid)
     for path, text in units.items():
         # replaced whole: launchd or systemd reading the file mid-write never sees half a job
         # through a link to its target, as a plain write would, rather than over the link
@@ -86,21 +84,44 @@ def effective_uid() -> int:
     return os.geteuid() if hasattr(os, "geteuid") else -1
 
 
+def refuse_steerable_units(paths, *, euid: Callable[[], int] | None = None) -> None:
+    """As root (``euid()``, default :func:`effective_uid`, is 0), :func:`refuse_steerable_path` each of ``paths``.
+
+    The one check every root write or removal of a job file goes through: the tunnel's
+    install (before its dry run) and removal, the snapshot timer's install, and
+    :func:`load_user_job` itself.
+    """
+    if (euid or effective_uid)() == 0:
+        for path in paths:
+            refuse_steerable_path(path)
+
+
 def refuse_steerable_path(path: str | Path) -> None:
     """A ``ValueError`` (a refusal) when a user other than root could change where a write to ``path`` lands.
 
     Every folder from ``/`` down to ``path``, as written and as its links resolve, and
-    ``path`` itself when it exists, must be root's, and no folder may be writable by others
-    without the sticky bit (which keeps them from renaming what root made there). For a
-    process running as root, before it writes into a ``HOME`` it was handed.
+    ``path`` itself when it exists, must be root's. A folder that exists may be writable by
+    others only with the sticky bit (which keeps them from renaming what root made there);
+    but the folder in which a missing part would be made must not be writable by others at
+    all, sticky or not, or another user could make that part first (a link, between this
+    check and the write).
     """
     path = Path(path).expanduser().absolute()
     for chain in (path, path.resolve()):
-        for part in (*reversed(chain.parents), chain):
+        parts = (*reversed(chain.parents), chain)
+        for above, part in zip((None, *parts), parts):
             try:
                 st = part.lstat()
             except FileNotFoundError:
-                continue  # made by root, when the write makes it
+                # the folder it would be made in (a link: where it leads, which the
+                # resolved chain checks in full)
+                if above is not None and above.stat().st_mode & 0o022:
+                    raise ValueError(
+                        f"{part} does not exist yet and {above} is writable by others: as root, "
+                        "a job file is written only where no other user can make that part "
+                        "first (use `sudo -H`, or run this as that user)"
+                    ) from None
+                break  # made by root, when the write makes it
             loose = stat.S_ISDIR(st.st_mode) and st.st_mode & 0o022 and not st.st_mode & 0o1000
             if st.st_uid != 0 or loose:
                 why = f"owned by uid {st.st_uid}" if st.st_uid != 0 else "writable by others"

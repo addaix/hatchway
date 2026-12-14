@@ -192,18 +192,19 @@ def _unit_texts(path: Path) -> list[str]:
 def _exec_start_program(path: Path, *, home: str | Path | None = None) -> str | None:
     r"""The program of the ExecStart that systemd keeps from a unit and its drop-ins.
 
-    Read as systemd reads it: only ``[Service]`` counts; a comment line (``#`` or ``;``) is
-    dropped before a line ending in ``\`` is joined to the next; specifiers (``%h`` is
-    ``home``, ``%%`` is ``%``) are expanded on the raw value, before unquoting, so an escaped
-    ``\x25h`` stays the text ``%h``; ``ExecStart=`` alone empties the list; and a value systemd
-    would reject (a bad escape or an open quote in any word) is ignored as systemd ignores it.
-    ``None`` when more than one ExecStart is left in force: systemd refuses such a unit (the
-    tunnel's is ``Type=simple``), so no ssh of it ever runs.
+    Read as systemd reads it (``config_parse_exec``): only ``[Service]`` counts; a comment
+    line (``#`` or ``;``) is dropped before a line ending in ``\`` is joined to the next;
+    ``ExecStart=`` alone empties the list; a lone ``;`` separates two commands; each word is
+    unquoted and unescaped, then its specifiers expanded (``%h`` is ``home``, ``%%`` is
+    ``%``). A value whose first word systemd cannot read, or one starting with ``-``, is
+    ignored; a bad later word fails the whole unit. ``None`` when the unit fails, or when
+    other than one command is left in force (the tunnel's unit is a simple service, and
+    systemd refuses one with two), so no ssh of it ever runs.
 
     >>> import tempfile
     >>> with tempfile.TemporaryDirectory() as d:
     ...     f = Path(d) / "t.service"
-    ...     _ = f.write_text('[Service]\nExecStart=/usr/bin/ssh h\nExecStart=\nExecStart = "-/opt/a\\x20b/ssh" h\nExecStart=/x/ssh \\q\n')
+    ...     _ = f.write_text('[Service]\nExecStart=/usr/bin/ssh h\nExecStart=\nExecStart = "-/opt/a\\x20b/ssh" h\nExecStart=/x\\q/ssh\n')
     ...     _exec_start_program(f)
     '/opt/a b/ssh'
     """
@@ -220,21 +221,27 @@ def _exec_start_program(path: Path, *, home: str | Path | None = None) -> str | 
                     commands = []  # `ExecStart=` alone empties the list
                     continue
                 try:
-                    words = _systemd_words(_expand_specifiers(m[1], home=home))
-                except ValueError:
-                    continue  # systemd ignores a value it cannot parse
-                if words:
-                    commands.append(words[0])
+                    words = _systemd_words(m[1])
+                except _BadWord as bad:
+                    if bad.index == 0 or bad.first.startswith("-"):
+                        continue  # systemd ignores the line
+                    return None  # systemd fails the unit: nothing starts
+                command: list[str] = []
+                for word in [*words, None]:
+                    if word is None:  # a lone `;`, or the end
+                        if command:
+                            commands.append(command[0])
+                        command = []
+                    else:
+                        command.append(word)
     if len(commands) != 1:
         return None  # none, or more than one: systemd starts no ssh of this unit
-    first = re.sub(
-        r"^[-@+!:]+", "", commands[0]
-    )  # the prefixes: after unquoting, as systemd does
-    return first.replace("$$", "$") or None
+    first = re.sub(r"^[-@+!:]+", "", commands[0])  # the prefixes, before specifiers
+    return _expand_specifiers(first, home=home).replace("$$", "$") or None
 
 
 def _expand_specifiers(value: str, *, home: str | Path | None = None) -> str:
-    """``value`` with ``%h`` (``home``) and ``%%`` expanded, any other specifier left as written.
+    """One unescaped word with ``%h`` (``home``) and ``%%`` expanded, any other specifier left as written.
 
     >>> _expand_specifiers("%h/bin/ssh %% %x", home="/u")
     '/u/bin/ssh % %x'
@@ -254,41 +261,67 @@ _C_NUMERIC = re.compile(
 )
 
 
-def _systemd_words(line: str) -> list[str]:
+class _BadWord(ValueError):
+    """A word of an ExecStart value systemd cannot read: ``index`` is its place, ``first`` the first word."""
+
+    def __init__(self, why: str, *, index: int, first: str):
+        super().__init__(why)
+        self.index, self.first = index, first
+
+
+def _systemd_words(line: str) -> list[str | None]:
     r"""The words of an ExecStart value, each unquoted and C-unescaped as systemd reads it.
 
-    A ``ValueError`` where systemd refuses the value, in any word: an unknown escape, a quote
-    left open, a trailing backslash, a NUL, bytes that are not UTF-8.
+    A lone unquoted ``;`` (a command separator) is ``None``. A :class:`_BadWord` (a
+    ``ValueError``) where systemd refuses a word: an unknown escape, a quote left open, a
+    trailing backslash, a NUL, bytes that are not UTF-8.
 
     >>> _systemd_words(r'"/a b/ssh" -N'), _systemd_words(r"/a\x20b\\c/ssh -N")
     (['/a b/ssh', '-N'], ['/a b\\c/ssh', '-N'])
-    >>> _systemd_words(r"'/o p/s\040t' x"), _systemd_words(r"/\xc3\xa9\sb")
-    (['/o p/s t', 'x'], ['/é b'])
+    >>> _systemd_words(r"'/o p/s\040t' x ; /b"), _systemd_words(r"/\xc3\xa9\sb \;")
+    (['/o p/s t', 'x', None, '/b'], ['/é b', ';'])
     """
-    words, word, quote, started, i = [], bytearray(), None, False, 0
+    words: list[str | None] = []
+    word, quote, started, plain, i = bytearray(), None, False, True, 0
+
+    def bad(why: str) -> _BadWord:
+        first = next((w for w in words if w is not None), None)
+        return _BadWord(why, index=len(words), first=first if first is not None else line)
 
     def end() -> None:
         if 0 in word:
-            raise ValueError("a NUL")
-        words.append(word.decode())
+            raise bad("a NUL")
+        try:
+            text = word.decode()
+        except UnicodeDecodeError:
+            raise bad("bytes that are not UTF-8") from None
+        words.append(None if plain and text == ";" else text)
         word.clear()
 
     while i < len(line):
         c = line[i]
         if c == "\\":
             if i + 1 == len(line):
-                raise ValueError("a trailing backslash")
-            started = True
+                raise bad("a trailing backslash")
+            if not started and line[i + 1] == ";" and line[i + 2 : i + 3] in ("", " ", "\t"):
+                word += b";"  # the word `\;` is a literal `;`, not a separator
+                started, plain = True, False
+                i += 2
+                continue
+            started, plain = True, False
             if m := _C_NUMERIC.match(line, i + 1):
                 hexa, octal, u4, u8 = m.groups()
                 if hexa or octal:
                     word.append(int(hexa, 16) if hexa else int(octal, 8))
                 else:
-                    word += chr(int(u4 or u8, 16)).encode()
+                    try:
+                        word += chr(int(u4 or u8, 16)).encode()
+                    except (ValueError, UnicodeEncodeError):
+                        raise bad("a character that is not one") from None
                 i = m.end()
                 continue
             if line[i + 1] not in _C_ESCAPES:
-                raise ValueError(f"an unknown escape \\{line[i + 1]}")
+                raise bad(f"an unknown escape \\{line[i + 1]}")
             word += _C_ESCAPES[line[i + 1]].encode()
             i += 2
             continue
@@ -298,17 +331,17 @@ def _systemd_words(line: str) -> list[str]:
             else:
                 word += c.encode()
         elif c in "\"'":
-            quote, started = c, True
+            quote, started, plain = c, True, False
         elif c in " \t":
             if started:
                 end()
-                started = False
+                started, plain = False, True
         else:
             word += c.encode()
             started = True
         i += 1
     if quote:
-        raise ValueError("a quote left open")
+        raise bad("a quote left open")
     if started:
         end()
     return words
@@ -529,9 +562,7 @@ def install_tunnel(
         server, port, local_port=local_port, home=home, platform=plat, ssh=ssh
     )
     # read-only checks first, so a dry run says what the install would refuse
-    if jobs.effective_uid() == 0:  # load_user_job checks again, for its other callers
-        for path in units:
-            jobs.refuse_steerable_path(path)
+    jobs.refuse_steerable_units(units)  # as root; load_user_job checks again
     _refuse_other_server(units, server)
     _refuse_config_forwards(server, ssh=ssh, run=run)
     if dry_run:
@@ -578,6 +609,7 @@ def remove_tunnel(
     units = tunnel_units(server, port, home=home, platform=plat)
     present = [p for p in units if Path(p).exists()]
     _refuse_other_server(units, server)
+    jobs.refuse_steerable_units(present)  # as root, a planted link would steer the unlink
     if dry_run:
         return {"dry_run": True, "would_remove": present}
     # a cancel names the whole forward and must reach the master through the job's own ssh,

@@ -481,15 +481,18 @@ def _command(args, ap, settings) -> int:
         if args.status:
             _print(schedule_status())
             return 0
-        _print(
-            install_schedule(
+        try:
+            res = install_schedule(
                 every=args.every,
                 dry_run=args.dry_run,
                 use_whenthen=False if args.no_whenthen else None,
                 source=args.source,
                 quote=args.quote,
             )
-        )
+        except ValueError as error:  # a refusal (as root, a HOME another user can steer)
+            print(f"hatchway: {error}", file=sys.stderr)
+            return 2
+        _print(res)
         return 0
     if args.cmd == "tunnel":
         from hatchway import tunnel
