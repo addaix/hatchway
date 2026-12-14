@@ -32,6 +32,7 @@ import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
+from hatchway import jobs
 from hatchway.jobs import load_user_job
 
 __all__ = ["install_tunnel", "remove_tunnel", "tunnel_argv", "tunnel_status", "tunnel_units"]
@@ -108,17 +109,38 @@ def installed_server(path: str | Path) -> str | None:
 def installed_ssh(path: str | Path, *, home: str | Path | None = None) -> str | None:
     """The ssh program the tunnel job file at ``path`` runs, or ``None``, and the caller uses its own.
 
-    Always ``None`` for root: what a job file names would run as root (``sudo hatchway tunnel
-    status``), and a user can make a file root owns say what they like (a symlink to
-    ``/proc/PID/environ``), so no ownership check of the file makes it root's word. Otherwise
-    see :func:`_job_ssh`.
+    ``None`` unless this process may take a job file's word (:func:`_trusts_job_files`): never
+    as root, since what a job file names would run as root (``sudo hatchway tunnel status``)
+    and a user can make a file root owns say what they like (a symlink to
+    ``/proc/PID/environ``), so no ownership check of the file makes it root's word; and never
+    as one user reading another's home (``sudo -u other`` keeping ``HOME``). Otherwise see
+    :func:`_job_ssh`.
     """
-    return None if _as_root() else _job_ssh(path, home=home)
+    return _job_ssh(path, home=home) if _trusts_job_files(home) else None
 
 
-def _as_root() -> bool:
-    """Whether this process runs as root (never, where there is no ``geteuid``)."""
-    return getattr(os, "geteuid", lambda: -1)() == 0
+def _trusts_job_files(home: str | Path | None = None) -> bool:
+    """Whether a job file's ssh may run in this process: one plain, non-root user in its own home.
+
+    The real, effective and saved user ids must be one non-zero id (with a real or saved id
+    of 0 a child can take root back), and the home the job files are read from must be that
+    user's home in the password database (``sudo -u other`` keeps the invoker's ``HOME``, and
+    the invoker would choose the ssh ``other`` runs). Where there is no saved id (macOS), the
+    real and effective ids; where there are no user ids at all (Windows), True.
+    """
+    if not hasattr(os, "geteuid"):
+        return True
+    ids = os.getresuid() if hasattr(os, "getresuid") else (os.getuid(), os.geteuid())
+    if 0 in ids or len(set(ids)) != 1:
+        return False
+    try:
+        import pwd
+
+        own = pwd.getpwuid(ids[0]).pw_dir
+    except (ImportError, KeyError):  # a uid with no entry has no home to trust
+        return False
+    used = Path(home).expanduser() if home else Path.home()
+    return os.path.realpath(used) == os.path.realpath(own)
 
 
 def _job_ssh(path: str | Path, *, home: str | Path | None = None) -> str | None:
@@ -126,10 +148,10 @@ def _job_ssh(path: str | Path, *, home: str | Path | None = None) -> str | None:
 
     The job runs the path written into it at install time, which may not be the ``ssh`` that
     is first on a later ``PATH``; a status check reads the configuration with this one. A
-    plist's ``Program`` key wins over ``ProgramArguments``; a systemd unit's last non-empty
-    ``ExecStart`` counts (``ExecStart=`` alone resets the list), in the unit or in a drop-in
+    plist's ``Program`` key wins over ``ProgramArguments``; a systemd unit's one
+    ``ExecStart`` left in force counts (``ExecStart=`` alone resets the list; two in force is no ssh), in the unit or in a drop-in
     beside it (``NAME.service.d/*.conf``; drop-ins in systemd's other folders are not read),
-    its first word read as systemd reads it (:func:`_systemd_first_word`), without its
+    its first word read as systemd reads it (:func:`_systemd_words`), without its
     prefixes (``-@+!:``), ``%h`` being ``home``. Only an absolute path whose name is ``ssh``
     counts: anything else (an ``env`` or ``sh -c`` wrapper, ``ssh-keygen``, a value of the
     wrong type) is ``None``.
@@ -170,38 +192,55 @@ def _unit_texts(path: Path) -> list[str]:
 def _exec_start_program(path: Path, *, home: str | Path | None = None) -> str | None:
     r"""The program of the ExecStart that systemd keeps from a unit and its drop-ins.
 
-    Only ``[Service]`` counts, a line ending in ``\`` continues on the next, ``ExecStart=``
-    alone empties the list, and a value systemd would reject (a bad escape, an open quote)
-    is ignored as systemd ignores it, keeping the one before.
+    Read as systemd reads it: only ``[Service]`` counts; a comment line (``#`` or ``;``) is
+    dropped before a line ending in ``\`` is joined to the next; specifiers (``%h`` is
+    ``home``, ``%%`` is ``%``) are expanded on the raw value, before unquoting, so an escaped
+    ``\x25h`` stays the text ``%h``; ``ExecStart=`` alone empties the list; and a value systemd
+    would reject (a bad escape or an open quote in any word) is ignored as systemd ignores it.
+    ``None`` when more than one ExecStart is left in force: systemd refuses such a unit (the
+    tunnel's is ``Type=simple``), so no ssh of it ever runs.
 
     >>> import tempfile
     >>> with tempfile.TemporaryDirectory() as d:
     ...     f = Path(d) / "t.service"
-    ...     _ = f.write_text('[Service]\nExecStart=/usr/bin/ssh h\nExecStart=\nExecStart = "-/opt/a\\x20b/ssh" h\nExecStart=/x\\q/ssh\n')
+    ...     _ = f.write_text('[Service]\nExecStart=/usr/bin/ssh h\nExecStart=\nExecStart = "-/opt/a\\x20b/ssh" h\nExecStart=/x/ssh \\q\n')
     ...     _exec_start_program(f)
     '/opt/a b/ssh'
     """
-    first = None
+    commands: list[str] = []
     for text in _unit_texts(path):
         section = ""
-        for line in re.sub(r"\\\n", " ", text).split("\n"):
+        lines = [line for line in text.split("\n") if not line.lstrip().startswith(("#", ";"))]
+        for line in re.sub(r"\\\n", " ", "\n".join(lines)).split("\n"):
             line = line.strip()
             if line.startswith("[") and line.endswith("]"):
                 section = line[1:-1]
             elif section == "Service" and (m := re.fullmatch(r"ExecStart\s*=\s*(.*)", line)):
                 if not m[1]:
-                    first = None  # `ExecStart=` alone empties the list
+                    commands = []  # `ExecStart=` alone empties the list
                     continue
                 try:
-                    first = _systemd_first_word(m[1])
+                    words = _systemd_words(_expand_specifiers(m[1], home=home))
                 except ValueError:
                     continue  # systemd ignores a value it cannot parse
-    if not first:
-        return None
-    first = re.sub(r"^[-@+!:]+", "", first)  # the prefixes: after unquoting, as systemd does
-    specifiers = {"%": "%", "h": str(Path(home).expanduser() if home else Path.home())}
-    first = re.sub(r"%(.)", lambda m: specifiers.get(m[1], m[0]), first)
+                if words:
+                    commands.append(words[0])
+    if len(commands) != 1:
+        return None  # none, or more than one: systemd starts no ssh of this unit
+    first = re.sub(
+        r"^[-@+!:]+", "", commands[0]
+    )  # the prefixes: after unquoting, as systemd does
     return first.replace("$$", "$") or None
+
+
+def _expand_specifiers(value: str, *, home: str | Path | None = None) -> str:
+    """``value`` with ``%h`` (``home``) and ``%%`` expanded, any other specifier left as written.
+
+    >>> _expand_specifiers("%h/bin/ssh %% %x", home="/u")
+    '/u/bin/ssh % %x'
+    """
+    specifiers = {"%": "%", "h": str(Path(home).expanduser() if home else Path.home())}
+    return re.sub(r"%(.)", lambda m: specifiers.get(m[1], m[0]), value)
 
 
 #: systemd's one-letter C escapes (``\s`` is a space).
@@ -215,24 +254,31 @@ _C_NUMERIC = re.compile(
 )
 
 
-def _systemd_first_word(line: str) -> str:
-    r"""The first word of an ExecStart value, unquoted and C-unescaped as systemd reads it.
+def _systemd_words(line: str) -> list[str]:
+    r"""The words of an ExecStart value, each unquoted and C-unescaped as systemd reads it.
 
-    A ``ValueError`` where systemd refuses the value: an unknown escape, a quote left open, a
-    trailing backslash, a NUL, bytes that are not UTF-8.
+    A ``ValueError`` where systemd refuses the value, in any word: an unknown escape, a quote
+    left open, a trailing backslash, a NUL, bytes that are not UTF-8.
 
-    >>> _systemd_first_word(r'"/a b/ssh" -N'), _systemd_first_word(r"/a\x20b\\c/ssh -N")
-    ('/a b/ssh', '/a b\\c/ssh')
-    >>> _systemd_first_word(r"'/o p/s\040t' x"), _systemd_first_word(r"/\xc3\xa9\sb")
-    ('/o p/s t', '/é b')
+    >>> _systemd_words(r'"/a b/ssh" -N'), _systemd_words(r"/a\x20b\\c/ssh -N")
+    (['/a b/ssh', '-N'], ['/a b\\c/ssh', '-N'])
+    >>> _systemd_words(r"'/o p/s\040t' x"), _systemd_words(r"/\xc3\xa9\sb")
+    (['/o p/s t', 'x'], ['/é b'])
     """
-    word, quote, i = bytearray(), None, 0
-    line = line.lstrip(" \t")
+    words, word, quote, started, i = [], bytearray(), None, False, 0
+
+    def end() -> None:
+        if 0 in word:
+            raise ValueError("a NUL")
+        words.append(word.decode())
+        word.clear()
+
     while i < len(line):
         c = line[i]
         if c == "\\":
             if i + 1 == len(line):
                 raise ValueError("a trailing backslash")
+            started = True
             if m := _C_NUMERIC.match(line, i + 1):
                 hexa, octal, u4, u8 = m.groups()
                 if hexa or octal:
@@ -252,17 +298,20 @@ def _systemd_first_word(line: str) -> str:
             else:
                 word += c.encode()
         elif c in "\"'":
-            quote = c
+            quote, started = c, True
         elif c in " \t":
-            break
+            if started:
+                end()
+                started = False
         else:
             word += c.encode()
+            started = True
         i += 1
     if quote:
         raise ValueError("a quote left open")
-    if 0 in word:
-        raise ValueError("a NUL")
-    return word.decode()
+    if started:
+        end()
+    return words
 
 
 def _refuse_other_server(units: Mapping[str, str], server: str) -> None:
@@ -480,6 +529,9 @@ def install_tunnel(
         server, port, local_port=local_port, home=home, platform=plat, ssh=ssh
     )
     # read-only checks first, so a dry run says what the install would refuse
+    if jobs.effective_uid() == 0:  # load_user_job checks again, for its other callers
+        for path in units:
+            jobs.refuse_steerable_path(path)
     _refuse_other_server(units, server)
     _refuse_config_forwards(server, ssh=ssh, run=run)
     if dry_run:

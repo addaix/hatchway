@@ -7,14 +7,16 @@ from pathlib import Path
 
 import pytest
 
-from hatchway import tunnel
+from hatchway import jobs, tunnel
 from hatchway.__main__ import main
+
+_TRUSTS_JOB_FILES = tunnel._trusts_job_files  # the real one: the fixture below replaces it
 
 
 @pytest.fixture(autouse=True)
 def _not_root(monkeypatch):
     """These tests read job files as their owner would; root's own path has its tests."""
-    monkeypatch.setattr(tunnel, "_as_root", lambda: False)
+    monkeypatch.setattr(tunnel, "_trusts_job_files", lambda home=None: True)
 
 
 class FakeRun:
@@ -873,15 +875,15 @@ def test_root_never_takes_the_ssh_of_a_job_file(tmp_path, monkeypatch):
     """Not even a file root owns: a user can make one say what they like (/proc/PID/environ)."""
     f = tmp_path / "t.service"
     f.write_text("[Service]\nExecStart=/usr/bin/ssh -N h\n")
-    monkeypatch.setattr(tunnel, "_as_root", lambda: True)
+    monkeypatch.setattr(tunnel, "_trusts_job_files", lambda home=None: False)
     assert tunnel.installed_ssh(f) is None
-    monkeypatch.setattr(tunnel, "_as_root", lambda: False)
+    monkeypatch.setattr(tunnel, "_trusts_job_files", lambda home=None: True)
     assert tunnel.installed_ssh(f) == "/usr/bin/ssh"
 
 
 def test_root_s_status_asks_with_its_own_ssh(tmp_path, monkeypatch):
     """Through tunnel_status, root runs the ssh on its PATH, never the job's."""
-    monkeypatch.setattr(tunnel, "_as_root", lambda: True)
+    monkeypatch.setattr(tunnel, "_trusts_job_files", lambda home=None: False)
     job = _an_ssh(tmp_path / "old")
     kw = {"home": tmp_path, "platform": "linux"}
     tunnel.install_tunnel("h", 2222, run=FakeRun(), which=lambda n: str(job), **kw)
@@ -904,7 +906,7 @@ def test_a_plist_server_of_the_wrong_type_is_none(tmp_path, args):
         ("/opt/\\q/ssh h", "/usr/bin/ssh"),  # an unknown escape
         ("'/opt/x/ssh h", "/usr/bin/ssh"),  # a quote left open
         ("/opt/\\777/ssh h", "/usr/bin/ssh"),  # octal past a byte
-        ("/opt/\\xc3\\xa9/ssh h", "/opt/\u00e9/ssh"),  # bytes, read as UTF-8
+        ("/opt/\\xc3\\xa9/ssh h", None),  # valid: two in force, a unit systemd refuses
     ],
 )
 def test_a_value_systemd_rejects_is_ignored_as_systemd_ignores_it(tmp_path, value, ssh):
@@ -940,3 +942,174 @@ def test_a_nul_in_a_job_s_ssh_never_blocks_a_removal(tmp_path):
     Path(unit).write_text(text)
     res = tunnel.remove_tunnel("h", 2222, run=FakeRun(), which=lambda n: "/usr/bin/ssh", **kw)
     assert res["removed"] and not Path(unit).exists()
+
+
+def _unit(tmp_path, body):
+    f = tmp_path / "t.service"
+    f.write_text("[Service]\n" + body)
+    return tunnel.installed_ssh(f, home=tmp_path)
+
+
+def test_bytes_in_an_escape_are_read_as_utf8(tmp_path):
+    assert _unit(tmp_path, "ExecStart=/opt/\\xc3\\xa9/ssh h\n") == "/opt/\u00e9/ssh"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "ExecStart=/usr/bin/ssh -N h\nExecStart=/opt/b/ssh -N h\n",  # two, no reset
+        "ExecStart=/usr/bin/ssh -N h\n",  # with a drop-in below adding one more
+    ],
+)
+def test_two_exec_starts_in_force_name_no_ssh(tmp_path, body):
+    """systemd refuses a simple unit with two ExecStart lines: no ssh of it ever runs."""
+    if body.count("ExecStart") == 1:
+        (tmp_path / "t.service.d").mkdir()
+        (tmp_path / "t.service.d" / "x.conf").write_text("[Service]\nExecStart=/opt/b/ssh h\n")
+    assert _unit(tmp_path, body) is None
+
+
+def test_a_reset_in_a_drop_in_leaves_its_own_exec_start(tmp_path):
+    (tmp_path / "t.service.d").mkdir()
+    (tmp_path / "t.service.d" / "x.conf").write_text(
+        "[Service]\nExecStart=\nExecStart=/opt/b/ssh h\n"
+    )
+    assert _unit(tmp_path, "ExecStart=/usr/bin/ssh -N h\n") == "/opt/b/ssh"
+
+
+def test_a_bad_escape_in_a_later_word_ignores_the_line(tmp_path):
+    """systemd parses every word: a bad escape anywhere and the line is not taken."""
+    body = "ExecStart=/usr/bin/ssh -N h\nExecStart=\nExecStart=/opt/b/ssh -N \\q\n"
+    assert _unit(tmp_path, body) is None  # the reset stands, the bad line is ignored
+
+
+def test_a_comment_ending_in_a_backslash_does_not_swallow_the_next_line(tmp_path):
+    body = "# old: \\\nExecStart=/opt/b/ssh -N h\n"
+    assert _unit(tmp_path, body) == "/opt/b/ssh"
+
+
+def test_an_escaped_percent_is_not_a_specifier(tmp_path):
+    """Specifiers are expanded on the raw value: ``\\x25h`` is the text ``%h``, not the home."""
+    assert _unit(tmp_path, "ExecStart=/opt/\\x25h/ssh h\n") == "/opt/%h/ssh"
+    assert _unit(tmp_path, "ExecStart=%h/bin/ssh h\n") == str(tmp_path / "bin/ssh")
+    assert _unit(tmp_path, "ExecStart=/opt/%%h/ssh h\n") == "/opt/%h/ssh"
+
+
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+@pytest.mark.parametrize("action", ["status", "remove", "install"])
+def test_root_never_runs_a_job_file_s_ssh_end_to_end(tmp_path, monkeypatch, action, platform):
+    """#128: status, remove and a reinstall, as root, over a job that names a planted ssh."""
+    planted = _an_ssh(tmp_path / "planted")
+    kw = {"home": tmp_path, "platform": platform}
+    tunnel.install_tunnel("h", 2222, run=FakeRun(), ssh=planted, **kw)  # the user's job
+    monkeypatch.setattr(tunnel, "_trusts_job_files", lambda home=None: False)
+    run = Far("")
+
+    def own(name):  # root's PATH
+        return "/usr/bin/ssh"
+
+    if action == "status":
+        tunnel.tunnel_status("h", 2222, run=run, which=own, **kw)
+    elif action == "remove":
+        tunnel.remove_tunnel("h", 2222, run=run, which=own, **kw)
+    else:
+        tunnel.install_tunnel("h", 2222, run=run, which=own, **kw)
+    assert run.calls and not [c for c in run.calls if c[0] == planted]
+
+
+def _ids(monkeypatch, ids, home_of):
+    """This process as the user ids ``ids`` (real, effective, saved), whose home is ``home_of``."""
+    import pwd
+
+    monkeypatch.setattr(tunnel.os, "getresuid", lambda: ids, raising=False)
+    monkeypatch.setattr(tunnel.os, "geteuid", lambda: ids[1], raising=False)
+    monkeypatch.setattr(tunnel.os, "getuid", lambda: ids[0], raising=False)
+
+    def getpwuid(uid):
+        if home_of is None:
+            raise KeyError(uid)
+        return type("pw", (), {"pw_dir": str(home_of)})()
+
+    monkeypatch.setattr(pwd, "getpwuid", getpwuid)
+
+
+@pytest.mark.skipif(not hasattr(tunnel.os, "geteuid"), reason="no user ids on this platform")
+@pytest.mark.parametrize(
+    ("ids", "trusted"),
+    [
+        ((1000, 1000, 1000), True),
+        ((0, 0, 0), False),  # root
+        ((0, 1000, 1000), False),  # a real id of 0: a child can take root back
+        ((1000, 1000, 0), False),  # a saved id of 0: so can this process
+        ((1000, 0, 1000), False),
+        ((1000, 1001, 1001), False),  # mixed ids
+    ],
+)
+def test_a_job_file_is_trusted_only_by_one_plain_user(tmp_path, monkeypatch, ids, trusted):
+    _ids(monkeypatch, ids, tmp_path)
+    assert _TRUSTS_JOB_FILES(tmp_path) is trusted
+
+
+@pytest.mark.skipif(not hasattr(tunnel.os, "geteuid"), reason="no user ids on this platform")
+def test_a_job_file_in_a_home_that_is_not_the_users_is_not_trusted(tmp_path, monkeypatch):
+    """``sudo -u other`` keeping the invoker's HOME: the invoker would choose other's ssh."""
+    (tmp_path / "invoker").mkdir()
+    (tmp_path / "other").mkdir()
+    _ids(monkeypatch, (1001, 1001, 1001), tmp_path / "other")
+    assert not _TRUSTS_JOB_FILES(tmp_path / "invoker")
+    monkeypatch.setenv("HOME", str(tmp_path / "invoker"))
+    assert not _TRUSTS_JOB_FILES()  # Path.home() is HOME
+    (tmp_path / "link").symlink_to(tmp_path / "other")
+    assert _TRUSTS_JOB_FILES(tmp_path / "link")  # the same folder by another name
+    _ids(monkeypatch, (1001, 1001, 1001), None)  # no passwd entry: no home to trust
+    assert not _TRUSTS_JOB_FILES(tmp_path / "other")
+
+
+def _not_roots(path):
+    """``path`` made another user's, when this test runs as root (else it is already)."""
+    if tunnel.os.geteuid() == 0:
+        tunnel.os.chown(path, 65534, 65534)
+    return path
+
+
+@pytest.mark.skipif(not hasattr(tunnel.os, "geteuid"), reason="no user ids on this platform")
+def test_root_does_not_install_into_a_home_another_user_owns(tmp_path, monkeypatch):
+    """#128: ``sudo`` without ``-H``: a link the user plants there would make root overwrite its target."""
+    home = tmp_path / "home"
+    home.mkdir()
+    _not_roots(home)
+    monkeypatch.setattr(jobs, "effective_uid", lambda: 0)
+    run = FakeRun()
+    for dry_run in (True, False):
+        with pytest.raises(ValueError, match="owned by uid"):
+            tunnel.install_tunnel(
+                "h", 2222, home=home, platform="linux", run=run, dry_run=dry_run,
+                which=lambda n: "/usr/bin/ssh",
+            )  # fmt: skip
+    assert run.calls == [] and not list(home.rglob("*.service"))
+
+
+@pytest.mark.skipif(
+    not hasattr(tunnel.os, "geteuid") or tunnel.os.geteuid() != 0, reason="needs root"
+)
+def test_root_installs_into_its_own_home(tmp_path):
+    home = tmp_path / "root-home"
+    home.mkdir(mode=0o700)
+    out = tunnel.install_tunnel(
+        "h", 2222, home=home, platform="linux", run=FakeRun(), which=lambda n: "/usr/bin/ssh"
+    )
+    assert out["files"]
+
+
+@pytest.mark.skipif(
+    not hasattr(tunnel.os, "geteuid") or tunnel.os.geteuid() != 0,
+    reason="as another user, the owner check refuses it first",
+)
+def test_a_folder_others_can_write_without_the_sticky_bit_is_refused(tmp_path):
+    loose = tmp_path / "loose"
+    loose.mkdir()
+    loose.chmod(0o777)
+    with pytest.raises(ValueError, match="writable by others"):
+        jobs.refuse_steerable_path(loose / "x" / "u.service")
+    loose.chmod(0o1777)  # sticky: others cannot rename what root made there
+    jobs.refuse_steerable_path(loose / "x" / "u.service")
