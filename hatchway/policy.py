@@ -137,7 +137,7 @@ def _text(d: Mapping, key: str, where: str, default: str = "") -> str:
     return value
 
 
-def _tables(d: Mapping, key: str, where: str) -> tuple[Mapping, ...]:
+def tables(d: Mapping, key: str, where: str) -> tuple[Mapping, ...]:
     """``d[key]`` when it is a list of tables (a bare table or string is refused)."""
     value = d.get(key, ())
     if not isinstance(value, (list, tuple)) or not all(isinstance(v, Mapping) for v in value):
@@ -237,7 +237,7 @@ class ValueFlag:
             free=free,
             path_under_roots=under_roots,
             required=_bool(d, "required", where),
-            reject=tuple(_reject_pair(r, where) for r in _tables(d, "reject", where)),
+            reject=tuple(_reject_pair(r, where) for r in tables(d, "reject", where)),
             also=also,
         )
 
@@ -377,7 +377,7 @@ class Rule:
             raise ValueError(f"{where}: action and tree are for a tree rule")
         flags = str_list(d.get("flags", ()), f"{where}: flags")
         value_flags = tuple(
-            ValueFlag.from_dict(v, where=where) for v in _tables(d, "value_flags", where)
+            ValueFlag.from_dict(v, where=where) for v in tables(d, "value_flags", where)
         )
         if dup := duplicate_flag_names(flags, value_flags):
             raise DuplicateFlagName(
@@ -444,6 +444,20 @@ def is_match(match) -> bool:
     )
 
 
+def tool_name(tool: str, match: Sequence[str]) -> str:
+    """The name a rule is served under: its ``tool`` key, else its words joined by underscores.
+
+    The one spelling every name lookup uses (an MCP tool, a ``drop``, a ``[[narrow]]``), so a
+    name the operator reads in one place finds the same rule in another.
+
+    >>> tool_name("", ["gh", "issue", "list"]), tool_name("issues", ["gh", "issue", "list"])
+    ('gh_issue_list', 'issues')
+    >>> tool_name("", ["crowsnest", "--brief"])
+    'crowsnest___brief'
+    """
+    return tool or re.sub(r"[^0-9A-Za-z_]", "_", "_".join(match))
+
+
 def repeated_matches(matches: Iterable[Sequence[str]]) -> list[tuple[str, ...]]:
     """Each ``match`` that appears more than once, in the order of its second appearance.
 
@@ -487,11 +501,11 @@ def profile_parts(d: Mapping, *, name: str = "") -> dict:
     if not isinstance(d.get("rule", []), (list, tuple)):  # `[rule]` (a table) or `rule = ""`
         raise ValueError(f"{where}: `rule` must be an array of tables: write [[rule]]")  # noqa: TRY004
     return {
-        "rules": tuple(Rule.from_dict(r) for r in _tables(d, "rule", where)),
+        "rules": tuple(Rule.from_dict(r) for r in tables(d, "rule", where)),
         "classes": _checked_classes(d.get("classes", {})),
         "name": _text(d, "name", where, name),
         "snapshot": tuple(
-            _snapshot_entry(e, f"{where} snapshot") for e in _tables(d, "snapshot", where)
+            _snapshot_entry(e, f"{where} snapshot") for e in tables(d, "snapshot", where)
         ),
         "instructions": _text(d, "instructions", where),
         "serve": str_list(d.get("serve", ()), f"{where}: serve"),

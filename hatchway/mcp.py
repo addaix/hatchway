@@ -45,6 +45,7 @@ from typing import Annotated
 from hatchway.config import DFLT_BUSY_WAIT, DFLT_TIMEOUT, Settings, load_profile, load_settings
 from hatchway.gate import CLASS_ENV, EXPECT_ENV, MODE_ENV, mark_request, printable
 from hatchway.policy import Profile, Rule, effective_mcp_mode
+from hatchway.policy import tool_name as policy_tool_name
 
 #: how many characters of a command's output one tool call returns; the rest is paged
 DFLT_MAX_CHARS = 6000
@@ -990,7 +991,7 @@ def _param_name(flag: str) -> str:
 
 def tool_name(rule: Rule) -> str:
     """The MCP name of a rule: its ``tool`` key, else its words joined by underscores."""
-    return rule.tool or re.sub(r"[^0-9A-Za-z_]", "_", "_".join(rule.match))
+    return policy_tool_name(rule.tool, rule.match)
 
 
 def _bool_flags(rule: Rule) -> list[str]:

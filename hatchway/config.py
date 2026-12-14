@@ -30,6 +30,7 @@ The config file is optional; every key has a default::
 from __future__ import annotations
 
 import contextlib
+import difflib
 import os
 import re
 import sys
@@ -48,11 +49,12 @@ from hatchway.policy import (
     PROFILE_KEYS,
     Profile,
     Rule,
-    _tables,
     is_match,
     profile_parts,
     refuse_unknown_keys,
     str_list,
+    tables,
+    tool_name,
 )
 from hatchway.tree import Tree, trees_from_config
 
@@ -327,33 +329,28 @@ def _narrow_rule(rule: dict, narrow: dict) -> dict:
     if "positional_pattern" in narrow:
         if not effective.max_positional:
             raise ValueError(
-                f"[[narrow]] {rule.get('tool')!r}: the rule takes no positional argument"
+                f"[[narrow]] {_served_as(rule)!r}: the rule takes no positional argument"
             )
         out["positional_also"] = _narrowed(
             effective.positional_also, narrow["positional_pattern"]
         )
     flags = [dict(vf) for vf in rule.get("value_flags", ())]
-    where = f"[[narrow]] {rule.get('tool')!r}"
-    for want in _tables(narrow, "value_flags", where):
+    where = f"[[narrow]] {_served_as(rule)!r}"
+    for want in tables(narrow, "value_flags", where):
+        refuse_unknown_keys(want, NARROW_VALUE_FLAG_KEYS, f"{where} value flag")
         wanted = _names(want.get("names"), f"{where} value flag")
         hit = [vf for vf in flags if _names(vf.get("names")) & wanted]
         if len(hit) > 1:
             raise ValueError(
-                f"[[narrow]] {rule.get('tool')!r}: {want.get('names')!r} names more than one value flag"
+                f"[[narrow]] {_served_as(rule)!r}: {want.get('names')!r} names more than one value flag"
             )
         if not hit:
             raise ValueError(
-                f"[[narrow]] {rule.get('tool')!r}: no value flag {want.get('names')!r}"
+                f"[[narrow]] {_served_as(rule)!r}: no value flag {want.get('names')!r}"
             )
-        extra = set(want) - NARROW_VALUE_FLAG_KEYS
-        if (
-            extra
-            or "pattern" not in want
-            or hit[0].get("free")
-            or hit[0].get("path_under_roots")
-        ):
+        if "pattern" not in want or hit[0].get("free") or hit[0].get("path_under_roots"):
             raise ValueError(
-                f"[[narrow]] {rule.get('tool')!r}: a value flag is narrowed by `names` and "
+                f"[[narrow]] {_served_as(rule)!r}: a value flag is narrowed by `names` and "
                 "`pattern` only, and not a free or path flag"
             )
         hit[0]["also"] = _narrowed(hit[0].get("also", ()), want["pattern"])
@@ -361,8 +358,41 @@ def _narrow_rule(rule: dict, narrow: dict) -> dict:
     return out
 
 
+def _served_as(rule: dict) -> str:
+    """The name a rule dict is served under (:func:`hatchway.policy.tool_name`)."""
+    return tool_name(rule.get("tool") or "", rule["match"])
+
+
+def _refuse_idle_drop(base: dict, d: dict, drop) -> None:
+    """Refuse a ``drop`` that leaves what it names served without saying so.
+
+    A misspelled name would drop nothing and leave the tool it meant to take away served:
+    access wider than written. So would a ``[[rule]]`` of the profile that restates a dropped
+    rule's ``match`` under another name: the request stays served, under a name the drop
+    does not mention. A restatement under the same name is a replacement written in the same
+    file (the drop is redundant, as it was before drops were checked), and so is a new rule
+    that takes the dropped name for another match. A name is a rule's ``tool``, else the name
+    its words give it (:func:`hatchway.policy.tool_name`), as the MCP server shows it.
+    """
+    known = {_served_as(r) for r in base.get("rule", ())}
+    own_names = {tuple(r["match"]): _served_as(r) for r in d.get("rule", ())}
+    for name in sorted(set(drop)):
+        if name not in known:
+            near = difflib.get_close_matches(name, known, n=1)
+            hint = f" (did you mean {near[0]!r}?)" if near else ""
+            raise ValueError(f"drop {name!r}: names no tool of the profile it extends{hint}")
+        for r in base.get("rule", ()):
+            renamed = own_names.get(tuple(r["match"]))
+            if _served_as(r) == name and renamed not in (None, name):
+                raise ValueError(
+                    f"drop {name!r}: this profile serves its match {list(r['match'])!r} again "
+                    f"as {renamed!r}, so the request stays allowed; drop nothing, or remove "
+                    "that [[rule]]"
+                )
+
+
 def _apply_narrows(rules: list[dict], narrows) -> list[dict]:
-    """``rules`` with each ``[[narrow]]`` applied to the rule whose ``tool`` it names."""
+    """``rules`` with each ``[[narrow]]`` applied to the rule it names (:func:`_served_as`)."""
     rules = list(rules)
     if narrows and not (
         isinstance(narrows, list) and all(isinstance(n, dict) for n in narrows)
@@ -370,7 +400,7 @@ def _apply_narrows(rules: list[dict], narrows) -> list[dict]:
         raise ValueError("`narrow` must be written as [[narrow]] tables")
     for narrow in narrows or ():
         name = narrow.get("tool")
-        at = [i for i, r in enumerate(rules) if r.get("tool") == name] if name else []
+        at = [i for i, r in enumerate(rules) if _served_as(r) == name] if name else []
         if len(at) != 1:
             raise ValueError(
                 f"[[narrow]] tool = {name!r}: "
@@ -462,7 +492,7 @@ def _refuse_loosened_mcp(base: dict, d: dict, classes: dict) -> None:
 
 
 def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
-    """``d`` over ``base``: its rules replace a base rule with the same ``match``; its ``[[narrow]]`` tables then narrow rules by ``tool``."""
+    """``d`` over ``base``: its rules replace a base rule with the same ``match``; its ``[[narrow]]`` tables then narrow rules by name; ``drop`` names base tools to leave out (each must exist)."""
     if not isinstance(d.get("rule", []), list):
         # a profile refusal, as every other one is: callers catch ValueError
         raise ValueError("`rule` must be an array of tables: write [[rule]]")  # noqa: TRY004
@@ -479,10 +509,11 @@ def _merge_profiles(base: dict, d: dict, drop=()) -> dict:
     _refuse_renamed_gate(base, d)
     _refuse_leaving_a_gated_class(base, d, classes)
     _refuse_loosened_mcp(base, d, classes)
+    _refuse_idle_drop(base, d, drop)
     rules = [
         r
         for r in base.get("rule", ())
-        if tuple(r["match"]) not in own and r.get("tool") not in drop
+        if tuple(r["match"]) not in own and _served_as(r) not in drop
     ]
     narrows = d.get("narrow")
     return {
@@ -550,11 +581,18 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
             + (f" (cycle: {chain})" if len(seen) else "")
         )
     with _naming(path):
-        d = _checked_file(tomllib.loads(path.read_text()), path)
+        try:
+            parsed = tomllib.loads(path.read_text())
+        except RecursionError:  # tomllib recurses once per nesting level
+            raise ValueError("not valid TOML: nested too deeply to read") from None
+        d = _checked_file(parsed, path)
     d.setdefault("name", path.stem)
     base_names = d.pop("extends", None)
     if not base_names:
-        d.pop("drop", None)
+        if d.pop("drop", None):
+            raise ProfileError(
+                f"{path}: profile {path.stem!r}: `drop` needs `extends`: there is nothing to drop"
+            )
         if d.pop("narrow", None):
             raise ProfileError(
                 f"{path}: profile {path.stem!r}: [[narrow]] needs `extends`: there is nothing to narrow"
@@ -596,7 +634,9 @@ def load_profile(
         path = profile_path(name_or_path, settings=settings)
     except FileNotFoundError as e:  # its message names the profile already
         raise ProfileError(str(e)) from None
-    except (OSError, ValueError) as e:  # contributed by two packages, say
+    except ValueError as e:  # contributed by two packages: its message names the profile
+        raise ProfileError(str(e)) from None
+    except OSError as e:
         raise ProfileError(f"profile {str(name_or_path)!r}: {e}") from None
     try:
         resolved = _profile_dict(name_or_path, settings=settings)
