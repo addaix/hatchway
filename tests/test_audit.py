@@ -319,3 +319,75 @@ def test_an_offset_with_seconds_reads_as_hours_and_minutes():
 
     odd = timezone(timedelta(hours=5, minutes=30, seconds=45))
     assert "Times are UTC+05:30 " in audit_page([], tz=odd, now=NOW)
+
+
+def test_connector_refusal_is_dated_and_on_the_page(tmp_path):
+    pytest.importorskip("fastmcp")
+    import asyncio
+    from types import SimpleNamespace
+
+    from hatchway.config import Settings
+    from hatchway.connector import Allow, middleware
+
+    settings = Settings(data_dir=tmp_path)
+    mw = middleware(Allow("github", "octocat"), settings=settings)
+
+    async def call_next(context):
+        raise AssertionError("a refused request must not go through")
+
+    ctx = SimpleNamespace(method="tools/call")
+    with pytest.raises(PermissionError):
+        asyncio.run(mw.on_request(ctx, call_next))
+    records, unreadable = read_calls(tmp_path / "calls.jsonl")
+    assert unreadable == 0 and len(records) == 1 and records[0]["ts"]
+    page = audit_page(records, tz=UTC)
+    assert "identity not allowed" in page and "tools/call" in page
+
+
+def test_write_page_refuses_special_files(tmp_path):
+    if not hasattr(os, "mkfifo"):
+        pytest.skip("no mkfifo on this platform")
+    fifo = tmp_path / "page.html"
+    os.mkfifo(fifo)
+    for out in (fifo, tmp_path / "link.html", tmp_path / "dangling.html"):
+        if out.name == "link.html":
+            out.symlink_to(fifo)
+        if out.name == "dangling.html":
+            out.symlink_to(tmp_path / "missing.html")
+        with pytest.raises(OSError, match="not a regular file"):
+            write_page(out, "page")
+    assert stat.S_ISFIFO(fifo.lstat().st_mode)
+
+
+@pytest.mark.parametrize("text", ["", "  ", "٣d", "٢٠٢٦-12-01"])
+def test_parse_since_refuses_empty_and_non_ascii(text):
+    with pytest.raises(ValueError, match="--since"):
+        parse_since(text, now=NOW)
+
+
+def test_non_ascii_status_is_not_an_exit_code():
+    rows = audit_rows([_rec(phase="start"), _rec(phase="end", status="٣")])
+    assert rows[0].outcome == "allowed, failed (exit ?)"
+
+
+def test_audit_cli_out_dash_is_stdout(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HATCHWAY_DATA_DIR", str(tmp_path))
+    assert main(["audit", "--out", "-"]) == 0
+    assert "<!DOCTYPE html>" in capsys.readouterr().out
+    assert not (tmp_path / "-").exists()
+
+
+def test_audit_cli_refuses_empty_since(tmp_path, monkeypatch):
+    monkeypatch.setenv("HATCHWAY_DATA_DIR", str(tmp_path))
+    with pytest.raises(SystemExit):
+        main(["audit", "--since", ""])
+
+
+def test_unreadable_count_says_whole_log(tmp_path):
+    log = tmp_path / "calls.jsonl"
+    log.write_text("not json\n" + json.dumps(_rec()) + "\n")
+    records, unreadable = read_calls(log, since=NOW)
+    assert records == [] and unreadable == 1
+    page = audit_page(records, tz=UTC, unreadable=unreadable)
+    assert "counted over the whole log" in page

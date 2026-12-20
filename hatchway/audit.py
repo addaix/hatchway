@@ -29,6 +29,7 @@ from __future__ import annotations
 import html
 import json
 import re
+import stat
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
@@ -86,7 +87,7 @@ class AuditRow:
         if self.status == "":
             return said
         try:
-            code = int(self.status)
+            code = int(self.status) if self.status.isascii() else None
         except ValueError:  # not a number (a forged or damaged line), or too long to be one
             code = None
         if code == 0:
@@ -112,9 +113,11 @@ def parse_since(
     ...
     ValueError: --since 'soon': give a span (30m, 24h, 7d, 2w) or a date (2026-12-01)
     """
+    if not text.strip() or not text.isascii():
+        raise ValueError(f"--since {text!r}: {_SPAN_HELP}")
     now = now or datetime.now(UTC)
     try:
-        if m := re.fullmatch(r"\s*(\d+)\s*([mhdw])\s*", text):
+        if m := re.fullmatch(r"\s*([0-9]+)\s*([mhdw])\s*", text):
             when = now - timedelta(**{_UNITS[m[2]]: int(m[1])})
         else:
             when = datetime.fromisoformat(text.strip())
@@ -224,7 +227,7 @@ def _rows(records: Iterable[dict], since: datetime | None) -> Iterator[AuditRow 
             decision=_text(r, "decision"),
             klass=_text(r, "class"),
             status=_text(r, "status"),
-            reason=_text(r, "reason"),
+            reason=_text(r, "reason") or _text(r, "why"),
             via=_text(r, "via"),
             seconds=_text(r, "seconds"),
             ended=not started,
@@ -321,7 +324,7 @@ def audit_page(
     window = f"since {since.astimezone(tz):%Y-%m-%d %H:%M}" if since else "the whole log"
     damaged = unreadable + undated
     notes = (
-        f'<p class="meta none">{damaged} log line(s) could not be read and are not shown.</p>'
+        f'<p class="meta none">{damaged} log line(s) could not be read and are not shown (counted over the whole log).</p>'
         if damaged
         else ""
     )
@@ -350,5 +353,17 @@ def write_page(path: Path, page: str) -> Path:
     """Write ``page`` to ``path``, readable by its owner only (it holds the gate's log): a new
     file put in place, so a symlink or another user's file at ``path`` is replaced, never
     written through."""
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
+        pass  # nothing there yet: the page is a new file
+    else:
+        if stat.S_ISLNK(mode):
+            try:
+                mode = path.stat().st_mode
+            except OSError:
+                mode = 0  # a dangling link names no regular file
+        if not stat.S_ISREG(mode):
+            raise OSError(f"{path} is not a regular file; refusing to replace it")
     write_atomic(path, page)
     return path
