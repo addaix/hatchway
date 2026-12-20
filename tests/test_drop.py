@@ -261,16 +261,83 @@ def test_a_drop_is_carried_through_a_profile_that_extends_the_dropping_one(tmp_p
         load_profile(str(tmp_path / "top.toml"))
 
 
-def test_a_restated_rule_is_no_longer_carried_as_dropped(tmp_path):
-    """``mid2`` serves ``remove_all`` again on purpose, so extending it with ``base`` loads."""
+def _mid2(tmp_path, rule):
+    """``mid2`` extends ``mid`` (which drops ``remove_all``) and serves its match again as ``rule``."""
     _three(tmp_path, ("mid",))
     (tmp_path / "mid2.toml").write_text(
-        f'extends = "{tmp_path / "mid.toml"}"\nname = "mid2"\n'
-        '[[rule]]\ntool = "remove_all"\nmatch = ["thing", "remove"]\nargv = ["true"]\n'
+        f'extends = "{tmp_path / "mid.toml"}"\nname = "mid2"\n' + rule
     )
-    bases = f'["{tmp_path / "mid2.toml"}", "{tmp_path / "base.toml"}"]'
-    (tmp_path / "top.toml").write_text(f'extends = {bases}\nname = "top"\n')
-    assert _ok(load_profile(str(tmp_path / "top.toml")), "thing remove")
+
+
+def _top(tmp_path, order):
+    bases = ", ".join(f'"{tmp_path / f"{n}.toml"}"' for n in order)
+    (tmp_path / "top.toml").write_text(f'extends = [{bases}]\nname = "top"\n')
+    return str(tmp_path / "top.toml")
+
+
+ZAP = '[[rule]]\ntool = "zap"\nmatch = ["thing", "remove"]\nargv = ["echo", "restated"]\n'
+
+
+def test_a_restatement_in_a_later_base_wins_as_written(tmp_path):
+    """``mid2`` serves ``thing remove`` again on purpose; listed after ``base`` its form wins."""
+    _mid2(tmp_path, ZAP)
+    p = load_profile(_top(tmp_path, ("base", "mid2")))
+    (rule,) = [r for r in p.rules if r.match == ("thing", "remove")]
+    assert rule.tool == "zap" and rule.argv == ("echo", "restated")
+
+
+def test_a_base_listed_later_cannot_undo_a_restatement(tmp_path):
+    """Abuse: listed after ``mid2``, ``base`` would serve the original rule ``mid`` dropped."""
+    _mid2(tmp_path, ZAP)
+    with pytest.raises(ProfileError, match=r"'remove_all'.*profile 'mid2' changes it"):
+        load_profile(_top(tmp_path, ("mid2", "base")))
+
+
+@pytest.mark.parametrize("order", [("base", "mid"), ("mid", "base")])
+def test_a_list_of_bases_cannot_undo_a_narrow(tmp_path, order):
+    """Abuse: ``mid`` narrows ``thing remove`` to ``safe``; ``base`` listed after it would lift
+    the narrow. Listed before, ``mid``'s narrowed rule is what the merge keeps."""
+    (tmp_path / "base.toml").write_text(
+        BASE.replace(
+            'match = ["thing", "remove"]\n',
+            'match = ["thing", "remove"]\nmax_positional = 1\n',
+        )
+    )
+    (tmp_path / "mid.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mid"\n'
+        '[[narrow]]\ntool = "remove_all"\npositional_pattern = "safe"\n'
+    )
+    path = _top(tmp_path, order)
+    if order == ("base", "mid"):
+        p = load_profile(path)
+        assert _ok(p, "thing remove safe") and not _ok(p, "thing remove danger")
+    else:
+        with pytest.raises(ProfileError, match="profile 'mid' changes it"):
+            load_profile(path)
+
+
+def test_a_sibling_serving_the_dropped_match_under_another_name_is_refused(tmp_path):
+    """Abuse: an unrelated base serves ``thing remove`` as ``nuke``; ``mid`` dropped it."""
+    _three(tmp_path, ("mid",))
+    (tmp_path / "other.toml").write_text(
+        'name = "other"\n[[rule]]\ntool = "nuke"\nmatch = ["thing", "remove"]\nargv = ["true"]\n'
+    )
+    with pytest.raises(
+        ProfileError, match=r"'nuke'.*profile 'mid' drops it.*drop = \[\"nuke\"\]"
+    ):
+        load_profile(_top(tmp_path, ("mid", "other")))
+
+
+def test_bases_that_override_each_other_without_a_change_still_merge_in_order(tmp_path):
+    """Neither base changed what it inherited: a later base overrides an earlier, as documented."""
+    (tmp_path / "a.toml").write_text(
+        'name = "a"\n[[rule]]\ntool = "t"\nmatch = ["t"]\nargv = ["echo", "a"]\n'
+    )
+    (tmp_path / "b.toml").write_text(
+        'name = "b"\n[[rule]]\ntool = "t"\nmatch = ["t"]\nargv = ["echo", "b"]\n'
+    )
+    (rule,) = load_profile(_top(tmp_path, ("a", "b"))).rules
+    assert rule.argv == ("echo", "b")
 
 
 def test_extending_the_dropping_base_alone_keeps_it_dropped(tmp_path):

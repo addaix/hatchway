@@ -564,46 +564,66 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
     return _resolved(name_or_path, settings=settings, seen=seen)[0]
 
 
+#: a rule's ``match``, mapped to the name of the profile that changed it (dropped, narrowed
+#: or restated it), carried up through every profile that extends that one
+Changed = dict[tuple[str, ...], str]
+
+
 def dropped_matches(
     name_or_path: str = DFLT_PROFILE, *, settings: Settings | None = None
-) -> dict[tuple[str, ...], str]:
+) -> Changed:
     """The ``match`` of every rule a ``drop`` took away from this profile, here or in a base,
     each with the name of the profile whose ``drop`` it was (none for a profile that drops nothing).
 
-    A rule the profile restates by ``[[rule]]`` is served again, so it is not listed.
+    A rule the profile serves again (restated by ``[[rule]]``) is not listed.
     ``hatchway check-profile`` asks of each whether another rule still allows its request.
     """
-    return _resolved(name_or_path, settings=settings)[1]
+    d, changed = _resolved(name_or_path, settings=settings)
+    served = {tuple(r["match"]) for r in d.get("rule", ())}
+    return {m: by for m, by in changed.items() if m not in served}
 
 
-def _refuse_drop_served_again(
-    merged: dict, dropped_by: dict[tuple[str, ...], str], own: set[tuple[str, ...]]
+def _by_match(profile: dict) -> dict[tuple[str, ...], dict]:
+    return {tuple(r["match"]): r for r in profile.get("rule", ())}
+
+
+def _refuse_a_change_undone(
+    bases: list[tuple[dict, Changed]], merged: dict, *, restated: set, drop: set
 ) -> None:
-    """Refuse a list of bases in which one serves a rule another base dropped.
+    """Refuse a list of bases in which one undoes what another changed.
 
-    The bases merge in order, so a base that still has the rule (the one the dropping base
-    extends, say) would bring it back through the list: access wider than the profile that
-    dropped it wrote. A rule this profile restates by ``[[rule]]`` is served on purpose; one
-    it drops again is gone. Anything else is refused, naming the profile that dropped it.
+    A base that dropped, narrowed or restated a rule it inherited (``Changed``) left that rule
+    as it wanted it: gone, or in its own form. The bases merge in order, and a later one
+    replaces an earlier one's rule of the same ``match``, so another base that still holds
+    the rule as it was (the one the changing base extends, say) would bring it back through
+    the list: access wider than the profile that changed it wrote. So each changed rule must
+    come out of the merge (``merged``, before this profile's own tables) exactly as its base
+    left it, unless this profile restates it by ``[[rule]]`` (``restated``) or drops it
+    (``drop``, by served name). Bases that merely override each other, where neither changed
+    the rule, merge in order as before.
     """
-    for r in merged["rule"]:
-        m = tuple(r["match"])
-        if m in dropped_by and m not in own:
+    after = _by_match(merged)
+    for one, changed in bases:
+        left = _by_match(one)
+        for m, by in changed.items():
+            got = after.get(m)
+            if left.get(m) == got or m in restated or (got and _served_as(got) in drop):
+                continue
+            how = "drops it" if m not in left else "changes it"
+            name = _served_as(got or left[m])
             raise ValueError(
-                f"{_served_as(r)!r} {list(m)!r}: profile {dropped_by[m]!r} drops it, and "
-                "another profile this one extends serves it again; drop it here too "
-                f'(drop = ["{_served_as(r)}"]), or restate it with a [[rule]] to serve it'
+                f"{name!r} {list(m)!r}: profile {by!r} {how}, and another profile this one "
+                "extends serves it as it was; drop it here too "
+                f'(drop = ["{name}"]), or restate it with a [[rule]]'
             )
 
 
-def _resolved(
-    name_or_path: str, *, settings, seen: tuple = ()
-) -> tuple[dict, dict[tuple[str, ...], str]]:
-    """A profile's TOML as a dict, with ``extends`` resolved, and the rules ``drop`` took away.
+def _resolved(name_or_path: str, *, settings, seen: tuple = ()) -> tuple[dict, Changed]:
+    """A profile's TOML as a dict, with ``extends`` resolved, and the rules it changed.
 
-    The second item maps the ``match`` of each dropped rule to the profile whose ``drop`` it
-    was, carried up through every profile that extends it (:func:`dropped_matches`), so a
-    list of bases cannot bring a dropped rule back (:func:`_refuse_drop_served_again`).
+    The second item (``Changed``) maps the ``match`` of each rule this profile or a base
+    dropped, narrowed or restated to the profile that did, so a list of bases cannot undo
+    the change (:func:`_refuse_a_change_undone`; :func:`dropped_matches` reads the drops).
 
     ``extends = "claude-ai"`` takes that profile's rules, classes, snapshot and
     instructions first; this file's rules come after them and replace a rule with the
@@ -645,37 +665,41 @@ def _resolved(
     if isinstance(base_names, str):
         base_names = [base_names]
     base: dict = {}
-    dropped_by: dict[
-        tuple[str, ...], str
-    ] = {}  # inherited: match -> the profile that dropped it
+    bases: list[tuple[dict, Changed]] = []
     for base_name in base_names:
         try:
             if base_name == path.stem:  # a local copy extends the one it shadows
                 below = _shadowed_by(base_name, path, settings=settings)
                 if below is not None:
                     base_name = str(below)
-            one, one_dropped = _resolved(base_name, settings=settings, seen=(*seen, path))
+            one, one_changed = _resolved(base_name, settings=settings, seen=(*seen, path))
         except ProfileError:
             raise
         except (OSError, ValueError) as e:  # the base is missing, or two packages give it
             raise ProfileError(f"{path}: extends {base_name!r}: {e}") from None
         with _naming(path):
             base = _merge_profiles(base, one)
-        for m, by in one_dropped.items():
-            dropped_by.setdefault(m, by)
+        bases.append((one, one_changed))
     drop = set(d.pop("drop", ()))  # tools this profile takes away from what it extends
-    own = {
+    restated = {
         tuple(r["match"])
         for r in d.get("rule", ())
         if isinstance(r, dict) and is_match(r.get("match"))
     }
     with _naming(path):
+        _refuse_a_change_undone(bases, base, restated=restated, drop=drop)
         merged = _merge_profiles(base, d, drop)
-        _refuse_drop_served_again(merged, dropped_by, own)
-    for r in base.get("rule", ()):
-        if _served_as(r) in drop:
-            dropped_by.setdefault(tuple(r["match"]), path.stem)
-    return merged, {m: by for m, by in dropped_by.items() if m not in own}
+    changed: Changed = {}
+    for _, one_changed in bases:
+        for m, by in one_changed.items():
+            changed.setdefault(m, by)
+    before, after = _by_match(base), _by_match(merged)
+    # what this profile changed of what it took: a rule it dropped, narrowed or restated,
+    # and one a base had dropped that it serves again
+    changed.update(
+        {m: path.stem for m in {*before, *changed} if after.get(m) != before.get(m)}
+    )
+    return merged, changed
 
 
 def load_profile(

@@ -299,8 +299,8 @@ def _drop_still_allowed(
                     request,
                     "drop-still-allowed",
                     f"profile {by!r} drops this rule, but the rule {' '.join(d.rule.match)!r} "
-                    "still allows its request: a drop removes a rule, not a request; narrow or "
-                    "drop that rule too",
+                    f"(class {d.rule.klass!r}) still allows its bare words: a drop removes a "
+                    "rule, not a request; narrow or drop that rule too",
                 )
             )
     return found
