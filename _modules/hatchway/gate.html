@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=38a06c88"></script>
+    <script src="../../_static/documentation_options.js?v=9cd8e891"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.90" />
+  <meta name="docsearch:version" content="0.0.91" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1286,9 +1286,11 @@ window.runMermaid = runMermaid;</script>
             <span class="sa">f</span><span class="s2">"hatchway: refused: </span><span class="si">{</span><span class="n">decision</span><span class="o">.</span><span class="n">reason</span><span class="si">}</span><span class="s2">. Send 'help' for what is allowed.</span><span class="se">\n</span><span class="s2">"</span>
         <span class="p">)</span>
         <span class="n">reason</span> <span class="o">=</span> <span class="n">decision</span><span class="o">.</span><span class="n">reason</span>
-        <span class="k">if</span> <span class="n">withheld</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># a refusal quotes the argument it refused</span>
-            <span class="k">for</span> <span class="n">word</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">split</span><span class="p">()[</span><span class="nb">len</span><span class="p">(</span><span class="n">withheld</span><span class="o">.</span><span class="n">match</span><span class="p">)</span> <span class="p">:]:</span>
-                <span class="n">reason</span> <span class="o">=</span> <span class="n">reason</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">word</span><span class="p">,</span> <span class="s2">"&lt;withheld&gt;"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">withheld</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="c1"># a refusal quotes the argument it refused, in whatever spelling (repr, shlex,</span>
+            <span class="c1"># cut short) the reason chose: no substitution can be trusted to catch every</span>
+            <span class="c1"># one, so the log keeps only that it was refused</span>
+            <span class="n">reason</span> <span class="o">=</span> <span class="s2">"an argument the rule does not admit [reason withheld]"</span>
         <span class="n">log_call</span><span class="p">(</span>
             <span class="p">{</span><span class="o">**</span><span class="n">record</span><span class="p">,</span> <span class="s2">"decision"</span><span class="p">:</span> <span class="s2">"refused"</span><span class="p">,</span> <span class="s2">"reason"</span><span class="p">:</span> <span class="n">reason</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">:</span> <span class="n">REFUSED</span><span class="p">},</span>
             <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">,</span>
