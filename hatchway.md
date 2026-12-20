@@ -1,4 +1,4 @@
-> built 2026-12-20 14:42 UTC from 2d89d46 (main) · hatchway 0.0.95. Details: build_info.json
+> built 2026-12-20 14:53 UTC from b4c59c4 (main) · hatchway 0.0.95. Details: build_info.json
 
 # index.html.md
 
@@ -149,6 +149,8 @@ Only patterns may be narrowed (a rule’s positional pattern and its value flags
 ## A reverse tunnel for a machine nobody can reach
 
 A laptop behind NAT, or a server that is not on your tailnet, can still serve the gate to a server’s MCP transport: `hatchway tunnel --to SERVER --port 2222` writes and loads a launchd agent (macOS) or a systemd user unit (Linux) that keeps `ssh -N -R 127.0.0.1:2222:127.0.0.1:22 SERVER` up (restarted after 30 s if it drops; on Linux it runs while you are logged in, so run `loginctl enable-linger $USER` to keep it after logout, and run `ssh SERVER true` once by hand first: the job is non-interactive, so an unknown host key or a passphrase-locked key makes it fail silently every 30 s). `--status` says whether the job is installed here, whether the far end is listening on the server (`nc` there, else its socket list; `null` means it could not tell; the probe runs as `sh -c`, so a csh or tcsh login shell is fine, and a login banner is not read as a socket list or as `nc`’s answer: the probe’s marks carry a token made for that one run; the probe opens no port forward and no shared master of its own), where it is bound (`bound`, from `ss` or `netstat` on the server) and whether that reaches beyond loopback (`exposed`); it reads the ssh configuration again (`config_forwards`, `config_error`), since the job re-reads it on each restart, and exits 1 when the far end is down, exposed, or listening where the binding could not be read, or when the configuration now adds forwards. The install (once it has loaded a job; on a reinstall, the old job’s forward too) and `--remove` (with the ssh written in the job, when it still exists) also ask an old shared master connection to drop this tunnel’s forward (`ssh -O cancel`, result ignored), which a job installed before `ControlPath=none` may have left holding the server’s port (as root, with a `ControlPath` in a shared folder such as `/tmp` that has no `%u` in it, that cancel can also drop another local account’s identical forward: give your ssh configuration a per-user `ControlPath`, or run the tunnel as a normal user). `--remove` stops it and deletes its files; `--dry-run` prints the files and changes nothing, after the same checks the install makes (`ssh -G`, which `--status` also runs, executes any `Match exec` command in your configuration). The install refuses an ssh host entry that adds its own forwards, or sets `ClearAllForwardings yes`, `Tunnel` or `ForkAfterAuthentication yes`, and one `ssh -G` cannot read (an ssh before OpenSSH 6.8 or Dropbear has no `-G`; read with the ssh the job runs and its options; the job never shares a master connection): use another alias, or `user@host`. `--status`, `--remove` and a reinstall run the ssh written in the job only for one plain user in their own home (real, effective and saved user ids equal and not root, `HOME` that user’s home); as root, or under `sudo -u` with someone else’s `HOME`, they use the ssh on `PATH`. As root, the install, `--remove` and `hatchway schedule` refuse to write or delete a job file in a folder another user owns or can redirect (`sudo` without `-H` keeps your `HOME`): use `sudo -H`, or run it as that user.
+
+**As root**, every command that writes or runs something (`setup`, `schedule`, `snapshot`, `authorize`, `revoke`, `install-skills`, `profile`, `tunnel`, `mcp`, `connector`, `audit`; not the gate, whose environment comes from sshd) first refuses an environment that may be another user’s: `HOME` must be root’s home exactly as written (`sudo` without `-H` keeps yours; a link to it is refused too), and no variable may move a folder hatchway or whenthen uses (`HATCHWAY_*` or `WHENTHEN_*` ending in `DIR`, `HOME`, `PATH` or `FILE`) or have already shaped the interpreter (`PYTHONPATH`, `PYTHONHOME`, `PYTHONUSERBASE`, `PYTHONSTARTUP`). It then drops the rest of the caller’s environment (`su` without `-` keeps that user’s `PATH`, `XDG_*` and `CLAUDE_CONFIG_DIR`) and runs with root’s own: root’s `HOME`, a `PATH` of the folder of hatchway’s interpreter, root’s `~/.local/bin` and the system folders, `XDG_RUNTIME_DIR=/run/user/0` when it exists, a fixed locale, and only these from the caller: whenthen’s task variables, `HATCHWAY_TZ`, the connector’s `HATCHWAY_OAUTH_CLIENT_ID` and `_SECRET`, `SSH_AUTH_SOCK`, `TERM` and the proxy variables. So the config’s tool folders, the commands the snapshot runs, `systemctl` and the job whenthen saves all see root’s; a tool found only on your own `PATH` is not found (install it for root, or run as that user). Use `sudo -H` or `su -`: `su` without `-` stays unsafe for anything run as root, hatchway or not. A dry run of the schedule writes nothing, not even whenthen’s intent, and says when the stored intent runs another command than the bundled one.
 
 Security: the tunnel asks the server to bind loopback only, which the server honours unless its `sshd_config` has `GatewayPorts yes` (`sshd -T | grep -i gatewayports` shows it; `--status` reports it as `exposed`), but anyone who can log in on the server can open that port, and it reaches this machine’s whole sshd, not only the gate: what protects you is the confined key (`restrict`, the forced command), not the port, and no other key or password login should work for that account. `from=127.0.0.1,::1` limits the key to connections that start on this machine, which is where a tunnelled connection comes from. Authorise the key for the tunnel’s source address, which is loopback on the server: `hatchway authorize KEY --agent NAME --from 127.0.0.1,::1`. Do not enable `GatewayPorts` on the server.
 
@@ -1279,30 +1281,65 @@ Every function here is idempotent, backs a file up before changing it (into
 
 ### Module Attributes
 
-| [`TAILNET_WORD`](_autosummary/hatchway.install.html.md#hatchway.install.TAILNET_WORD)   | the whole tailnet range, on purpose.   |
-|-----------------------------------------------------------------|----------------------------------------|
+| [`TAILNET_WORD`](_autosummary/hatchway.install.html.md#hatchway.install.TAILNET_WORD)     | the whole tailnet range, on purpose.                                                                                                                                                       |
+|-------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`WHENTHEN_INTENT`](_autosummary/hatchway.install.html.md#hatchway.install.WHENTHEN_INTENT)  | the key of the intent the job runs (data/intents/hatchway-snapshot.json)                                                                                                                   |
+| [`ROOT_PATH`](_autosummary/hatchway.install.html.md#hatchway.install.ROOT_PATH)        | none a user other than root can write, so the job whenthen saves never runs a planted command                                                                                              |
+| [`ROOT_REFUSED`](_autosummary/hatchway.install.html.md#hatchway.install.ROOT_REFUSED)     | as root, a variable that moves a folder hatchway or whenthen reads or writes, or that already shaped this interpreter (its import path), is refused                                        |
+| [`ROOT_KEPT`](_autosummary/hatchway.install.html.md#hatchway.install.ROOT_KEPT)        | they move no folder (whenthen's task variables, the reader's time zone, the connector's OAuth app, the ssh agent's socket, the terminal, a proxy: TLS is still checked against root's CAs) |
+| [`ROOT_RUNTIME_DIR`](_autosummary/hatchway.install.html.md#hatchway.install.ROOT_RUNTIME_DIR) | root's own runtime folder (systemd-logind's, root's alone)                                                                                                                                 |
 
 ### Functions
 
-| [`authorize`](_autosummary/hatchway.install.html.md#hatchway.install.authorize)(public_key, \*, agent[, profile, ...])   | Add (or confirm) the gate's line for `public_key`, keeping every other line.                                                                   |
-|-----------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
-| `backup`(path, \*, settings)                                                                        |                                                                                                                                                |
-| [`check_keys`](_autosummary/hatchway.install.html.md#hatchway.install.check_keys)([authorized_keys])                      | The gate's lines in `authorized_keys` whose `from=` admits more than one machine.                                                              |
-| [`from_warning`](_autosummary/hatchway.install.html.md#hatchway.install.from_warning)(from_)                                | Why a `from=` value is wider than one machine, or `""` when it is not.                                                                         |
-| [`hatchway_bin`](_autosummary/hatchway.install.html.md#hatchway.install.hatchway_bin)()                                     | The absolute path of this install's `hatchway` script, for the forced command.                                                                 |
-| [`install_schedule`](_autosummary/hatchway.install.html.md#hatchway.install.install_schedule)(\*[, every, dry_run, ...])        | Run the snapshot every `every` seconds.                                                                                                        |
-| [`install_skills`](_autosummary/hatchway.install.html.md#hatchway.install.install_skills)(\*[, homes, force, dry_run])        | Link the bundled skills (and agents, if any) into each Claude home.                                                                            |
-| [`key_line`](_autosummary/hatchway.install.html.md#hatchway.install.key_line)(public_key, \*, agent[, profile, ...])    | The `authorized_keys` line that confines `public_key` to the gate.                                                                             |
-| [`refuse_whenthen_as_root`](_autosummary/hatchway.install.html.md#hatchway.install.refuse_whenthen_as_root)()                          | As root, a `ValueError` (a refusal) unless whenthen's store would be root's own.                                                               |
-| [`resolve_from`](_autosummary/hatchway.install.html.md#hatchway.install.resolve_from)(spec)                                 | The `from=` value a `--from` argument means: `tailnet` is the whole Tailscale range, anything else is used as given.                           |
-| [`revoke`](_autosummary/hatchway.install.html.md#hatchway.install.revoke)(agent, \*[, authorized_keys, dry_run, ...]) | Remove every line whose forced command is the gate for `agent`.                                                                                |
-| [`schedule_status`](_autosummary/hatchway.install.html.md#hatchway.install.schedule_status)()                                  | Who schedules the snapshot, and its state: the whenthen job when there is one.                                                                 |
-| [`schedule_units`](_autosummary/hatchway.install.html.md#hatchway.install.schedule_units)(\*[, every, binary, platform, ...]) | The files that run `hatchway snapshot` every `every` seconds, for this OS (`platform`) under `home`.                                           |
-| [`schedule_via_whenthen`](_autosummary/hatchway.install.html.md#hatchway.install.schedule_via_whenthen)(\*[, every, source, ...])    | Register the snapshot as a whenthen job; take over from this package's own OS timer.                                                           |
-| [`self_test`](_autosummary/hatchway.install.html.md#hatchway.install.self_test)(\*[, settings])                          | Run the gate as sshd would (empty environment) on one allowed and one forbidden request.                                                       |
-| [`setup`](_autosummary/hatchway.install.html.md#hatchway.install.setup)(public_key, \*, agent[, every, skills, ...]) | Everything a machine needs, in order, stopping before the key if the gate fails: config, self-test, authorize, snapshot and its timer, skills. |
-| [`whenthen_available`](_autosummary/hatchway.install.html.md#hatchway.install.whenthen_available)(\*[, python])                   | True when `python -m whenthen --help` works under the interpreter this package runs in.                                                        |
-| [`write_config`](_autosummary/hatchway.install.html.md#hatchway.install.write_config)(\*[, tools, profile, settings])       | Write `config.toml` with `path` set to where `tools` live, unless one exists.                                                                  |
+| [`authorize`](_autosummary/hatchway.install.html.md#hatchway.install.authorize)(public_key, \*, agent[, profile, ...])   | Add (or confirm) the gate's line for `public_key`, keeping every other line.                                                                                                                                                                                                                                                                                                                                                           |
+|-----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `backup`(path, \*, settings)                                                                        |                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| [`check_keys`](_autosummary/hatchway.install.html.md#hatchway.install.check_keys)([authorized_keys])                      | The gate's lines in `authorized_keys` whose `from=` admits more than one machine.                                                                                                                                                                                                                                                                                                                                                      |
+| [`from_warning`](_autosummary/hatchway.install.html.md#hatchway.install.from_warning)(from_)                                | Why a `from=` value is wider than one machine, or `""` when it is not.                                                                                                                                                                                                                                                                                                                                                                 |
+| [`hatchway_bin`](_autosummary/hatchway.install.html.md#hatchway.install.hatchway_bin)()                                     | The absolute path of this install's `hatchway` script, for the forced command.                                                                                                                                                                                                                                                                                                                                                         |
+| [`install_schedule`](_autosummary/hatchway.install.html.md#hatchway.install.install_schedule)(\*[, every, dry_run, ...])        | Run the snapshot every `every` seconds.                                                                                                                                                                                                                                                                                                                                                                                                |
+| [`install_skills`](_autosummary/hatchway.install.html.md#hatchway.install.install_skills)(\*[, homes, force, dry_run])        | Link the bundled skills (and agents, if any) into each Claude home.                                                                                                                                                                                                                                                                                                                                                                    |
+| [`key_line`](_autosummary/hatchway.install.html.md#hatchway.install.key_line)(public_key, \*, agent[, profile, ...])    | The `authorized_keys` line that confines `public_key` to the gate.                                                                                                                                                                                                                                                                                                                                                                     |
+| [`refuse_foreign_environment`](_autosummary/hatchway.install.html.md#hatchway.install.refuse_foreign_environment)(\*[, euid])             | As root, a `ValueError` (a refusal) when the environment may be another user's.                                                                                                                                                                                                                                                                                                                                                        |
+| [`refuse_whenthen_as_root`](_autosummary/hatchway.install.html.md#hatchway.install.refuse_whenthen_as_root)()                          | As root, a `ValueError` (a refusal) unless whenthen's store would be root's own.                                                                                                                                                                                                                                                                                                                                                       |
+| [`resolve_from`](_autosummary/hatchway.install.html.md#hatchway.install.resolve_from)(spec)                                 | The `from=` value a `--from` argument means: `tailnet` is the whole Tailscale range, anything else is used as given.                                                                                                                                                                                                                                                                                                                   |
+| [`revoke`](_autosummary/hatchway.install.html.md#hatchway.install.revoke)(agent, \*[, authorized_keys, dry_run, ...]) | Remove every line whose forced command is the gate for `agent`.                                                                                                                                                                                                                                                                                                                                                                        |
+| [`root_env`](_autosummary/hatchway.install.html.md#hatchway.install.root_env)(\*[, with_python, keep])                  | Root's own minimal environment: root's `HOME` (from the password database), a `PATH` of root's `~/.local/bin` and [`ROOT_PATH`](_autosummary/hatchway.install.html.md#hatchway.install.ROOT_PATH) (with `with_python`, the folder of this interpreter first, so its own scripts are found), root's runtime folder when there is one, a fixed locale, and each variable named in `keep` that is set.                                                         |
+| [`root_environment`](_autosummary/hatchway.install.html.md#hatchway.install.root_environment)(\*[, euid])                       | As root, refuse another user's environment ([`refuse_foreign_environment()`](_autosummary/hatchway.install.html.md#hatchway.install.refuse_foreign_environment)), then make this process's environment root's own ([`root_env()`](_autosummary/hatchway.install.html.md#hatchway.install.root_env)): every later reader of `PATH`, `XDG_*` or `CLAUDE_CONFIG_DIR` (the config's tool folders, the commands the snapshot runs, `systemctl`, the Claude homes skills are linked into) sees root's. |
+| [`schedule_status`](_autosummary/hatchway.install.html.md#hatchway.install.schedule_status)()                                  | Who schedules the snapshot, and its state: the whenthen job when there is one.                                                                                                                                                                                                                                                                                                                                                         |
+| [`schedule_units`](_autosummary/hatchway.install.html.md#hatchway.install.schedule_units)(\*[, every, binary, platform, ...]) | The files that run `hatchway snapshot` every `every` seconds, for this OS (`platform`) under `home`.                                                                                                                                                                                                                                                                                                                                   |
+| [`schedule_via_whenthen`](_autosummary/hatchway.install.html.md#hatchway.install.schedule_via_whenthen)(\*[, every, source, ...])    | Register the snapshot as a whenthen job; take over from this package's own OS timer.                                                                                                                                                                                                                                                                                                                                                   |
+| [`self_test`](_autosummary/hatchway.install.html.md#hatchway.install.self_test)(\*[, settings])                          | Run the gate as sshd would (empty environment) on one allowed and one forbidden request.                                                                                                                                                                                                                                                                                                                                               |
+| [`setup`](_autosummary/hatchway.install.html.md#hatchway.install.setup)(public_key, \*, agent[, every, skills, ...]) | Everything a machine needs, in order, stopping before the key if the gate fails: config, self-test, authorize, snapshot and its timer, skills.                                                                                                                                                                                                                                                                                         |
+| [`whenthen_available`](_autosummary/hatchway.install.html.md#hatchway.install.whenthen_available)(\*[, python])                   | True when `python -m whenthen --help` works under the interpreter this package runs in.                                                                                                                                                                                                                                                                                                                                                |
+| [`whenthen_env`](_autosummary/hatchway.install.html.md#hatchway.install.whenthen_env)(\*[, euid])                           | The environment whenthen runs in: the caller's (`None`), but as root [`root_env()`](_autosummary/hatchway.install.html.md#hatchway.install.root_env).                                                                                                                                                                                                                                                                                                      |
+| [`write_config`](_autosummary/hatchway.install.html.md#hatchway.install.write_config)(\*[, tools, profile, settings])       | Write `config.toml` with `path` set to where `tools` live, unless one exists.                                                                                                                                                                                                                                                                                                                                                          |
+
+### hatchway.install.ROOT_KEPT *= ('WHENTHEN_FIRE', 'WHENTHEN_JOB', 'WHENTHEN_OCCURRENCE', 'HATCHWAY_TZ', 'HATCHWAY_OAUTH_CLIENT_ID', 'HATCHWAY_OAUTH_CLIENT_SECRET', 'SSH_AUTH_SOCK', 'TERM', 'http_proxy', 'https_proxy', 'no_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY')*
+
+they move
+no folder (whenthen’s task variables, the reader’s time zone, the connector’s OAuth app,
+the ssh agent’s socket, the terminal, a proxy: TLS is still checked against root’s CAs)
+
+* **Type:**
+  as root, these are kept when the rest of the caller’s environment is dropped
+
+### hatchway.install.ROOT_PATH *= ('/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/sbin', '/bin')*
+
+none
+a user other than root can write, so the job whenthen saves never runs a planted command
+
+* **Type:**
+  the folders on `PATH` for whenthen run as root, after root’s own `~/.local/bin`
+
+### hatchway.install.ROOT_REFUSED *= re.compile('(HATCHWAY|WHENTHEN)_\\\\w\*(DIR|HOME|PATH|FILE)|PYTHON(PATH|HOME|USERBASE|STARTUP)')*
+
+as root, a variable that moves a folder hatchway or whenthen reads or writes, or that
+already shaped this interpreter (its import path), is refused
+
+### hatchway.install.ROOT_RUNTIME_DIR *= '/run/user/0'*
+
+root’s own runtime folder (systemd-logind’s, root’s alone)
 
 ### hatchway.install.TAILNET_WORD *= 'tailnet'*
 
@@ -1310,6 +1347,10 @@ the whole tailnet range, on purpose.
 
 * **Type:**
   What `--from` may say instead of an address list
+
+### hatchway.install.WHENTHEN_INTENT *= 'hatchway-snapshot'*
+
+the key of the intent the job runs (data/intents/hatchway-snapshot.json)
 
 ### hatchway.install.authorize(public_key, `*`, agent, profile=None, from_='100.64.0.0/10,fd7a:115c:a1e0::/48', authorized_keys='~/.ssh/authorized_keys', replace=False, dry_run=False, settings=None)
 
@@ -1395,6 +1436,20 @@ The `authorized_keys` line that confines `public_key` to the gate.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
+### hatchway.install.refuse_foreign_environment(`*`, euid=None)
+
+As root, a `ValueError` (a refusal) when the environment may be another user’s.
+
+`HOME` must be root’s home exactly as written (`sudo` without `-H` keeps the
+invoker’s; a link to root’s home could be re-pointed after this check), and no variable
+[`ROOT_REFUSED`](_autosummary/hatchway.install.html.md#hatchway.install.ROOT_REFUSED) matches may be set (a `HATCHWAY_*` or `WHENTHEN_*` folder, or
+`PYTHONPATH` and the like, already in this interpreter’s import path). Other variables
+(`PATH`, `XDG_*`, `CLAUDE_CONFIG_DIR`, which `su` without `-` keeps) are not
+refused here: [`root_environment()`](_autosummary/hatchway.install.html.md#hatchway.install.root_environment) drops them.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
 ### hatchway.install.refuse_whenthen_as_root()
 
 As root, a `ValueError` (a refusal) unless whenthen’s store would be root’s own.
@@ -1428,6 +1483,30 @@ Remove every line whose forced command is the gate for `agent`.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
+### hatchway.install.root_env(`*`, with_python=False, keep=())
+
+Root’s own minimal environment: root’s `HOME` (from the password database), a
+`PATH` of root’s `~/.local/bin` and [`ROOT_PATH`](_autosummary/hatchway.install.html.md#hatchway.install.ROOT_PATH) (with `with_python`, the
+folder of this interpreter first, so its own scripts are found), root’s runtime folder
+when there is one, a fixed locale, and each variable named in `keep` that is set.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### hatchway.install.root_environment(`*`, euid=None)
+
+As root, refuse another user’s environment ([`refuse_foreign_environment()`](_autosummary/hatchway.install.html.md#hatchway.install.refuse_foreign_environment)), then
+make this process’s environment root’s own ([`root_env()`](_autosummary/hatchway.install.html.md#hatchway.install.root_env)): every later reader of
+`PATH`, `XDG_*` or `CLAUDE_CONFIG_DIR` (the config’s tool folders, the commands the
+snapshot runs, `systemctl`, the Claude homes skills are linked into) sees root’s.
+
+Called by the CLI before any command that writes or runs something, and by
+[`setup()`](_autosummary/hatchway.install.html.md#hatchway.install.setup); a library caller of the others runs it first itself. A plain user’s
+environment is left alone.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
 ### hatchway.install.schedule_status()
 
 Who schedules the snapshot, and its state: the whenthen job when there is one.
@@ -1448,6 +1527,8 @@ Register the snapshot as a whenthen job; take over from this package’s own OS 
 
 Order: dry run, stop the old timer, add the job, run it once. If the add fails the old
 timer is put back. Returns `{"scheduler": "whenthen", "job": ..., "echo": ...}`.
+A dry run writes nothing: when whenthen does not know the snapshot’s intent yet, it says
+the real run adds it first, and stops there (the job’s own dry run needs the intent).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
@@ -1477,6 +1558,16 @@ As root, a refusal first ([`refuse_whenthen_as_root()`](_autosummary/hatchway.in
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+### hatchway.install.whenthen_env(`*`, euid=None)
+
+The environment whenthen runs in: the caller’s (`None`), but as root [`root_env()`](_autosummary/hatchway.install.html.md#hatchway.install.root_env).
+
+whenthen saves the `PATH` it runs with into the job, and reads `XDG_*` for its
+systemd clock folder: as root, neither may be another user’s.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
 ### hatchway.install.write_config(`*`, tools=('crowsnest', 'ol', 'claude', 'gh'), profile='claude-fleet', settings=None)
 
@@ -2968,7 +3059,7 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-20 14:42 UTC** from commit 2d89d46 on branch main, for **hatchway 0.0.95** (from pyproject.toml).
+This documentation was built on **2026-12-20 14:53 UTC** from commit b4c59c4 on branch main, for **hatchway 0.0.95** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2977,9 +3068,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 2d89d467616141e69326bb1a8803b7788baa439f |
+| Commit              | b4c59c420bc6cd0fa2f4aecb8aa7ce75feea3a50 |
 | Branch              | main                                     |
-| Tags at this commit | 0.0.95                                   |
+| Tags at this commit | none                                     |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/hatchway       |
 
@@ -2988,9 +3079,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 50638698567                                                                   |
+| Run          | 50639803532                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 2e14d2ee20f40fe8812a5706bf6ba17bf97b4112 (in the history of the built commit) |
+| Event commit | b4c59c420bc6cd0fa2f4aecb8aa7ce75feea3a50 (in the history of the built commit) |
 
 ## Tools
 
@@ -3021,7 +3112,7 @@ Latest release: 0.0.95, the same as the documented version.
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 2d89d467616141e69326bb1a8803b7788baa439f
+git checkout b4c59c420bc6cd0fa2f4aecb8aa7ce75feea3a50
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

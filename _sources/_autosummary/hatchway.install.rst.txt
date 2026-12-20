@@ -9,6 +9,11 @@ hatchway.install
    .. autosummary::
    
       TAILNET_WORD
+      WHENTHEN_INTENT
+      ROOT_PATH
+      ROOT_REFUSED
+      ROOT_KEPT
+      ROOT_RUNTIME_DIR
    
    .. rubric:: Functions
 
@@ -22,14 +27,18 @@ hatchway.install
       install_schedule
       install_skills
       key_line
+      refuse_foreign_environment
       refuse_whenthen_as_root
       resolve_from
       revoke
+      root_env
+      root_environment
       schedule_status
       schedule_units
       schedule_via_whenthen
       self_test
       setup
       whenthen_available
+      whenthen_env
       write_config
    

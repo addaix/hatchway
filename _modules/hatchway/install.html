@@ -724,11 +724,12 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">shlex</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
@@ -1065,6 +1066,8 @@ window.runMermaid = runMermaid;</script>
 
 
 <span class="n">WHENTHEN_JOB</span> <span class="o">=</span> <span class="s2">"hatchway-snapshot"</span>
+<span class="c1">#: the key of the intent the job runs (data/intents/hatchway-snapshot.json)</span>
+<span class="n">WHENTHEN_INTENT</span> <span class="o">=</span> <span class="s2">"hatchway-snapshot"</span>
 <span class="n">INTENT_FILE</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span> <span class="o">/</span> <span class="s2">"data"</span> <span class="o">/</span> <span class="s2">"intents"</span> <span class="o">/</span> <span class="s2">"hatchway-snapshot.json"</span>
 
 
@@ -1087,6 +1090,120 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<span class="c1">#: the folders on ``PATH`` for whenthen run as root, after root's own ``~/.local/bin``: none</span>
+<span class="c1">#: a user other than root can write, so the job whenthen saves never runs a planted command</span>
+<span class="n">ROOT_PATH</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"/usr/local/sbin"</span><span class="p">,</span> <span class="s2">"/usr/local/bin"</span><span class="p">,</span> <span class="s2">"/usr/sbin"</span><span class="p">,</span> <span class="s2">"/usr/bin"</span><span class="p">,</span> <span class="s2">"/sbin"</span><span class="p">,</span> <span class="s2">"/bin"</span><span class="p">)</span>
+<span class="c1">#: as root, a variable that moves a folder hatchway or whenthen reads or writes, or that</span>
+<span class="c1">#: already shaped this interpreter (its import path), is refused</span>
+<span class="n">ROOT_REFUSED</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">r</span><span class="s2">"(HATCHWAY|WHENTHEN)_\w*(DIR|HOME|PATH|FILE)|PYTHON(PATH|HOME|USERBASE|STARTUP)"</span>
+<span class="p">)</span>
+<span class="c1">#: as root, these are kept when the rest of the caller's environment is dropped: they move</span>
+<span class="c1">#: no folder (whenthen's task variables, the reader's time zone, the connector's OAuth app,</span>
+<span class="c1">#: the ssh agent's socket, the terminal, a proxy: TLS is still checked against root's CAs)</span>
+<span class="n">ROOT_KEPT</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"WHENTHEN_FIRE"</span><span class="p">,</span> <span class="s2">"WHENTHEN_JOB"</span><span class="p">,</span> <span class="s2">"WHENTHEN_OCCURRENCE"</span><span class="p">,</span>
+    <span class="s2">"HATCHWAY_TZ"</span><span class="p">,</span> <span class="s2">"HATCHWAY_OAUTH_CLIENT_ID"</span><span class="p">,</span> <span class="s2">"HATCHWAY_OAUTH_CLIENT_SECRET"</span><span class="p">,</span>
+    <span class="s2">"SSH_AUTH_SOCK"</span><span class="p">,</span> <span class="s2">"TERM"</span><span class="p">,</span>
+    <span class="s2">"http_proxy"</span><span class="p">,</span> <span class="s2">"https_proxy"</span><span class="p">,</span> <span class="s2">"no_proxy"</span><span class="p">,</span> <span class="s2">"HTTP_PROXY"</span><span class="p">,</span> <span class="s2">"HTTPS_PROXY"</span><span class="p">,</span> <span class="s2">"NO_PROXY"</span><span class="p">,</span>
+<span class="p">)</span>  <span class="c1"># fmt: skip</span>
+<span class="c1">#: root's own runtime folder (systemd-logind's, root's alone)</span>
+<span class="n">ROOT_RUNTIME_DIR</span> <span class="o">=</span> <span class="s2">"/run/user/0"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_root_home</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">pwd</span>
+
+    <span class="k">return</span> <span class="n">pwd</span><span class="o">.</span><span class="n">getpwuid</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">pw_dir</span>
+
+
+<div class="viewcode-block" id="root_env">
+<a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.root_env">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">root_env</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">with_python</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">keep</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">())</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Root's own minimal environment: root's ``HOME`` (from the password database), a</span>
+<span class="sd">    ``PATH`` of root's ``~/.local/bin`` and :data:`ROOT_PATH` (with ``with_python``, the</span>
+<span class="sd">    folder of this interpreter first, so its own scripts are found), root's runtime folder</span>
+<span class="sd">    when there is one, a fixed locale, and each variable named in ``keep`` that is set."""</span>
+    <span class="n">home</span> <span class="o">=</span> <span class="n">_root_home</span><span class="p">()</span>
+    <span class="n">folders</span> <span class="o">=</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">home</span><span class="p">)</span> <span class="o">/</span> <span class="s2">".local"</span> <span class="o">/</span> <span class="s2">"bin"</span><span class="p">),</span> <span class="o">*</span><span class="n">ROOT_PATH</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">with_python</span><span class="p">:</span>
+        <span class="n">folders</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span><span class="p">))</span>
+    <span class="n">env</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="s2">"HOME"</span><span class="p">:</span> <span class="n">home</span><span class="p">,</span>
+        <span class="s2">"PATH"</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">pathsep</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">folders</span><span class="p">),</span>
+        <span class="s2">"USER"</span><span class="p">:</span> <span class="s2">"root"</span><span class="p">,</span>
+        <span class="s2">"LOGNAME"</span><span class="p">:</span> <span class="s2">"root"</span><span class="p">,</span>
+        <span class="s2">"LANG"</span><span class="p">:</span> <span class="s2">"C.UTF-8"</span><span class="p">,</span>
+    <span class="p">}</span>
+    <span class="k">if</span> <span class="n">Path</span><span class="p">(</span><span class="n">ROOT_RUNTIME_DIR</span><span class="p">)</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>  <span class="c1"># `systemctl --user` finds root's bus there</span>
+        <span class="n">env</span><span class="p">[</span><span class="s2">"XDG_RUNTIME_DIR"</span><span class="p">]</span> <span class="o">=</span> <span class="n">ROOT_RUNTIME_DIR</span>
+    <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keep</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">},</span> <span class="o">**</span><span class="n">env</span><span class="p">}</span></div>
+
+
+
+<div class="viewcode-block" id="whenthen_env">
+<a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.whenthen_env">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">whenthen_env</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">euid</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The environment whenthen runs in: the caller's (``None``), but as root :func:`root_env`.</span>
+
+<span class="sd">    whenthen saves the ``PATH`` it runs with into the job, and reads ``XDG_*`` for its</span>
+<span class="sd">    systemd clock folder: as root, neither may be another user's.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">euid</span> <span class="ow">or</span> <span class="n">jobs</span><span class="o">.</span><span class="n">effective_uid</span><span class="p">)()</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="c1"># its own task variables: whenthen refuses a run that schedules more runs</span>
+    <span class="k">return</span> <span class="n">root_env</span><span class="p">(</span><span class="n">keep</span><span class="o">=</span><span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">ROOT_KEPT</span> <span class="k">if</span> <span class="n">k</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"WHENTHEN_"</span><span class="p">)])</span></div>
+
+
+
+<div class="viewcode-block" id="refuse_foreign_environment">
+<a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.refuse_foreign_environment">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">refuse_foreign_environment</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">euid</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""As root, a ``ValueError`` (a refusal) when the environment may be another user's.</span>
+
+<span class="sd">    ``HOME`` must be root's home exactly as written (``sudo`` without ``-H`` keeps the</span>
+<span class="sd">    invoker's; a link to root's home could be re-pointed after this check), and no variable</span>
+<span class="sd">    :data:`ROOT_REFUSED` matches may be set (a ``HATCHWAY_*`` or ``WHENTHEN_*`` folder, or</span>
+<span class="sd">    ``PYTHONPATH`` and the like, already in this interpreter's import path). Other variables</span>
+<span class="sd">    (``PATH``, ``XDG_*``, ``CLAUDE_CONFIG_DIR``, which ``su`` without ``-`` keeps) are not</span>
+<span class="sd">    refused here: :func:`root_environment` drops them.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">euid</span> <span class="ow">or</span> <span class="n">jobs</span><span class="o">.</span><span class="n">effective_uid</span><span class="p">)()</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"HOME"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">_root_home</span><span class="p">():</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"HOME is </span><span class="si">{</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'HOME'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">, not root's home: as root, hatchway runs "</span>
+            <span class="s2">"only in root's own environment (use `sudo -H` or `su -`, or run it as that user)"</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">found</span> <span class="o">:=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span> <span class="k">if</span> <span class="n">ROOT_REFUSED</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">k</span><span class="p">)):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">found</span><span class="p">)</span><span class="si">}</span><span class="s2"> set: as root, hatchway runs only on root's own folders and "</span>
+            <span class="s2">"code (unset it, or run this as that user)"</span>
+        <span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="root_environment">
+<a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.root_environment">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">root_environment</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">euid</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""As root, refuse another user's environment (:func:`refuse_foreign_environment`), then</span>
+<span class="sd">    make this process's environment root's own (:func:`root_env`): every later reader of</span>
+<span class="sd">    ``PATH``, ``XDG_*`` or ``CLAUDE_CONFIG_DIR`` (the config's tool folders, the commands the</span>
+<span class="sd">    snapshot runs, ``systemctl``, the Claude homes skills are linked into) sees root's.</span>
+
+<span class="sd">    Called by the CLI before any command that writes or runs something, and by</span>
+<span class="sd">    :func:`setup`; a library caller of the others runs it first itself. A plain user's</span>
+<span class="sd">    environment is left alone.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">euid</span> <span class="ow">or</span> <span class="n">jobs</span><span class="o">.</span><span class="n">effective_uid</span><span class="p">)()</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="n">refuse_foreign_environment</span><span class="p">(</span><span class="n">euid</span><span class="o">=</span><span class="k">lambda</span><span class="p">:</span> <span class="mi">0</span><span class="p">)</span>
+    <span class="n">clean</span> <span class="o">=</span> <span class="n">root_env</span><span class="p">(</span><span class="n">with_python</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">ROOT_KEPT</span><span class="p">)</span>
+    <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+    <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">clean</span><span class="p">)</span></div>
+
+
+
 <div class="viewcode-block" id="whenthen_available">
 <a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.whenthen_available">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">whenthen_available</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">python</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -1100,6 +1217,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">r</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
             <span class="p">[</span><span class="n">python</span> <span class="ow">or</span> <span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="s2">"-P"</span><span class="p">,</span> <span class="s2">"-m"</span><span class="p">,</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="s2">"--help"</span><span class="p">],</span>
             <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="n">env</span><span class="o">=</span><span class="n">whenthen_env</span><span class="p">(),</span>
             <span class="n">timeout</span><span class="o">=</span><span class="mi">60</span><span class="p">,</span>
             <span class="n">check</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
         <span class="p">)</span>
@@ -1114,6 +1232,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">r</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
         <span class="p">[</span><span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="s2">"-P"</span><span class="p">,</span> <span class="s2">"-m"</span><span class="p">,</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">],</span>
         <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">env</span><span class="o">=</span><span class="n">whenthen_env</span><span class="p">(),</span>
         <span class="n">text</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
         <span class="n">check</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
     <span class="p">)</span>
@@ -1161,6 +1280,26 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"~/.config/systemd/user/hatchway-snapshot.timer"</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_argv</span><span class="p">(</span><span class="n">command</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A command as words: whenthen stores ``shlex.join(argv)``, the bundled file a plain line.</span>
+
+<span class="sd">    &gt;&gt;&gt; _argv("'{python}' -m x") == _argv("{python} -m x") == _argv(["{python}", "-m", "x"])</span>
+<span class="sd">    True</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">shlex</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">command</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">command</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="n">command</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>  <span class="c1"># a quote left open: as written, never equal to a good one</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">command</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_stored_intent</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The intent ``key`` as whenthen's vocabulary holds it, or ``None`` (reading only)."""</span>
+    <span class="n">code</span><span class="p">,</span> <span class="n">listed</span> <span class="o">=</span> <span class="n">_whenthen</span><span class="p">(</span><span class="s2">"intents"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">code</span> <span class="o">!=</span> <span class="mi">0</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">listed</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="nb">next</span><span class="p">((</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">listed</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">i</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"key"</span><span class="p">)</span> <span class="o">==</span> <span class="n">key</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="schedule_via_whenthen">
 <a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.schedule_via_whenthen">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">schedule_via_whenthen</span><span class="p">(</span>
@@ -1175,13 +1314,26 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    Order: dry run, stop the old timer, add the job, run it once. If the add fails the old</span>
 <span class="sd">    timer is put back. Returns ``{"scheduler": "whenthen", "job": ..., "echo": ...}``.</span>
+<span class="sd">    A dry run writes nothing: when whenthen does not know the snapshot's intent yet, it says</span>
+<span class="sd">    the real run adds it first, and stops there (the job's own dry run needs the intent).</span>
 <span class="sd">    """</span>
-    <span class="n">_whenthen</span><span class="p">(</span><span class="s2">"intent-add"</span><span class="p">,</span> <span class="s2">"--from"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">INTENT_FILE</span><span class="p">),</span> <span class="s2">"--replace"</span><span class="p">)</span>
+    <span class="n">stored</span> <span class="o">=</span> <span class="n">_stored_intent</span><span class="p">(</span><span class="n">WHENTHEN_INTENT</span><span class="p">)</span> <span class="k">if</span> <span class="n">dry_run</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">dry_run</span> <span class="ow">and</span> <span class="n">stored</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="s2">"scheduler"</span><span class="p">:</span> <span class="s2">"whenthen"</span><span class="p">,</span>
+            <span class="s2">"dry_run"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
+            <span class="s2">"intent"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">WHENTHEN_INTENT</span><span class="si">!r}</span><span class="s2"> is added from </span><span class="si">{</span><span class="n">INTENT_FILE</span><span class="si">}</span><span class="s2"> on a real run"</span><span class="p">,</span>
+        <span class="p">}</span>
+    <span class="n">stale</span> <span class="o">=</span> <span class="n">dry_run</span> <span class="ow">and</span> <span class="n">_argv</span><span class="p">(</span><span class="n">stored</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"command"</span><span class="p">))</span> <span class="o">!=</span> <span class="n">_argv</span><span class="p">(</span>
+        <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">INTENT_FILE</span><span class="o">.</span><span class="n">read_text</span><span class="p">())</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"command"</span><span class="p">)</span>
+    <span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">dry_run</span><span class="p">:</span>
+        <span class="n">_whenthen</span><span class="p">(</span><span class="s2">"intent-add"</span><span class="p">,</span> <span class="s2">"--from"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">INTENT_FILE</span><span class="p">),</span> <span class="s2">"--replace"</span><span class="p">)</span>
     <span class="n">add</span> <span class="o">=</span> <span class="p">[</span>
         <span class="s2">"add"</span><span class="p">,</span>
         <span class="n">WHENTHEN_JOB</span><span class="p">,</span>
         <span class="s2">"--intent"</span><span class="p">,</span>
-        <span class="s2">"hatchway-snapshot"</span><span class="p">,</span>
+        <span class="n">WHENTHEN_INTENT</span><span class="p">,</span>
         <span class="s2">"--every"</span><span class="p">,</span>
         <span class="n">_every_flag</span><span class="p">(</span><span class="n">every</span><span class="p">),</span>
         <span class="s2">"--timeout"</span><span class="p">,</span>
@@ -1196,7 +1348,13 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="n">code</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"scheduler"</span><span class="p">:</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="s2">"error"</span><span class="p">:</span> <span class="n">dry</span><span class="p">}</span>
     <span class="k">if</span> <span class="n">dry_run</span><span class="p">:</span>
-        <span class="k">return</span> <span class="p">{</span><span class="s2">"scheduler"</span><span class="p">:</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="s2">"dry_run"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"echo"</span><span class="p">:</span> <span class="n">dry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"echo"</span><span class="p">)}</span>
+        <span class="n">out</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"scheduler"</span><span class="p">:</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="s2">"dry_run"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"echo"</span><span class="p">:</span> <span class="n">dry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"echo"</span><span class="p">)}</span>
+        <span class="k">if</span> <span class="n">stale</span><span class="p">:</span>
+            <span class="n">out</span><span class="p">[</span><span class="s2">"intent"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"the stored </span><span class="si">{</span><span class="n">WHENTHEN_INTENT</span><span class="si">!r}</span><span class="s2"> differs from </span><span class="si">{</span><span class="n">INTENT_FILE</span><span class="si">}</span><span class="s2">: a real run "</span>
+                <span class="s2">"replaces it first, so the job may run another command than this echo"</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="n">out</span>
     <span class="n">removed</span> <span class="o">=</span> <span class="n">_stop_os_timer</span><span class="p">()</span>
     <span class="n">code</span><span class="p">,</span> <span class="n">added</span> <span class="o">=</span> <span class="n">_whenthen</span><span class="p">(</span><span class="o">*</span><span class="n">add</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">code</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
@@ -1383,6 +1541,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    config, self-test, authorize, snapshot and its timer, skills. Idempotent."""</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.snapshot</span><span class="w"> </span><span class="kn">import</span> <span class="n">snapshot</span>
 
+    <span class="n">root_environment</span><span class="p">()</span>  <span class="c1"># as root: refused, or root's own, before anything is written or run</span>
     <span class="n">settings</span> <span class="o">=</span> <span class="n">settings</span> <span class="ow">or</span> <span class="n">load_settings</span><span class="p">()</span>
     <span class="n">report</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"config"</span><span class="p">:</span> <span class="n">write_config</span><span class="p">(</span><span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)}</span>
     <span class="n">settings</span> <span class="o">=</span> <span class="n">load_settings</span><span class="p">()</span>
