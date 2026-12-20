@@ -148,3 +148,121 @@ def test_cli_writes_the_page_from_the_configured_log(tmp_path, monkeypatch, caps
     assert "notes add today" in capsys.readouterr().out
     with pytest.raises(SystemExit):
         main(["audit", "--since", "soon"])
+
+
+# Review round 1: what the gate really writes, and what a hostile log or --out can do.
+
+
+@pytest.fixture
+def gated(tmp_path):
+    """A gate with one writing rule that succeeds and one that exits 1, logging into tmp_path."""
+    from hatchway import Profile, Settings
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, code in (("ok", 0), ("bad", 1)):
+        tool = bin_dir / name
+        tool.write_text(f"#!/bin/sh\nexit {code}\n")
+        tool.chmod(0o755)
+    settings = Settings(
+        path=[str(bin_dir)], config_dir=tmp_path / "cfg", data_dir=tmp_path / "data"
+    )
+    profile = Profile.from_dict(
+        {
+            "classes": {"w": {}},
+            "rule": [
+                {"match": ["ok"], "argv": ["ok"], "class": "w"},
+                {"match": ["bad"], "argv": ["bad"], "class": "w"},
+                {"match": ["look"], "argv": ["ok"]},
+            ]
+        }
+    )
+    return settings, profile
+
+
+def test_a_run_the_gate_logs_twice_is_one_row_and_a_failed_one_says_so(gated):
+    from hatchway import gate
+
+    settings, profile = gated
+    assert gate("ok", profile=profile, settings=settings, agent="muse") == 0
+    assert gate("bad", profile=profile, settings=settings, agent="muse") == 1
+    assert gate("look", profile=profile, settings=settings, agent="muse") == 0
+    records, bad = read_calls(settings.data_dir / "calls.jsonl")
+    assert len(records) == 6 and bad == 0  # a start and an end line per run
+    rows = audit_rows(records)
+    assert sorted(r.request for r in rows) == ["bad", "look", "ok"]
+    by = {r.request: r for r in rows}
+    assert by["ok"].changed and by["ok"].outcome == "allowed w"
+    assert by["bad"].changed and by["bad"].outcome == "allowed w, failed (exit 1)"
+    assert not by["look"].changed
+    page = audit_page(records, tz=UTC, now=NOW)
+    assert "2 change(s) of 3 call(s)" in page and "failed (exit 1)" in page
+
+
+def test_a_start_with_no_end_is_shown_as_such():
+    (row,) = audit_rows([_rec(phase="start", **{"class": "w"})])
+    assert row.changed and row.outcome == "allowed w, no end logged"
+
+
+def test_an_out_symlink_is_replaced_never_written_through(tmp_path):
+    """Abuse: --out pointing at someone else's file must not truncate or fill it."""
+    victim = tmp_path / "victim.txt"
+    victim.write_text("theirs")
+    os.chmod(victim, 0o644)
+    link = tmp_path / "audit.html"
+    link.symlink_to(victim)
+    write_page(link, "<p>log</p>")
+    assert victim.read_text() == "theirs" and stat.S_IMODE(victim.stat().st_mode) == 0o644
+    assert not link.is_symlink() and link.read_text() == "<p>log</p>"
+    assert stat.S_IMODE(link.stat().st_mode) == 0o600
+
+
+def test_bidi_and_control_characters_are_dropped_from_every_field():
+    """Abuse: a right-to-left override or an escape must not respell what the page shows."""
+    page = _page([_rec(request="notes add \u202etxt.exe\x1b[2J\x00", reason="r\u202ex")])
+    assert "\u202e" not in page and "\x1b" not in page and "\x00" not in page
+    assert "notes add txt.exe[2J" in page
+
+
+def test_a_time_at_the_edge_of_the_calendar_is_counted_not_a_crash():
+    page = _page([_rec(ts="9999-12-31T23:59:59-05:00"), _rec(ts="0001-01-01T00:00:00+05:00")])
+    assert "2 log line(s) could not be read" in page
+
+
+def test_a_huge_span_is_refused_as_unreadable_not_a_crash():
+    with pytest.raises(ValueError, match="--since"):
+        parse_since("99999999999d")
+
+
+def test_a_line_nested_too_deep_is_counted(tmp_path):
+    log = tmp_path / "calls.jsonl"
+    log.write_text("[" * 100_000 + "\n" + json.dumps(_rec()) + "\n")
+    records, bad = read_calls(log)
+    assert len(records) == 1 and bad == 1
+
+
+def test_read_calls_keeps_only_the_window(tmp_path):
+    log = tmp_path / "calls.jsonl"
+    log.write_text(
+        json.dumps(_rec("2026-11-01T00:00:00+00:00")) + "\n" + json.dumps(_rec()) + "\n"
+    )
+    records, bad = read_calls(log, since=parse_since("7d", now=NOW))
+    assert [r["ts"][:10] for r in records] == ["2026-12-20"] and bad == 0
+
+
+def test_a_field_that_is_not_text_is_left_empty():
+    (row,) = audit_rows([_rec(**{"class": {"a": 1}, "client": ["x"]})])
+    assert row.klass == "" and not row.changed and row.who == UNATTRIBUTED
+
+
+def test_since_and_all_cannot_both_be_given(tmp_path, monkeypatch):
+    monkeypatch.setenv("HATCHWAY_DATA_DIR", str(tmp_path))
+    with pytest.raises(SystemExit):
+        main(["audit", "--since", "1d", "--all"])
+
+
+def test_a_bare_since_date_is_read_in_the_pages_zone():
+    from datetime import timedelta, timezone
+
+    cet = timezone(timedelta(hours=1))
+    assert parse_since("2026-12-01", tz=cet).isoformat() == "2026-12-01T00:00:00+01:00"

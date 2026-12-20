@@ -1,13 +1,16 @@
 """An attributed audit page from the gate's ``calls.jsonl``: who changed what, and when.
 
 The gate appends one line per request (agent, client, rule, outcome), never the command's
-output. :func:`audit_page` turns those lines into one self-contained HTML page a phone can
+output; a request it runs gets two, a ``start`` before and an ``end`` after, which the page
+pairs into one row (a start with no end is shown as such: the connection dropped, or it still
+runs). :func:`audit_page` turns those lines into one self-contained HTML page a phone can
 read: newest first, grouped by day, one row per request that changed something (an allowed
-request of any class but ``read``); reads, refusals and the rest are on the page too, shown
-by a checkbox that needs no script.
+request of any class but ``read``, marked failed when it exited non-zero, since it may have
+done part of its work); reads, refusals and the rest are on the page too, shown by a
+checkbox that needs no script.
 
-Every field comes from a caller, so every field is escaped, and the page shows only what the
-log holds. Who made a call is said as the log says it: ``client`` is the label this machine's
+Every field comes from a caller, so every field is stripped of what is unprintable (bidi
+overrides, escapes) and escaped, and the page shows only what the log holds. Who made a call is said as the log says it: ``client`` is the label this machine's
 own MCP server gave it, ``relayed_client`` is what a far caller *claimed* (marked as a claim),
 and a call with neither is labelled unattributed, never guessed from the agent's key.
 
@@ -21,12 +24,14 @@ from __future__ import annotations
 
 import html
 import json
-import os
 import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, tzinfo
 from pathlib import Path
+
+from hatchway.gate import printable
+from hatchway.snapshot import write_atomic
 
 #: the class a reading rule has; an allowed request of any other class changed something
 READ_CLASS = "read"
@@ -34,6 +39,9 @@ READ_CLASS = "read"
 DFLT_SINCE = "7d"
 _UNITS = {"m": "minutes", "h": "hours", "d": "days", "w": "weeks"}
 UNATTRIBUTED = "unattributed"
+#: the most characters of one field the page shows (the gate keeps at most 500 of a request)
+FIELD_LIMIT = 1000
+_SPAN_HELP = "give a span (30m, 24h, 7d, 2w) or a date (2026-12-01)"
 
 
 @dataclass(frozen=True)
@@ -50,22 +58,39 @@ class AuditRow:
     status: str
     reason: str
     via: str
+    seconds: str = ""
+    #: False for a request whose start was logged and whose end was not
+    ended: bool = True
 
     @property
     def changed(self) -> bool:
-        """An allowed request of a writing class: what the page is for."""
+        """An allowed request of a writing class: what the page is for (failed or not)."""
         return self.decision == "allowed" and self.klass not in ("", READ_CLASS)
 
+    @property
+    def outcome(self) -> str:
+        """What the row's tag says: the decision and class, and how a run ended."""
+        said = " ".join(w for w in (self.decision, self.klass) if w) or "?"
+        if self.decision != "allowed":
+            return said
+        if not self.ended:
+            return f"{said}, no end logged"
+        if self.status not in ("", "0"):
+            return f"{said}, failed (exit {self.status})"
+        return said
 
-def parse_since(text: str, *, now: datetime | None = None) -> datetime:
+
+def parse_since(
+    text: str, *, now: datetime | None = None, tz: tzinfo | None = None
+) -> datetime:
     """The start of the window ``text`` names: a span back from ``now`` (``30m``, ``24h``,
-    ``7d``, ``2w``) or a date or time (``2026-12-01``, ``2026-12-01T09:00``, UTC unless it
-    says otherwise).
+    ``7d``, ``2w``) or a date or time (``2026-12-01``, ``2026-12-01T09:00``), read in ``tz``
+    (default: this machine's zone, as the page shows its days) unless it names its own.
 
     >>> now = datetime(2026, 12, 20, 12, tzinfo=UTC)
     >>> parse_since("7d", now=now).isoformat()
     '2026-12-13T12:00:00+00:00'
-    >>> parse_since("2026-12-01", now=now).isoformat()
+    >>> parse_since("2026-12-01", tz=UTC).isoformat()
     '2026-12-01T00:00:00+00:00'
     >>> parse_since("soon")
     Traceback (most recent call last):
@@ -73,22 +98,23 @@ def parse_since(text: str, *, now: datetime | None = None) -> datetime:
     ValueError: --since 'soon': give a span (30m, 24h, 7d, 2w) or a date (2026-12-01)
     """
     now = now or datetime.now(UTC)
-    m = re.fullmatch(r"\s*(\d+)\s*([mhdw])\s*", text)
-    if m:
-        return now - timedelta(**{_UNITS[m[2]]: int(m[1])})
     try:
+        if m := re.fullmatch(r"\s*(\d+)\s*([mhdw])\s*", text):
+            return now - timedelta(**{_UNITS[m[2]]: int(m[1])})
         when = datetime.fromisoformat(text.strip())
-    except ValueError:
-        raise ValueError(
-            f"--since {text!r}: give a span (30m, 24h, 7d, 2w) or a date (2026-12-01)"
-        ) from None
-    return when if when.tzinfo else when.replace(tzinfo=UTC)
+        if when.tzinfo:
+            return when
+        return when.replace(tzinfo=tz) if tz else when.astimezone()
+    except (ValueError, OverflowError):
+        raise ValueError(f"--since {text!r}: {_SPAN_HELP}") from None
 
 
-def read_calls(path: Path) -> tuple[list[dict], int]:
-    """The records of ``calls.jsonl`` at ``path``, and how many lines could not be read.
+def read_calls(path: Path, *, since: datetime | None = None) -> tuple[list[dict], int]:
+    """The records of ``calls.jsonl`` at ``path`` from ``since`` on, and how many lines could
+    not be read (not a JSON object, or no readable time). Read line by line: only the window
+    is kept, however long the log has grown.
 
-    A missing log is an empty one. A line that is not a JSON object is counted, not shown.
+    A missing log is an empty one.
     """
     if not path.exists():
         return [], 0
@@ -99,19 +125,23 @@ def read_calls(path: Path) -> tuple[list[dict], int]:
                 continue
             try:
                 record = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):  # RecursionError: nested too deep to read
                 bad += 1
                 continue
-            if isinstance(record, dict):
-                records.append(record)
-            else:
+            when = _when(record) if isinstance(record, dict) else None
+            if when is None:
                 bad += 1
+            elif since is None or when >= since:
+                records.append(record)
     return records, bad
 
 
 def _text(record: dict, key: str) -> str:
+    """A field as the page may show it: a string or a number, printable, cut short; else empty."""
     value = record.get(key)
-    return "" if value is None else str(value)
+    if isinstance(value, bool) or not isinstance(value, str | int | float):
+        return ""
+    return printable(str(value), limit=FIELD_LIMIT)
 
 
 def _who(record: dict) -> tuple[str, bool]:
@@ -123,14 +153,25 @@ def _who(record: dict) -> tuple[str, bool]:
 
 
 def _when(record: dict) -> datetime | None:
+    """The record's time (UTC when it names no zone), or None when it has none a page can
+    place: unreadable, or so near year 1 or 9999 that a zone could carry it out of range."""
     try:
         when = datetime.fromisoformat(_text(record, "ts"))
     except ValueError:
         return None
+    if not 1 < when.year < 9999:
+        return None
     return when if when.tzinfo else when.replace(tzinfo=UTC)
 
 
+def _key(record: dict) -> tuple:
+    """What a run's ``start`` and ``end`` lines share (one call at a time per agent)."""
+    return tuple(_text(record, k) for k in ("ts", "agent", "request"))
+
+
 def _rows(records: Iterable[dict], since: datetime | None) -> Iterator[AuditRow | None]:
+    records = list(records)
+    ends = {_key(r) for r in records if r.get("phase") == "end"}
     for r in records:
         when = _when(r)
         if when is None:
@@ -138,6 +179,9 @@ def _rows(records: Iterable[dict], since: datetime | None) -> Iterator[AuditRow 
             continue
         if since is not None and when < since:
             continue
+        started = r.get("phase") == "start"
+        if started and _key(r) in ends:
+            continue  # its end line is the row
         who, attributed = _who(r)
         yield AuditRow(
             when=when,
@@ -150,6 +194,8 @@ def _rows(records: Iterable[dict], since: datetime | None) -> Iterator[AuditRow 
             status=_text(r, "status"),
             reason=_text(r, "reason"),
             via=_text(r, "via"),
+            seconds=_text(r, "seconds"),
+            ended=not started,
         )
 
 
@@ -187,15 +233,18 @@ def _row_html(row: AuditRow, tz: tzinfo | None) -> str:
     who_class = (
         "who" if row.attributed else ("who none" if row.who == UNATTRIBUTED else "who claim")
     )
-    outcome = row.decision + (f" {row.klass}" if row.klass else "")
+    local = row.when.astimezone(tz)
+    attrs = f'datetime="{e(row.when.isoformat())}" title="{e(local.isoformat())}"'
     parts = [
-        f'<time datetime="{e(row.when.isoformat())}">{e(row.when.astimezone(tz).strftime("%H:%M:%S"))}</time>',
+        f"<time {attrs}>{e(local.strftime('%H:%M:%S'))}</time>",
         f'<span class="{who_class}">{e(row.who)}</span>',
         f"<span>key {e(row.agent) or '?'}</span>",
-        f'<span class="tag">{e(outcome) or "?"}</span>',
+        f'<span class="tag">{e(row.outcome)}</span>',
     ]
     if row.via:
         parts.append(f"<span>via {e(row.via)}</span>")
+    if row.seconds:
+        parts.append(f"<span>{e(row.seconds)}s</span>")
     reason = f'<div class="reason">{e(row.reason)}</div>' if row.reason else ""
     return (
         f'<li class="{css}"><div class="top">{"".join(parts)}</div>'
@@ -214,9 +263,10 @@ def audit_page(
 ) -> str:
     """One self-contained HTML page of ``records`` (see the module docstring).
 
-    ``tz`` is the zone the times are shown in (default: this machine's); ``unreadable`` is
-    the count of log lines :func:`read_calls` could not read, said on the page so a damaged
-    log never reads as a quiet one.
+    ``tz`` is the zone the days and times are shown in (default: this machine's; each time's
+    own offset is in its tooltip, so a window across a clock change reads right);
+    ``unreadable`` is the count of log lines :func:`read_calls` could not read, said on the
+    page so a damaged log never reads as a quiet one.
     """
     e = html.escape
     now = (now or datetime.now(UTC)).astimezone(tz)
@@ -251,7 +301,8 @@ def audit_page(
         f"<title>{e(title)}</title><style>{_CSS}</style></head><body>"
         f"<h1>{e(title)}</h1>"
         f'<p class="meta">{changed} change(s) of {len(rows)} call(s), {e(window)}. '
-        f"Times are UTC{offset[:3]}:{offset[3:]}. Made {now:%Y-%m-%d %H:%M}. "
+        f"Times are UTC{offset[:3]}:{offset[3:]} (each time's own offset is in its tooltip). "
+        f"Made {now:%Y-%m-%d %H:%M}. "
         "Who: the client this machine's MCP server named; <i>claims</i> marks a name a far "
         "caller gave; <i>unattributed</i> means the log names no client.</p>"
         f"{notes}"
@@ -262,9 +313,8 @@ def audit_page(
 
 
 def write_page(path: Path, page: str) -> Path:
-    """Write ``page`` to ``path``, readable by its owner only: it holds the gate's log."""
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    os.fchmod(fd, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(page)
+    """Write ``page`` to ``path``, readable by its owner only (it holds the gate's log): a new
+    file put in place, so a symlink or another user's file at ``path`` is replaced, never
+    written through."""
+    write_atomic(path, page)
     return path

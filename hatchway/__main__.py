@@ -304,11 +304,12 @@ def main(argv: list[str] | None = None) -> int:
     au = sub.add_parser(
         "audit", help="one HTML page from the log: who changed what, when (newest first)"
     )
-    au.add_argument(
+    window = au.add_mutually_exclusive_group()
+    window.add_argument(
         "--since",
         help="a span back from now (30m, 24h, 7d, 2w) or a date (2026-12-01); default 7d",
     )
-    au.add_argument("--all", action="store_true", help="the whole log (overrides --since)")
+    window.add_argument("--all", action="store_true", help="the whole log")
     au.add_argument("--out", help="write the page here (mode 0600) instead of to stdout")
 
     m = sub.add_parser("mcp", help="serve the profile as MCP tools (needs hatchway[mcp])")
@@ -635,7 +636,7 @@ def _command(args, ap, settings) -> int:
             since = None if args.all else parse_since(args.since or DFLT_SINCE)
         except ValueError as e:
             ap.error(str(e))
-        records, unreadable = read_calls(settings.data_dir / "calls.jsonl")
+        records, unreadable = read_calls(settings.data_dir / "calls.jsonl", since=since)
         page = audit_page(records, since=since, unreadable=unreadable)
         if args.out:
             _print(str(write_page(Path(args.out).expanduser(), page)))
