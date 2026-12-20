@@ -463,7 +463,9 @@ def test_a_withholding_rule_logs_its_words_never_its_arguments(settings, capfd):
     assert gate("fake find NOT-ALLOWED", profile=WITHHOLDING, settings=settings) == 126
     # a word the refusal reason quotes cut short (and in its own spelling): no substitution
     # of the request's words would catch it
-    assert gate("fake find whereisada" + "x" * 50, profile=WITHHOLDING, settings=settings) == 126
+    assert (
+        gate("fake find whereisada" + "x" * 50, profile=WITHHOLDING, settings=settings) == 126
+    )
     assert gate("fake list visible", profile=WITHHOLDING, settings=settings) == 0
     log = _log(settings)
     text = json.dumps(log)
