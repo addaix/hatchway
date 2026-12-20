@@ -389,6 +389,7 @@ def _stop_os_timer() -> list[str]:
     stopped = []
     if sys.platform == "darwin":
         plist = Path(f"~/Library/LaunchAgents/{LAUNCHD_LABEL}.plist").expanduser()
+        jobs.refuse_steerable_units([plist])  # as root: as for the systemd units
         subprocess.run(
             ["launchctl", "bootout", f"gui/{os.getuid()}/{LAUNCHD_LABEL}"],
             capture_output=True,
@@ -399,12 +400,15 @@ def _stop_os_timer() -> list[str]:
             stopped.append(str(plist))
     elif shutil.which("systemctl"):
         unit_dir = Path("~/.config/systemd/user").expanduser()
+        names = ("hatchway-snapshot.timer", "hatchway-snapshot.service")
+        # as root: never unlink through a HOME another user can steer
+        jobs.refuse_steerable_units([unit_dir / n for n in names])
         subprocess.run(
             ["systemctl", "--user", "disable", "--now", "hatchway-snapshot.timer"],
             capture_output=True,
             check=False,
         )
-        for name in ("hatchway-snapshot.timer", "hatchway-snapshot.service"):
+        for name in names:
             if (unit_dir / name).exists():
                 (unit_dir / name).unlink()
                 stopped.append(str(unit_dir / name))

@@ -25,8 +25,24 @@ from hatchway.gate import command_env
 from hatchway.policy import Profile, decide
 
 
+def _make_private_folders(folder: Path) -> None:
+    """Make ``folder`` and each missing parent, every one made here ``0o700`` whatever the
+    umask: as root under ``umask 0``, ``mkdir -p`` makes folders open to all, where another
+    user could plant the next part as a link between two ``mkdir`` calls."""
+    missing = []
+    while not folder.exists() and folder != folder.parent:
+        missing.append(folder)
+        folder = folder.parent
+    for part in reversed(missing):
+        with contextlib.suppress(FileExistsError):  # made meanwhile: checked by its writer
+            part.mkdir(mode=0o700)
+            os.chmod(part, 0o700)  # mkdir's mode is masked by the umask, never widened
+
+
 def write_atomic(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    """Write ``text`` to ``path`` all at once (a temporary file, then a rename), mode ``0o600``;
+    the folders it makes are ``0o700``."""
+    _make_private_folders(path.parent)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:

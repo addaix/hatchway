@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from hatchway import install
+from hatchway import install, jobs
 from hatchway.jobs import load_user_job
 
 
@@ -103,3 +103,64 @@ def test_install_schedule_without_a_supervisor_says_cron(tmp_path):
         which=_which(False),
     )
     assert res["loaded"].startswith("no launchd or systemd: add to cron")
+
+
+# hatchway#132: smaller root edges
+
+
+def test_folders_write_atomic_makes_are_private_whatever_the_umask(tmp_path):
+    """Item 1: as root under umask 0, `mkdir -p` makes folders anyone can plant a link in."""
+    import os
+
+    from hatchway.snapshot import write_atomic
+
+    old = os.umask(0)
+    try:
+        write_atomic(tmp_path / "a" / "b" / "c" / "f.json", "{}")
+    finally:
+        os.umask(old)
+    for part in ("a", "a/b", "a/b/c"):
+        assert (tmp_path / part).stat().st_mode & 0o777 == 0o700, part
+    assert (tmp_path / "a/b/c/f.json").stat().st_mode & 0o777 == 0o600
+
+
+def test_a_folder_that_exists_keeps_its_mode(tmp_path):
+    from hatchway.snapshot import write_atomic
+
+    (tmp_path / "shared").mkdir(mode=0o755)
+    (tmp_path / "shared").chmod(0o755)
+    write_atomic(tmp_path / "shared" / "f", "x")
+    assert (tmp_path / "shared").stat().st_mode & 0o777 == 0o755
+
+
+def test_root_never_removes_the_snapshot_timer_through_a_home_another_user_owns(
+    tmp_path, monkeypatch
+):
+    """Item 2: the removal unlinks fixed names, but through a HOME another user can steer."""
+    import os
+
+    from hatchway import install
+
+    home = tmp_path / "home"
+    unit_dir = home / ".config" / "systemd" / "user"
+    unit_dir.mkdir(parents=True)
+    (unit_dir / "hatchway-snapshot.timer").write_text("x")
+    if os.geteuid() == 0:
+        os.chown(home, 65534, 65534)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(jobs, "effective_uid", lambda: 0)
+    monkeypatch.setattr(install.sys, "platform", "linux")
+    monkeypatch.setattr(install.shutil, "which", lambda n: "/usr/bin/" + n)
+    ran = []
+    monkeypatch.setattr(install.subprocess, "run", lambda *a, **k: ran.append(a))
+    with pytest.raises(ValueError, match="owned by uid"):
+        install._stop_os_timer()
+    assert ran == [] and (unit_dir / "hatchway-snapshot.timer").exists()
+
+
+def test_a_link_loop_is_a_refusal_not_a_traceback(tmp_path):
+    """Item 6: `Path.resolve()` raises RuntimeError on a loop before 3.13; `lstat` ELOOP."""
+    (tmp_path / "a").symlink_to(tmp_path / "b")
+    (tmp_path / "b").symlink_to(tmp_path / "a")
+    with pytest.raises(ValueError, match="cannot be (resolved|read)"):
+        jobs.refuse_steerable_path(tmp_path / "a" / "x.service")
