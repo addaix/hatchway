@@ -733,7 +733,7 @@ def first_to_accept(
     return _composite(run)
 
 
-def mcp_checks(
+def _mcp_checks(
     profile: Profile,
     *,
     flags_present: Callable[[], Iterable[str]] | None = None,
@@ -756,12 +756,19 @@ def mcp_checks(
     return default_mode, refuse
 
 
-def _probe_rule(profile: Profile, probe_match: tuple[str, ...], probe_class: str) -> Rule:
-    """The rule of ``profile`` that serves the probe; its class is the profile's to say.
+def _probe_rule(
+    profile: Profile, probe_match: tuple[str, ...], probe_class: str | None
+) -> Rule:
+    """The rule of ``profile`` that serves the probe; its class is the profile's to say, and
+    ``probe_class``, when given, may only repeat it.
 
     >>> p = Profile.from_dict({"rule": [{"match": ["has"], "argv": ["true"]}]})
-    >>> _probe_rule(p, ("has",), "read").match
+    >>> _probe_rule(p, ("has",), None).match
     ('has',)
+    >>> _probe_rule(p, ("has",), "w")
+    Traceback (most recent call last):
+    ...
+    ValueError: probe_class 'w': the profile files the probe in 'read'; leave probe_class out
     >>> _probe_rule(p, ("is",), "read")
     Traceback (most recent call last):
     ...
@@ -770,9 +777,10 @@ def _probe_rule(profile: Profile, probe_match: tuple[str, ...], probe_class: str
     rule = profile.rule_for(probe_match)
     if rule is None or rule.match != probe_match:
         raise ValueError(f"probe_match {list(probe_match)!r} is no rule of the profile")
-    if probe_class not in ("read", rule.klass):
+    if probe_class is not None and probe_class != rule.klass:
         raise ValueError(
-            f"probe_class {probe_class!r}: the profile files the probe in {rule.klass!r}"
+            f"probe_class {probe_class!r}: the profile files the probe in {rule.klass!r}; "
+            "leave probe_class out"
         )
     return rule
 
@@ -790,8 +798,9 @@ def probe_then_send(
     ambiguous_status: int = REFUSED,
     probe_deadline: float = DFLT_FAN_OUT_DEADLINE,
     send_deadline: float | None = None,
-    probe_class: str = "read",
+    probe_class: str | None = None,
     profile: Profile,
+    classes: Iterable[str] | None = None,
     flags_present: Callable[[], Iterable[str]] | None = None,
     default_mode: str | None = None,
 ) -> Runner:
@@ -801,7 +810,9 @@ def probe_then_send(
 
     ``probe_match`` is the ``match`` of the rule of ``profile`` (the server's, as given to
     :func:`mk_tools`) that serves the probe, and ``profile`` says its class (``probe_class``
-    may only repeat it). At each call, before any machine is asked, the probe is checked as a
+    may only repeat it). That class must be one the server offers (``classes``, as
+    :func:`mk_tools` takes them: the profile's ``serve`` classes, else reading only), or this
+    is refused when built: a probe never runs a rule no tool of the server could. At each call, before any machine is asked, the probe is checked as a
     tool's own call is: its words must be decided by that rule (not a longer one), and its
     class must be served over MCP (:func:`mcp_refusal`, with ``flags_present`` and
     ``default_mode`` as :func:`mk_tools` takes them); a class served by ``confirm`` or ``off``
@@ -856,7 +867,12 @@ def probe_then_send(
         raise ValueError("probe_match is the probe rule's match: a non-empty list of words")
     names, probe_rule = list(runners), tuple(probe_match)
     rule = _probe_rule(profile, probe_rule, probe_class)
-    default_mode, refuse = mcp_checks(
+    if rule.klass not in _served_classes(profile, classes):
+        raise ValueError(
+            f"the probe's class {rule.klass!r} is not one this server offers "
+            f"({sorted(_served_classes(profile, classes))}): pass classes= as to mk_tools"
+        )
+    default_mode, refuse = _mcp_checks(
         profile, flags_present=flags_present, default_mode=default_mode
     )
     served_as = mcp_mode(rule, profile, default=default_mode)
@@ -870,7 +886,18 @@ def probe_then_send(
         # checked here as a tool's own call is (mk_tool), before any machine is asked: the
         # words must be the probe rule's (not a longer rule), and its class served over MCP;
         # a runner without a marker carries neither to the machine
-        asked = probe(request)
+        try:
+            asked = probe(request)
+        except Exception as e:  # noqa: BLE001 - the operator's code: a refusal, never a raise
+            return Result(
+                REFUSED, "", f"hatchway: refused: the probe failed ({type(e).__name__})\n"
+            )
+        if not isinstance(asked, str):
+            return Result(
+                REFUSED,
+                "",
+                f"hatchway: refused: the probe gave {type(asked).__name__}, not a request\n",
+            )
         try:
             words = shlex.split(asked)
         except ValueError:
@@ -1061,7 +1088,9 @@ def _page(text: str, *, offset: int, max_chars: int) -> str:
 
 def _answer(result: Result, *, offset: int, max_chars: int) -> str:
     if result.status == REFUSED:
-        return f"refused: {result.err.strip() or 'not allowed'}"
+        # the gate's own line says "hatchway: refused: ...": one "refused:" is enough
+        said = result.err.strip().removeprefix("hatchway: refused: ")
+        return f"refused: {said or 'not allowed'}"
     if result.status != 0:
         detail = (result.err.strip() or result.out.strip())[-800:]
         return f"failed (exit {result.status}): {detail}"
@@ -1194,9 +1223,14 @@ def mk_tool(
 _KW = inspect.Parameter.KEYWORD_ONLY
 
 
+def _served_classes(profile: Profile, classes: Iterable[str] | None) -> set[str]:
+    """The classes offered: ``classes``, else those the profile says it serves (``serve``), else reading only."""
+    return set(classes if classes is not None else profile.serve or DFLT_CLASSES)
+
+
 def _served(profile: Profile, classes: Iterable[str] | None) -> list[Rule]:
-    """The rules offered: those of ``classes``, else of the classes the profile says it serves (``serve``), else reading only."""
-    classes = set(classes if classes is not None else profile.serve or DFLT_CLASSES)
+    """The rules offered: those of :func:`_served_classes`."""
+    classes = _served_classes(profile, classes)
     return [r for r in profile.rules if r.klass in classes]
 
 
@@ -1228,7 +1262,7 @@ def mk_tools(
     seam for MCP elicitation or any out-of-band approval); with none wired, or when it says
     anything but ``True`` or raises, the call is refused (:func:`confirmation_refusal`).
     """
-    default_mode, refuse = mcp_checks(
+    default_mode, refuse = _mcp_checks(
         profile, flags_present=flags_present, default_mode=default_mode
     )
 
