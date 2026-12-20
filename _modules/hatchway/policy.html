@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=7ffc8fc3"></script>
+    <script src="../../_static/documentation_options.js?v=38a06c88"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.88" />
+  <meta name="docsearch:version" content="0.0.90" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -802,7 +802,7 @@ window.runMermaid = runMermaid;</script>
     <span class="p">{</span>
         <span class="s2">"match"</span><span class="p">,</span> <span class="s2">"argv"</span><span class="p">,</span> <span class="s2">"kind"</span><span class="p">,</span> <span class="s2">"class"</span><span class="p">,</span> <span class="s2">"flags"</span><span class="p">,</span> <span class="s2">"value_flags"</span><span class="p">,</span> <span class="s2">"max_positional"</span><span class="p">,</span>
         <span class="s2">"min_positional"</span><span class="p">,</span> <span class="s2">"positional_pattern"</span><span class="p">,</span> <span class="s2">"positional_also"</span><span class="p">,</span> <span class="s2">"root"</span><span class="p">,</span> <span class="s2">"help"</span><span class="p">,</span> <span class="s2">"tool"</span><span class="p">,</span>
-        <span class="s2">"arg"</span><span class="p">,</span> <span class="s2">"param"</span><span class="p">,</span> <span class="s2">"stdin"</span><span class="p">,</span> <span class="s2">"reply"</span><span class="p">,</span> <span class="s2">"tail"</span><span class="p">,</span> <span class="s2">"tree"</span><span class="p">,</span> <span class="s2">"action"</span><span class="p">,</span>
+        <span class="s2">"arg"</span><span class="p">,</span> <span class="s2">"param"</span><span class="p">,</span> <span class="s2">"stdin"</span><span class="p">,</span> <span class="s2">"reply"</span><span class="p">,</span> <span class="s2">"tail"</span><span class="p">,</span> <span class="s2">"tree"</span><span class="p">,</span> <span class="s2">"action"</span><span class="p">,</span> <span class="s2">"withhold"</span><span class="p">,</span>
     <span class="p">}</span>
 <span class="p">)</span>  <span class="c1"># fmt: skip</span>
 <span class="n">VALUE_FLAG_KEYS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span>
@@ -1065,7 +1065,10 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    successful answer for those transports: a template whose only field is ``{out}``, the</span>
 <span class="sd">    command's output stripped (a published link turned into a line to paste elsewhere).</span>
 <span class="sd">    ``tail`` is fixed words placed after the request's arguments (``-``, for a command</span>
-<span class="sd">    that reads its text from standard input only in that position).</span>
+<span class="sd">    that reads its text from standard input only in that position). ``withhold`` keeps the</span>
+<span class="sd">    request's arguments out of the gate's log (the rule's words and the arguments' length</span>
+<span class="sd">    are logged instead), for arguments that are themselves personal data: search words, a</span>
+<span class="sd">    conversation's reference naming the person written to.</span>
 <span class="sd">    """</span>
 
     <span class="n">match</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
@@ -1090,6 +1093,7 @@ window.runMermaid = runMermaid;</script>
     <span class="c1">#: a ``tree`` rule: the configured tree (``[trees.NAME]``) and ``list`` or ``read``</span>
     <span class="n">tree</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="n">action</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="n">withhold</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
 
     <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">d</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Rule</span><span class="p">:</span>
@@ -1168,6 +1172,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">tail</span><span class="o">=</span><span class="n">tail</span><span class="p">,</span>
             <span class="n">tree</span><span class="o">=</span><span class="p">(</span><span class="n">_text</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="s2">"tree"</span><span class="p">,</span> <span class="n">where</span><span class="p">,</span> <span class="n">DFLT_TREE</span><span class="p">)</span> <span class="ow">or</span> <span class="n">DFLT_TREE</span><span class="p">)</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"tree"</span> <span class="k">else</span> <span class="s2">""</span><span class="p">,</span>
             <span class="n">action</span><span class="o">=</span><span class="n">action</span><span class="p">,</span>
+            <span class="n">withhold</span><span class="o">=</span><span class="n">_bool</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="s2">"withhold"</span><span class="p">,</span> <span class="n">where</span><span class="p">),</span>
         <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">value_flag</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ValueFlag</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>

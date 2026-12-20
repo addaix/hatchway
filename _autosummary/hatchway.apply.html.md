@@ -33,7 +33,7 @@ Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueEr
 
 The patch or the profile it is applied to is not something this command can merge.
 
-### hatchway.apply.apply_patch(patch, , expect_allowed=(), expect_refused=(), flag=None, profile=None, apply=False, settings)
+### hatchway.apply.apply_patch(patch, `*`, expect_allowed=(), expect_refused=(), flag=None, profile=None, apply=False, settings)
 
 Merge `patch` into the private profile `profile` (default: the configured one) and check the expectations.
 

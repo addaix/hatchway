@@ -124,7 +124,7 @@ reading only). A profile made for one purpose (`listening`) says so here.
 what [`hatchway.check.check_profile()`](hatchway.check.html.md#hatchway.check.check_profile) found when the profile was loaded with
 `check=True` (one line each); empty otherwise. Never consulted by a decision.
 
-### *class* hatchway.policy.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=(), positional_also=(), tree='', action='')
+### *class* hatchway.policy.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=(), positional_also=(), tree='', action='', withhold=False)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -144,7 +144,10 @@ so a body of text (a note to publish) never lands in `argv`. `reply` shapes a
 successful answer for those transports: a template whose only field is `{out}`, the
 command’s output stripped (a published link turned into a line to paste elsewhere).
 `tail` is fixed words placed after the request’s arguments (`-`, for a command
-that reads its text from standard input only in that position).
+that reads its text from standard input only in that position). `withhold` keeps the
+request’s arguments out of the gate’s log (the rule’s words and the arguments’ length
+are logged instead), for arguments that are themselves personal data: search words, a
+conversation’s reference naming the person written to.
 
 #### positional_also *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), ...]* *= ()*
 
@@ -178,7 +181,7 @@ a value must fullmatch every one as well
 * **Type:**
   narrowings of `pattern` (`[[narrow]]`)
 
-#### *classmethod* from_dict(d, , where='')
+#### *classmethod* from_dict(d, `*`, where='')
 
 A value flag from its table; `where` names what holds it (`rule ['gh', 'x']`).
 
@@ -198,7 +201,7 @@ The reason of the first `reject` pattern found in `value`, else ‘’.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### hatchway.policy.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, trees=None, expect=(), expect_class='', expect_mode='', mcp_default='on')
+### hatchway.policy.decide(request, profile, `*`, flags_present=frozenset({}), dispatch_roots=(), roots=None, trees=None, expect=(), expect_class='', expect_mode='', mcp_default='on')
 
 Decide what to do with `request` (the agent’s command line, as SSH hands it).
 
@@ -267,7 +270,7 @@ both boolean and value lets `--both --both=1` through), so a rule may not carry 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### hatchway.policy.effective_mcp_mode(rule, profile, , default='on')
+### hatchway.policy.effective_mcp_mode(rule, profile, `*`, default='on')
 
 How `rule` may be reached over MCP: `on` (a `read` rule always), `confirm`,
 `flag` or `off`; `default` (the machine’s `[mcp] default`) when its class says nothing.
@@ -306,7 +309,7 @@ Whether `match` is what a rule’s `match` must be: a non-empty list of non-empt
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-### hatchway.policy.profile_parts(d, , name='')
+### hatchway.policy.profile_parts(d, `*`, name='')
 
 The fields of a [`Profile`](#hatchway.policy.Profile) read from one table, each checked for its keys and type.
 

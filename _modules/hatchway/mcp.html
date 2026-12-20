@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=7ffc8fc3"></script>
+    <script src="../../_static/documentation_options.js?v=38a06c88"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.88" />
+  <meta name="docsearch:version" content="0.0.90" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1104,6 +1104,56 @@ window.runMermaid = runMermaid;</script>
         <span class="p">)</span>
 
     <span class="k">return</span> <span class="n">run</span></div>
+
+
+
+<div class="viewcode-block" id="pinned_ssh">
+<a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.pinned_ssh">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">pinned_ssh</span><span class="p">(</span><span class="n">known_hosts</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">port</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The ``ssh`` command a server-side connector reaches a gate with: no prompt, the far</span>
+<span class="sd">    host's key checked strictly against ``known_hosts`` (pinned by whoever provisioned the</span>
+<span class="sd">    connector, never learned on first use), and a far end that accepts then stalls dropped</span>
+<span class="sd">    in about ten seconds rather than at the request's timeout. ``port``: a tunnel's local end.</span>
+
+<span class="sd">    &gt;&gt;&gt; pinned_ssh("/k/known_hosts", port=2222)[-4:]</span>
+<span class="sd">    ('-p', '2222', '-o', 'StrictHostKeyChecking=yes')</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="s2">"ssh"</span><span class="p">,</span>
+        <span class="s2">"-T"</span><span class="p">,</span>
+        <span class="s2">"-o"</span><span class="p">,</span>
+        <span class="s2">"BatchMode=yes"</span><span class="p">,</span>
+        <span class="s2">"-o"</span><span class="p">,</span>
+        <span class="s2">"ConnectTimeout=6"</span><span class="p">,</span>
+        <span class="s2">"-o"</span><span class="p">,</span>
+        <span class="s2">"ServerAliveInterval=5"</span><span class="p">,</span>
+        <span class="s2">"-o"</span><span class="p">,</span>
+        <span class="s2">"ServerAliveCountMax=2"</span><span class="p">,</span>
+        <span class="s2">"-o"</span><span class="p">,</span>
+        <span class="sa">f</span><span class="s2">"UserKnownHostsFile=</span><span class="si">{</span><span class="n">known_hosts</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">((</span><span class="s2">"-p"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">port</span><span class="p">))</span> <span class="k">if</span> <span class="n">port</span> <span class="k">else</span> <span class="p">()),</span>
+        <span class="s2">"-o"</span><span class="p">,</span>
+        <span class="s2">"StrictHostKeyChecking=yes"</span><span class="p">,</span>
+    <span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="pinned_ssh_runner">
+<a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.pinned_ssh_runner">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">pinned_ssh_runner</span><span class="p">(</span>
+    <span class="n">destination</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">identity</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">known_hosts</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">port</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="o">**</span><span class="n">kwargs</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Runner</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">""":func:`ssh_runner` over :func:`pinned_ssh`: how a connector on a server reaches a</span>
+<span class="sd">    machine's gate (directly, or through the reverse tunnel the machine keeps to the server,</span>
+<span class="sd">    ``port`` being the tunnel's end) with a key confined there to ``hatchway gate``."""</span>
+    <span class="k">return</span> <span class="n">ssh_runner</span><span class="p">(</span>
+        <span class="n">destination</span><span class="p">,</span> <span class="n">identity</span><span class="o">=</span><span class="n">identity</span><span class="p">,</span> <span class="n">ssh</span><span class="o">=</span><span class="n">pinned_ssh</span><span class="p">(</span><span class="n">known_hosts</span><span class="p">,</span> <span class="n">port</span><span class="o">=</span><span class="n">port</span><span class="p">),</span> <span class="o">**</span><span class="n">kwargs</span>
+    <span class="p">)</span></div>
 
 
 

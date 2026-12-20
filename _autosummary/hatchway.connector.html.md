@@ -71,14 +71,14 @@ importing this module needs no optional dependency.
 
 the identity providers, and the claim that names the one person
 
-### hatchway.connector.connector_units(argv, , log, home=None)
+### hatchway.connector.connector_units(argv, `*`, log, home=None)
 
 The file that keeps `argv` running: a launchd agent (macOS) or a systemd user unit (Linux).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### hatchway.connector.credentials(settings, , environ=None)
+### hatchway.connector.credentials(settings, `*`, environ=None)
 
 The OAuth app’s `(client_id, client_secret)`: the environment first, else the config file.
 
@@ -117,18 +117,18 @@ token, is a refusal. Never a prefix or a substring match.
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-### hatchway.connector.middleware(allow, , settings, token_getter=None)
+### hatchway.connector.middleware(allow, `*`, settings, token_getter=None)
 
 The middleware instance enforcing `allow`; `token_getter` is a test seam.
 
-### hatchway.connector.mk_connector(profile, , allow, public_url, classes=None, settings=None, client=None, persistent=True, tag=None)
+### hatchway.connector.mk_connector(profile, `*`, allow, public_url, classes=None, settings=None, client=None, persistent=True, tag=None)
 
 A FastMCP server for `profile` that only `allow` can reach, over OAuth.
 
 `classes` as in [`hatchway.mcp.mk_server()`](hatchway.mcp.html.md#hatchway.mcp.mk_server) (default: the profile’s `serve`, else
 reading only). `persistent=False` keeps the token store in memory (tests).
 
-### hatchway.connector.mk_provider(allow, , public_url, client_id, client_secret, \*\*kw)
+### hatchway.connector.mk_provider(allow, `*`, public_url, client_id, client_secret, \*\*kw)
 
 The FastMCP OAuth provider for `allow.provider` (client registration, consent, tokens).
 
@@ -146,14 +146,14 @@ Allow(provider='github', who='Octocat')
 * **Return type:**
   [`Allow`](#hatchway.connector.Allow)
 
-### hatchway.connector.probe(public_url, , timeout=8.0)
+### hatchway.connector.probe(public_url, `*`, timeout=8.0)
 
 Whether the public URL answers like this connector: its OAuth discovery document is served.
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`bool`](https://docs.python.org/3/builtins/functions.html#bool), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### hatchway.connector.save_credentials(client_id, client_secret, , settings)
+### hatchway.connector.save_credentials(client_id, client_secret, `*`, settings)
 
 Write the OAuth app’s credentials to the config folder, mode 0600 (backing up nothing: one small file).
 

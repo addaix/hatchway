@@ -17,7 +17,7 @@ worked out from the answer itself.
 |----------------------------------------------------------------------------------|------------------------------------------------------------------------|
 | [`zone`](#hatchway.clock.zone)(name)                      | `name` as a `tzinfo` (an IANA name such as `Europe/Paris`), or `None`. |
 
-### hatchway.clock.localize(text, tz, , now=None)
+### hatchway.clock.localize(text, tz, `*`, now=None)
 
 `text` with every UTC-marked time shown in `tz`, the zone named.
 

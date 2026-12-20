@@ -136,7 +136,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 One configured tree: its roots, the deny entries added to the floor, and the caps.
 
-#### *classmethod* from_mapping(d, , name='files')
+#### *classmethod* from_mapping(d, `*`, name='files')
 
 Read `[trees.NAME]`; anything malformed raises, so the gate fails closed.
 
@@ -166,7 +166,7 @@ Bases: [`Exception`](https://docs.python.org/3/builtins/exceptions.html#Exceptio
 
 A located path that still cannot be served (it changed, or it is not text).
 
-### hatchway.tree.denial(path, root, , deny=())
+### hatchway.tree.denial(path, root, `*`, deny=())
 
 Why `path` (under `root`) is never served, or `""`.
 

@@ -54,7 +54,7 @@ link they plant there would make root overwrite its target.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### hatchway.jobs.refuse_foreign_home(home=None, , euid=None)
+### hatchway.jobs.refuse_foreign_home(home=None, `*`, euid=None)
 
 As root, a `ValueError` (a refusal) unless `home` (default `HOME`) is root’s own home.
 
@@ -79,7 +79,7 @@ check and the write).
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### hatchway.jobs.refuse_steerable_units(paths, , euid=None)
+### hatchway.jobs.refuse_steerable_units(paths, `*`, euid=None)
 
 As root (`euid()`, default [`effective_uid()`](#hatchway.jobs.effective_uid), is 0), [`refuse_steerable_path()`](#hatchway.jobs.refuse_steerable_path) each of `paths`.
 

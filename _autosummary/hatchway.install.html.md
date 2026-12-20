@@ -39,7 +39,7 @@ the whole tailnet range, on purpose.
 * **Type:**
   What `--from` may say instead of an address list
 
-### hatchway.install.authorize(public_key, , agent, profile=None, from_='100.64.0.0/10,fd7a:115c:a1e0::/48', authorized_keys='~/.ssh/authorized_keys', replace=False, dry_run=False, settings=None)
+### hatchway.install.authorize(public_key, `*`, agent, profile=None, from_='100.64.0.0/10,fd7a:115c:a1e0::/48', authorized_keys='~/.ssh/authorized_keys', replace=False, dry_run=False, settings=None)
 
 Add (or confirm) the gate’s line for `public_key`, keeping every other line.
 
@@ -102,7 +102,7 @@ minute cannot be a whenthen job), else with launchd (macOS) or a systemd user ti
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.install.install_skills(, homes=None, force=False, dry_run=False)
+### hatchway.install.install_skills(`*`, homes=None, force=False, dry_run=False)
 
 Link the bundled skills (and agents, if any) into each Claude home. Idempotent;
 something else already at a name is reported as `conflict` and left alone.
@@ -111,7 +111,7 @@ Rows are those of `hatchway._bundled.install_bundled()`.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-### hatchway.install.key_line(public_key, , agent, profile=None, from_='100.64.0.0/10,fd7a:115c:a1e0::/48', binary=None)
+### hatchway.install.key_line(public_key, `*`, agent, profile=None, from_='100.64.0.0/10,fd7a:115c:a1e0::/48', binary=None)
 
 The `authorized_keys` line that confines `public_key` to the gate.
 
@@ -149,7 +149,7 @@ True
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### hatchway.install.revoke(agent, , authorized_keys='~/.ssh/authorized_keys', dry_run=False, settings=None)
+### hatchway.install.revoke(agent, `*`, authorized_keys='~/.ssh/authorized_keys', dry_run=False, settings=None)
 
 Remove every line whose forced command is the gate for `agent`.
 
@@ -163,14 +163,14 @@ Who schedules the snapshot, and its state: the whenthen job when there is one.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.install.schedule_units(, every=300, binary=None, platform=None, home=None)
+### hatchway.install.schedule_units(`*`, every=300, binary=None, platform=None, home=None)
 
 The files that run `hatchway snapshot` every `every` seconds, for this OS (`platform`) under `home`.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### hatchway.install.schedule_via_whenthen(, every=300, source='hatchway schedule', quote='', dry_run=False, run_once=True)
+### hatchway.install.schedule_via_whenthen(`*`, every=300, source='hatchway schedule', quote='', dry_run=False, run_once=True)
 
 Register the snapshot as a whenthen job; take over from this package’s own OS timer.
 
@@ -180,7 +180,7 @@ timer is put back. Returns `{"scheduler": "whenthen", "job": ..., "echo": ...}`.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.install.self_test(, settings=None)
+### hatchway.install.self_test(`*`, settings=None)
 
 Run the gate as sshd would (empty environment) on one allowed and one forbidden
 request. `ok` is false if the forbidden one was allowed or the allowed one refused.
@@ -188,7 +188,7 @@ request. `ok` is false if the forbidden one was allowed or the allowed one refus
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.install.setup(public_key, , agent, every=300, skills=True, from_='100.64.0.0/10,fd7a:115c:a1e0::/48', settings=None)
+### hatchway.install.setup(public_key, `*`, agent, every=300, skills=True, from_='100.64.0.0/10,fd7a:115c:a1e0::/48', settings=None)
 
 Everything a machine needs, in order, stopping before the key if the gate fails:
 config, self-test, authorize, snapshot and its timer, skills. Idempotent.
@@ -196,7 +196,7 @@ config, self-test, authorize, snapshot and its timer, skills. Idempotent.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.install.whenthen_available(, python=None)
+### hatchway.install.whenthen_available(`*`, python=None)
 
 True when `python -m whenthen --help` works under the interpreter this package runs in.
 
@@ -206,7 +206,7 @@ As root, a refusal first ([`refuse_whenthen_as_root()`](#hatchway.install.refuse
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-### hatchway.install.write_config(, tools=('crowsnest', 'ol', 'claude', 'gh'), profile='claude-fleet', settings=None)
+### hatchway.install.write_config(`*`, tools=('crowsnest', 'ol', 'claude', 'gh'), profile='claude-fleet', settings=None)
 
 Write `config.toml` with `path` set to where `tools` live, unless one exists.
 

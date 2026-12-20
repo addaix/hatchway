@@ -40,6 +40,8 @@ hatchway.mcp
       mk_server
       mk_tool
       mk_tools
+      pinned_ssh
+      pinned_ssh_runner
       probe_then_send
       routed_runner
       ssh_runner

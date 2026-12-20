@@ -76,7 +76,7 @@ the gate would refuse every request.
 * **Type:**
   Finding kinds the profile is refused for when it loads
 
-### hatchway.check.check_profile(name_or_path=None, , settings=None)
+### hatchway.check.check_profile(name_or_path=None, `*`, settings=None)
 
 What the profile file `name_or_path` (default: the configured one) does to the rules it
 shadows, and whether it loads at all.

@@ -139,7 +139,7 @@ MCP connector) sees one after a restart.
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]
 
-### hatchway.config.load_profile(name_or_path='claude-fleet', , settings=None, check=False)
+### hatchway.config.load_profile(name_or_path='claude-fleet', `*`, settings=None, check=False)
 
 The profile, with `extends` resolved.
 
@@ -152,14 +152,14 @@ a new process per request and must not pay for it or print it.
 * **Return type:**
   [`Profile`](hatchway.policy.html.md#hatchway.policy.Profile)
 
-### hatchway.config.load_settings(, config_file=None, \*\*overrides)
+### hatchway.config.load_settings(`*`, config_file=None, \*\*overrides)
 
 Read `config.toml` (absent is fine) into [`Settings`](#hatchway.config.Settings).
 
 * **Return type:**
   [`Settings`](#hatchway.config.Settings)
 
-### hatchway.config.profile_candidates(name, , settings=None)
+### hatchway.config.profile_candidates(name, `*`, settings=None)
 
 Every file named `<name>.toml` in [`profile_dirs()`](#hatchway.config.profile_dirs), in lookup order.
 
@@ -169,14 +169,14 @@ profile of the same name extends: `extends = "claude-ai"` in a local `claude-ai.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
 
-### hatchway.config.profile_dirs(, settings=None)
+### hatchway.config.profile_dirs(`*`, settings=None)
 
 Where a profile name is looked up, first found wins: config, contributed, bundled.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
 
-### hatchway.config.profile_path(name_or_path, , settings=None)
+### hatchway.config.profile_path(name_or_path, `*`, settings=None)
 
 A profile by path, else the first `<name>.toml` in [`profile_dirs()`](#hatchway.config.profile_dirs).
 

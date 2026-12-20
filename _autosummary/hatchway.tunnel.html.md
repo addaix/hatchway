@@ -46,7 +46,7 @@ Stop and delete the job that listens on `port` (and free a shared master’s for
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.tunnel.tunnel_argv(server, port, , local_port=22, ssh='/usr/bin/ssh')
+### hatchway.tunnel.tunnel_argv(server, port, `*`, local_port=22, ssh='/usr/bin/ssh')
 
 The ssh command that holds the tunnel: loopback on both ends.
 
@@ -77,7 +77,7 @@ command ran (a login banner, even one ending in the listening line) can forge th
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.tunnel.tunnel_units(server, port, , local_port=22, ssh='/usr/bin/ssh', home=None, platform=None)
+### hatchway.tunnel.tunnel_units(server, port, `*`, local_port=22, ssh='/usr/bin/ssh', home=None, platform=None)
 
 `{path: text}` of the launchd plist (macOS) or the systemd user unit (elsewhere).
 

@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=7ffc8fc3"></script>
+    <script src="../_static/documentation_options.js?v=38a06c88"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.88" />
+  <meta name="docsearch:version" content="0.0.90" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -513,6 +513,12 @@ holding any of their credentials. Building the server needs <code class="docutil
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.mk_tools" title="hatchway.mcp.mk_tools"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mk_tools</span></code></a>(profile, *, runner[, classes, ...])</p></td>
 <td><p>The tools for every rule of <code class="docutils literal notranslate"><span class="pre">profile</span></code> in one of <code class="docutils literal notranslate"><span class="pre">classes</span></code>, in profile order.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.pinned_ssh" title="hatchway.mcp.pinned_ssh"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pinned_ssh</span></code></a>(known_hosts, *[, port])</p></td>
+<td><p>The <code class="docutils literal notranslate"><span class="pre">ssh</span></code> command a server-side connector reaches a gate with: no prompt, the far host's key checked strictly against <code class="docutils literal notranslate"><span class="pre">known_hosts</span></code> (pinned by whoever provisioned the connector, never learned on first use), and a far end that accepts then stalls dropped in about ten seconds rather than at the request's timeout.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.pinned_ssh_runner" title="hatchway.mcp.pinned_ssh_runner"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pinned_ssh_runner</span></code></a>(destination, *, identity, ...)</p></td>
+<td><p><a class="reference internal" href="#hatchway.mcp.ssh_runner" title="hatchway.mcp.ssh_runner"><code class="xref py py-func docutils literal notranslate"><span class="pre">ssh_runner()</span></code></a> over <a class="reference internal" href="#hatchway.mcp.pinned_ssh" title="hatchway.mcp.pinned_ssh"><code class="xref py py-func docutils literal notranslate"><span class="pre">pinned_ssh()</span></code></a>: how a connector on a server reaches a machine's gate (directly, or through the reverse tunnel the machine keeps to the server, <code class="docutils literal notranslate"><span class="pre">port</span></code> being the tunnel's end) with a key confined there to <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">gate</span></code>.</p></td>
+</tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.probe_then_send" title="hatchway.mcp.probe_then_send"><code class="xref py py-obj docutils literal notranslate"><span class="pre">probe_then_send</span></code></a>(runners, *, probe, ...[, ...])</p></td>
 <td><p>For a request exactly one machine may carry out (it changes something): ask every machine the read-only <code class="docutils literal notranslate"><span class="pre">probe(request)</span></code> at once (exit 0: &quot;it is here&quot;), then send the request to the one that said yes, and to no other.</p></td>
 </tr>
@@ -960,6 +966,37 @@ anything but <code class="docutils literal notranslate"><span class="pre">True</
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="hatchway.mcp.pinned_ssh">
+<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">pinned_ssh</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">known_hosts</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">port</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/mcp.html#pinned_ssh"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.mcp.pinned_ssh" title="Link to this definition">#</a></dt>
+<dd><p>The <code class="docutils literal notranslate"><span class="pre">ssh</span></code> command a server-side connector reaches a gate with: no prompt, the far
+host’s key checked strictly against <code class="docutils literal notranslate"><span class="pre">known_hosts</span></code> (pinned by whoever provisioned the
+connector, never learned on first use), and a far end that accepts then stalls dropped
+in about ten seconds rather than at the request’s timeout. <code class="docutils literal notranslate"><span class="pre">port</span></code>: a tunnel’s local end.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">pinned_ssh</span><span class="p">(</span><span class="s2">"/k/known_hosts"</span><span class="p">,</span> <span class="n">port</span><span class="o">=</span><span class="mi">2222</span><span class="p">)[</span><span class="o">-</span><span class="mi">4</span><span class="p">:]</span>
+<span class="go">('-p', '2222', '-o', 'StrictHostKeyChecking=yes')</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/constants.html#Ellipsis" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">...</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.mcp.pinned_ssh_runner">
+<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">pinned_ssh_runner</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">destination</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">identity</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">known_hosts</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">port</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/mcp.html#pinned_ssh_runner"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.mcp.pinned_ssh_runner" title="Link to this definition">#</a></dt>
+<dd><p><a class="reference internal" href="#hatchway.mcp.ssh_runner" title="hatchway.mcp.ssh_runner"><code class="xref py py-func docutils literal notranslate"><span class="pre">ssh_runner()</span></code></a> over <a class="reference internal" href="#hatchway.mcp.pinned_ssh" title="hatchway.mcp.pinned_ssh"><code class="xref py py-func docutils literal notranslate"><span class="pre">pinned_ssh()</span></code></a>: how a connector on a server reaches a
+machine’s gate (directly, or through the reverse tunnel the machine keeps to the server,
+<code class="docutils literal notranslate"><span class="pre">port</span></code> being the tunnel’s end) with a key confined there to <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">gate</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>], <a class="reference internal" href="#hatchway.mcp.Result" title="hatchway.mcp.Result"><code class="xref py py-class docutils literal notranslate"><span class="pre">Result</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="hatchway.mcp.probe_then_send">
 <span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">probe_then_send</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">runners</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">probe</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">probe_match</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">none_status</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_none</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_down</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">unreachable&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_refusal</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">_is_refusal&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">confirms</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ambiguous_status</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">126</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">probe_deadline</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">25.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">send_deadline</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">probe_class</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'read'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">profile</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">flags_present</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default_mode</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/mcp.html#probe_then_send"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.mcp.probe_then_send" title="Link to this definition">#</a></dt>
 <dd><p>For a request exactly one machine may carry out (it changes something): ask every
@@ -1216,6 +1253,8 @@ remote command that happened to exit 255.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.mk_server"><code class="docutils literal notranslate"><span class="pre">mk_server()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.mk_tool"><code class="docutils literal notranslate"><span class="pre">mk_tool()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.mk_tools"><code class="docutils literal notranslate"><span class="pre">mk_tools()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.pinned_ssh"><code class="docutils literal notranslate"><span class="pre">pinned_ssh()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.pinned_ssh_runner"><code class="docutils literal notranslate"><span class="pre">pinned_ssh_runner()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.probe_then_send"><code class="docutils literal notranslate"><span class="pre">probe_then_send()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.routed_runner"><code class="docutils literal notranslate"><span class="pre">routed_runner()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.ssh_runner"><code class="docutils literal notranslate"><span class="pre">ssh_runner()</span></code></a></li>

@@ -72,7 +72,7 @@ reading only). A profile made for one purpose (`listening`) says so here.
 what [`hatchway.check.check_profile()`](hatchway.check.html.md#hatchway.check.check_profile) found when the profile was loaded with
 `check=True` (one line each); empty otherwise. Never consulted by a decision.
 
-### *class* hatchway.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=(), positional_also=(), tree='', action='')
+### *class* hatchway.Rule(match, argv=(), kind='exec', klass='read', flags=frozenset({}), value_flags=(), max_positional=0, min_positional=0, positional_pattern='[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}', root='', help='', tool='', arg='', param='', stdin='', reply='', tail=(), positional_also=(), tree='', action='', withhold=False)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -92,7 +92,10 @@ so a body of text (a note to publish) never lands in `argv`. `reply` shapes a
 successful answer for those transports: a template whose only field is `{out}`, the
 command’s output stripped (a published link turned into a line to paste elsewhere).
 `tail` is fixed words placed after the request’s arguments (`-`, for a command
-that reads its text from standard input only in that position).
+that reads its text from standard input only in that position). `withhold` keeps the
+request’s arguments out of the gate’s log (the rule’s words and the arguments’ length
+are logged instead), for arguments that are themselves personal data: search words, a
+conversation’s reference naming the person written to.
 
 #### positional_also *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), ...]* *= ()*
 
@@ -140,7 +143,7 @@ the folders each tree rule may read, parsed (a bad table raises)
 * **Type:**
   `[trees.NAME]`
 
-### hatchway.authorize(public_key, , agent, profile=None, from_='100.64.0.0/10,fd7a:115c:a1e0::/48', authorized_keys='~/.ssh/authorized_keys', replace=False, dry_run=False, settings=None)
+### hatchway.authorize(public_key, `*`, agent, profile=None, from_='100.64.0.0/10,fd7a:115c:a1e0::/48', authorized_keys='~/.ssh/authorized_keys', replace=False, dry_run=False, settings=None)
 
 Add (or confirm) the gate’s line for `public_key`, keeping every other line.
 
@@ -153,7 +156,7 @@ rather than defaulting; this function keeps the tailnet range as its default.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.decide(request, profile, , flags_present=frozenset({}), dispatch_roots=(), roots=None, trees=None, expect=(), expect_class='', expect_mode='', mcp_default='on')
+### hatchway.decide(request, profile, `*`, flags_present=frozenset({}), dispatch_roots=(), roots=None, trees=None, expect=(), expect_class='', expect_mode='', mcp_default='on')
 
 Decide what to do with `request` (the agent’s command line, as SSH hands it).
 
@@ -203,7 +206,7 @@ One line per rule, for the `help` answer an agent gets.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### hatchway.gate(request=None, , agent='agent', profile=None, settings=None)
+### hatchway.gate(request=None, `*`, agent='agent', profile=None, settings=None)
 
 Decide and run one request. `request` defaults to `$SSH_ORIGINAL_COMMAND`.
 
@@ -222,7 +225,7 @@ minute cannot be a whenthen job), else with launchd (macOS) or a systemd user ti
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.install_skills(, homes=None, force=False, dry_run=False)
+### hatchway.install_skills(`*`, homes=None, force=False, dry_run=False)
 
 Link the bundled skills (and agents, if any) into each Claude home. Idempotent;
 something else already at a name is reported as `conflict` and left alone.
@@ -231,7 +234,7 @@ Rows are those of `hatchway._bundled.install_bundled()`.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-### hatchway.key_line(public_key, , agent, profile=None, from_='100.64.0.0/10,fd7a:115c:a1e0::/48', binary=None)
+### hatchway.key_line(public_key, `*`, agent, profile=None, from_='100.64.0.0/10,fd7a:115c:a1e0::/48', binary=None)
 
 The `authorized_keys` line that confines `public_key` to the gate.
 
@@ -243,7 +246,7 @@ The `authorized_keys` line that confines `public_key` to the gate.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### hatchway.load_profile(name_or_path='claude-fleet', , settings=None, check=False)
+### hatchway.load_profile(name_or_path='claude-fleet', `*`, settings=None, check=False)
 
 The profile, with `extends` resolved.
 
@@ -256,21 +259,21 @@ a new process per request and must not pay for it or print it.
 * **Return type:**
   [`Profile`](hatchway.policy.html.md#hatchway.policy.Profile)
 
-### hatchway.load_settings(, config_file=None, \*\*overrides)
+### hatchway.load_settings(`*`, config_file=None, \*\*overrides)
 
 Read `config.toml` (absent is fine) into [`Settings`](#hatchway.Settings).
 
 * **Return type:**
   [`Settings`](hatchway.config.html.md#hatchway.config.Settings)
 
-### hatchway.revoke(agent, , authorized_keys='~/.ssh/authorized_keys', dry_run=False, settings=None)
+### hatchway.revoke(agent, `*`, authorized_keys='~/.ssh/authorized_keys', dry_run=False, settings=None)
 
 Remove every line whose forced command is the gate for `agent`.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### hatchway.snapshot(, profile=None, settings=None)
+### hatchway.snapshot(`*`, profile=None, settings=None)
 
 Run every snapshot request once; return the index that was written.
 

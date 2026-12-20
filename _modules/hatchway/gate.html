@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=7ffc8fc3"></script>
+    <script src="../../_static/documentation_options.js?v=38a06c88"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.88" />
+  <meta name="docsearch:version" content="0.0.90" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -740,7 +740,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">NamedTuple</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">ProfileError</span><span class="p">,</span> <span class="n">Settings</span><span class="p">,</span> <span class="n">load_profile</span><span class="p">,</span> <span class="n">load_settings</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decision</span><span class="p">,</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">decide</span><span class="p">,</span> <span class="n">describe</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decision</span><span class="p">,</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">decide</span><span class="p">,</span> <span class="n">describe</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.tree</span><span class="w"> </span><span class="kn">import</span> <span class="n">TreeRefusal</span><span class="p">,</span> <span class="n">list_dir</span><span class="p">,</span> <span class="n">list_roots</span><span class="p">,</span> <span class="n">read_text</span>
 
 <span class="n">REFUSED</span> <span class="o">=</span> <span class="mi">126</span>
@@ -1168,6 +1168,19 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">MODE_ENV</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_withholding_rule</span><span class="p">(</span><span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">decision</span><span class="p">:</span> <span class="n">Decision</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Rule</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The rule whose ``withhold`` keeps this request's arguments out of the log: the rule</span>
+<span class="sd">    that decided it, else (a refusal) any withholding rule whose words the request starts</span>
+<span class="sd">    with, so a refused search is not logged with its words either."""</span>
+    <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">rule</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">decision</span><span class="o">.</span><span class="n">rule</span> <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">rule</span><span class="o">.</span><span class="n">withhold</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="n">words</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="k">return</span> <span class="nb">next</span><span class="p">(</span>
+        <span class="p">(</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">profile</span><span class="o">.</span><span class="n">rules</span> <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">withhold</span> <span class="ow">and</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">words</span><span class="p">[:</span> <span class="nb">len</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">match</span><span class="p">)])</span> <span class="o">==</span> <span class="n">r</span><span class="o">.</span><span class="n">match</span><span class="p">),</span>
+        <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span>
+
+
 <div class="viewcode-block" id="gate">
 <a class="viewcode-back" href="../../_autosummary/hatchway.html#hatchway.gate">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">gate</span><span class="p">(</span>
@@ -1255,6 +1268,13 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">timed</span><span class="p">:</span>
             <span class="n">signal</span><span class="o">.</span><span class="n">alarm</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
             <span class="n">signal</span><span class="o">.</span><span class="n">signal</span><span class="p">(</span><span class="n">signal</span><span class="o">.</span><span class="n">SIGALRM</span><span class="p">,</span> <span class="n">before</span><span class="p">)</span>
+    <span class="n">withheld</span> <span class="o">=</span> <span class="n">_withholding_rule</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">decision</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">withheld</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># the arguments are personal data (search words, who a conversation is with): the log</span>
+        <span class="c1"># keeps the rule's words and how long the request was, never the arguments</span>
+        <span class="n">record</span><span class="p">[</span><span class="s2">"request"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">withheld</span><span class="o">.</span><span class="n">match</span><span class="p">)</span> <span class="o">+</span> <span class="sa">f</span><span class="s2">" [arguments withheld: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">request</span><span class="p">)</span><span class="si">}</span><span class="s2"> chars]"</span>
+        <span class="p">)</span>
     <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">rule</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">decision</span><span class="o">.</span><span class="n">rule</span><span class="o">.</span><span class="n">stdin</span><span class="p">:</span>
         <span class="c1"># a rule whose text goes to stdin: that text is the agent's content, never logged,</span>
         <span class="c1"># allowed or refused</span>
@@ -1265,8 +1285,12 @@ window.runMermaid = runMermaid;</script>
         <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">write</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"hatchway: refused: </span><span class="si">{</span><span class="n">decision</span><span class="o">.</span><span class="n">reason</span><span class="si">}</span><span class="s2">. Send 'help' for what is allowed.</span><span class="se">\n</span><span class="s2">"</span>
         <span class="p">)</span>
+        <span class="n">reason</span> <span class="o">=</span> <span class="n">decision</span><span class="o">.</span><span class="n">reason</span>
+        <span class="k">if</span> <span class="n">withheld</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># a refusal quotes the argument it refused</span>
+            <span class="k">for</span> <span class="n">word</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">split</span><span class="p">()[</span><span class="nb">len</span><span class="p">(</span><span class="n">withheld</span><span class="o">.</span><span class="n">match</span><span class="p">)</span> <span class="p">:]:</span>
+                <span class="n">reason</span> <span class="o">=</span> <span class="n">reason</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">word</span><span class="p">,</span> <span class="s2">"&lt;withheld&gt;"</span><span class="p">)</span>
         <span class="n">log_call</span><span class="p">(</span>
-            <span class="p">{</span><span class="o">**</span><span class="n">record</span><span class="p">,</span> <span class="s2">"decision"</span><span class="p">:</span> <span class="s2">"refused"</span><span class="p">,</span> <span class="s2">"reason"</span><span class="p">:</span> <span class="n">decision</span><span class="o">.</span><span class="n">reason</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">:</span> <span class="n">REFUSED</span><span class="p">},</span>
+            <span class="p">{</span><span class="o">**</span><span class="n">record</span><span class="p">,</span> <span class="s2">"decision"</span><span class="p">:</span> <span class="s2">"refused"</span><span class="p">,</span> <span class="s2">"reason"</span><span class="p">:</span> <span class="n">reason</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">:</span> <span class="n">REFUSED</span><span class="p">},</span>
             <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="k">return</span> <span class="n">REFUSED</span>
@@ -1278,7 +1302,11 @@ window.runMermaid = runMermaid;</script>
         <span class="o">**</span><span class="n">record</span><span class="p">,</span>
         <span class="s2">"decision"</span><span class="p">:</span> <span class="s2">"allowed"</span><span class="p">,</span>
         <span class="s2">"class"</span><span class="p">:</span> <span class="n">decision</span><span class="o">.</span><span class="n">klass</span><span class="p">,</span>
-        <span class="s2">"argv"</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="n">decision</span><span class="o">.</span><span class="n">argv</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[</span><span class="n">decision</span><span class="o">.</span><span class="n">path</span><span class="p">],</span>
+        <span class="s2">"argv"</span><span class="p">:</span> <span class="p">(</span>
+            <span class="p">[</span><span class="o">*</span><span class="n">withheld</span><span class="o">.</span><span class="n">argv</span><span class="p">,</span> <span class="s2">"[withheld]"</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">withheld</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+            <span class="k">else</span> <span class="nb">list</span><span class="p">(</span><span class="n">decision</span><span class="o">.</span><span class="n">argv</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[</span><span class="n">decision</span><span class="o">.</span><span class="n">path</span><span class="p">]</span>
+        <span class="p">),</span>
     <span class="p">}</span>
     <span class="n">queued_at</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span>
     <span class="k">try</span><span class="p">:</span>

@@ -2,7 +2,6 @@
 
 > A narrow, logged opening through which an outside agent reaches your tools: an SSH forced command that runs only an allowlist kept as data
 
-
 ## Pages in this subsection
 
 - [hatchway](hatchway.html.md): hatchway: a narrow, logged opening through which an outside agent reaches your tools.
@@ -11,11 +10,11 @@
 - [hatchway.clock](hatchway.clock.html.md): Times in an answer, in the reader’s own zone, with the zone named.
 - [hatchway.config](hatchway.config.html.md): Where hatchway keeps its configuration and its records, and how a profile is found.
 - [hatchway.connector](hatchway.connector.html.md): Serve a profile to claude.ai from your own machine: OAuth for exactly one identity, behind a tunnel.
-- [hatchway.install](hatchway.install.html.md): Putting a hatch on a machine: the &#96;authorized_keys&#96; line, the snapshot timer, the skills.
+- [hatchway.install](hatchway.install.html.md): Putting a hatch on a machine: the authorized_keys line, the snapshot timer, the skills.
 - [hatchway.jobs](hatchway.jobs.html.md): Write a per-user launchd agent or systemd user unit and load it: the one place that does.
 - [hatchway.mcp](hatchway.mcp.html.md): The second transport: a profile served as MCP tools, one tool per rule.
 - [hatchway.policy](hatchway.policy.html.md): The allowlist: which command lines an outside agent may run, decided without running anything.
-- [hatchway.tree](hatchway.tree.html.md): Read-only access to allowlisted folder trees: the &#96;tree&#96; rule kind.
+- [hatchway.tree](hatchway.tree.html.md): Read-only access to allowlisted folder trees: the tree rule kind.
 - [hatchway.tunnel](hatchway.tunnel.html.md): Keep a reverse tunnel up, so a server can reach this machine’s gate through loopback.
 
 ## Optional

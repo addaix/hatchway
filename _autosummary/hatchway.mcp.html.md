@@ -49,28 +49,30 @@ holding any of their credentials. Building the server needs `fastmcp`
 
 ### Functions
 
-| [`annotations_of`](#hatchway.mcp.annotations_of)(tool, profile)                     | The MCP annotations a client sees for `tool`: `readOnlyHint` for a rule of class `read`, and for any other class `destructiveHint` from that class's `destructive` key (default true, as MCP assumes for a tool that is not read-only).                                                           |
-|----------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [`client_label`](#hatchway.mcp.client_label)()                                    | Who the MCP client is, for the log: its authenticated OAuth client id when the server has one (`auth=`), else what it *claims* (its request's client id) and its user agent, as `claimed:` and `ua:` so a reader knows which is which.                                                            |
-| [`confirm_question`](#hatchway.mcp.confirm_question)(rule, words)                     | What a person is asked to approve: the rule's class and the whole call, each word shell-quoted (so `"a b"` is one argument and a value cannot pose as the end of the question), printable only and cut to [`CONFIRM_VALUE_CHARS`](#hatchway.mcp.CONFIRM_VALUE_CHARS) with the cut said. |
-| [`confirmation_refusal`](#hatchway.mcp.confirmation_refusal)(rule, profile, words, \*)    | Why a `mcp = "confirm"` call may not go ahead, or `None` (not a confirm class, or a person said yes).                                                                                                                                                                                             |
-| [`fan_out`](#hatchway.mcp.fan_out)(runners, \*[, label, is_down, ...])       | Ask every runner at once and merge their answers, each part labelled with its name.                                                                                                                                                                                                               |
-| [`first_to_accept`](#hatchway.mcp.first_to_accept)(runners, \*, none_status[, ...])  | For reads only: ask every runner at once and answer with the first exit 0, as soon as it comes (a record only one machine holds: which one does not matter to the caller).                                                                                                                        |
-| [`local_runner`](#hatchway.mcp.local_runner)(\*[, agent, profile, timeout, ...])  | Run each request through `hatchway gate` on this machine, as this user.                                                                                                                                                                                                                           |
-| [`mcp_checks`](#hatchway.mcp.mcp_checks)(profile, \*[, flags_present, ...])     | The machine's `[mcp] default` and the per-call check of a rule over MCP ([`mcp_refusal()`](#hatchway.mcp.mcp_refusal)).                                                                                                                                                         |
-| [`mcp_mode`](#hatchway.mcp.mcp_mode)(rule, profile, \*[, default])            | How `rule` may be reached over MCP: `on` (a `read` rule always), `confirm`, `flag` or `off`; `default` (the machine's `[mcp] default`) when its class says nothing.                                                                                                                               |
-| [`mcp_refusal`](#hatchway.mcp.mcp_refusal)(rule, profile, \*, flags_present)     | Why `rule` may not be called over MCP now, or `None` when it may.                                                                                                                                                                                                                                 |
-| [`mk_server`](#hatchway.mcp.mk_server)([profile, runner, settings, ...])       | A `FastMCP` server over `profile`'s rules.                                                                                                                                                                                                                                                        |
-| [`mk_tool`](#hatchway.mcp.mk_tool)(rule, \*, runner[, max_chars, tz, ...])   | One callable for `rule`, with a real signature, so any MCP host can type it.                                                                                                                                                                                                                      |
-| [`mk_tools`](#hatchway.mcp.mk_tools)(profile, \*, runner[, classes, ...])     | The tools for every rule of `profile` in one of `classes`, in profile order.                                                                                                                                                                                                                      |
-| [`probe_then_send`](#hatchway.mcp.probe_then_send)(runners, \*, probe, ...[, ...])   | For a request exactly one machine may carry out (it changes something): ask every machine the read-only `probe(request)` at once (exit 0: "it is here"), then send the request to the one that said yes, and to no other.                                                                         |
-| [`routed_runner`](#hatchway.mcp.routed_runner)(default, routes)                    | Send a request to the runner of the longest leading words it matches in `routes`.                                                                                                                                                                                                                 |
-| [`ssh_runner`](#hatchway.mcp.ssh_runner)(destination, \*[, identity, ssh, ...]) | Send each request over SSH to `destination`, whose key's forced command is the gate.                                                                                                                                                                                                              |
-| [`tag_lines`](#hatchway.mcp.tag_lines)(name, text)                             | Every non-blank line of `text` prefixed with `[name]`, so merged rows say whose they are.                                                                                                                                                                                                         |
-| [`tagged`](#hatchway.mcp.tagged)(tag, instructions, tools)                  | `instructions` and `tools` marked with the connector's name `tag`.                                                                                                                                                                                                                                |
-| [`tool_name`](#hatchway.mcp.tool_name)(rule)                                   | The MCP name of a rule: its `tool` key, else its words joined by underscores.                                                                                                                                                                                                                     |
-| [`unreachable`](#hatchway.mcp.unreachable)(result)                               | Whether `result` is ssh failing to connect, as opposed to the far side answering.                                                                                                                                                                                                                 |
-| [`with_fallback`](#hatchway.mcp.with_fallback)(primary, fallback, \*[, note, ...]) | `primary`, unless it could not be reached; then `fallback`, with `note` first.                                                                                                                                                                                                                    |
+| [`annotations_of`](#hatchway.mcp.annotations_of)(tool, profile)                     | The MCP annotations a client sees for `tool`: `readOnlyHint` for a rule of class `read`, and for any other class `destructiveHint` from that class's `destructive` key (default true, as MCP assumes for a tool that is not read-only).                                                                                                       |
+|----------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`client_label`](#hatchway.mcp.client_label)()                                    | Who the MCP client is, for the log: its authenticated OAuth client id when the server has one (`auth=`), else what it *claims* (its request's client id) and its user agent, as `claimed:` and `ua:` so a reader knows which is which.                                                                                                        |
+| [`confirm_question`](#hatchway.mcp.confirm_question)(rule, words)                     | What a person is asked to approve: the rule's class and the whole call, each word shell-quoted (so `"a b"` is one argument and a value cannot pose as the end of the question), printable only and cut to [`CONFIRM_VALUE_CHARS`](#hatchway.mcp.CONFIRM_VALUE_CHARS) with the cut said.                                             |
+| [`confirmation_refusal`](#hatchway.mcp.confirmation_refusal)(rule, profile, words, \*)    | Why a `mcp = "confirm"` call may not go ahead, or `None` (not a confirm class, or a person said yes).                                                                                                                                                                                                                                         |
+| [`fan_out`](#hatchway.mcp.fan_out)(runners, \*[, label, is_down, ...])       | Ask every runner at once and merge their answers, each part labelled with its name.                                                                                                                                                                                                                                                           |
+| [`first_to_accept`](#hatchway.mcp.first_to_accept)(runners, \*, none_status[, ...])  | For reads only: ask every runner at once and answer with the first exit 0, as soon as it comes (a record only one machine holds: which one does not matter to the caller).                                                                                                                                                                    |
+| [`local_runner`](#hatchway.mcp.local_runner)(\*[, agent, profile, timeout, ...])  | Run each request through `hatchway gate` on this machine, as this user.                                                                                                                                                                                                                                                                       |
+| [`mcp_checks`](#hatchway.mcp.mcp_checks)(profile, \*[, flags_present, ...])     | The machine's `[mcp] default` and the per-call check of a rule over MCP ([`mcp_refusal()`](#hatchway.mcp.mcp_refusal)).                                                                                                                                                                                                     |
+| [`mcp_mode`](#hatchway.mcp.mcp_mode)(rule, profile, \*[, default])            | How `rule` may be reached over MCP: `on` (a `read` rule always), `confirm`, `flag` or `off`; `default` (the machine's `[mcp] default`) when its class says nothing.                                                                                                                                                                           |
+| [`mcp_refusal`](#hatchway.mcp.mcp_refusal)(rule, profile, \*, flags_present)     | Why `rule` may not be called over MCP now, or `None` when it may.                                                                                                                                                                                                                                                                             |
+| [`mk_server`](#hatchway.mcp.mk_server)([profile, runner, settings, ...])       | A `FastMCP` server over `profile`'s rules.                                                                                                                                                                                                                                                                                                    |
+| [`mk_tool`](#hatchway.mcp.mk_tool)(rule, \*, runner[, max_chars, tz, ...])   | One callable for `rule`, with a real signature, so any MCP host can type it.                                                                                                                                                                                                                                                                  |
+| [`mk_tools`](#hatchway.mcp.mk_tools)(profile, \*, runner[, classes, ...])     | The tools for every rule of `profile` in one of `classes`, in profile order.                                                                                                                                                                                                                                                                  |
+| [`pinned_ssh`](#hatchway.mcp.pinned_ssh)(known_hosts, \*[, port])               | The `ssh` command a server-side connector reaches a gate with: no prompt, the far host's key checked strictly against `known_hosts` (pinned by whoever provisioned the connector, never learned on first use), and a far end that accepts then stalls dropped in about ten seconds rather than at the request's timeout.                      |
+| [`pinned_ssh_runner`](#hatchway.mcp.pinned_ssh_runner)(destination, \*, identity, ...) | [`ssh_runner()`](#hatchway.mcp.ssh_runner) over [`pinned_ssh()`](#hatchway.mcp.pinned_ssh): how a connector on a server reaches a machine's gate (directly, or through the reverse tunnel the machine keeps to the server, `port` being the tunnel's end) with a key confined there to `hatchway gate`. |
+| [`probe_then_send`](#hatchway.mcp.probe_then_send)(runners, \*, probe, ...[, ...])   | For a request exactly one machine may carry out (it changes something): ask every machine the read-only `probe(request)` at once (exit 0: "it is here"), then send the request to the one that said yes, and to no other.                                                                                                                     |
+| [`routed_runner`](#hatchway.mcp.routed_runner)(default, routes)                    | Send a request to the runner of the longest leading words it matches in `routes`.                                                                                                                                                                                                                                                             |
+| [`ssh_runner`](#hatchway.mcp.ssh_runner)(destination, \*[, identity, ssh, ...]) | Send each request over SSH to `destination`, whose key's forced command is the gate.                                                                                                                                                                                                                                                          |
+| [`tag_lines`](#hatchway.mcp.tag_lines)(name, text)                             | Every non-blank line of `text` prefixed with `[name]`, so merged rows say whose they are.                                                                                                                                                                                                                                                     |
+| [`tagged`](#hatchway.mcp.tagged)(tag, instructions, tools)                  | `instructions` and `tools` marked with the connector's name `tag`.                                                                                                                                                                                                                                                                            |
+| [`tool_name`](#hatchway.mcp.tool_name)(rule)                                   | The MCP name of a rule: its `tool` key, else its words joined by underscores.                                                                                                                                                                                                                                                                 |
+| [`unreachable`](#hatchway.mcp.unreachable)(result)                               | Whether `result` is ssh failing to connect, as opposed to the far side answering.                                                                                                                                                                                                                                                             |
+| [`with_fallback`](#hatchway.mcp.with_fallback)(primary, fallback, \*[, note, ...]) | `primary`, unless it could not be reached; then `fallback`, with `note` first.                                                                                                                                                                                                                                                                |
 
 ### Classes
 
@@ -208,7 +210,7 @@ call does not fit in [`CONFIRM_QUESTION_CHARS`](#hatchway.mcp.CONFIRM_QUESTION_C
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### hatchway.mcp.confirmation_refusal(rule, profile, words, , default='on', confirmer=None)
+### hatchway.mcp.confirmation_refusal(rule, profile, words, `*`, default='on', confirmer=None)
 
 Why a `mcp = "confirm"` call may not go ahead, or `None` (not a confirm class, or a
 person said yes). Fails closed: no confirmer wired, a `False` or any answer but `True`,
@@ -290,7 +292,7 @@ machine runs the request, so never use it for one that changes something
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](#hatchway.mcp.Result)]
 
-### hatchway.mcp.local_runner(, agent='mcp', profile=None, timeout=None, busy_retries=1)
+### hatchway.mcp.local_runner(`*`, agent='mcp', profile=None, timeout=None, busy_retries=1)
 
 Run each request through `hatchway gate` on this machine, as this user.
 
@@ -305,7 +307,7 @@ beside it.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](#hatchway.mcp.Result)]
 
-### hatchway.mcp.mcp_checks(profile, , flags_present=None, default_mode=None)
+### hatchway.mcp.mcp_checks(profile, `*`, flags_present=None, default_mode=None)
 
 The machine’s `[mcp] default` and the per-call check of a rule over MCP ([`mcp_refusal()`](#hatchway.mcp.mcp_refusal)).
 
@@ -316,7 +318,7 @@ probe of [`probe_then_send()`](#hatchway.mcp.probe_then_send), so the two never 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Rule`](hatchway.policy.html.md#hatchway.policy.Rule)], [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)]]
 
-### hatchway.mcp.mcp_mode(rule, profile, , default='on')
+### hatchway.mcp.mcp_mode(rule, profile, `*`, default='on')
 
 How `rule` may be reached over MCP: `on` (a `read` rule always), `confirm`,
 `flag` or `off`; `default` (the machine’s `[mcp] default`) when its class says nothing.
@@ -332,7 +334,7 @@ How `rule` may be reached over MCP: `on` (a `read` rule always), `confirm`,
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### hatchway.mcp.mcp_refusal(rule, profile, , flags_present, default='on')
+### hatchway.mcp.mcp_refusal(rule, profile, `*`, flags_present, default='on')
 
 Why `rule` may not be called over MCP now, or `None` when it may.
 
@@ -357,7 +359,7 @@ standing switch an operator sets, not a confirmation of each call.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### hatchway.mcp.mk_server(profile=None, , runner=None, settings=None, classes=None, max_chars=6000, name=None, instructions=None, tag=None, timezone=None, confirmer=None, \*\*server_kwargs)
+### hatchway.mcp.mk_server(profile=None, `*`, runner=None, settings=None, classes=None, max_chars=6000, name=None, instructions=None, tag=None, timezone=None, confirmer=None, \*\*server_kwargs)
 
 A `FastMCP` server over `profile`’s rules.
 
@@ -376,7 +378,7 @@ description starts with it and the instructions say to search for it
 ([`tagged()`](#hatchway.mcp.tagged)): a client that holds many tools offers some only through a tool
 search, which then finds all of these by one word.
 
-### hatchway.mcp.mk_tool(rule, , runner, max_chars=6000, tz=None, refuse=None, confirm=None, rule_for=None, mode='')
+### hatchway.mcp.mk_tool(rule, `*`, runner, max_chars=6000, tz=None, refuse=None, confirm=None, rule_for=None, mode='')
 
 One callable for `rule`, with a real signature, so any MCP host can type it.
 
@@ -403,7 +405,7 @@ profile and `[mcp] default` would reach in another mode. `""`: not sent.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)
 
-### hatchway.mcp.mk_tools(profile, , runner, classes=None, max_chars=6000, tz=None, flags_present=None, default_mode=None, confirmer=None)
+### hatchway.mcp.mk_tools(profile, `*`, runner, classes=None, max_chars=6000, tz=None, flags_present=None, default_mode=None, confirmer=None)
 
 The tools for every rule of `profile` in one of `classes`, in profile order.
 
@@ -424,6 +426,30 @@ anything but `True` or raises, the call is refused ([`confirmation_refusal()`](#
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)]
+
+### hatchway.mcp.pinned_ssh(known_hosts, `*`, port=None)
+
+The `ssh` command a server-side connector reaches a gate with: no prompt, the far
+host’s key checked strictly against `known_hosts` (pinned by whoever provisioned the
+connector, never learned on first use), and a far end that accepts then stalls dropped
+in about ten seconds rather than at the request’s timeout. `port`: a tunnel’s local end.
+
+```pycon
+>>> pinned_ssh("/k/known_hosts", port=2222)[-4:]
+('-p', '2222', '-o', 'StrictHostKeyChecking=yes')
+```
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]
+
+### hatchway.mcp.pinned_ssh_runner(destination, `*`, identity, known_hosts, port=None, \*\*kwargs)
+
+[`ssh_runner()`](#hatchway.mcp.ssh_runner) over [`pinned_ssh()`](#hatchway.mcp.pinned_ssh): how a connector on a server reaches a
+machine’s gate (directly, or through the reverse tunnel the machine keeps to the server,
+`port` being the tunnel’s end) with a key confined there to `hatchway gate`.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](#hatchway.mcp.Result)]
 
 ### hatchway.mcp.probe_then_send(runners, \*, probe, probe_match, none_status, is_none=None, is_down=<function unreachable>, is_refusal=<function \_is_refusal>, confirms=None, ambiguous_status=126, probe_deadline=25.0, send_deadline=None, probe_class='read', profile, flags_present=None, default_mode=None)
 
@@ -506,7 +532,7 @@ fan_out(...), "crowsnest intent": server})`.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](#hatchway.mcp.Result)]
 
-### hatchway.mcp.ssh_runner(destination, , identity=None, ssh=('ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8'), timeout=180, busy_retries=1, mark=False)
+### hatchway.mcp.ssh_runner(destination, `*`, identity=None, ssh=('ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8'), timeout=180, busy_retries=1, mark=False)
 
 Send each request over SSH to `destination`, whose key’s forced command is the gate.
 
