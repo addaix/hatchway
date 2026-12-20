@@ -633,12 +633,16 @@ def _command(args, ap, settings) -> int:
         from hatchway.audit import DFLT_SINCE, audit_page, parse_since, read_calls, write_page
 
         try:
-            since = None if args.all else parse_since(args.since or DFLT_SINCE)
+            since = (
+                None
+                if args.all
+                else parse_since(args.since if args.since is not None else DFLT_SINCE)
+            )
         except ValueError as e:
             ap.error(str(e))
         records, unreadable = read_calls(settings.data_dir / "calls.jsonl", since=since)
         page = audit_page(records, since=since, unreadable=unreadable)
-        if args.out:
+        if args.out and args.out != "-":  # "-" means stdout
             out = Path(args.out).expanduser()
             if not out.parent.is_dir() or out.is_dir():
                 ap.error(f"--out {args.out}: give a file in a folder that exists")
