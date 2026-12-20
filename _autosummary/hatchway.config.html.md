@@ -37,18 +37,20 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 | [`MAX_BUSY_WAIT`](#hatchway.config.MAX_BUSY_WAIT)              | a call waiting holds an sshd session open.                                                                                                                                 |
 | [`DFLT_BUSY_QUEUE`](#hatchway.config.DFLT_BUSY_QUEUE)            | How many calls per agent may wait at once; one more is answered `busy` straight away.                                                                                      |
 | [`PROFILES_ENTRY_POINT_GROUP`](#hatchway.config.PROFILES_ENTRY_POINT_GROUP) | Entry-point group through which an installed package contributes a folder of profiles. Each entry point names a package (`module`) whose folder holds `*.toml` profiles::. |
+| [`Changed`](#hatchway.config.Changed)                    | a rule's `match`, mapped to the name of the profile that changed it (dropped, narrowed or restated it), carried up through every profile that extends that one             |
 
 ### Functions
 
-| `config_dir`()                                                                                 |                                                                                                                     |
-|------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
-| [`contributed_profile_dirs`](#hatchway.config.contributed_profile_dirs)([group])             | The profile folders installed packages contribute, in entry-point name order.                                       |
-| `data_dir`()                                                                                   |                                                                                                                     |
-| [`load_profile`](#hatchway.config.load_profile)([name_or_path, settings, check]) | The profile, with `extends` resolved.                                                                               |
-| [`load_settings`](#hatchway.config.load_settings)(\*[, config_file])              | Read `config.toml` (absent is fine) into [`Settings`](#hatchway.config.Settings).                 |
-| [`profile_candidates`](#hatchway.config.profile_candidates)(name, \*[, settings])      | Every file named `<name>.toml` in [`profile_dirs()`](#hatchway.config.profile_dirs), in lookup order. |
-| [`profile_dirs`](#hatchway.config.profile_dirs)(\*[, settings])                  | Where a profile name is looked up, first found wins: config, contributed, bundled.                                  |
-| [`profile_path`](#hatchway.config.profile_path)(name_or_path, \*[, settings])    | A profile by path, else the first `<name>.toml` in [`profile_dirs()`](#hatchway.config.profile_dirs). |
+| `config_dir`()                                                                                 |                                                                                                                                                                                   |
+|------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`contributed_profile_dirs`](#hatchway.config.contributed_profile_dirs)([group])             | The profile folders installed packages contribute, in entry-point name order.                                                                                                     |
+| `data_dir`()                                                                                   |                                                                                                                                                                                   |
+| [`dropped_matches`](#hatchway.config.dropped_matches)([name_or_path, settings])     | The `match` of every rule a `drop` took away from this profile, here or in a base, each with the name of the profile whose `drop` it was (none for a profile that drops nothing). |
+| [`load_profile`](#hatchway.config.load_profile)([name_or_path, settings, check]) | The profile, with `extends` resolved.                                                                                                                                             |
+| [`load_settings`](#hatchway.config.load_settings)(\*[, config_file])              | Read `config.toml` (absent is fine) into [`Settings`](#hatchway.config.Settings).                                                                               |
+| [`profile_candidates`](#hatchway.config.profile_candidates)(name, \*[, settings])      | Every file named `<name>.toml` in [`profile_dirs()`](#hatchway.config.profile_dirs), in lookup order.                                                               |
+| [`profile_dirs`](#hatchway.config.profile_dirs)(\*[, settings])                  | Where a profile name is looked up, first found wins: config, contributed, bundled.                                                                                                |
+| [`profile_path`](#hatchway.config.profile_path)(name_or_path, \*[, settings])    | A profile by path, else the first `<name>.toml` in [`profile_dirs()`](#hatchway.config.profile_dirs).                                                               |
 
 ### Classes
 
@@ -59,6 +61,13 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 
 | [`ProfileError`](#hatchway.config.ProfileError)   | A profile refused when it loads, its message naming the file the refusal is in.   |
 |-----------------------------------------------------------------|-----------------------------------------------------------------------------------|
+
+### hatchway.config.Changed
+
+a rule’s `match`, mapped to the name of the profile that changed it (dropped, narrowed
+or restated it), carried up through every profile that extends that one
+
+alias of [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), …], [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
 ### hatchway.config.DFLT_BUSY_QUEUE *= 4*
 
@@ -138,6 +147,17 @@ MCP connector) sees one after a restart.
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]
+
+### hatchway.config.dropped_matches(name_or_path='claude-fleet', `*`, settings=None)
+
+The `match` of every rule a `drop` took away from this profile, here or in a base,
+each with the name of the profile whose `drop` it was (none for a profile that drops nothing).
+
+A rule the profile serves again (restated by `[[rule]]`) is not listed.
+`hatchway check-profile` asks of each whether another rule still allows its request.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)], [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
 ### hatchway.config.load_profile(name_or_path='claude-fleet', `*`, settings=None, check=False)
 

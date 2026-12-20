@@ -1,4 +1,4 @@
-> built 2026-12-20 08:36 UTC from 04f11fe (main) · hatchway 0.0.91. Details: build_info.json
+> built 2026-12-20 14:20 UTC from 3a23d57 (main) · hatchway 0.0.91. Details: build_info.json
 
 # index.html.md
 
@@ -144,7 +144,7 @@ names = ["--repo"]
 pattern = "myorg/[A-Za-z0-9_.-]+"
 ```
 
-Only patterns may be narrowed (a rule’s positional pattern and its value flags’ patterns); `argv`, flags and class are inherited. A narrowing is kept as one more pattern beside the rule’s own (a value must fullmatch every one), so it can only remove what the rule allowed, whatever the new pattern says, and the “did you mean” hint still reads the rule’s names. A `[[narrow]]` that names no rule, carries anything but patterns, or holds a pattern that is not a valid expression is refused when the profile loads. Narrowing keeps a fix to the bundled rule reaching the machine; it does not stop the same profile from replacing a rule with `[[rule]]`. `hatchway check-profile` lists each `[[narrow]]` as an informational finding. A `[[narrow]]`’s `tool` and each `drop = [...]` name are the names the MCP server shows (a rule’s `tool`, else its words joined by `_`, every other character but letters, digits and `_` also becoming `_`). A `drop` is refused when the profile loads if it names no tool of the profile it extends, if a `[[rule]]` of the profile serves the dropped match again under another name, or if the profile has no `extends`: a name that names no tool never loads with the tool it meant to take away still served. A rule restated under the same name, or a new rule that takes the dropped name, replaces it as written. A `drop` removes a rule, not a request: a wider rule of the profile’s own can still allow what the dropped rule did.
+Only patterns may be narrowed (a rule’s positional pattern and its value flags’ patterns); `argv`, flags and class are inherited. A narrowing is kept as one more pattern beside the rule’s own (a value must fullmatch every one), so it can only remove what the rule allowed, whatever the new pattern says, and the “did you mean” hint still reads the rule’s names. A `[[narrow]]` that names no rule, carries anything but patterns, or holds a pattern that is not a valid expression is refused when the profile loads. Narrowing keeps a fix to the bundled rule reaching the machine; it does not stop the same profile from replacing a rule with `[[rule]]`. `hatchway check-profile` lists each `[[narrow]]` as an informational finding. A `[[narrow]]`’s `tool` and each `drop = [...]` name are the names the MCP server shows (a rule’s `tool`, else its words joined by `_`, every other character but letters, digits and `_` also becoming `_`). A `drop` is refused when the profile loads if it names no tool of the profile it extends, if a `[[rule]]` of the profile serves the dropped match again under another name, or if the profile has no `extends`: a name that names no tool never loads with the tool it meant to take away still served. A rule restated under the same name, or a new rule that takes the dropped name, replaces it as written. What a profile changes of what it extends (a rule it drops, narrows or restates) is carried up through every profile that extends it: a profile that extends a list of bases, in which another base serves such a rule in another form (as it was before the change, say), is refused when it loads until it drops the rule again or restates it with `[[rule]]` (a `[[narrow]]` is not enough), so a list cannot undo a drop, a narrow or a restatement. Rules are compared as written. Bases that merely override each other on a rule neither of them changed still merge in order. A `drop` removes a rule, not a request: a wider rule of the profile’s own can still allow what the dropped rule did, and `hatchway check-profile` says so (`drop-still-allowed`) when the dropped rule’s bare words are still allowed (it does not try arguments).
 
 ## A reverse tunnel for a machine nobody can reach
 
@@ -627,8 +627,8 @@ Said for the reader’s benefit; neither `--strict` nor a load warning counts it
 
 #### kind *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)*
 
-“shadows”, “drops-class”, “duplicate-name”, “duplicate-match”, “invalid”, or
-“narrows” (informational)
+“shadows”, “drops-class”, “drop-still-allowed”, “duplicate-name”, “duplicate-match”,
+“invalid”, or “narrows” (informational)
 
 #### *property* refused_at_load *: [bool](https://docs.python.org/3/builtins/functions.html#bool)*
 
@@ -764,18 +764,20 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 | [`MAX_BUSY_WAIT`](_autosummary/hatchway.config.html.md#hatchway.config.MAX_BUSY_WAIT)              | a call waiting holds an sshd session open.                                                                                                                                 |
 | [`DFLT_BUSY_QUEUE`](_autosummary/hatchway.config.html.md#hatchway.config.DFLT_BUSY_QUEUE)            | How many calls per agent may wait at once; one more is answered `busy` straight away.                                                                                      |
 | [`PROFILES_ENTRY_POINT_GROUP`](_autosummary/hatchway.config.html.md#hatchway.config.PROFILES_ENTRY_POINT_GROUP) | Entry-point group through which an installed package contributes a folder of profiles. Each entry point names a package (`module`) whose folder holds `*.toml` profiles::. |
+| [`Changed`](_autosummary/hatchway.config.html.md#hatchway.config.Changed)                    | a rule's `match`, mapped to the name of the profile that changed it (dropped, narrowed or restated it), carried up through every profile that extends that one             |
 
 ### Functions
 
-| `config_dir`()                                                                                 |                                                                                                                     |
-|------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
-| [`contributed_profile_dirs`](_autosummary/hatchway.config.html.md#hatchway.config.contributed_profile_dirs)([group])             | The profile folders installed packages contribute, in entry-point name order.                                       |
-| `data_dir`()                                                                                   |                                                                                                                     |
-| [`load_profile`](_autosummary/hatchway.config.html.md#hatchway.config.load_profile)([name_or_path, settings, check]) | The profile, with `extends` resolved.                                                                               |
-| [`load_settings`](_autosummary/hatchway.config.html.md#hatchway.config.load_settings)(\*[, config_file])              | Read `config.toml` (absent is fine) into [`Settings`](_autosummary/hatchway.config.html.md#hatchway.config.Settings).                 |
-| [`profile_candidates`](_autosummary/hatchway.config.html.md#hatchway.config.profile_candidates)(name, \*[, settings])      | Every file named `<name>.toml` in [`profile_dirs()`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs), in lookup order. |
-| [`profile_dirs`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs)(\*[, settings])                  | Where a profile name is looked up, first found wins: config, contributed, bundled.                                  |
-| [`profile_path`](_autosummary/hatchway.config.html.md#hatchway.config.profile_path)(name_or_path, \*[, settings])    | A profile by path, else the first `<name>.toml` in [`profile_dirs()`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs). |
+| `config_dir`()                                                                                 |                                                                                                                                                                                   |
+|------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`contributed_profile_dirs`](_autosummary/hatchway.config.html.md#hatchway.config.contributed_profile_dirs)([group])             | The profile folders installed packages contribute, in entry-point name order.                                                                                                     |
+| `data_dir`()                                                                                   |                                                                                                                                                                                   |
+| [`dropped_matches`](_autosummary/hatchway.config.html.md#hatchway.config.dropped_matches)([name_or_path, settings])     | The `match` of every rule a `drop` took away from this profile, here or in a base, each with the name of the profile whose `drop` it was (none for a profile that drops nothing). |
+| [`load_profile`](_autosummary/hatchway.config.html.md#hatchway.config.load_profile)([name_or_path, settings, check]) | The profile, with `extends` resolved.                                                                                                                                             |
+| [`load_settings`](_autosummary/hatchway.config.html.md#hatchway.config.load_settings)(\*[, config_file])              | Read `config.toml` (absent is fine) into [`Settings`](_autosummary/hatchway.config.html.md#hatchway.config.Settings).                                                                               |
+| [`profile_candidates`](_autosummary/hatchway.config.html.md#hatchway.config.profile_candidates)(name, \*[, settings])      | Every file named `<name>.toml` in [`profile_dirs()`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs), in lookup order.                                                               |
+| [`profile_dirs`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs)(\*[, settings])                  | Where a profile name is looked up, first found wins: config, contributed, bundled.                                                                                                |
+| [`profile_path`](_autosummary/hatchway.config.html.md#hatchway.config.profile_path)(name_or_path, \*[, settings])    | A profile by path, else the first `<name>.toml` in [`profile_dirs()`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs).                                                               |
 
 ### Classes
 
@@ -786,6 +788,13 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 
 | [`ProfileError`](_autosummary/hatchway.config.html.md#hatchway.config.ProfileError)   | A profile refused when it loads, its message naming the file the refusal is in.   |
 |-----------------------------------------------------------------|-----------------------------------------------------------------------------------|
+
+### hatchway.config.Changed
+
+a rule’s `match`, mapped to the name of the profile that changed it (dropped, narrowed
+or restated it), carried up through every profile that extends that one
+
+alias of [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), …], [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
 ### hatchway.config.DFLT_BUSY_QUEUE *= 4*
 
@@ -865,6 +874,17 @@ MCP connector) sees one after a restart.
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]
+
+### hatchway.config.dropped_matches(name_or_path='claude-fleet', `*`, settings=None)
+
+The `match` of every rule a `drop` took away from this profile, here or in a base,
+each with the name of the profile whose `drop` it was (none for a profile that drops nothing).
+
+A rule the profile serves again (restated by `[[rule]]`) is not listed.
+`hatchway check-profile` asks of each whether another rule still allows its request.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)], [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
 ### hatchway.config.load_profile(name_or_path='claude-fleet', `*`, settings=None, check=False)
 
@@ -2796,18 +2816,20 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-20 08:36 UTC** from commit 04f11fe on branch main, for **hatchway 0.0.91** (from pyproject.toml).
+This documentation was built on **2026-12-20 14:20 UTC** from commit 3a23d57 on branch main, for **hatchway 0.0.91** (from pyproject.toml).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.91) is behind the latest release on PyPI (0.0.92): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 04f11fe45b62e793ef2bc01131fd80b36ea40187 |
+| Commit              | 3a23d57a8815331db5082f9c6ca105708ce97dcb |
 | Branch              | main                                     |
-| Tags at this commit | 0.0.91                                   |
+| Tags at this commit | none                                     |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/hatchway       |
 
@@ -2816,9 +2838,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 50602387648                                                                   |
+| Run          | 50636342356                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 0cf0d6c9f507be3dfdc40514f5c26287f06eab4e (in the history of the built commit) |
+| Event commit | 3a23d57a8815331db5082f9c6ca105708ce97dcb (in the history of the built commit) |
 
 ## Tools
 
@@ -2843,13 +2865,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.91, the same as the documented version.
+Latest release: 0.0.92, newer than the documented version (0.0.91).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 04f11fe45b62e793ef2bc01131fd80b36ea40187
+git checkout 3a23d57a8815331db5082f9c6ca105708ce97dcb
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

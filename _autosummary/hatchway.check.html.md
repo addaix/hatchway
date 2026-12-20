@@ -50,8 +50,8 @@ Said for the reader’s benefit; neither `--strict` nor a load warning counts it
 
 #### kind *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)*
 
-“shadows”, “drops-class”, “duplicate-name”, “duplicate-match”, “invalid”, or
-“narrows” (informational)
+“shadows”, “drops-class”, “drop-still-allowed”, “duplicate-name”, “duplicate-match”,
+“invalid”, or “narrows” (informational)
 
 #### *property* refused_at_load *: [bool](https://docs.python.org/3/builtins/functions.html#bool)*
 

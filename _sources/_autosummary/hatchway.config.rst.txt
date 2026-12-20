@@ -12,6 +12,7 @@ hatchway.config
       MAX_BUSY_WAIT
       DFLT_BUSY_QUEUE
       PROFILES_ENTRY_POINT_GROUP
+      Changed
    
    .. rubric:: Functions
 
@@ -20,6 +21,7 @@ hatchway.config
       config_dir
       contributed_profile_dirs
       data_dir
+      dropped_matches
       load_profile
       load_settings
       profile_candidates

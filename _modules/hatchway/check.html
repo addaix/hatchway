@@ -734,6 +734,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">shlex</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">tomllib</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
@@ -743,10 +744,18 @@ window.runMermaid = runMermaid;</script>
     <span class="n">DFLT_PROFILE</span><span class="p">,</span>
     <span class="n">Settings</span><span class="p">,</span>
     <span class="n">contributed_profile_dirs</span><span class="p">,</span>
+    <span class="n">dropped_matches</span><span class="p">,</span>
     <span class="n">load_profile</span><span class="p">,</span>
     <span class="n">profile_path</span><span class="p">,</span>
 <span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">DuplicateFlagName</span><span class="p">,</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">is_match</span><span class="p">,</span> <span class="n">repeated_matches</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">DuplicateFlagName</span><span class="p">,</span>
+    <span class="n">Profile</span><span class="p">,</span>
+    <span class="n">Rule</span><span class="p">,</span>
+    <span class="n">decide</span><span class="p">,</span>
+    <span class="n">is_match</span><span class="p">,</span>
+    <span class="n">repeated_matches</span><span class="p">,</span>
+<span class="p">)</span>
 
 <span class="c1">#: ``rule`` fields that hold patterns: listed apart, since a restated pattern may narrow the</span>
 <span class="c1">#: bundled rule (what a private profile is for) or widen it, which this check cannot tell.</span>
@@ -767,8 +776,8 @@ window.runMermaid = runMermaid;</script>
 
     <span class="n">profile</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">rule</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="c1">#: "shadows", "drops-class", "duplicate-name", "duplicate-match", "invalid", or</span>
-    <span class="c1">#: "narrows" (informational)</span>
+    <span class="c1">#: "shadows", "drops-class", "drop-still-allowed", "duplicate-name", "duplicate-match",</span>
+    <span class="c1">#: "invalid", or "narrows" (informational)</span>
     <span class="n">kind</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">message</span><span class="p">:</span> <span class="nb">str</span>
 
@@ -974,13 +983,47 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">refused_at_load</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">found</span><span class="p">):</span>
         <span class="c1"># what refuses the profile above a single rule (a class, a base, a narrow, a gate)</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">load_profile</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
+            <span class="n">profile</span> <span class="o">=</span> <span class="n">load_profile</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - every refusal is a finding, never a traceback</span>
             <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
                 <span class="n">Finding</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="s2">"(profile)"</span><span class="p">,</span> <span class="s2">"invalid"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"refused at load: </span><span class="si">{</span><span class="n">_reason</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
             <span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">found</span> <span class="o">+=</span> <span class="n">_drop_still_allowed</span><span class="p">(</span>
+                <span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">dropped_matches</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
+            <span class="p">)</span>
     <span class="k">return</span> <span class="n">found</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_drop_still_allowed</span><span class="p">(</span>
+    <span class="n">profile_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">dropped</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="nb">str</span><span class="p">]</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""One finding per dropped rule whose bare request another rule still allows.</span>
+
+<span class="sd">    A ``drop`` removes a rule, not a request: a wider rule (``match = ["echo"]`` with a</span>
+<span class="sd">    positional) still serves what the dropped ``echo a`` did. Asked with every gate's flag</span>
+<span class="sd">    present, so a gated rule that allows it counts too.</span>
+<span class="sd">    """</span>
+    <span class="n">flags</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span>
+        <span class="nb">str</span><span class="p">(</span><span class="n">c</span><span class="p">[</span><span class="s2">"requires_flag"</span><span class="p">])</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">profile</span><span class="o">.</span><span class="n">classes</span><span class="o">.</span><span class="n">values</span><span class="p">()</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"requires_flag"</span><span class="p">)</span>
+    <span class="p">)</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">match</span><span class="p">,</span> <span class="n">by</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">dropped</span><span class="o">.</span><span class="n">items</span><span class="p">()):</span>
+        <span class="n">request</span> <span class="o">=</span> <span class="n">shlex</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">match</span><span class="p">)</span>
+        <span class="n">d</span> <span class="o">=</span> <span class="n">decide</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="n">flags</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">d</span><span class="o">.</span><span class="n">allowed</span><span class="p">:</span>
+            <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">Finding</span><span class="p">(</span>
+                    <span class="n">profile_name</span><span class="p">,</span>
+                    <span class="n">request</span><span class="p">,</span>
+                    <span class="s2">"drop-still-allowed"</span><span class="p">,</span>
+                    <span class="sa">f</span><span class="s2">"profile </span><span class="si">{</span><span class="n">by</span><span class="si">!r}</span><span class="s2"> drops this rule, but the rule </span><span class="si">{</span><span class="s1">' '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> "</span>
+                    <span class="sa">f</span><span class="s2">"(class </span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="si">!r}</span><span class="s2">) still allows its bare words: a drop removes a "</span>
+                    <span class="s2">"rule, not a request; narrow or drop that rule too"</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+    <span class="k">return</span> <span class="n">found</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_reason</span><span class="p">(</span><span class="n">e</span><span class="p">:</span> <span class="ne">BaseException</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>

@@ -1301,7 +1301,80 @@ window.runMermaid = runMermaid;</script>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_profile_dict</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">settings</span><span class="p">,</span> <span class="n">seen</span><span class="p">:</span> <span class="nb">tuple</span> <span class="o">=</span> <span class="p">())</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""A profile's TOML as a dict, with ``extends`` resolved.</span>
+<span class="w">    </span><span class="sd">"""A profile's TOML as a dict, with ``extends`` resolved (:func:`_resolved`)."""</span>
+    <span class="k">return</span> <span class="n">_resolved</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">,</span> <span class="n">seen</span><span class="o">=</span><span class="n">seen</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+
+
+<span class="c1">#: a rule's ``match``, mapped to the name of the profile that changed it (dropped, narrowed</span>
+<span class="c1">#: or restated it), carried up through every profile that extends that one</span>
+<span class="n">Changed</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="nb">str</span><span class="p">]</span>
+
+
+<div class="viewcode-block" id="dropped_matches">
+<a class="viewcode-back" href="../../_autosummary/hatchway.config.html#hatchway.dropped_matches">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">dropped_matches</span><span class="p">(</span>
+    <span class="n">name_or_path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">DFLT_PROFILE</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">settings</span><span class="p">:</span> <span class="n">Settings</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Changed</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The ``match`` of every rule a ``drop`` took away from this profile, here or in a base,</span>
+<span class="sd">    each with the name of the profile whose ``drop`` it was (none for a profile that drops nothing).</span>
+
+<span class="sd">    A rule the profile serves again (restated by ``[[rule]]``) is not listed.</span>
+<span class="sd">    ``hatchway check-profile`` asks of each whether another rule still allows its request.</span>
+<span class="sd">    """</span>
+    <span class="n">d</span><span class="p">,</span> <span class="n">changed</span> <span class="o">=</span> <span class="n">_resolved</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
+    <span class="n">served</span> <span class="o">=</span> <span class="p">{</span><span class="nb">tuple</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"match"</span><span class="p">])</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="p">())}</span>
+    <span class="k">return</span> <span class="p">{</span><span class="n">m</span><span class="p">:</span> <span class="n">by</span> <span class="k">for</span> <span class="n">m</span><span class="p">,</span> <span class="n">by</span> <span class="ow">in</span> <span class="n">changed</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">m</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">served</span><span class="p">}</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_by_match</span><span class="p">(</span><span class="n">profile</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="nb">dict</span><span class="p">]:</span>
+    <span class="k">return</span> <span class="p">{</span><span class="nb">tuple</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"match"</span><span class="p">]):</span> <span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">profile</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="p">())}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_refuse_a_change_undone</span><span class="p">(</span>
+    <span class="n">bases</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">,</span> <span class="n">Changed</span><span class="p">]],</span> <span class="n">merged</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">restated</span><span class="p">:</span> <span class="nb">set</span><span class="p">,</span> <span class="n">drop</span><span class="p">:</span> <span class="nb">set</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Refuse a list of bases in which one undoes what another changed.</span>
+
+<span class="sd">    A base that dropped, narrowed or restated a rule it inherited (``Changed``) left that rule</span>
+<span class="sd">    as it wanted it: gone, or in its own form. The bases merge in order, and a later one</span>
+<span class="sd">    replaces an earlier one's rule of the same ``match``, so another base that still holds</span>
+<span class="sd">    the rule as it was (the one the changing base extends, say) would bring it back through</span>
+<span class="sd">    the list: access wider than the profile that changed it wrote. So each changed rule must</span>
+<span class="sd">    come out of the merge (``merged``, before this profile's own tables) exactly as its base</span>
+<span class="sd">    left it, unless this profile restates it by ``[[rule]]`` (``restated``) or drops it</span>
+<span class="sd">    (``drop``, by served name). A ``[[narrow]]`` of this profile is not enough: it narrows</span>
+<span class="sd">    whichever form won. Rules are compared as written (an added default is a difference).</span>
+<span class="sd">    Bases that merely override each other, where neither changed the rule, merge in order as</span>
+<span class="sd">    before.</span>
+<span class="sd">    """</span>
+    <span class="n">after</span> <span class="o">=</span> <span class="n">_by_match</span><span class="p">(</span><span class="n">merged</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">one</span><span class="p">,</span> <span class="n">changed</span> <span class="ow">in</span> <span class="n">bases</span><span class="p">:</span>
+        <span class="n">left</span> <span class="o">=</span> <span class="n">_by_match</span><span class="p">(</span><span class="n">one</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">m</span><span class="p">,</span> <span class="n">by</span> <span class="ow">in</span> <span class="n">changed</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="n">got</span> <span class="o">=</span> <span class="n">after</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">m</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">left</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">m</span><span class="p">)</span> <span class="o">==</span> <span class="n">got</span> <span class="ow">or</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">restated</span> <span class="ow">or</span> <span class="p">(</span><span class="n">got</span> <span class="ow">and</span> <span class="n">_served_as</span><span class="p">(</span><span class="n">got</span><span class="p">)</span> <span class="ow">in</span> <span class="n">drop</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="n">how</span> <span class="o">=</span> <span class="s2">"drops it"</span> <span class="k">if</span> <span class="n">m</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">left</span> <span class="k">else</span> <span class="s2">"changes it"</span>
+            <span class="n">name</span> <span class="o">=</span> <span class="n">_served_as</span><span class="p">(</span><span class="n">got</span> <span class="ow">or</span> <span class="n">left</span><span class="p">[</span><span class="n">m</span><span class="p">])</span>
+            <span class="n">won</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span>
+                <span class="p">(</span><span class="n">o</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">,</span> <span class="s2">"?"</span><span class="p">)</span> <span class="k">for</span> <span class="n">o</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">reversed</span><span class="p">(</span><span class="n">bases</span><span class="p">)</span> <span class="k">if</span> <span class="n">_by_match</span><span class="p">(</span><span class="n">o</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">m</span><span class="p">)</span> <span class="o">==</span> <span class="n">got</span><span class="p">),</span>
+                <span class="s2">"another"</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> </span><span class="si">{</span><span class="nb">list</span><span class="p">(</span><span class="n">m</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: profile </span><span class="si">{</span><span class="n">by</span><span class="si">!r}</span><span class="s2"> </span><span class="si">{</span><span class="n">how</span><span class="si">}</span><span class="s2">, and profile </span><span class="si">{</span><span class="n">won</span><span class="si">!r}</span><span class="s2">, which this "</span>
+                <span class="s2">"one also extends, serves it in another form; drop it here too "</span>
+                <span class="sa">f</span><span class="s1">'(drop = ["</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s1">"]), or restate it with a [[rule]] (a [[narrow]] is not '</span>
+                <span class="s2">"enough)"</span>
+            <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_resolved</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">settings</span><span class="p">,</span> <span class="n">seen</span><span class="p">:</span> <span class="nb">tuple</span> <span class="o">=</span> <span class="p">())</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">,</span> <span class="n">Changed</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""A profile's TOML as a dict, with ``extends`` resolved, and the rules it changed.</span>
+
+<span class="sd">    The second item (``Changed``) maps the ``match`` of each rule this profile or a base</span>
+<span class="sd">    dropped, narrowed or restated to the profile that did, so a list of bases cannot undo</span>
+<span class="sd">    the change (:func:`_refuse_a_change_undone`; :func:`dropped_matches` reads the drops).</span>
 
 <span class="sd">    ``extends = "claude-ai"`` takes that profile's rules, classes, snapshot and</span>
 <span class="sd">    instructions first; this file's rules come after them and replace a rule with the</span>
@@ -1312,7 +1385,8 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    ``extends`` may also be a list of names: each is resolved as a single one would be,</span>
 <span class="sd">    and they are merged in order (a later base overrides an earlier on the same tool),</span>
-<span class="sd">    then this profile overrides them all.</span>
+<span class="sd">    then this profile overrides them all. A rule one base dropped and another still serves is</span>
+<span class="sd">    refused unless this profile drops it again or restates it.</span>
 <span class="sd">    """</span>
     <span class="n">path</span> <span class="o">=</span> <span class="n">profile_path</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">seen</span><span class="p">:</span>
@@ -1338,26 +1412,48 @@ window.runMermaid = runMermaid;</script>
             <span class="k">raise</span> <span class="n">ProfileError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: profile </span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="si">!r}</span><span class="s2">: [[narrow]] needs `extends`: there is nothing to narrow"</span>
             <span class="p">)</span>
-        <span class="k">return</span> <span class="n">d</span>
+        <span class="k">return</span> <span class="n">d</span><span class="p">,</span> <span class="p">{}</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">base_names</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
         <span class="n">base_names</span> <span class="o">=</span> <span class="p">[</span><span class="n">base_names</span><span class="p">]</span>
     <span class="n">base</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">bases</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">,</span> <span class="n">Changed</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">for</span> <span class="n">base_name</span> <span class="ow">in</span> <span class="n">base_names</span><span class="p">:</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">base_name</span> <span class="o">==</span> <span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">:</span>  <span class="c1"># a local copy extends the one it shadows</span>
                 <span class="n">below</span> <span class="o">=</span> <span class="n">_shadowed_by</span><span class="p">(</span><span class="n">base_name</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
                 <span class="k">if</span> <span class="n">below</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                     <span class="n">base_name</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">below</span><span class="p">)</span>
-            <span class="n">one</span> <span class="o">=</span> <span class="n">_profile_dict</span><span class="p">(</span><span class="n">base_name</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">,</span> <span class="n">seen</span><span class="o">=</span><span class="p">(</span><span class="o">*</span><span class="n">seen</span><span class="p">,</span> <span class="n">path</span><span class="p">))</span>
+            <span class="n">one</span><span class="p">,</span> <span class="n">one_changed</span> <span class="o">=</span> <span class="n">_resolved</span><span class="p">(</span><span class="n">base_name</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">,</span> <span class="n">seen</span><span class="o">=</span><span class="p">(</span><span class="o">*</span><span class="n">seen</span><span class="p">,</span> <span class="n">path</span><span class="p">))</span>
         <span class="k">except</span> <span class="n">ProfileError</span><span class="p">:</span>
             <span class="k">raise</span>
         <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># the base is missing, or two packages give it</span>
             <span class="k">raise</span> <span class="n">ProfileError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: extends </span><span class="si">{</span><span class="n">base_name</span><span class="si">!r}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="k">with</span> <span class="n">_naming</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>
             <span class="n">base</span> <span class="o">=</span> <span class="n">_merge_profiles</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">one</span><span class="p">)</span>
+        <span class="n">bases</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">one</span><span class="p">,</span> <span class="n">one_changed</span><span class="p">))</span>
     <span class="n">drop</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"drop"</span><span class="p">,</span> <span class="p">()))</span>  <span class="c1"># tools this profile takes away from what it extends</span>
+    <span class="n">restated</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="nb">tuple</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"match"</span><span class="p">])</span>
+        <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">d</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rule"</span><span class="p">,</span> <span class="p">())</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">is_match</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"match"</span><span class="p">))</span>
+    <span class="p">}</span>
     <span class="k">with</span> <span class="n">_naming</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>
-        <span class="k">return</span> <span class="n">_merge_profiles</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">drop</span><span class="p">)</span>
+        <span class="n">_refuse_a_change_undone</span><span class="p">(</span><span class="n">bases</span><span class="p">,</span> <span class="n">base</span><span class="p">,</span> <span class="n">restated</span><span class="o">=</span><span class="n">restated</span><span class="p">,</span> <span class="n">drop</span><span class="o">=</span><span class="n">drop</span><span class="p">)</span>
+        <span class="n">merged</span> <span class="o">=</span> <span class="n">_merge_profiles</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">drop</span><span class="p">)</span>
+    <span class="n">changed</span><span class="p">:</span> <span class="n">Changed</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">before</span><span class="p">,</span> <span class="n">after</span> <span class="o">=</span> <span class="n">_by_match</span><span class="p">(</span><span class="n">base</span><span class="p">),</span> <span class="n">_by_match</span><span class="p">(</span><span class="n">merged</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">one</span><span class="p">,</span> <span class="n">one_changed</span> <span class="ow">in</span> <span class="n">bases</span><span class="p">:</span>
+        <span class="n">left</span> <span class="o">=</span> <span class="n">_by_match</span><span class="p">(</span><span class="n">one</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">m</span><span class="p">,</span> <span class="n">by</span> <span class="ow">in</span> <span class="n">one_changed</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="c1"># a base's change this profile does not keep (it restated the rule otherwise) is</span>
+            <span class="c1"># this profile's change now</span>
+            <span class="n">changed</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">by</span> <span class="k">if</span> <span class="n">after</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">m</span><span class="p">)</span> <span class="o">==</span> <span class="n">left</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">m</span><span class="p">)</span> <span class="k">else</span> <span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">)</span>
+    <span class="c1"># what this profile changed of what it took: a rule it dropped, narrowed or restated,</span>
+    <span class="c1"># and one a base had dropped that it serves again</span>
+    <span class="n">changed</span><span class="o">.</span><span class="n">update</span><span class="p">(</span>
+        <span class="p">{</span><span class="n">m</span><span class="p">:</span> <span class="n">path</span><span class="o">.</span><span class="n">stem</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="p">{</span><span class="o">*</span><span class="n">before</span><span class="p">,</span> <span class="o">*</span><span class="n">changed</span><span class="p">}</span> <span class="k">if</span> <span class="n">after</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">m</span><span class="p">)</span> <span class="o">!=</span> <span class="n">before</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">m</span><span class="p">)}</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">merged</span><span class="p">,</span> <span class="n">changed</span>
 
 
 <div class="viewcode-block" id="load_profile">
