@@ -20,6 +20,7 @@ can only narrow.
 
 from __future__ import annotations
 
+import shlex
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,10 +30,18 @@ from hatchway.config import (
     DFLT_PROFILE,
     Settings,
     contributed_profile_dirs,
+    dropped_matches,
     load_profile,
     profile_path,
 )
-from hatchway.policy import DuplicateFlagName, Rule, is_match, repeated_matches
+from hatchway.policy import (
+    DuplicateFlagName,
+    Profile,
+    Rule,
+    decide,
+    is_match,
+    repeated_matches,
+)
 
 #: ``rule`` fields that hold patterns: listed apart, since a restated pattern may narrow the
 #: bundled rule (what a private profile is for) or widen it, which this check cannot tell.
@@ -51,8 +60,8 @@ class Finding:
 
     profile: str
     rule: str
-    #: "shadows", "drops-class", "duplicate-name", "duplicate-match", "invalid", or
-    #: "narrows" (informational)
+    #: "shadows", "drops-class", "drop-still-allowed", "duplicate-name", "duplicate-match",
+    #: "invalid", or "narrows" (informational)
     kind: str
     message: str
 
@@ -255,10 +264,44 @@ def check_profile(
     if not any(f.refused_at_load for f in found):
         # what refuses the profile above a single rule (a class, a base, a narrow, a gate)
         try:
-            load_profile(name_or_path, settings=settings)
+            profile = load_profile(name_or_path, settings=settings)
         except Exception as e:  # noqa: BLE001 - every refusal is a finding, never a traceback
             found.append(
                 Finding(path.stem, "(profile)", "invalid", f"refused at load: {_reason(e)}")
+            )
+        else:
+            found += _drop_still_allowed(
+                path.stem, profile, dropped_matches(name_or_path, settings=settings)
+            )
+    return found
+
+
+def _drop_still_allowed(
+    profile_name: str, profile: Profile, dropped: dict[tuple[str, ...], str]
+) -> list[Finding]:
+    """One finding per dropped rule whose bare request another rule still allows.
+
+    A ``drop`` removes a rule, not a request: a wider rule (``match = ["echo"]`` with a
+    positional) still serves what the dropped ``echo a`` did. Asked with every gate's flag
+    present, so a gated rule that allows it counts too.
+    """
+    flags = frozenset(
+        str(c["requires_flag"]) for c in profile.classes.values() if c.get("requires_flag")
+    )
+    found = []
+    for match, by in sorted(dropped.items()):
+        request = shlex.join(match)
+        d = decide(request, profile, flags_present=flags)
+        if d.allowed:
+            found.append(
+                Finding(
+                    profile_name,
+                    request,
+                    "drop-still-allowed",
+                    f"profile {by!r} drops this rule, but the rule {' '.join(d.rule.match)!r} "
+                    f"(class {d.rule.klass!r}) still allows its bare words: a drop removes a "
+                    "rule, not a request; narrow or drop that rule too",
+                )
             )
     return found
 

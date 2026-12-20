@@ -210,3 +210,213 @@ def test_every_dropped_rule_restated_under_another_name_is_refused(
     )
     with pytest.raises(ProfileError, match=f"again as {named}"):
         load_profile(str(tmp_path / "mine.toml"))
+
+
+# A drop in a middle base, and a list of bases that still holds the rule (#129).
+
+
+def _three(tmp_path, order, c_body=""):
+    """``mid`` drops ``remove_all`` from ``base``; ``c`` extends both, in ``order``."""
+    (tmp_path / "base.toml").write_text(BASE)
+    (tmp_path / "mid.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mid"\ndrop = ["remove_all"]\n'
+    )
+    bases = ", ".join(f'"{tmp_path / f"{n}.toml"}"' for n in order)
+    (tmp_path / "c.toml").write_text(f'extends = [{bases}]\nname = "c"\n{c_body}')
+    return str(tmp_path / "c.toml")
+
+
+@pytest.mark.parametrize("order", [("base", "mid"), ("mid", "base")])
+def test_a_list_of_bases_cannot_bring_back_a_rule_a_middle_base_dropped(tmp_path, order):
+    """Abuse: ``base`` still serves ``remove_all``; through the list it would come back."""
+    path = _three(tmp_path, order)
+    with pytest.raises(ProfileError, match=r"'remove_all'.*profile 'mid' drops it") as e:
+        load_profile(path)
+    assert "c.toml" in str(e.value)
+    assert any(f.kind == "invalid" and "mid" in f.message for f in check_profile(path))
+
+
+@pytest.mark.parametrize("order", [("base", "mid"), ("mid", "base")])
+def test_dropping_it_again_in_the_extending_profile_loads(tmp_path, order):
+    p = load_profile(_three(tmp_path, order, 'drop = ["remove_all"]\n'))
+    assert not _ok(p, "thing remove") and _ok(p, "thing read")
+
+
+@pytest.mark.parametrize("order", [("base", "mid"), ("mid", "base")])
+def test_restating_it_in_the_extending_profile_serves_it_on_purpose(tmp_path, order):
+    body = '[[rule]]\ntool = "remove_all"\nmatch = ["thing", "remove"]\nargv = ["true"]\n'
+    p = load_profile(_three(tmp_path, order, body))
+    assert _ok(p, "thing remove")
+
+
+def test_a_drop_is_carried_through_a_profile_that_extends_the_dropping_one(tmp_path):
+    """Abuse: ``mid2`` extends ``mid`` and drops nothing itself; the drop still counts."""
+    _three(tmp_path, ("mid",))
+    (tmp_path / "mid2.toml").write_text(
+        f'extends = "{tmp_path / "mid.toml"}"\nname = "mid2"\n'
+    )
+    bases = f'["{tmp_path / "mid2.toml"}", "{tmp_path / "base.toml"}"]'
+    (tmp_path / "top.toml").write_text(f'extends = {bases}\nname = "top"\n')
+    with pytest.raises(ProfileError, match="profile 'mid' drops it"):
+        load_profile(str(tmp_path / "top.toml"))
+
+
+def _mid2(tmp_path, rule):
+    """``mid2`` extends ``mid`` (which drops ``remove_all``) and serves its match again as ``rule``."""
+    _three(tmp_path, ("mid",))
+    (tmp_path / "mid2.toml").write_text(
+        f'extends = "{tmp_path / "mid.toml"}"\nname = "mid2"\n' + rule
+    )
+
+
+def _top(tmp_path, order):
+    bases = ", ".join(f'"{tmp_path / f"{n}.toml"}"' for n in order)
+    (tmp_path / "top.toml").write_text(f'extends = [{bases}]\nname = "top"\n')
+    return str(tmp_path / "top.toml")
+
+
+ZAP = '[[rule]]\ntool = "zap"\nmatch = ["thing", "remove"]\nargv = ["echo", "restated"]\n'
+
+
+def test_a_restatement_in_a_later_base_wins_as_written(tmp_path):
+    """``mid2`` serves ``thing remove`` again on purpose; listed after ``base`` its form wins."""
+    _mid2(tmp_path, ZAP)
+    p = load_profile(_top(tmp_path, ("base", "mid2")))
+    (rule,) = [r for r in p.rules if r.match == ("thing", "remove")]
+    assert rule.tool == "zap" and rule.argv == ("echo", "restated")
+
+
+def test_a_base_listed_later_cannot_undo_a_restatement(tmp_path):
+    """Abuse: listed after ``mid2``, ``base`` would serve the original rule ``mid`` dropped."""
+    _mid2(tmp_path, ZAP)
+    with pytest.raises(ProfileError, match=r"'remove_all'.*profile 'mid2' changes it"):
+        load_profile(_top(tmp_path, ("mid2", "base")))
+
+
+@pytest.mark.parametrize("order", [("base", "mid"), ("mid", "base")])
+def test_a_list_of_bases_cannot_undo_a_narrow(tmp_path, order):
+    """Abuse: ``mid`` narrows ``thing remove`` to ``safe``; ``base`` listed after it would lift
+    the narrow. Listed before, ``mid``'s narrowed rule is what the merge keeps."""
+    (tmp_path / "base.toml").write_text(
+        BASE.replace(
+            'match = ["thing", "remove"]\n',
+            'match = ["thing", "remove"]\nmax_positional = 1\n',
+        )
+    )
+    (tmp_path / "mid.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mid"\n'
+        '[[narrow]]\ntool = "remove_all"\npositional_pattern = "safe"\n'
+    )
+    path = _top(tmp_path, order)
+    if order == ("base", "mid"):
+        p = load_profile(path)
+        assert _ok(p, "thing remove safe") and not _ok(p, "thing remove danger")
+    else:
+        with pytest.raises(ProfileError, match="profile 'mid' changes it"):
+            load_profile(path)
+
+
+def test_a_sibling_serving_the_dropped_match_under_another_name_is_refused(tmp_path):
+    """Abuse: an unrelated base serves ``thing remove`` as ``nuke``; ``mid`` dropped it."""
+    _three(tmp_path, ("mid",))
+    (tmp_path / "other.toml").write_text(
+        'name = "other"\n[[rule]]\ntool = "nuke"\nmatch = ["thing", "remove"]\nargv = ["true"]\n'
+    )
+    with pytest.raises(
+        ProfileError, match=r"'nuke'.*profile 'mid' drops it.*drop = \[\"nuke\"\]"
+    ):
+        load_profile(_top(tmp_path, ("mid", "other")))
+
+
+def test_bases_that_override_each_other_without_a_change_still_merge_in_order(tmp_path):
+    """Neither base changed what it inherited: a later base overrides an earlier, as documented."""
+    (tmp_path / "a.toml").write_text(
+        'name = "a"\n[[rule]]\ntool = "t"\nmatch = ["t"]\nargv = ["echo", "a"]\n'
+    )
+    (tmp_path / "b.toml").write_text(
+        'name = "b"\n[[rule]]\ntool = "t"\nmatch = ["t"]\nargv = ["echo", "b"]\n'
+    )
+    (rule,) = load_profile(_top(tmp_path, ("a", "b"))).rules
+    assert rule.argv == ("echo", "b")
+
+
+def test_extending_the_dropping_base_alone_keeps_it_dropped(tmp_path):
+    p = load_profile(_three(tmp_path, ("mid",)))
+    assert not _ok(p, "thing remove") and _ok(p, "thing read")
+
+
+def test_dropped_matches_names_the_profile_whose_drop_it_was(tmp_path):
+    from hatchway.config import dropped_matches
+
+    path = _three(tmp_path, ("mid",))
+    assert dropped_matches(path) == {("thing", "remove"): "mid"}
+    assert dropped_matches(str(tmp_path / "base.toml")) == {}
+
+
+def test_check_profile_says_when_a_wider_rule_still_allows_a_dropped_request(tmp_path):
+    """Abuse: dropping ``thing remove`` while adding ``thing`` with a positional still allows it."""
+    body = (
+        'drop = ["remove_all"]\n[[rule]]\ntool = "thing_any"\nmatch = ["thing"]\n'
+        'argv = ["true"]\nmax_positional = 1\n'
+    )
+    path = _mine(tmp_path, body)
+    assert _ok(load_profile(path), "thing remove")  # what the finding is about
+    found = [f for f in check_profile(path) if f.kind == "drop-still-allowed"]
+    assert len(found) == 1 and "'thing'" in found[0].message and "'mine'" in found[0].message
+    assert not found[0].informational
+    assert any("drop-still-allowed" in w for w in load_profile(path, check=True).warnings)
+
+
+def test_check_profile_is_quiet_when_a_dropped_request_is_refused(tmp_path):
+    path = _mine(tmp_path, 'drop = ["remove_all"]\n')
+    assert not [f for f in check_profile(path) if f.kind == "drop-still-allowed"]
+
+
+def _narrowing(tmp_path, name, pattern):
+    (tmp_path / f"{name}.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "{name}"\n'
+        f'[[narrow]]\ntool = "remove_all"\npositional_pattern = "{pattern}"\n'
+    )
+
+
+def _wide_base(tmp_path):
+    (tmp_path / "base.toml").write_text(
+        BASE.replace(
+            'match = ["thing", "remove"]\n',
+            'match = ["thing", "remove"]\nmax_positional = 1\n',
+        )
+    )
+
+
+def test_two_bases_narrowing_one_rule_differently_are_refused_naming_the_winner(tmp_path):
+    _wide_base(tmp_path)
+    _narrowing(tmp_path, "a", "safe")
+    _narrowing(tmp_path, "b", "ok")
+    with pytest.raises(ProfileError, match="profile 'a' changes it, and profile 'b'"):
+        load_profile(_top(tmp_path, ("a", "b")))
+
+
+def test_a_restatement_identical_to_the_base_is_no_change(tmp_path):
+    (tmp_path / "base.toml").write_text(BASE)
+    (tmp_path / "same.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "same"\n'
+        '[[rule]]\ntool = "remove_all"\nmatch = ["thing", "remove"]\nargv = ["true"]\n'
+    )
+    assert _ok(load_profile(_top(tmp_path, ("same", "base"))), "thing remove")
+
+
+def test_a_profile_that_restates_a_base_change_away_is_named_for_it(tmp_path):
+    """``m`` keeps ``x``'s wide rule over ``a``'s narrow: the change is ``m``'s, not ``a``'s."""
+    _wide_base(tmp_path)
+    _narrowing(tmp_path, "a", "safe")
+    (tmp_path / "x.toml").write_text(BASE.replace('name = "base"', 'name = "x"'))
+    wide = BASE.split("[[rule]]")[1]
+    (tmp_path / "m.toml").write_text(
+        f'extends = ["{tmp_path / "a.toml"}", "{tmp_path / "x.toml"}"]\nname = "m"\n'
+        "[[rule]]" + wide
+    )
+    from hatchway.config import _resolved
+
+    assert _resolved(str(tmp_path / "m.toml"), settings=None)[1] == {("thing", "remove"): "m"}
+    with pytest.raises(ProfileError, match="profile 'm' changes it"):
+        load_profile(_top(tmp_path, ("m", "a")))
