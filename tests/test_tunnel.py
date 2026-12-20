@@ -242,9 +242,14 @@ def test_an_alias_that_adds_its_own_forwards_is_refused_and_nothing_is_written(t
     run = SshG("hostname h\nremoteforward 9000 localhost:9000\nuser me\n")
     with pytest.raises(ValueError, match="remoteforward 9000"):
         tunnel.install_tunnel(
-            "alias", 2222, home=tmp_path, platform="linux", run=run, which=lambda n: n
+            "alias",
+            2222,
+            home=tmp_path,
+            platform="linux",
+            run=run,
+            which=lambda n: "/usr/bin/" + n,
         )
-    assert run.calls == [["ssh", "-G", *tunnel.SSH_OPTIONS, "alias"]] and not list(
+    assert run.calls == [["/usr/bin/ssh", "-G", *tunnel.SSH_OPTIONS, "alias"]] and not list(
         tmp_path.rglob("*.service")
     )
 
@@ -325,7 +330,7 @@ def test_a_dry_run_says_what_the_install_would_refuse(tmp_path):
             home=tmp_path,
             platform="linux",
             run=SshG("remoteforward 9000 localhost:9000\n"),
-            which=lambda n: n,
+            which=lambda n: "/usr/bin/" + n,
         )
 
 
@@ -396,7 +401,12 @@ def test_a_config_ssh_cannot_read_is_refused_not_installed(tmp_path):
         ValueError, match="cannot read the ssh configuration.*Bad configuration option"
     ):
         tunnel.install_tunnel(
-            "alias", 2222, home=tmp_path, platform="linux", run=run, which=lambda n: n
+            "alias",
+            2222,
+            home=tmp_path,
+            platform="linux",
+            run=run,
+            which=lambda n: "/usr/bin/" + n,
         )
     assert not list(tmp_path.rglob("*.service"))
 
@@ -1231,7 +1241,8 @@ def test_a_job_file_is_not_trusted_with_group_0_among_the_supplementary_groups(
 @pytest.mark.parametrize(
     "ssh",
     ["/opt/a$b/ssh", "/x\\q/ssh", '/a"b/ssh', "/a'b/ssh", "/opt/*/ssh", "/opt/[x]/ssh",
-     "/a\tb/ssh", "/a\rb/ssh", "/a\x00/ssh", "/a\x7f/ssh"],
+     "/a\tb/ssh", "/a\rb/ssh", "/a\x00/ssh", "/a\x7f/ssh", "/opt/\udcff/ssh",
+     "/opt/../usr/bin/ssh", "/usr//bin/ssh", "bin/ssh", "-x/ssh"],
 )  # fmt: skip
 def test_an_ssh_systemd_would_not_run_as_written_is_refused_and_never_read(tmp_path, ssh):
     """Review of #145: `$` is never substituted in a program path (systemd runs `$$` as
@@ -1242,7 +1253,8 @@ def test_an_ssh_systemd_would_not_run_as_written_is_refused_and_never_read(tmp_p
         )
     unit = _installed_unit(tmp_path)
     word = tunnel._quote_systemd(ssh)
-    unit.write_text(unit.read_text().replace("ExecStart=/usr/bin/ssh", f"ExecStart={word}"))
+    text = unit.read_text().replace("ExecStart=/usr/bin/ssh", f"ExecStart={word}")
+    unit.write_bytes(text.encode("utf-8", "surrogateescape"))
     assert tunnel.installed_ssh(unit, home=tmp_path) is None
 
 
@@ -1286,3 +1298,21 @@ def test_a_job_file_too_large_to_be_hatchways_is_not_read(tmp_path):
     unit = _installed_unit(tmp_path)
     unit.write_text(unit.read_text() + "#" * tunnel.JOB_FILE_MAX_BYTES)
     assert tunnel.installed_ssh(unit, home=tmp_path) is None
+
+
+def test_a_dangling_link_in_a_folder_that_wins_names_no_ssh(tmp_path, monkeypatch):
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    unit = _installed_unit(tmp_path)
+    control = tmp_path / ".config/systemd/user.control"
+    control.mkdir(parents=True)
+    (control / unit.name).symlink_to(tmp_path / "missing")
+    assert tunnel.installed_ssh(unit, home=tmp_path) is None
+
+
+def test_the_unit_reached_through_a_linked_home_is_not_its_own_shadow(tmp_path, monkeypatch):
+    real = tmp_path / "real"
+    real.mkdir()
+    (tmp_path / "link").symlink_to(real)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(real / ".config"))
+    unit = _installed_unit(tmp_path / "link")
+    assert tunnel.installed_ssh(unit, home=tmp_path / "link") == "/usr/bin/ssh"

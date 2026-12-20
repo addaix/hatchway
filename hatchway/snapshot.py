@@ -35,7 +35,9 @@ def _make_private_folders(folder: Path) -> None:
         folder = folder.parent
     nofollow = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
     for part in reversed(missing):
-        with contextlib.suppress(FileExistsError):  # made meanwhile: checked by its writer
+        # made meanwhile by another writer: left as it is (a caller writing as root into
+        # a folder others can write checks the path first: jobs.refuse_steerable_path)
+        with contextlib.suppress(FileExistsError):
             part.mkdir(mode=0o700)
             # mkdir's mode is masked by the umask, never widened; set it on the folder just
             # made, never through a link swapped in for it

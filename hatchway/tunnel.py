@@ -248,12 +248,15 @@ def _drop_in_dirs(path: Path, *, home: str | Path | None = None) -> list[Path]:
         f"{path.suffix.lstrip('.')}.d",
     ]
     return [root / name for root in [path.parent, *_unit_dirs(home=home)] for name in names]
+    # a folder only counts when it exists: :func:`os.path.lexists` (a dangling link too)
 
 
 def _shadowed(path: Path, *, home: str | Path | None = None) -> bool:
     """Whether a unit of the same name exists in another unit folder (one may win over it)."""
+    own = os.path.realpath(path)
     return any(
-        (d / path.name).exists() and (d / path.name) != path for d in _unit_dirs(home=home)
+        os.path.lexists(d / path.name) and os.path.realpath(d / path.name) != own
+        for d in _unit_dirs(home=home)
     )
 
 
@@ -311,7 +314,9 @@ def _unit_ssh(path: Path, *, home: str | Path | None = None) -> str | None:
     and no folder holds a drop-in systemd would read beside it (:func:`_drop_in_dirs`). A
     unit edited by hand, or overridden, is ``None``: the caller then uses its own ssh.
     """
-    if _shadowed(path, home=home) or any(d.exists() for d in _drop_in_dirs(path, home=home)):
+    if _shadowed(path, home=home) or any(
+        os.path.lexists(d) for d in _drop_in_dirs(path, home=home)
+    ):
         return None
     text = _read_job_file(path).decode()
     desc = re.search(
@@ -429,6 +434,17 @@ def tunnel_units(
     platform: str | None = None,
 ) -> dict[str, str]:
     """``{path: text}`` of the launchd plist (macOS) or the systemd user unit (elsewhere)."""
+    if not isinstance(ssh, str) or not os.path.isabs(ssh) or os.path.normpath(ssh) != ssh:
+        raise ValueError(
+            f"ssh {ssh!r} is not an absolute, normalized path (no `..`, `.` or `//`): "
+            "systemd would refuse the unit, or read a leading `-` as a prefix"
+        )
+    if m := _SYSTEMD_UNSAFE_PATH.search(ssh):
+        raise ValueError(
+            f"ssh {ssh!r} has {m[0]!r} in its path: systemd would run another program or "
+            "refuse the unit (no `$`, backslash, quote, glob character, control character "
+            "or a byte that is not UTF-8)"
+        )
     argv = tunnel_argv(server, port, local_port=local_port, ssh=ssh)
     home = Path(home).expanduser() if home else Path.home()
     name = label(server, port)
@@ -445,11 +461,6 @@ def tunnel_units(
 </dict></plist>
 """
         return {str(home / "Library" / "LaunchAgents" / f"{name}.plist"): plist}
-    if m := _SYSTEMD_UNSAFE_PATH.search(ssh):
-        raise ValueError(
-            f"ssh {ssh!r} has {m[0]!r} in its path: systemd would run another program or "
-            "refuse the unit (no `$`, backslash, quote, glob character or control character)"
-        )
     exec_start = " ".join(_quote_systemd(a) for a in argv)
     unit = f"""[Unit]
 Description=hatchway reverse tunnel to {server} (far end 127.0.0.1:{port})
@@ -468,7 +479,7 @@ WantedBy=default.target
 #: what systemd does not take as written in an ExecStart program path: ``$`` is not
 #: substituted there (``$$`` stays two), and a backslash, quote, glob character or control
 #: character makes it refuse the unit (``string_is_safe``, ``path_is_valid``)
-_SYSTEMD_UNSAFE_PATH = re.compile(r"[$\\\"'*?\[\]\x00-\x1f\x7f]")
+_SYSTEMD_UNSAFE_PATH = re.compile(r"[$\\\"'*?\[\]\x00-\x1f\x7f\ud800-\udfff]")
 
 
 def _quote_systemd(arg: str) -> str:
