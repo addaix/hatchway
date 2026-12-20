@@ -462,11 +462,7 @@ def _withholding_rule(profile: Profile, request: str, decision: Decision) -> Rul
         return decision.rule if decision.rule.withhold else None
     words = request.split()
     return next(
-        (
-            r
-            for r in profile.rules
-            if r.withhold and tuple(words[: len(r.match)]) == r.match
-        ),
+        (r for r in profile.rules if r.withhold and tuple(words[: len(r.match)]) == r.match),
         None,
     )
 

@@ -467,7 +467,9 @@ def test_a_withholding_rule_logs_its_words_never_its_arguments(settings, capfd):
     ran, refused, other = [r for r in log if r.get("phase") != "start"]
     assert ran["request"] == "fake find [arguments withheld: 20 chars]"
     assert ran["argv"] == ["fake", "find", "[withheld]"] and ran["decision"] == "allowed"
-    assert refused["decision"] == "refused" and refused["request"].startswith("fake find [arguments withheld")
+    assert refused["decision"] == "refused" and refused["request"].startswith(
+        "fake find [arguments withheld"
+    )
     assert other["request"] == "fake list visible"  # the other rule logs as before
 
 
