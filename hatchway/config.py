@@ -599,8 +599,10 @@ def _refuse_a_change_undone(
     the list: access wider than the profile that changed it wrote. So each changed rule must
     come out of the merge (``merged``, before this profile's own tables) exactly as its base
     left it, unless this profile restates it by ``[[rule]]`` (``restated``) or drops it
-    (``drop``, by served name). Bases that merely override each other, where neither changed
-    the rule, merge in order as before.
+    (``drop``, by served name). A ``[[narrow]]`` of this profile is not enough: it narrows
+    whichever form won. Rules are compared as written (an added default is a difference).
+    Bases that merely override each other, where neither changed the rule, merge in order as
+    before.
     """
     after = _by_match(merged)
     for one, changed in bases:
@@ -611,10 +613,15 @@ def _refuse_a_change_undone(
                 continue
             how = "drops it" if m not in left else "changes it"
             name = _served_as(got or left[m])
+            won = next(
+                (o.get("name", "?") for o, _ in reversed(bases) if _by_match(o).get(m) == got),
+                "another",
+            )
             raise ValueError(
-                f"{name!r} {list(m)!r}: profile {by!r} {how}, and another profile this one "
-                "extends serves it as it was; drop it here too "
-                f'(drop = ["{name}"]), or restate it with a [[rule]]'
+                f"{name!r} {list(m)!r}: profile {by!r} {how}, and profile {won!r}, which this "
+                "one also extends, serves it in another form; drop it here too "
+                f'(drop = ["{name}"]), or restate it with a [[rule]] (a [[narrow]] is not '
+                "enough)"
             )
 
 
@@ -690,10 +697,13 @@ def _resolved(name_or_path: str, *, settings, seen: tuple = ()) -> tuple[dict, C
         _refuse_a_change_undone(bases, base, restated=restated, drop=drop)
         merged = _merge_profiles(base, d, drop)
     changed: Changed = {}
-    for _, one_changed in bases:
-        for m, by in one_changed.items():
-            changed.setdefault(m, by)
     before, after = _by_match(base), _by_match(merged)
+    for one, one_changed in bases:
+        left = _by_match(one)
+        for m, by in one_changed.items():
+            # a base's change this profile does not keep (it restated the rule otherwise) is
+            # this profile's change now
+            changed.setdefault(m, by if after.get(m) == left.get(m) else path.stem)
     # what this profile changed of what it took: a rule it dropped, narrowed or restated,
     # and one a base had dropped that it serves again
     changed.update(

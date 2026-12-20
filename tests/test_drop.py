@@ -370,3 +370,53 @@ def test_check_profile_says_when_a_wider_rule_still_allows_a_dropped_request(tmp
 def test_check_profile_is_quiet_when_a_dropped_request_is_refused(tmp_path):
     path = _mine(tmp_path, 'drop = ["remove_all"]\n')
     assert not [f for f in check_profile(path) if f.kind == "drop-still-allowed"]
+
+
+def _narrowing(tmp_path, name, pattern):
+    (tmp_path / f"{name}.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "{name}"\n'
+        f'[[narrow]]\ntool = "remove_all"\npositional_pattern = "{pattern}"\n'
+    )
+
+
+def _wide_base(tmp_path):
+    (tmp_path / "base.toml").write_text(
+        BASE.replace(
+            'match = ["thing", "remove"]\n',
+            'match = ["thing", "remove"]\nmax_positional = 1\n',
+        )
+    )
+
+
+def test_two_bases_narrowing_one_rule_differently_are_refused_naming_the_winner(tmp_path):
+    _wide_base(tmp_path)
+    _narrowing(tmp_path, "a", "safe")
+    _narrowing(tmp_path, "b", "ok")
+    with pytest.raises(ProfileError, match="profile 'a' changes it, and profile 'b'"):
+        load_profile(_top(tmp_path, ("a", "b")))
+
+
+def test_a_restatement_identical_to_the_base_is_no_change(tmp_path):
+    (tmp_path / "base.toml").write_text(BASE)
+    (tmp_path / "same.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "same"\n'
+        '[[rule]]\ntool = "remove_all"\nmatch = ["thing", "remove"]\nargv = ["true"]\n'
+    )
+    assert _ok(load_profile(_top(tmp_path, ("same", "base"))), "thing remove")
+
+
+def test_a_profile_that_restates_a_base_change_away_is_named_for_it(tmp_path):
+    """``m`` keeps ``x``'s wide rule over ``a``'s narrow: the change is ``m``'s, not ``a``'s."""
+    _wide_base(tmp_path)
+    _narrowing(tmp_path, "a", "safe")
+    (tmp_path / "x.toml").write_text(BASE.replace('name = "base"', 'name = "x"'))
+    wide = BASE.split("[[rule]]")[1]
+    (tmp_path / "m.toml").write_text(
+        f'extends = ["{tmp_path / "a.toml"}", "{tmp_path / "x.toml"}"]\nname = "m"\n'
+        "[[rule]]" + wide
+    )
+    from hatchway.config import _resolved
+
+    assert _resolved(str(tmp_path / "m.toml"), settings=None)[1] == {("thing", "remove"): "m"}
+    with pytest.raises(ProfileError, match="profile 'm' changes it"):
+        load_profile(_top(tmp_path, ("m", "a")))
