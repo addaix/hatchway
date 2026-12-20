@@ -20,7 +20,7 @@
 - [hatchway.tree](_autosummary/hatchway.tree.html.md): Read-only access to allowlisted folder trees: the tree rule kind.
 - [hatchway.tunnel](_autosummary/hatchway.tunnel.html.md): Keep a reverse tunnel up, so a server can reach this machine’s gate through loopback.
 - [For AI agents](ai-agents.html.md): hatchway ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on 2026-12-20 14:53 UTC from commit b4c59c4 on branch main, for hatchwa...
+- [About this build](about-this-build.html.md): This documentation was built on 2026-12-20 14:59 UTC from commit 0efdedc on branch main, for hatchwa...
 
 ## Optional
 

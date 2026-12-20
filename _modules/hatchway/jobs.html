@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=60a9f236"></script>
+    <script src="../../_static/documentation_options.js?v=5751785c"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.95" />
+  <meta name="docsearch:version" content="0.0.96" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -860,9 +860,21 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    but the folder in which a missing part would be made must not be writable by others at</span>
 <span class="sd">    all, sticky or not, or another user could make that part first (a link, between this</span>
 <span class="sd">    check and the write).</span>
+
+<span class="sd">    It trusts what ``lstat`` reports: an access control list (macOS ``chmod +a``) that lets</span>
+<span class="sd">    another user write a folder, or a FUSE mount with ``allow_other`` that reports uid 0, is</span>
+<span class="sd">    not seen. Run as root only on a home whose folders carry neither.</span>
 <span class="sd">    """</span>
     <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">absolute</span><span class="p">()</span>
-    <span class="k">for</span> <span class="n">chain</span> <span class="ow">in</span> <span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">path</span><span class="o">.</span><span class="n">resolve</span><span class="p">()):</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">resolved</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">RuntimeError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># a link loop (RuntimeError before 3.13)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> cannot be resolved (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: a link loop?): as root, a job "</span>
+            <span class="s2">"file is written only through folders that resolve (use `sudo -H`, or run this "</span>
+            <span class="s2">"as that user)"</span>
+        <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+    <span class="k">for</span> <span class="n">chain</span> <span class="ow">in</span> <span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">resolved</span><span class="p">):</span>
         <span class="n">parts</span> <span class="o">=</span> <span class="p">(</span><span class="o">*</span><span class="nb">reversed</span><span class="p">(</span><span class="n">chain</span><span class="o">.</span><span class="n">parents</span><span class="p">),</span> <span class="n">chain</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">above</span><span class="p">,</span> <span class="n">part</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">((</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="n">parts</span><span class="p">),</span> <span class="n">parts</span><span class="p">):</span>
             <span class="k">try</span><span class="p">:</span>
@@ -884,6 +896,12 @@ window.runMermaid = runMermaid;</script>
                         <span class="s2">"first (use `sudo -H`, or run this as that user)"</span>
                     <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
                 <span class="k">break</span>  <span class="c1"># made by root, when the write makes it</span>
+            <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># a link loop (ELOOP), a part that is not a folder...</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">part</span><span class="si">}</span><span class="s2"> cannot be read (</span><span class="si">{</span><span class="n">e</span><span class="o">.</span><span class="n">strerror</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">): as root, a job "</span>
+                    <span class="s2">"file is written only through folders that resolve (use `sudo -H`, or run "</span>
+                    <span class="s2">"this as that user)"</span>
+                <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
             <span class="n">loose</span> <span class="o">=</span> <span class="n">stat</span><span class="o">.</span><span class="n">S_ISDIR</span><span class="p">(</span><span class="n">st</span><span class="o">.</span><span class="n">st_mode</span><span class="p">)</span> <span class="ow">and</span> <span class="n">st</span><span class="o">.</span><span class="n">st_mode</span> <span class="o">&amp;</span> <span class="mo">0o022</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">st</span><span class="o">.</span><span class="n">st_mode</span> <span class="o">&amp;</span> <span class="mo">0o1000</span>
             <span class="k">if</span> <span class="n">st</span><span class="o">.</span><span class="n">st_uid</span> <span class="o">!=</span> <span class="mi">0</span> <span class="ow">or</span> <span class="n">loose</span><span class="p">:</span>
                 <span class="n">why</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"owned by uid </span><span class="si">{</span><span class="n">st</span><span class="o">.</span><span class="n">st_uid</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">st</span><span class="o">.</span><span class="n">st_uid</span> <span class="o">!=</span> <span class="mi">0</span> <span class="k">else</span> <span class="s2">"writable by others"</span>

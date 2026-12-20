@@ -76,6 +76,10 @@ but the folder in which a missing part would be made must not be writable by oth
 all, sticky or not, or another user could make that part first (a link, between this
 check and the write).
 
+It trusts what `lstat` reports: an access control list (macOS `chmod +a`) that lets
+another user write a folder, or a FUSE mount with `allow_other` that reports uid 0, is
+not seen. Run as root only on a home whose folders carry neither.
+
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 

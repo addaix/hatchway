@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=60a9f236"></script>
+    <script src="../../_static/documentation_options.js?v=5751785c"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.95" />
+  <meta name="docsearch:version" content="0.0.96" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1252,6 +1252,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">stopped</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">if</span> <span class="n">sys</span><span class="o">.</span><span class="n">platform</span> <span class="o">==</span> <span class="s2">"darwin"</span><span class="p">:</span>
         <span class="n">plist</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="sa">f</span><span class="s2">"~/Library/LaunchAgents/</span><span class="si">{</span><span class="n">LAUNCHD_LABEL</span><span class="si">}</span><span class="s2">.plist"</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span>
+        <span class="n">jobs</span><span class="o">.</span><span class="n">refuse_steerable_units</span><span class="p">([</span><span class="n">plist</span><span class="p">])</span>  <span class="c1"># as root: as for the systemd units</span>
         <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
             <span class="p">[</span><span class="s2">"launchctl"</span><span class="p">,</span> <span class="s2">"bootout"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"gui/</span><span class="si">{</span><span class="n">os</span><span class="o">.</span><span class="n">getuid</span><span class="p">()</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">LAUNCHD_LABEL</span><span class="si">}</span><span class="s2">"</span><span class="p">],</span>
             <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
@@ -1262,12 +1263,15 @@ window.runMermaid = runMermaid;</script>
             <span class="n">stopped</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">plist</span><span class="p">))</span>
     <span class="k">elif</span> <span class="n">shutil</span><span class="o">.</span><span class="n">which</span><span class="p">(</span><span class="s2">"systemctl"</span><span class="p">):</span>
         <span class="n">unit_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"~/.config/systemd/user"</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span>
+        <span class="n">names</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"hatchway-snapshot.timer"</span><span class="p">,</span> <span class="s2">"hatchway-snapshot.service"</span><span class="p">)</span>
+        <span class="c1"># as root: never unlink through a HOME another user can steer</span>
+        <span class="n">jobs</span><span class="o">.</span><span class="n">refuse_steerable_units</span><span class="p">([</span><span class="n">unit_dir</span> <span class="o">/</span> <span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span><span class="p">])</span>
         <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
             <span class="p">[</span><span class="s2">"systemctl"</span><span class="p">,</span> <span class="s2">"--user"</span><span class="p">,</span> <span class="s2">"disable"</span><span class="p">,</span> <span class="s2">"--now"</span><span class="p">,</span> <span class="s2">"hatchway-snapshot.timer"</span><span class="p">],</span>
             <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
             <span class="n">check</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
         <span class="p">)</span>
-        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"hatchway-snapshot.timer"</span><span class="p">,</span> <span class="s2">"hatchway-snapshot.service"</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">names</span><span class="p">:</span>
             <span class="k">if</span> <span class="p">(</span><span class="n">unit_dir</span> <span class="o">/</span> <span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
                 <span class="p">(</span><span class="n">unit_dir</span> <span class="o">/</span> <span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">unlink</span><span class="p">()</span>
                 <span class="n">stopped</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">unit_dir</span> <span class="o">/</span> <span class="n">name</span><span class="p">))</span>

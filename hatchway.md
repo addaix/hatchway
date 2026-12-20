@@ -1,4 +1,4 @@
-> built 2026-12-20 14:53 UTC from b4c59c4 (main) · hatchway 0.0.95. Details: build_info.json
+> built 2026-12-20 14:59 UTC from 0efdedc (main) · hatchway 0.0.96. Details: build_info.json
 
 # index.html.md
 
@@ -148,7 +148,7 @@ Only patterns may be narrowed (a rule’s positional pattern and its value flags
 
 ## A reverse tunnel for a machine nobody can reach
 
-A laptop behind NAT, or a server that is not on your tailnet, can still serve the gate to a server’s MCP transport: `hatchway tunnel --to SERVER --port 2222` writes and loads a launchd agent (macOS) or a systemd user unit (Linux) that keeps `ssh -N -R 127.0.0.1:2222:127.0.0.1:22 SERVER` up (restarted after 30 s if it drops; on Linux it runs while you are logged in, so run `loginctl enable-linger $USER` to keep it after logout, and run `ssh SERVER true` once by hand first: the job is non-interactive, so an unknown host key or a passphrase-locked key makes it fail silently every 30 s). `--status` says whether the job is installed here, whether the far end is listening on the server (`nc` there, else its socket list; `null` means it could not tell; the probe runs as `sh -c`, so a csh or tcsh login shell is fine, and a login banner is not read as a socket list or as `nc`’s answer: the probe’s marks carry a token made for that one run; the probe opens no port forward and no shared master of its own), where it is bound (`bound`, from `ss` or `netstat` on the server) and whether that reaches beyond loopback (`exposed`); it reads the ssh configuration again (`config_forwards`, `config_error`), since the job re-reads it on each restart, and exits 1 when the far end is down, exposed, or listening where the binding could not be read, or when the configuration now adds forwards. The install (once it has loaded a job; on a reinstall, the old job’s forward too) and `--remove` (with the ssh written in the job, when it still exists) also ask an old shared master connection to drop this tunnel’s forward (`ssh -O cancel`, result ignored), which a job installed before `ControlPath=none` may have left holding the server’s port (as root, with a `ControlPath` in a shared folder such as `/tmp` that has no `%u` in it, that cancel can also drop another local account’s identical forward: give your ssh configuration a per-user `ControlPath`, or run the tunnel as a normal user). `--remove` stops it and deletes its files; `--dry-run` prints the files and changes nothing, after the same checks the install makes (`ssh -G`, which `--status` also runs, executes any `Match exec` command in your configuration). The install refuses an ssh host entry that adds its own forwards, or sets `ClearAllForwardings yes`, `Tunnel` or `ForkAfterAuthentication yes`, and one `ssh -G` cannot read (an ssh before OpenSSH 6.8 or Dropbear has no `-G`; read with the ssh the job runs and its options; the job never shares a master connection): use another alias, or `user@host`. `--status`, `--remove` and a reinstall run the ssh written in the job only for one plain user in their own home (real, effective and saved user ids equal and not root, `HOME` that user’s home); as root, or under `sudo -u` with someone else’s `HOME`, they use the ssh on `PATH`. As root, the install, `--remove` and `hatchway schedule` refuse to write or delete a job file in a folder another user owns or can redirect (`sudo` without `-H` keeps your `HOME`): use `sudo -H`, or run it as that user.
+A laptop behind NAT, or a server that is not on your tailnet, can still serve the gate to a server’s MCP transport: `hatchway tunnel --to SERVER --port 2222` writes and loads a launchd agent (macOS) or a systemd user unit (Linux) that keeps `ssh -N -R 127.0.0.1:2222:127.0.0.1:22 SERVER` up (restarted after 30 s if it drops; on Linux it runs while you are logged in, so run `loginctl enable-linger $USER` to keep it after logout, and run `ssh SERVER true` once by hand first: the job is non-interactive, so an unknown host key or a passphrase-locked key makes it fail silently every 30 s). `--status` says whether the job is installed here, whether the far end is listening on the server (`nc` there, else its socket list; `null` means it could not tell; the probe runs as `sh -c`, so a csh or tcsh login shell is fine, and a login banner is not read as a socket list or as `nc`’s answer: the probe’s marks carry a token made for that one run; the probe opens no port forward and no shared master of its own), where it is bound (`bound`, from `ss` or `netstat` on the server) and whether that reaches beyond loopback (`exposed`); it reads the ssh configuration again (`config_forwards`, `config_error`), since the job re-reads it on each restart, and exits 1 when the far end is down, exposed, or listening where the binding could not be read, or when the configuration now adds forwards. The install (once it has loaded a job; on a reinstall, the old job’s forward too) and `--remove` (with the ssh written in the job, when it still exists) also ask an old shared master connection to drop this tunnel’s forward (`ssh -O cancel`, result ignored), which a job installed before `ControlPath=none` may have left holding the server’s port (as root, with a `ControlPath` in a shared folder such as `/tmp` that has no `%u` in it, that cancel can also drop another local account’s identical forward: give your ssh configuration a per-user `ControlPath`, or run the tunnel as a normal user). `--remove` stops it and deletes its files; `--dry-run` prints the files and changes nothing, after the same checks the install makes (`ssh -G`, which `--status` also runs, executes any `Match exec` command in your configuration). The install refuses an ssh host entry that adds its own forwards, or sets `ClearAllForwardings yes`, `Tunnel` or `ForkAfterAuthentication yes`, and one `ssh -G` cannot read (an ssh before OpenSSH 6.8 or Dropbear has no `-G`; read with the ssh the job runs and its options; the job never shares a master connection): use another alias, or `user@host`. `--status`, `--remove` and a reinstall run the ssh written in the job only for one plain user in their own home (real, effective and saved user ids equal and not root, and the same for group ids; `HOME` that user’s home), and only from a regular file; a systemd unit counts only when its text is exactly what hatchway writes for the ssh it names, and no drop-in folder or unit of the same name exists in any user unit folder (hatchway does not try to read a unit the way systemd does); the install refuses an ssh whose path systemd would not run as written, or might not (not absolute or not normalized, a `$`, backslash, quote, control character or byte that is not UTF-8, and, for margin, a glob character); as root, or under `sudo -u` with someone else’s `HOME`, they use the ssh on `PATH`. As root, the install, `--remove` and `hatchway schedule` refuse to write or delete a job file in a folder another user owns or can redirect (`sudo` without `-H` keeps your `HOME`): use `sudo -H`, or run it as that user. That check trusts the owner and mode bits each folder reports: an access control list that lets another user write a folder (macOS `chmod +a`), or a FUSE mount with `allow_other` that reports root as owner, is not seen.
 
 **As root**, every command that writes or runs something (`setup`, `schedule`, `snapshot`, `authorize`, `revoke`, `install-skills`, `profile`, `tunnel`, `mcp`, `connector`, `audit`; not the gate, whose environment comes from sshd) first refuses an environment that may be another user’s: `HOME` must be root’s home exactly as written (`sudo` without `-H` keeps yours; a link to it is refused too), and no variable may move a folder hatchway or whenthen uses (`HATCHWAY_*` or `WHENTHEN_*` ending in `DIR`, `HOME`, `PATH` or `FILE`) or have already shaped the interpreter (`PYTHONPATH`, `PYTHONHOME`, `PYTHONUSERBASE`, `PYTHONSTARTUP`). It then drops the rest of the caller’s environment (`su` without `-` keeps that user’s `PATH`, `XDG_*` and `CLAUDE_CONFIG_DIR`) and runs with root’s own: root’s `HOME`, a `PATH` of the folder of hatchway’s interpreter, root’s `~/.local/bin` and the system folders, `XDG_RUNTIME_DIR=/run/user/0` when it exists, a fixed locale, and only these from the caller: whenthen’s task variables, `HATCHWAY_TZ`, the connector’s `HATCHWAY_OAUTH_CLIENT_ID` and `_SECRET`, `SSH_AUTH_SOCK`, `TERM` and the proxy variables. So the config’s tool folders, the commands the snapshot runs, `systemctl` and the job whenthen saves all see root’s; a tool found only on your own `PATH` is not found (install it for root, or run as that user). Use `sudo -H` or `su -`: `su` without `-` stays unsafe for anything run as root, hatchway or not. A dry run of the schedule writes nothing, not even whenthen’s intent, and says when the stored intent runs another command than the bundled one.
 
@@ -1657,6 +1657,10 @@ but the folder in which a missing part would be made must not be writable by oth
 all, sticky or not, or another user could make that part first (a link, between this
 check and the write).
 
+It trusts what `lstat` reports: an access control list (macOS `chmod +a`) that lets
+another user write a folder, or a FUSE mount with `allow_other` that reports uid 0, is
+not seen. Run as root only on a home whose folders carry neither.
+
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
@@ -3059,16 +3063,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-20 14:53 UTC** from commit b4c59c4 on branch main, for **hatchway 0.0.95** (from pyproject.toml).
+This documentation was built on **2026-12-20 14:59 UTC** from commit 0efdedc on branch main, for **hatchway 0.0.96** (from pyproject.toml).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.96) is behind the latest release on PyPI (0.0.97): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | b4c59c420bc6cd0fa2f4aecb8aa7ce75feea3a50 |
+| Commit              | 0efdedc6b2f4f08454b1c2dcdc840446b487d355 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -3079,9 +3085,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 50639803532                                                                   |
+| Run          | 50640467315                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | b4c59c420bc6cd0fa2f4aecb8aa7ce75feea3a50 (in the history of the built commit) |
+| Event commit | 0efdedc6b2f4f08454b1c2dcdc840446b487d355 (in the history of the built commit) |
 
 ## Tools
 
@@ -3106,13 +3112,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.95, the same as the documented version.
+Latest release: 0.0.97, newer than the documented version (0.0.96).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout b4c59c420bc6cd0fa2f4aecb8aa7ce75feea3a50
+git checkout 0efdedc6b2f4f08454b1c2dcdc840446b487d355
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
