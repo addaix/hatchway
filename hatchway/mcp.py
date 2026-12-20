@@ -37,6 +37,7 @@ import shlex
 import subprocess
 import sys
 import time
+import traceback
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextvars import ContextVar, copy_context
 from dataclasses import dataclass
@@ -814,8 +815,8 @@ def probe_then_send(
     :func:`mk_tools` takes them: the profile's ``serve`` classes, else reading only), or this
     is refused when built. Pass the same ``classes`` as to :func:`mk_tools`: this checks the
     operator's own wiring, it cannot see what the server was given. At each call, before any
-    machine is asked, the probe is checked as a tool's own call is: its words must be decided by that rule (not a longer one), and its
-    class must be served over MCP (:func:`mcp_refusal`, with ``flags_present`` and
+    machine is asked, the probe is checked as a tool's own call is: its words must be decided
+    by that rule (not a longer one), and its class must be served over MCP (:func:`mcp_refusal`, with ``flags_present`` and
     ``default_mode`` as :func:`mk_tools` takes them); a class served by ``confirm`` or ``off``
     is refused when this is built. The probe then goes out expecting that rule, class and mode,
     so a gate that receives them (a local runner, or ``ssh_runner(mark=True)``; unmarked,
@@ -891,8 +892,13 @@ def probe_then_send(
         try:
             asked = probe(request)
         except Exception as e:  # noqa: BLE001 - the operator's probe: a refusal, never a raise
-            # the trace to the server's log, never to the caller (it may quote the request)
-            _log.exception("probe_then_send: the probe raised")
+            # where it failed to the server's log, never its message (it may quote a withheld
+            # argument), and nothing to the caller but the exception's type
+            _log.warning(
+                "probe_then_send: the probe raised %s\n%s",
+                type(e).__name__,
+                "".join(traceback.format_tb(e.__traceback__)),
+            )
             return Result(
                 REFUSED, "", f"hatchway: refused: the probe failed ({type(e).__name__})\n"
             )

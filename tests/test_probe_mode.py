@@ -321,14 +321,19 @@ def test_classes_given_as_a_string_are_refused():
         _send({"a": lambda r: Result(0, "", "")}, profile=_profile("on"), classes="p")
 
 
-def test_a_raising_probe_is_logged_on_the_server_not_told_to_the_caller(caplog):
-    send = _send(
-        {"a": lambda r: Result(0, "", "")}, profile=_profile("on"), probe=_secret_boom
-    )
-    result = send("tell x")
-    assert "secret" not in result.err and "the probe failed (KeyError)" in result.err
-    assert "secret" in caplog.text
+def test_a_raising_probe_is_logged_by_type_and_place_never_its_message(caplog):
+    """Its message may quote a withheld argument: neither the caller nor the log gets it."""
+    send = _send({"a": lambda r: Result(0, "", "")}, profile=_profile("on"), probe=_quoting)
+    result = send("tell PERSONAL-NAME")
+    assert "PERSONAL" not in result.err and "the probe failed (KeyError)" in result.err
+    assert "PERSONAL" not in caplog.text
+    assert "KeyError" in caplog.text and "_quoting" in caplog.text
 
 
-def _secret_boom(request):
-    raise KeyError("secret")
+def _quoting(request):
+    raise KeyError(request)
+
+
+def test_classes_override_serve_both_ways():
+    served = Profile.from_dict({**_dict("on"), "serve": ["w"]})
+    assert _send({"a": lambda r: Result(0, "", "")}, profile=served, classes=("p",))
