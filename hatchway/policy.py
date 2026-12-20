@@ -82,7 +82,7 @@ RULE_KEYS = frozenset(
     {
         "match", "argv", "kind", "class", "flags", "value_flags", "max_positional",
         "min_positional", "positional_pattern", "positional_also", "root", "help", "tool",
-        "arg", "param", "stdin", "reply", "tail", "tree", "action",
+        "arg", "param", "stdin", "reply", "tail", "tree", "action", "withhold",
     }
 )  # fmt: skip
 VALUE_FLAG_KEYS = frozenset(
@@ -322,7 +322,10 @@ class Rule:
     successful answer for those transports: a template whose only field is ``{out}``, the
     command's output stripped (a published link turned into a line to paste elsewhere).
     ``tail`` is fixed words placed after the request's arguments (``-``, for a command
-    that reads its text from standard input only in that position).
+    that reads its text from standard input only in that position). ``withhold`` keeps the
+    request's arguments out of the gate's log (the rule's words and the arguments' length
+    are logged instead), for arguments that are themselves personal data: search words, a
+    conversation's reference naming the person written to.
     """
 
     match: tuple[str, ...]
@@ -347,6 +350,7 @@ class Rule:
     #: a ``tree`` rule: the configured tree (``[trees.NAME]``) and ``list`` or ``read``
     tree: str = ""
     action: str = ""
+    withhold: bool = False
 
     @classmethod
     def from_dict(cls, d: Mapping) -> Rule:
@@ -425,6 +429,7 @@ class Rule:
             tail=tail,
             tree=(_text(d, "tree", where, DFLT_TREE) or DFLT_TREE) if kind == "tree" else "",
             action=action,
+            withhold=_bool(d, "withhold", where),
         )
 
     def value_flag(self, name: str) -> ValueFlag | None:

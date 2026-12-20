@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from hatchway.config import ProfileError, Settings, load_profile, load_settings
-from hatchway.policy import Decision, Profile, decide, describe
+from hatchway.policy import Decision, Profile, Rule, decide, describe
 from hatchway.tree import TreeRefusal, list_dir, list_roots, read_text
 
 REFUSED = 126
@@ -454,6 +454,23 @@ def _mode_from_env() -> str:
     return os.environ.get(MODE_ENV, "").strip()
 
 
+def _withholding_rule(profile: Profile, request: str, decision: Decision) -> Rule | None:
+    """The rule whose ``withhold`` keeps this request's arguments out of the log: the rule
+    that decided it, else (a refusal) any withholding rule whose words the request starts
+    with, so a refused search is not logged with its words either."""
+    if decision.rule is not None:
+        return decision.rule if decision.rule.withhold else None
+    words = request.split()
+    return next(
+        (
+            r
+            for r in profile.rules
+            if r.withhold and tuple(words[: len(r.match)]) == r.match
+        ),
+        None,
+    )
+
+
 def gate(
     request: str | None = None,
     *,
@@ -539,6 +556,13 @@ def gate(
         if timed:
             signal.alarm(0)
             signal.signal(signal.SIGALRM, before)
+    withheld = _withholding_rule(profile, request, decision)
+    if withheld is not None:
+        # the arguments are personal data (search words, who a conversation is with): the log
+        # keeps the rule's words and how long the request was, never the arguments
+        record["request"] = (
+            " ".join(withheld.match) + f" [arguments withheld: {len(request)} chars]"
+        )
     if decision.rule is not None and decision.rule.stdin:
         # a rule whose text goes to stdin: that text is the agent's content, never logged,
         # allowed or refused
@@ -549,8 +573,12 @@ def gate(
         sys.stderr.write(
             f"hatchway: refused: {decision.reason}. Send 'help' for what is allowed.\n"
         )
+        reason = decision.reason
+        if withheld is not None:  # a refusal quotes the argument it refused
+            for word in request.split()[len(withheld.match) :]:
+                reason = reason.replace(word, "<withheld>")
         log_call(
-            {**record, "decision": "refused", "reason": decision.reason, "status": REFUSED},
+            {**record, "decision": "refused", "reason": reason, "status": REFUSED},
             settings=settings,
         )
         return REFUSED
@@ -562,7 +590,11 @@ def gate(
         **record,
         "decision": "allowed",
         "class": decision.klass,
-        "argv": list(decision.argv) or [decision.path],
+        "argv": (
+            [*withheld.argv, "[withheld]"]
+            if withheld is not None
+            else list(decision.argv) or [decision.path]
+        ),
     }
     queued_at = time.monotonic()
     try:
