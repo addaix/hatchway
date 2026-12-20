@@ -442,3 +442,12 @@ def test_a_pattern_that_does_not_compile_is_refused_at_load_naming_the_field(kw,
 
     with pytest.raises(ValueError, match=field):
         Rule.from_dict(_rule(**kw))
+
+
+def test_a_marker_followed_by_a_tab_is_refused_saying_so():
+    """hatchway#99: only crafted input does it; the reason names it."""
+    from hatchway.gate import _unreadable_mark, parse_mark
+
+    request = "HATCHWAY-MARK:mcp:x:expect=ol\tol"
+    assert parse_mark(request).request == request  # not read as a marker
+    assert "not followed by a space" in _unreadable_mark(request).reason

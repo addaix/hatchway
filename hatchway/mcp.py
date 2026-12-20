@@ -345,9 +345,10 @@ def ssh_runner(
     ``relayed_client``: over SSH a label is only claimed), and the ``match`` of the rule the
     tool was built from, so the far gate refuses a request its own profile would decide with
     another rule (a longer rule only the far profile has). The label is data, never a
-    decision input; the rule can only refuse. Off by default: a far gate older than the
-    marker does not know the word and would refuse every request, so turn it on once the
-    far side is updated (a gate with the marker but older than its rule part logs the rule as
+    decision input; the rule can only refuse. Unmarked, the far gate checks none of this
+    (the rule, its class, its MCP mode): over SSH they travel only in the marker. Off by
+    default: a far gate older than the marker does not know the word and would refuse every
+    request, so turn it on once the far side is updated (a gate with the marker but older than its rule part logs the rule as
     part of the label and does not check it).
     """
     base = list(ssh) + (["-i", identity, "-o", "IdentitiesOnly=yes"] if identity else [])
