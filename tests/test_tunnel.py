@@ -1157,9 +1157,12 @@ def test_root_installs_into_its_own_home(tmp_path):
     assert out["files"]
 
 
-_AS_ROOT = pytest.mark.skipif(
-    not hasattr(tunnel.os, "geteuid") or tunnel.os.geteuid() != 0, reason="needs root"
-)
+def _AS_ROOT(test):
+    """Run ``test`` only as root, with the real user id (conftest's plain user is not set)."""
+    skip = pytest.mark.skipif(
+        not hasattr(tunnel.os, "geteuid") or tunnel.os.geteuid() != 0, reason="needs root"
+    )
+    return pytest.mark.real_uid(skip(test))
 
 
 @_AS_ROOT

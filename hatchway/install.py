@@ -10,11 +10,12 @@ import ipaddress
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 
@@ -327,6 +328,8 @@ WantedBy=timers.target
 
 
 WHENTHEN_JOB = "hatchway-snapshot"
+#: the key of the intent the job runs (data/intents/hatchway-snapshot.json)
+WHENTHEN_INTENT = "hatchway-snapshot"
 INTENT_FILE = Path(__file__).parent / "data" / "intents" / "hatchway-snapshot.json"
 
 
@@ -346,6 +349,108 @@ def refuse_whenthen_as_root() -> None:
         )
 
 
+#: the folders on ``PATH`` for whenthen run as root, after root's own ``~/.local/bin``: none
+#: a user other than root can write, so the job whenthen saves never runs a planted command
+ROOT_PATH = ("/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin")
+#: as root, a variable that moves a folder hatchway or whenthen reads or writes, or that
+#: already shaped this interpreter (its import path), is refused
+ROOT_REFUSED = re.compile(
+    r"(HATCHWAY|WHENTHEN)_\w*(DIR|HOME|PATH|FILE)|PYTHON(PATH|HOME|USERBASE|STARTUP)"
+)
+#: as root, these are kept when the rest of the caller's environment is dropped: they move
+#: no folder (whenthen's task variables, the reader's time zone, the connector's OAuth app,
+#: the ssh agent's socket, the terminal, a proxy: TLS is still checked against root's CAs)
+ROOT_KEPT = (
+    "WHENTHEN_FIRE", "WHENTHEN_JOB", "WHENTHEN_OCCURRENCE",
+    "HATCHWAY_TZ", "HATCHWAY_OAUTH_CLIENT_ID", "HATCHWAY_OAUTH_CLIENT_SECRET",
+    "SSH_AUTH_SOCK", "TERM",
+    "http_proxy", "https_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+)  # fmt: skip
+#: root's own runtime folder (systemd-logind's, root's alone)
+ROOT_RUNTIME_DIR = "/run/user/0"
+
+
+def _root_home() -> str:
+    import pwd
+
+    return pwd.getpwuid(0).pw_dir
+
+
+def root_env(*, with_python: bool = False, keep: Iterable[str] = ()) -> dict[str, str]:
+    """Root's own minimal environment: root's ``HOME`` (from the password database), a
+    ``PATH`` of root's ``~/.local/bin`` and :data:`ROOT_PATH` (with ``with_python``, the
+    folder of this interpreter first, so its own scripts are found), root's runtime folder
+    when there is one, a fixed locale, and each variable named in ``keep`` that is set."""
+    home = _root_home()
+    folders = [str(Path(home) / ".local" / "bin"), *ROOT_PATH]
+    if with_python:
+        folders.insert(0, str(Path(sys.executable).parent))
+    env = {
+        "HOME": home,
+        "PATH": os.pathsep.join(folders),
+        "USER": "root",
+        "LOGNAME": "root",
+        "LANG": "C.UTF-8",
+    }
+    if Path(ROOT_RUNTIME_DIR).is_dir():  # `systemctl --user` finds root's bus there
+        env["XDG_RUNTIME_DIR"] = ROOT_RUNTIME_DIR
+    return {**{k: os.environ[k] for k in keep if k in os.environ}, **env}
+
+
+def whenthen_env(*, euid: Callable[[], int] | None = None) -> dict[str, str] | None:
+    """The environment whenthen runs in: the caller's (``None``), but as root :func:`root_env`.
+
+    whenthen saves the ``PATH`` it runs with into the job, and reads ``XDG_*`` for its
+    systemd clock folder: as root, neither may be another user's.
+    """
+    if (euid or jobs.effective_uid)() != 0:
+        return None
+    # its own task variables: whenthen refuses a run that schedules more runs
+    return root_env(keep=[k for k in ROOT_KEPT if k.startswith("WHENTHEN_")])
+
+
+def refuse_foreign_environment(*, euid: Callable[[], int] | None = None) -> None:
+    """As root, a ``ValueError`` (a refusal) when the environment may be another user's.
+
+    ``HOME`` must be root's home exactly as written (``sudo`` without ``-H`` keeps the
+    invoker's; a link to root's home could be re-pointed after this check), and no variable
+    :data:`ROOT_REFUSED` matches may be set (a ``HATCHWAY_*`` or ``WHENTHEN_*`` folder, or
+    ``PYTHONPATH`` and the like, already in this interpreter's import path). Other variables
+    (``PATH``, ``XDG_*``, ``CLAUDE_CONFIG_DIR``, which ``su`` without ``-`` keeps) are not
+    refused here: :func:`root_environment` drops them.
+    """
+    if (euid or jobs.effective_uid)() != 0:
+        return
+    if os.environ.get("HOME") != _root_home():
+        raise ValueError(
+            f"HOME is {os.environ.get('HOME')!r}, not root's home: as root, hatchway runs "
+            "only in root's own environment (use `sudo -H` or `su -`, or run it as that user)"
+        )
+    if found := sorted(k for k in os.environ if ROOT_REFUSED.fullmatch(k)):
+        raise ValueError(
+            f"{', '.join(found)} set: as root, hatchway runs only on root's own folders and "
+            "code (unset it, or run this as that user)"
+        )
+
+
+def root_environment(*, euid: Callable[[], int] | None = None) -> None:
+    """As root, refuse another user's environment (:func:`refuse_foreign_environment`), then
+    make this process's environment root's own (:func:`root_env`): every later reader of
+    ``PATH``, ``XDG_*`` or ``CLAUDE_CONFIG_DIR`` (the config's tool folders, the commands the
+    snapshot runs, ``systemctl``, the Claude homes skills are linked into) sees root's.
+
+    Called by the CLI before any command that writes or runs something, and by
+    :func:`setup`; a library caller of the others runs it first itself. A plain user's
+    environment is left alone.
+    """
+    if (euid or jobs.effective_uid)() != 0:
+        return
+    refuse_foreign_environment(euid=lambda: 0)
+    clean = root_env(with_python=True, keep=ROOT_KEPT)
+    os.environ.clear()
+    os.environ.update(clean)
+
+
 def whenthen_available(*, python: str | None = None) -> bool:
     """True when ``python -m whenthen --help`` works under the interpreter this package runs in.
 
@@ -357,6 +462,7 @@ def whenthen_available(*, python: str | None = None) -> bool:
         r = subprocess.run(
             [python or sys.executable, "-P", "-m", "whenthen", "--help"],
             capture_output=True,
+            env=whenthen_env(),
             timeout=60,
             check=False,
         )
@@ -370,6 +476,7 @@ def _whenthen(*args: str) -> tuple[int, dict | list | str]:
     r = subprocess.run(
         [sys.executable, "-P", "-m", "whenthen", *args],
         capture_output=True,
+        env=whenthen_env(),
         text=True,
         check=False,
     )
@@ -417,6 +524,26 @@ def _os_timer_present() -> bool:
     return Path("~/.config/systemd/user/hatchway-snapshot.timer").expanduser().exists()
 
 
+def _argv(command) -> list | None:
+    """A command as words: whenthen stores ``shlex.join(argv)``, the bundled file a plain line.
+
+    >>> _argv("'{python}' -m x") == _argv("{python} -m x") == _argv(["{python}", "-m", "x"])
+    True
+    """
+    try:
+        return shlex.split(command) if isinstance(command, str) else command
+    except ValueError:  # a quote left open: as written, never equal to a good one
+        return [command]
+
+
+def _stored_intent(key: str) -> dict | None:
+    """The intent ``key`` as whenthen's vocabulary holds it, or ``None`` (reading only)."""
+    code, listed = _whenthen("intents")
+    if code != 0 or not isinstance(listed, list):
+        return None
+    return next((i for i in listed if isinstance(i, dict) and i.get("key") == key), None)
+
+
 def schedule_via_whenthen(
     *,
     every: int = 300,
@@ -429,13 +556,26 @@ def schedule_via_whenthen(
 
     Order: dry run, stop the old timer, add the job, run it once. If the add fails the old
     timer is put back. Returns ``{"scheduler": "whenthen", "job": ..., "echo": ...}``.
+    A dry run writes nothing: when whenthen does not know the snapshot's intent yet, it says
+    the real run adds it first, and stops there (the job's own dry run needs the intent).
     """
-    _whenthen("intent-add", "--from", str(INTENT_FILE), "--replace")
+    stored = _stored_intent(WHENTHEN_INTENT) if dry_run else None
+    if dry_run and stored is None:
+        return {
+            "scheduler": "whenthen",
+            "dry_run": True,
+            "intent": f"{WHENTHEN_INTENT!r} is added from {INTENT_FILE} on a real run",
+        }
+    stale = dry_run and _argv(stored.get("command")) != _argv(
+        json.loads(INTENT_FILE.read_text()).get("command")
+    )
+    if not dry_run:
+        _whenthen("intent-add", "--from", str(INTENT_FILE), "--replace")
     add = [
         "add",
         WHENTHEN_JOB,
         "--intent",
-        "hatchway-snapshot",
+        WHENTHEN_INTENT,
         "--every",
         _every_flag(every),
         "--timeout",
@@ -450,7 +590,13 @@ def schedule_via_whenthen(
     if code != 0:
         return {"scheduler": "whenthen", "error": dry}
     if dry_run:
-        return {"scheduler": "whenthen", "dry_run": True, "echo": dry.get("echo")}
+        out = {"scheduler": "whenthen", "dry_run": True, "echo": dry.get("echo")}
+        if stale:
+            out["intent"] = (
+                f"the stored {WHENTHEN_INTENT!r} differs from {INTENT_FILE}: a real run "
+                "replaces it first, so the job may run another command than this echo"
+            )
+        return out
     removed = _stop_os_timer()
     code, added = _whenthen(*add)
     if code != 0:
@@ -619,6 +765,7 @@ def setup(
     config, self-test, authorize, snapshot and its timer, skills. Idempotent."""
     from hatchway.snapshot import snapshot
 
+    root_environment()  # as root: refused, or root's own, before anything is written or run
     settings = settings or load_settings()
     report = {"config": write_config(settings=settings)}
     settings = load_settings()
