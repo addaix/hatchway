@@ -461,10 +461,16 @@ def test_a_withholding_rule_logs_its_words_never_its_arguments(settings, capfd):
     assert gate("fake find secretword", profile=WITHHOLDING, settings=settings) == 0
     assert "ran:find -- secretword" in capfd.readouterr().out
     assert gate("fake find NOT-ALLOWED", profile=WITHHOLDING, settings=settings) == 126
+    # a word the refusal reason quotes cut short (and in its own spelling): no substitution
+    # of the request's words would catch it
+    assert gate("fake find whereisada" + "x" * 50, profile=WITHHOLDING, settings=settings) == 126
     assert gate("fake list visible", profile=WITHHOLDING, settings=settings) == 0
     log = _log(settings)
-    assert "secretword" not in json.dumps(log) and "NOT-ALLOWED" not in json.dumps(log)
-    ran, refused, other = [r for r in log if r.get("phase") != "start"]
+    text = json.dumps(log)
+    assert "secretword" not in text and "NOT-ALLOWED" not in text
+    assert "whereisada" not in text
+    ran, refused, quoted, other = [r for r in log if r.get("phase") != "start"]
+    assert quoted["decision"] == "refused" and "withheld" in quoted["reason"]
     assert ran["request"] == "fake find [arguments withheld: 20 chars]"
     assert ran["argv"] == ["fake", "find", "[withheld]"] and ran["decision"] == "allowed"
     assert refused["decision"] == "refused" and refused["request"].startswith(

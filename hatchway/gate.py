@@ -570,9 +570,11 @@ def gate(
             f"hatchway: refused: {decision.reason}. Send 'help' for what is allowed.\n"
         )
         reason = decision.reason
-        if withheld is not None:  # a refusal quotes the argument it refused
-            for word in request.split()[len(withheld.match) :]:
-                reason = reason.replace(word, "<withheld>")
+        if withheld is not None:
+            # a refusal quotes the argument it refused, in whatever spelling (repr, shlex,
+            # cut short) the reason chose: no substitution can be trusted to catch every
+            # one, so the log keeps only that it was refused
+            reason = "an argument the rule does not admit [reason withheld]"
         log_call(
             {**record, "decision": "refused", "reason": reason, "status": REFUSED},
             settings=settings,
