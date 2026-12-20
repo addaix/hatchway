@@ -812,8 +812,9 @@ def probe_then_send(
     :func:`mk_tools`) that serves the probe, and ``profile`` says its class (``probe_class``
     may only repeat it). That class must be one the server offers (``classes``, as
     :func:`mk_tools` takes them: the profile's ``serve`` classes, else reading only), or this
-    is refused when built: a probe never runs a rule no tool of the server could. At each call, before any machine is asked, the probe is checked as a
-    tool's own call is: its words must be decided by that rule (not a longer one), and its
+    is refused when built. Pass the same ``classes`` as to :func:`mk_tools`: this checks the
+    operator's own wiring, it cannot see what the server was given. At each call, before any
+    machine is asked, the probe is checked as a tool's own call is: its words must be decided by that rule (not a longer one), and its
     class must be served over MCP (:func:`mcp_refusal`, with ``flags_present`` and
     ``default_mode`` as :func:`mk_tools` takes them); a class served by ``confirm`` or ``off``
     is refused when this is built. The probe then goes out expecting that rule, class and mode,
@@ -867,10 +868,11 @@ def probe_then_send(
         raise ValueError("probe_match is the probe rule's match: a non-empty list of words")
     names, probe_rule = list(runners), tuple(probe_match)
     rule = _probe_rule(profile, probe_rule, probe_class)
-    if rule.klass not in _served_classes(profile, classes):
+    offered = _served_classes(profile, classes)
+    if rule.klass not in offered:
         raise ValueError(
             f"the probe's class {rule.klass!r} is not one this server offers "
-            f"({sorted(_served_classes(profile, classes))}): pass classes= as to mk_tools"
+            f"({sorted(offered)}): pass classes= as to mk_tools"
         )
     default_mode, refuse = _mcp_checks(
         profile, flags_present=flags_present, default_mode=default_mode
@@ -888,7 +890,9 @@ def probe_then_send(
         # a runner without a marker carries neither to the machine
         try:
             asked = probe(request)
-        except Exception as e:  # noqa: BLE001 - the operator's code: a refusal, never a raise
+        except Exception as e:  # noqa: BLE001 - the operator's probe: a refusal, never a raise
+            # the trace to the server's log, never to the caller (it may quote the request)
+            _log.exception("probe_then_send: the probe raised")
             return Result(
                 REFUSED, "", f"hatchway: refused: the probe failed ({type(e).__name__})\n"
             )
@@ -1089,7 +1093,7 @@ def _page(text: str, *, offset: int, max_chars: int) -> str:
 def _answer(result: Result, *, offset: int, max_chars: int) -> str:
     if result.status == REFUSED:
         # the gate's own line says "hatchway: refused: ...": one "refused:" is enough
-        said = result.err.strip().removeprefix("hatchway: refused: ")
+        said = result.err.strip().removeprefix("hatchway: refused:").strip()
         return f"refused: {said or 'not allowed'}"
     if result.status != 0:
         detail = (result.err.strip() or result.out.strip())[-800:]
@@ -1224,7 +1228,15 @@ _KW = inspect.Parameter.KEYWORD_ONLY
 
 
 def _served_classes(profile: Profile, classes: Iterable[str] | None) -> set[str]:
-    """The classes offered: ``classes``, else those the profile says it serves (``serve``), else reading only."""
+    """The classes offered: ``classes``, else those the profile says it serves (``serve``), else reading only.
+
+    >>> _served_classes(Profile.from_dict({"rule": []}), "read")
+    Traceback (most recent call last):
+    ...
+    TypeError: classes is a list of class names, not a string
+    """
+    if isinstance(classes, str):  # a string would be read as its letters
+        raise TypeError("classes is a list of class names, not a string")
     return set(classes if classes is not None else profile.serve or DFLT_CLASSES)
 
 

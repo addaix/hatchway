@@ -59,9 +59,9 @@ def _send(machines, **kw):
     kw.setdefault("flags_present", lambda: NO_FLAGS)
     kw.setdefault("default_mode", "on")
     kw.setdefault("classes", ("read", "p", "w"))  # the server offers the probe's class
+    kw.setdefault("probe", lambda r: "has " + r.split()[-1])
     return probe_then_send(
         machines,
-        probe=lambda r: "has " + r.split()[-1],
         probe_match=["has"],
         none_status=3,
         **kw,
@@ -308,3 +308,27 @@ def test_a_refusal_through_a_tool_says_refused_once():
         )
     ]
     assert tool(positional=["x"]) == "refused: not here"
+
+
+def test_explicit_classes_override_the_profiles_serve():
+    served = Profile.from_dict({**_dict("on"), "serve": ["p"]})
+    with pytest.raises(ValueError, match="not one this server offers"):
+        _send({"a": lambda r: Result(0, "", "")}, profile=served, classes=("w",))
+
+
+def test_classes_given_as_a_string_are_refused():
+    with pytest.raises(TypeError, match="not a string"):
+        _send({"a": lambda r: Result(0, "", "")}, profile=_profile("on"), classes="p")
+
+
+def test_a_raising_probe_is_logged_on_the_server_not_told_to_the_caller(caplog):
+    send = _send(
+        {"a": lambda r: Result(0, "", "")}, profile=_profile("on"), probe=_secret_boom
+    )
+    result = send("tell x")
+    assert "secret" not in result.err and "the probe failed (KeyError)" in result.err
+    assert "secret" in caplog.text
+
+
+def _secret_boom(request):
+    raise KeyError("secret")
