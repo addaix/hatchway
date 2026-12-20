@@ -327,6 +327,8 @@ WantedBy=timers.target
 
 
 WHENTHEN_JOB = "hatchway-snapshot"
+#: the key of the intent the job runs (data/intents/hatchway-snapshot.json)
+WHENTHEN_INTENT = "hatchway-snapshot"
 INTENT_FILE = Path(__file__).parent / "data" / "intents" / "hatchway-snapshot.json"
 
 
@@ -346,6 +348,48 @@ def refuse_whenthen_as_root() -> None:
         )
 
 
+#: the folders on ``PATH`` for whenthen run as root, after root's own ``~/.local/bin``: none
+#: a user other than root can write, so the job whenthen saves never runs a planted command
+ROOT_PATH = ("/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin")
+#: environment variables that may steer the gate's files when set as root
+HATCHWAY_DIR_VARS = ("HATCHWAY_CONFIG_DIR", "HATCHWAY_DATA_DIR")
+
+
+def whenthen_env(*, euid: Callable[[], int] | None = None) -> dict[str, str] | None:
+    """The environment whenthen runs in: the caller's (``None``), but as root a minimal one.
+
+    As root, ``su`` without ``-``, ``sudo -E`` and an ``env_keep`` entry carry another user's
+    ``XDG_*`` (whenthen's systemd clock folder), ``PATH`` (saved into the job, so root would
+    run what that user put first), ``PYTHONPATH`` and ``WHENTHEN_*``. So root's whenthen gets
+    root's ``HOME``, :data:`ROOT_PATH` and nothing else but a fixed locale.
+    """
+    if (euid or jobs.effective_uid)() != 0:
+        return None
+    import pwd
+
+    home = pwd.getpwuid(0).pw_dir
+    path = os.pathsep.join([str(Path(home) / ".local" / "bin"), *ROOT_PATH])
+    return {"HOME": home, "PATH": path, "USER": "root", "LOGNAME": "root", "LANG": "C.UTF-8"}
+
+
+def refuse_foreign_environment(*, euid: Callable[[], int] | None = None) -> None:
+    """As root, a ``ValueError`` (a refusal) when the environment is another user's.
+
+    ``setup`` writes the config (whose ``path`` goes first on the gate's ``PATH``) and
+    ``authorized_keys``, and runs the snapshot, which runs the profile's commands: under
+    another user's ``HOME`` (``sudo`` without ``-H``), or with ``HATCHWAY_CONFIG_DIR`` or
+    ``HATCHWAY_DATA_DIR`` set, root would act on files that user controls.
+    """
+    if (euid or jobs.effective_uid)() != 0:
+        return
+    refuse_foreign_home(euid=lambda: 0)
+    if set_ := [v for v in HATCHWAY_DIR_VARS if os.environ.get(v)]:
+        raise ValueError(
+            f"{', '.join(set_)} set: as root, hatchway runs only on root's own folders "
+            "(unset it, or run this as that user)"
+        )
+
+
 def whenthen_available(*, python: str | None = None) -> bool:
     """True when ``python -m whenthen --help`` works under the interpreter this package runs in.
 
@@ -357,6 +401,7 @@ def whenthen_available(*, python: str | None = None) -> bool:
         r = subprocess.run(
             [python or sys.executable, "-P", "-m", "whenthen", "--help"],
             capture_output=True,
+            env=whenthen_env(),
             timeout=60,
             check=False,
         )
@@ -370,6 +415,7 @@ def _whenthen(*args: str) -> tuple[int, dict | list | str]:
     r = subprocess.run(
         [sys.executable, "-P", "-m", "whenthen", *args],
         capture_output=True,
+        env=whenthen_env(),
         text=True,
         check=False,
     )
@@ -417,6 +463,16 @@ def _os_timer_present() -> bool:
     return Path("~/.config/systemd/user/hatchway-snapshot.timer").expanduser().exists()
 
 
+def _has_intent(key: str) -> bool:
+    """Whether whenthen's vocabulary already has the intent ``key`` (reading only)."""
+    code, listed = _whenthen("intents")
+    return (
+        code == 0
+        and isinstance(listed, list)
+        and any(isinstance(i, dict) and i.get("key") == key for i in listed)
+    )
+
+
 def schedule_via_whenthen(
     *,
     every: int = 300,
@@ -429,13 +485,22 @@ def schedule_via_whenthen(
 
     Order: dry run, stop the old timer, add the job, run it once. If the add fails the old
     timer is put back. Returns ``{"scheduler": "whenthen", "job": ..., "echo": ...}``.
+    A dry run writes nothing: when whenthen does not know the snapshot's intent yet, it says
+    the real run adds it first, and stops there (the job's own dry run needs the intent).
     """
-    _whenthen("intent-add", "--from", str(INTENT_FILE), "--replace")
+    if dry_run and not _has_intent(WHENTHEN_INTENT):
+        return {
+            "scheduler": "whenthen",
+            "dry_run": True,
+            "intent": f"{WHENTHEN_INTENT!r} is added from {INTENT_FILE} on a real run",
+        }
+    if not dry_run:
+        _whenthen("intent-add", "--from", str(INTENT_FILE), "--replace")
     add = [
         "add",
         WHENTHEN_JOB,
         "--intent",
-        "hatchway-snapshot",
+        WHENTHEN_INTENT,
         "--every",
         _every_flag(every),
         "--timeout",
@@ -619,6 +684,7 @@ def setup(
     config, self-test, authorize, snapshot and its timer, skills. Idempotent."""
     from hatchway.snapshot import snapshot
 
+    refuse_foreign_environment()  # as root: before anything is written or run
     settings = settings or load_settings()
     report = {"config": write_config(settings=settings)}
     settings = load_settings()

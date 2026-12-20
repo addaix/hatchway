@@ -130,3 +130,87 @@ def test_every_python_m_hatchway_starts_runs_with_safe_path(monkeypatch):
     install.whenthen_available()
     install._whenthen("show", "x")
     assert [a[1:4] for a in seen] == [["-P", "-m", "whenthen"]] * 2
+
+
+# hatchway#133: as root under another user's environment
+
+
+def test_as_root_whenthen_runs_with_roots_own_minimal_environment(monkeypatch):
+    """Abuse: under `su` without `-`, the caller's PATH, XDG_* and PYTHONPATH would reach
+    whenthen (its clock folder, and the PATH it saves into the job root runs)."""
+    import pwd
+
+    root_home = pwd.getpwuid(0).pw_dir
+    monkeypatch.setattr(jobs, "effective_uid", lambda: 0)
+    monkeypatch.setenv("HOME", root_home)
+    monkeypatch.setenv("PATH", "/home/someone/bin:/usr/bin")
+    monkeypatch.setenv("XDG_CONFIG_HOME", "/home/someone/.config")
+    monkeypatch.setenv("PYTHONPATH", "/home/someone/lib")
+    envs = []
+    monkeypatch.setattr(
+        install.subprocess,
+        "run",
+        lambda argv, **k: (
+            envs.append(k.get("env")) or install.subprocess.CompletedProcess(argv, 0, "{}", "")
+        ),
+    )
+    install.whenthen_available()
+    install._whenthen("show", "x")
+    for env in envs:
+        assert env["HOME"] == root_home and "/home/someone" not in env["PATH"]
+        assert not {k for k in env if k.startswith(("XDG_", "WHENTHEN_", "PYTHON"))}
+        assert env["PATH"].split(":")[1:] == list(install.ROOT_PATH)
+
+
+def test_as_a_plain_user_whenthen_keeps_the_callers_environment():
+    assert install.whenthen_env() is None
+
+
+def test_a_dry_run_writes_no_intent(monkeypatch, tmp_path):
+    fake, _ = _setup(monkeypatch, tmp_path)
+    res = install.schedule_via_whenthen(every=300, dry_run=True)
+    assert res["dry_run"] and "intent" in res
+    assert [c[0] for c in fake.calls] == ["intents"]  # read only: no intent-add, no add
+
+
+def test_a_dry_run_with_the_intent_known_checks_the_job_and_writes_nothing(
+    monkeypatch, tmp_path
+):
+    fake, _ = _setup(monkeypatch, tmp_path)
+    real = fake.__call__
+
+    def with_intent(*args):
+        if args[0] == "intents":
+            fake.calls.append(args)
+            return 0, [{"key": install.WHENTHEN_INTENT}]
+        return real(*args)
+
+    monkeypatch.setattr(install, "_whenthen", with_intent)
+    res = install.schedule_via_whenthen(every=300, dry_run=True)
+    assert res["echo"] and [c[0] for c in fake.calls] == ["intents", "add"]
+    assert "--dry-run" in fake.calls[1]
+
+
+def test_as_root_in_another_home_setup_writes_and_runs_nothing(monkeypatch, tmp_path):
+    """Abuse: `sudo` without `-H`; setup kept that user's config (its `path` first on
+    PATH), wrote their authorized_keys and ran the profile's commands as root."""
+    ran = _as_root_in_another_home(monkeypatch, tmp_path)
+    touched = []
+    monkeypatch.setattr(install, "write_config", lambda **k: touched.append("config"))
+    with pytest.raises(ValueError, match="not root's home"):
+        install.setup("ssh-ed25519 AAAA x", agent="muse")
+    assert ran == [] and touched == [] and not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("var", list(install.HATCHWAY_DIR_VARS))
+def test_as_root_a_hatchway_dir_variable_is_refused(monkeypatch, tmp_path, var):
+    import pwd
+
+    monkeypatch.setattr(jobs, "effective_uid", lambda: 0)
+    monkeypatch.setenv("HOME", pwd.getpwuid(0).pw_dir)
+    monkeypatch.setenv(var, str(tmp_path))
+    touched = []
+    monkeypatch.setattr(install, "write_config", lambda **k: touched.append("config"))
+    with pytest.raises(ValueError, match=var):
+        install.setup("ssh-ed25519 AAAA x", agent="muse")
+    assert touched == []
