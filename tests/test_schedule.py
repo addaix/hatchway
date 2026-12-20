@@ -217,14 +217,26 @@ def whole_env():
     os.environ.update(saved)
 
 
-def _as_root_with_root_home(monkeypatch):
+def _as_root_with_root_home(monkeypatch, tmp_path):
+    """Root, in root's home: a temporary one (never the real root's config, which a CI
+    runner cannot read and a test must not)."""
     import pwd
 
+    root_home = tmp_path / "root-home"
+    root_home.mkdir(exist_ok=True)
+    real = pwd.getpwuid
+
+    def getpwuid(uid):
+        if uid != 0:
+            return real(uid)
+        return type("pw", (), {"pw_dir": str(root_home), "pw_name": "root"})()
+
+    monkeypatch.setattr(pwd, "getpwuid", getpwuid)
     monkeypatch.setattr(jobs, "effective_uid", lambda: 0)
-    monkeypatch.setenv("HOME", pwd.getpwuid(0).pw_dir)
+    monkeypatch.setenv("HOME", str(root_home))
     for var in ("PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE"):  # a test runner's own
         monkeypatch.delenv(var, raising=False)
-    return pwd.getpwuid(0).pw_dir
+    return str(root_home)
 
 
 @pytest.mark.parametrize(
@@ -243,7 +255,7 @@ def _as_root_with_root_home(monkeypatch):
 def test_as_root_a_hatchway_or_whenthen_variable_is_refused(
     monkeypatch, tmp_path, whole_env, var
 ):
-    _as_root_with_root_home(monkeypatch)
+    _as_root_with_root_home(monkeypatch, tmp_path)
     monkeypatch.setenv(var, str(tmp_path))
     touched = []
     monkeypatch.setattr(install, "write_config", lambda **k: touched.append("config"))
@@ -255,7 +267,7 @@ def test_as_root_a_hatchway_or_whenthen_variable_is_refused(
 def test_as_root_a_home_that_links_to_roots_is_refused(monkeypatch, tmp_path, whole_env):
     """Abuse: a user's link to root's home passes a resolved check, and can be re-pointed
     after it; only root's home exactly as written is accepted."""
-    root_home = _as_root_with_root_home(monkeypatch)
+    root_home = _as_root_with_root_home(monkeypatch, tmp_path)
     link = tmp_path / "h"
     link.symlink_to(root_home)
     monkeypatch.setenv("HOME", str(link))
@@ -269,8 +281,8 @@ def test_as_root_under_su_the_callers_path_xdg_and_claude_dir_are_dropped(
     """Abuse: `su` without `-` keeps root's HOME but the user's PATH (written into the
     config's `path`, first on every gate command's PATH), XDG_* (git's config, run by gh)
     and CLAUDE_CONFIG_DIR (where skills are linked)."""
-    root_home = _as_root_with_root_home(monkeypatch)
-    monkeypatch.setenv("PATH", f"{tmp_path}/bin:/usr/bin")
+    root_home = _as_root_with_root_home(monkeypatch, tmp_path)
+    monkeypatch.setenv("PATH", f"{tmp_path}/user/bin:/usr/bin")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / ".claude"))
     seen = {}
@@ -282,7 +294,7 @@ def test_as_root_under_su_the_callers_path_xdg_and_claude_dir_are_dropped(
     monkeypatch.setattr(install, "write_config", write_config)
     with pytest.raises(RuntimeError, match="stop here"):
         install.setup("ssh-ed25519 AAAA x", agent="muse")
-    assert seen["HOME"] == root_home and str(tmp_path) not in seen["PATH"]
+    assert seen["HOME"] == root_home and str(tmp_path / "user") not in seen["PATH"]
     assert {"XDG_CONFIG_HOME", "CLAUDE_CONFIG_DIR"}.isdisjoint(seen)
     assert seen["PATH"].split(os.pathsep)[0] == str(Path(sys.executable).parent)
 
@@ -302,12 +314,12 @@ def test_as_root_the_cli_refuses_another_users_home_before_anything(
 def test_as_root_the_cli_runs_in_roots_environment(monkeypatch, tmp_path, whole_env):
     from hatchway import __main__ as cli
 
-    _as_root_with_root_home(monkeypatch)
-    monkeypatch.setenv("PATH", f"{tmp_path}/bin:/usr/bin")
+    _as_root_with_root_home(monkeypatch, tmp_path)
+    monkeypatch.setenv("PATH", f"{tmp_path}/user/bin:/usr/bin")
     seen = {}
     monkeypatch.setattr(cli, "_command", lambda *a: seen.update(os.environ) or 0)
     assert cli.main(["snapshot"]) == 0
-    assert str(tmp_path) not in seen["PATH"]
+    assert str(tmp_path / "user") not in seen["PATH"]
 
 
 def test_the_gate_and_check_keep_their_environment(monkeypatch, tmp_path, whole_env):
@@ -349,10 +361,10 @@ def test_a_dry_run_says_when_the_stored_intent_differs(monkeypatch, tmp_path):
     assert "differs" in res["intent"]
 
 
-def test_as_root_whenthens_task_variables_pass_and_are_kept(monkeypatch, whole_env):
+def test_as_root_whenthens_task_variables_pass_and_are_kept(monkeypatch, tmp_path, whole_env):
     """Round 2 of #133: whenthen runs every task with WHENTHEN_FIRE, _JOB and _OCCURRENCE
     set; refusing them refused root's scheduled snapshot on every run."""
-    _as_root_with_root_home(monkeypatch)
+    _as_root_with_root_home(monkeypatch, tmp_path)
     task = {
         "WHENTHEN_FIRE": "1",
         "WHENTHEN_JOB": "hatchway-snapshot",
@@ -374,15 +386,19 @@ def test_as_root_whenthens_task_variables_pass_and_are_kept(monkeypatch, whole_e
         "SSH_AUTH_SOCK",
     ],
 )
-def test_as_root_a_variable_that_moves_no_folder_is_kept(monkeypatch, whole_env, var):
-    _as_root_with_root_home(monkeypatch)
+def test_as_root_a_variable_that_moves_no_folder_is_kept(
+    monkeypatch, tmp_path, whole_env, var
+):
+    _as_root_with_root_home(monkeypatch, tmp_path)
     monkeypatch.setenv(var, "value")
     install.root_environment()
     assert os.environ[var] == "value"
 
 
-def test_as_root_any_other_hatchway_variable_is_dropped_not_refused(monkeypatch, whole_env):
-    _as_root_with_root_home(monkeypatch)
+def test_as_root_any_other_hatchway_variable_is_dropped_not_refused(
+    monkeypatch, tmp_path, whole_env
+):
+    _as_root_with_root_home(monkeypatch, tmp_path)
     monkeypatch.setenv("HATCHWAY_EXPECT", "x")
     monkeypatch.setenv("PYTHONUNBUFFERED", "1")
     install.root_environment()
