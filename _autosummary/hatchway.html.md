@@ -284,6 +284,7 @@ Run every snapshot request once; return the index that was written.
 
 | [`apply`](hatchway.apply.html.md#module-hatchway.apply)         | Change a machine's private profile and prove the change, or put it back.                             |
 |--------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
+| [`audit`](hatchway.audit.html.md#module-hatchway.audit)         | An attributed audit page from the gate's `calls.jsonl`: who changed what, and when.                  |
 | [`check`](hatchway.check.html.md#module-hatchway.check)         | Check a private profile against the rules it shadows.                                                |
 | [`clock`](hatchway.clock.html.md#module-hatchway.clock)         | Times in an answer, in the reader's own zone, with the zone named.                                   |
 | [`config`](hatchway.config.html.md#module-hatchway.config)       | Where hatchway keeps its configuration and its records, and how a profile is found.                  |

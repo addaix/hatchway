@@ -1,0 +1,31 @@
+hatchway.audit
+==============
+
+.. automodule:: hatchway.audit
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      READ_CLASS
+      DFLT_SINCE
+      FIELD_LIMIT
+      MAX_STATUS
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      audit_page
+      audit_rows
+      parse_since
+      read_calls
+      write_page
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      AuditRow
+   

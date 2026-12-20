@@ -8,6 +8,7 @@
 - [API reference](api.html.md): | hatchway | hatchway: a narrow, logged opening through which an outside agent reaches your tools. |
 - [hatchway](_autosummary/hatchway.html.md): hatchway: a narrow, logged opening through which an outside agent reaches your tools.
 - [hatchway.apply](_autosummary/hatchway.apply.html.md): Change a machine’s private profile and prove the change, or put it back.
+- [hatchway.audit](_autosummary/hatchway.audit.html.md): An attributed audit page from the gate’s calls.jsonl: who changed what, and when.
 - [hatchway.check](_autosummary/hatchway.check.html.md): Check a private profile against the rules it shadows.
 - [hatchway.clock](_autosummary/hatchway.clock.html.md): Times in an answer, in the reader’s own zone, with the zone named.
 - [hatchway.config](_autosummary/hatchway.config.html.md): Where hatchway keeps its configuration and its records, and how a profile is found.
@@ -19,7 +20,7 @@
 - [hatchway.tree](_autosummary/hatchway.tree.html.md): Read-only access to allowlisted folder trees: the tree rule kind.
 - [hatchway.tunnel](_autosummary/hatchway.tunnel.html.md): Keep a reverse tunnel up, so a server can reach this machine’s gate through loopback.
 - [For AI agents](ai-agents.html.md): hatchway ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on 2026-12-20 14:20 UTC from commit 3a23d57 on branch main, for hatchwa...
+- [About this build](about-this-build.html.md): This documentation was built on 2026-12-20 14:24 UTC from commit bdd1a76 on branch main, for hatchwa...
 
 ## Optional
 

@@ -36,6 +36,7 @@
    :recursive:
 
    apply
+   audit
    check
    clock
    config

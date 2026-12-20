@@ -1,0 +1,1138 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="alternate" type="text/markdown" href="audit.html.md">
+<link rel="describedby" href="../../llms.txt" type="text/markdown">
+    <title>hatchway.audit &#8212; hatchway</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d75fae25" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+    <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/epythet.css?v=5785dcac" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../../_static/documentation_options.js?v=ab2062fb"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../../_static/copybutton.js?v=fd10adb8"></script>
+    <script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.12.1/dist/mermaid.esm.min.mjs";
+
+
+
+
+
+const initStyles = () => {
+    const defaultStyle = document.createElement('style');
+    defaultStyle.textContent = "pre.mermaid {\n    /* Same as .mermaid-container > pre */\n    display: block;\n    width: 100%;\n}\n\npre.mermaid > svg {\n    /* Same as .mermaid-container > pre > svg */\n    height: 500px;\n    width: 100%;\n    max-width: 100% !important;\n}";
+    document.head.appendChild(defaultStyle);
+
+    const fullscreenStyle = document.createElement('style');
+    fullscreenStyle.textContent = ".mermaid-container {\n    position: relative;\n    display: flex;\n    flex-direction: row;\n    width: 100%;\n}\n\n.mermaid-container > pre {\n    display: block;\n    width: 100%;\n}\n\n.mermaid-container > pre > svg {\n    height: 500px;\n    width: 100%;\n    max-width: 100% !important;\n}\n\n.mermaid-fullscreen-btn {\n    position: absolute;\n    width: 28px;\n    height: 28px;\n    background: rgba(255, 255, 255, 0.95);\n    border: 1px solid rgba(0, 0, 0, 0.3);\n    border-radius: 4px;\n    cursor: pointer;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n    transition: all 0.2s;\n    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);\n    font-size: 14px;\n    line-height: 1;\n    padding: 0;\n    color: #333;\n}\n\n.mermaid-fullscreen-btn:hover {\n    opacity: 100% !important;\n    background: rgba(255, 255, 255, 1);\n    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);\n    transform: scale(1.1);\n}\n\n.mermaid-fullscreen-btn.dark-theme {\n    background: rgba(50, 50, 50, 0.95);\n    border: 1px solid rgba(255, 255, 255, 0.3);\n    color: #e0e0e0;\n}\n\n.mermaid-fullscreen-btn.dark-theme:hover {\n    background: rgba(60, 60, 60, 1);\n    box-shadow: 0 3px 10px rgba(255, 255, 255, 0.2);\n}\n\n.mermaid-fullscreen-modal {\n    display: none;\n    position: fixed !important;\n    top: 0 !important;\n    left: 0 !important;\n    width: 95vw;\n    height: 100vh;\n    background: rgba(255, 255, 255, 0.98);\n    z-index: 9999;\n    padding: 20px;\n    overflow: auto;\n}\n\n.mermaid-fullscreen-modal.dark-theme {\n    background: rgba(0, 0, 0, 0.98);\n}\n\n.mermaid-fullscreen-modal.active {\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.mermaid-container-fullscreen {\n    position: relative;\n    width: 95vw;\n    height: 90vh;\n    max-width: 95vw;\n    max-height: 90vh;\n    background: white;\n    border-radius: 8px;\n    padding: 20px;\n    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);\n    overflow: auto;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.mermaid-container-fullscreen.dark-theme {\n    background: #1a1a1a;\n    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);\n}\n\n.mermaid-container-fullscreen pre.mermaid {\n    width: 100%;\n    height: 100%;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.mermaid-container-fullscreen .mermaid svg {\n    height: 100% !important;\n    width: 100% !important;\n    cursor: grab;\n}\n\n.mermaid-fullscreen-close {\n    position: fixed !important;\n    top: 20px !important;\n    right: 20px !important;\n    width: 40px;\n    height: 40px;\n    background: rgba(255, 255, 255, 0.95);\n    border: 1px solid rgba(0, 0, 0, 0.2);\n    border-radius: 50%;\n    cursor: pointer;\n    z-index: 10000;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);\n    transition: all 0.2s;\n    font-size: 24px;\n    line-height: 1;\n    color: #333;\n}\n\n.mermaid-fullscreen-close:hover {\n    background: white;\n    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);\n    transform: scale(1.1);\n}\n\n.mermaid-fullscreen-close.dark-theme {\n    background: rgba(50, 50, 50, 0.95);\n    border: 1px solid rgba(255, 255, 255, 0.2);\n    color: #e0e0e0;\n}\n\n.mermaid-fullscreen-close.dark-theme:hover {\n    background: rgba(60, 60, 60, 1);\n    box-shadow: 0 6px 16px rgba(255, 255, 255, 0.2);\n}\n\n.mermaid-fullscreen-modal .mermaid-fullscreen-btn {\n    display: none !important;\n}";
+    document.head.appendChild(fullscreenStyle);
+}
+
+// Detect if page has dark background
+const isDarkTheme = () => {
+    // We use a set of heuristics:
+    // 1. Check for common dark mode classes or attributes
+    // 2. Check computed background color brightness
+    if (document.documentElement.classList.contains('dark') ||
+        document.documentElement.getAttribute('data-theme') === 'dark' ||
+        document.body.classList.contains('dark') ||
+        document.body.getAttribute('data-theme') === 'dark') {
+        // console.log("Dark theme detected via class/attribute");
+        return true;
+    }
+    if (document.documentElement.classList.contains('light') ||
+        document.documentElement.getAttribute('data-theme') === 'light' ||
+        document.body.classList.contains('light') ||
+        document.body.getAttribute('data-theme') === 'light') {
+        // console.log("Light theme detected via class/attribute");
+        return false;
+    }
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        // console.log("Dark theme detected via prefers-color-scheme");
+        return true;
+    }
+    const bgColor = window.getComputedStyle(document.body).backgroundColor;
+    const match = bgColor.match(/rgb\((\d+),\s*(\d+),\s*(\d+)/);
+    if (match) {
+        const r = parseInt(match[1]);
+        const g = parseInt(match[2]);
+        const b = parseInt(match[3]);
+        const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+        // console.log("Background color brightness:", brightness);
+        return brightness < 128;
+    }
+    // console.log("No dark or light theme detected, defaulting to light theme");
+    return false;
+};
+
+let darkTheme = isDarkTheme();
+let modal = null;
+let modalContent = null;
+let previousScrollOffset = [window.scrollX, window.scrollY];
+let _lazyObserver = null;
+let _renderQueue = Promise.resolve();
+let closeModal = () => {};
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal?.classList.contains('active')) {
+        closeModal();
+    }
+});
+
+// Apply d3 zoom to each SVG. Idempotent: an SVG already wrapped is skipped,
+// so this is safe to call both for the initial batch and for diagrams that
+// render lazily once they become visible.
+const addZoomToSvgs = (svgs) => {
+    svgs.each(function() {
+        if (this.getAttribute('data-zoom-applied') === 'true') return;
+        var svg = d3.select(this);
+        svg.html("<g class='wrapper'>" + svg.html() + "</g>");
+        var inner = svg.select("g");
+        var zoom = d3.zoom().on("zoom", function(event) {
+            inner.attr("transform", event.transform);
+        });
+        svg.call(zoom);
+        this.setAttribute('data-zoom-applied', 'true');
+    });
+};
+
+const runMermaid = async (rerun) => {
+    console.log("Running mermaid diagrams, rerun =", rerun);
+    // clear all existing mermaid charts
+    let all_mermaids = document.querySelectorAll(".mermaid");
+
+    if (rerun) {
+        // Disconnect any previous lazy rendering observer
+        if (_lazyObserver) {
+            _lazyObserver.disconnect();
+            _lazyObserver = null;
+        }
+
+        all_mermaids.forEach((el) => {
+            el.removeAttribute('data-mermaid-deferred');
+            el.removeAttribute('data-mermaid-render-failed');
+            if(!el.hasAttribute("data-original-code")) {
+                // store original code
+                // console.log(`Storing original code for first run: `, el.innerHTML);
+                el.setAttribute('data-original-code', el.innerHTML);
+            }
+            if(el.getAttribute("data-processed") === "true") {
+                // remove and restore original
+                el.removeAttribute("data-processed");
+                // console.log(`Restoring original code for re-run: `, el.getAttribute('data-original-code'));
+                el.innerHTML = el.getAttribute('data-original-code');
+            } else {
+                // store original code
+                // console.log(`Storing original code for re-run: `, el.innerHTML);
+                el.setAttribute('data-original-code', el.innerHTML);
+            }
+        });
+
+        // Separate visible and hidden elements. Mermaid's layout engine measures
+        // text dimensions via the DOM, which fails for elements hidden by a parent
+        // (e.g., Reveal.js non-active slides, sphinx-design unopened tabs),
+        // producing broken SVGs. Render visible elements now, defer hidden ones.
+        const visible = [];
+        const hidden = [];
+        all_mermaids.forEach((el) => {
+            // offsetParent is null for display:none ancestors.
+            // getClientRects().length > 0 catches position:fixed elements
+            // (which also have null offsetParent but are still visible).
+            if (el.offsetParent !== null || el.getClientRects().length > 0) {
+                visible.push(el);
+            } else {
+                hidden.push(el);
+                el.setAttribute('data-mermaid-deferred', 'true');
+            }
+        });
+
+        if (visible.length > 0) {
+            try {
+                await mermaid.run({ nodes: visible });
+            } catch (e) {
+                console.error("Mermaid rendering failed:", e);
+            }
+        }
+
+        // Lazily render hidden elements when they become visible.
+        // Uses a promise chain (_renderQueue) to serialize rendering,
+        // since IntersectionObserver may report multiple entries at once
+        // and mermaid.run() is not safe to call concurrently.
+        if (hidden.length > 0) {
+            if (typeof IntersectionObserver === 'undefined') {
+                console.warn("IntersectionObserver not available; hidden mermaid diagrams will not render.");
+            } else {
+                _renderQueue = Promise.resolve();
+                _lazyObserver = new IntersectionObserver((entries) => {
+                    for (const entry of entries) {
+                        if (entry.isIntersecting && entry.target.getAttribute("data-processed") !== "true") {
+                            _lazyObserver.unobserve(entry.target);
+                            const el = entry.target;
+                            _renderQueue = _renderQueue.then(async () => {
+                                try {
+                                    await mermaid.run({ nodes: [el] });
+                                    el.removeAttribute('data-mermaid-deferred');
+                                    // Apply zoom to the now-rendered diagram, matching
+                                    // the decoration visible diagrams receive.
+                                    if (false) {
+                                        addZoomToSvgs(d3.selectAll("").select(function() {
+                                            return this.querySelector("svg");
+                                        }));
+                                    }
+                                } catch (e) {
+                                    console.error("Mermaid deferred rendering failed:", e);
+                                    el.removeAttribute('data-mermaid-deferred');
+                                    el.setAttribute('data-mermaid-render-failed', 'true');
+                                }
+                            });
+                        }
+                    }
+                });
+                hidden.forEach((el) => _lazyObserver.observe(el));
+            }
+        }
+    }
+
+    all_mermaids = document.querySelectorAll(".mermaid");
+    // Exclude deferred (hidden) and render-failed elements from completion checks
+    const mermaids_active = document.querySelectorAll(".mermaid:not([data-mermaid-deferred]):not([data-mermaid-render-failed])");
+    const mermaids_processed = document.querySelectorAll(".mermaid:not([data-mermaid-deferred]):not([data-mermaid-render-failed])[data-processed='true']");
+
+    if (false) {
+        const mermaids_to_add_zoom = 0 === -1 ? mermaids_active.length : 0;
+        if(mermaids_to_add_zoom > 0) {
+            var svgs = d3.selectAll("").select(function() {
+                return this.querySelector("svg");
+            });
+            // Wait until every active (visible) diagram has rendered. Deferred
+            // diagrams are excluded, so a fixed d3_node_count that counts a
+            // hidden diagram no longer loops forever waiting for its SVG.
+            if(mermaids_active.length !== mermaids_processed.length) {
+                setTimeout(() => runMermaid(false), 200);
+                return;
+            }
+            addZoomToSvgs(svgs);
+        }
+    } else if(mermaids_active.length !== mermaids_processed.length) {
+        // Wait for mermaid to process all diagrams
+        setTimeout(() => runMermaid(false), 200);
+        return;
+    }
+
+    // Stop here if not adding fullscreen capability
+    if (!true) return;
+
+    if (modal !== null ) {
+        // Destroy existing modal
+        modal.remove();
+        modal = null;
+        modalContent = null;
+    }
+
+    modal = document.createElement('div');
+    modal.className = 'mermaid-fullscreen-modal' + (darkTheme ? ' dark-theme' : '');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', 'Fullscreen diagram viewer');
+    modal.innerHTML = `
+        <button class="mermaid-fullscreen-close${darkTheme ? ' dark-theme' : ''}" aria-label="Close fullscreen">✕</button>
+        <div class="mermaid-container-fullscreen${darkTheme ? ' dark-theme' : ''}"></div>
+    `;
+    document.body.appendChild(modal);
+
+    modalContent = modal.querySelector('.mermaid-container-fullscreen');
+    const closeBtn = modal.querySelector('.mermaid-fullscreen-close');
+
+    closeModal = () => {
+        modal.classList.remove('active');
+        modalContent.innerHTML = '';
+        document.body.style.overflow = ''
+        window.scrollTo({left: previousScrollOffset[0], top: previousScrollOffset[1], behavior: 'instant'});
+    };
+
+    closeBtn.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
+    document.querySelectorAll('.mermaid').forEach((mermaidDiv) => {
+        if (mermaidDiv.parentNode.classList.contains('mermaid-container') ||
+            mermaidDiv.closest('.mermaid-fullscreen-modal')) {
+            // Already processed, adjust button class if needed
+            const existingBtn = mermaidDiv.parentNode.querySelector('.mermaid-fullscreen-btn');
+            if (existingBtn) {
+                existingBtn.className = 'mermaid-fullscreen-btn' + (darkTheme ? ' dark-theme' : '');
+            }
+            return;
+        }
+
+        const container = document.createElement('div');
+        container.className = 'mermaid-container';
+        mermaidDiv.parentNode.insertBefore(container, mermaidDiv);
+        container.appendChild(mermaidDiv);
+
+        const fullscreenBtn = document.createElement('button');
+        fullscreenBtn.className = 'mermaid-fullscreen-btn' + (darkTheme ? ' dark-theme' : '');
+        fullscreenBtn.setAttribute('aria-label', 'View diagram in fullscreen');
+        fullscreenBtn.textContent = "\u26f6";
+        fullscreenBtn.style.opacity = "50%";
+
+        // Calculate dynamic position based on diagram's margin and padding
+        const diagramStyle = window.getComputedStyle(mermaidDiv);
+        const marginTop = parseFloat(diagramStyle.marginTop) || 0;
+        const marginRight = parseFloat(diagramStyle.marginRight) || 0;
+        const paddingTop = parseFloat(diagramStyle.paddingTop) || 0;
+        const paddingRight = parseFloat(diagramStyle.paddingRight) || 0;
+        fullscreenBtn.style.top = `${marginTop + paddingTop + 4}px`;
+        fullscreenBtn.style.right = `${marginRight + paddingRight + 4}px`;
+
+        fullscreenBtn.addEventListener('click', () => {
+            previousScrollOffset = [window.scrollX, window.scrollY];
+            const clone = mermaidDiv.cloneNode(true);
+            modalContent.innerHTML = '';
+            modalContent.appendChild(clone);
+
+            const svg = clone.querySelector('svg');
+            if (svg) {
+                svg.removeAttribute('width');
+                svg.removeAttribute('height');
+                svg.style.width = '100%';
+                svg.style.height = 'auto';
+                svg.style.maxWidth = '100%';
+                svg.style.display = 'block';
+
+                if (false) {
+                    setTimeout(() => {
+                        const g = svg.querySelector('g');
+                        if (g) {
+                            var svgD3 = d3.select(svg);
+                            svgD3.html("<g class='wrapper'>" + svgD3.html() + "</g>");
+                            var inner = svgD3.select("g");
+                            var zoom = d3.zoom().on("zoom", function(event) {
+                                inner.attr("transform", event.transform);
+                            });
+                            svgD3.call(zoom);
+                        }
+                    }, 100);
+                }
+            }
+
+            modal.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        });
+        container.appendChild(fullscreenBtn);
+    });
+};
+
+
+
+const load = async () => {
+    initStyles();
+
+
+    await runMermaid(true);
+
+    const reRunIfThemeChanges = async () => {
+        const newDarkTheme = isDarkTheme();
+        if (newDarkTheme !== darkTheme) {
+            darkTheme = newDarkTheme;
+            console.log("Theme change detected, re-running mermaid with", darkTheme ? "dark" : "default", "theme");
+            await mermaid.initialize(
+                {...{"startOnLoad": false},
+                ...{ darkMode: darkTheme, theme: darkTheme ? "dark" : "default" },
+                }
+            );
+            await runMermaid(true);
+        }
+    };
+
+    // Update theme classes when theme changes
+    const themeObserver = new MutationObserver(reRunIfThemeChanges);
+    themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'data-theme']
+    });
+    themeObserver.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'data-theme']
+    });
+};
+
+
+
+
+
+console.log("Initializing mermaid with", darkTheme ? "dark" : "default", "theme");
+mermaid.initialize(
+    {...{"startOnLoad": false},
+    ...{ darkMode: darkTheme, theme: darkTheme ? "dark" : "default" },
+    }
+);
+
+window.addEventListener("load", load);
+window.runMermaid = runMermaid;</script>
+    <script>DOCUMENTATION_OPTIONS.pagename = '_modules/hatchway/audit';</script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.0.92" />
+  
+    
+    <script src="../../_static/searchtools.js"></script>
+    <script src="../../_static/language_data.js"></script>
+    <script src="../../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">hatchway</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../api.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../ai-agents.html">
+    For AI agents
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/addaix/hatchway" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+        
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar hide-on-wide">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../api.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../ai-agents.html">
+    For AI agents
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/addaix/hatchway" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../index.html" class="nav-link">Module code</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">hatchway.audit</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <h1>Source code for hatchway.audit</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""An attributed audit page from the gate's ``calls.jsonl``: who changed what, and when.</span>
+
+<span class="sd">The gate appends one line per request (agent, client, rule, outcome), never the command's</span>
+<span class="sd">output; a request it runs gets two, a ``start`` before and an ``end`` after, which the page</span>
+<span class="sd">pairs into one row (a start with no end is shown as such: the connection dropped, or it still</span>
+<span class="sd">runs). :func:`audit_page` turns those lines into one self-contained HTML page a phone can</span>
+<span class="sd">read: newest first, grouped by day, one row per request that changed something (an allowed</span>
+<span class="sd">request of any class but ``read``, marked failed when it exited non-zero, since it may have</span>
+<span class="sd">done part of its work); reads, refusals and the rest are on the page too, shown by a</span>
+<span class="sd">checkbox that needs no script.</span>
+
+<span class="sd">Every field comes from a caller, so in every field what is unprintable (bidi overrides,</span>
+<span class="sd">escapes, zero-width characters) is shown as ``\ufffd`` and everything is escaped, and the</span>
+<span class="sd">page shows only what the log holds. Who made a call is said only when the log holds an identity a server checked: the</span>
+<span class="sd">``auth=`` part of ``client``, the OAuth client id this machine's MCP server authenticated</span>
+<span class="sd">(:func:`hatchway.mcp.client_label`). Everything else a caller says about itself (``claimed=``,</span>
+<span class="sd">``ua=``, a far caller's ``relayed_client``) is shown as a claim beside the word</span>
+<span class="sd">unattributed, never guessed from the agent's key.</span>
+
+<span class="sd">&gt;&gt;&gt; rows = audit_rows([{"ts": "2026-12-20T10:00:00+00:00", "agent": "muse",</span>
+<span class="sd">...     "request": "notes add x", "decision": "allowed", "class": "write",</span>
+<span class="sd">...     "client": "auth=phone-app ua=Muse/2"}])</span>
+<span class="sd">&gt;&gt;&gt; rows[0].changed, rows[0].who, rows[0].claim</span>
+<span class="sd">(True, 'phone-app', 'ua=Muse/2')</span>
+<span class="sd">"""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">html</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counter</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Iterator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timedelta</span><span class="p">,</span> <span class="n">tzinfo</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.snapshot</span><span class="w"> </span><span class="kn">import</span> <span class="n">write_atomic</span>
+
+<span class="c1">#: the class a reading rule has; an allowed request of any other class changed something</span>
+<span class="n">READ_CLASS</span> <span class="o">=</span> <span class="s2">"read"</span>
+<span class="c1">#: the window ``hatchway audit`` covers when ``--since`` is not given</span>
+<span class="n">DFLT_SINCE</span> <span class="o">=</span> <span class="s2">"7d"</span>
+<span class="n">_UNITS</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"m"</span><span class="p">:</span> <span class="s2">"minutes"</span><span class="p">,</span> <span class="s2">"h"</span><span class="p">:</span> <span class="s2">"hours"</span><span class="p">,</span> <span class="s2">"d"</span><span class="p">:</span> <span class="s2">"days"</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">:</span> <span class="s2">"weeks"</span><span class="p">}</span>
+<span class="n">UNATTRIBUTED</span> <span class="o">=</span> <span class="s2">"unattributed"</span>
+<span class="c1">#: the most characters of one field the page shows (the gate keeps at most 500 of a request)</span>
+<span class="n">FIELD_LIMIT</span> <span class="o">=</span> <span class="mi">1000</span>
+<span class="c1">#: the largest exit status (or signal, negative) a run can end with; a larger one is forged</span>
+<span class="n">MAX_STATUS</span> <span class="o">=</span> <span class="mi">255</span>
+<span class="n">_SPAN_HELP</span> <span class="o">=</span> <span class="s2">"give a span (30m, 24h, 7d, 2w) or a date (2026-12-01)"</span>
+
+
+<div class="viewcode-block" id="AuditRow">
+<a class="viewcode-back" href="../../_autosummary/hatchway.audit.html#hatchway.audit.AuditRow">[docs]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">AuditRow</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""One logged request, as the page shows it."""</span>
+
+    <span class="n">when</span><span class="p">:</span> <span class="n">datetime</span>
+    <span class="n">agent</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">who</span><span class="p">:</span> <span class="nb">str</span>  <span class="c1"># the authenticated client id, or UNATTRIBUTED</span>
+    <span class="n">attributed</span><span class="p">:</span> <span class="nb">bool</span>  <span class="c1"># ``who`` is an identity this machine's MCP server checked (``auth=``)</span>
+    <span class="n">request</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">decision</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">klass</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">via</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">seconds</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="c1">#: False for a request whose start was logged and whose end was not</span>
+    <span class="n">ended</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="c1">#: what the caller said about itself, unchecked (``claimed=``, ``ua=``, a relayed client)</span>
+    <span class="n">claim</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">changed</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""An allowed request of a writing class: what the page is for (failed or not)."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">decision</span> <span class="o">==</span> <span class="s2">"allowed"</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">klass</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="n">READ_CLASS</span><span class="p">)</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">outcome</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""What the row's tag says: the decision and class, and how a run ended."""</span>
+        <span class="n">said</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">w</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">decision</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">klass</span><span class="p">)</span> <span class="k">if</span> <span class="n">w</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"?"</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">decision</span> <span class="o">!=</span> <span class="s2">"allowed"</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">said</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">ended</span><span class="p">:</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">, no end logged"</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">""</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">said</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">code</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>  <span class="c1"># not a number (a forged or damaged line), or too long to be one</span>
+            <span class="n">code</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">code</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">said</span>
+        <span class="n">shown</span> <span class="o">=</span> <span class="n">code</span> <span class="k">if</span> <span class="n">code</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">abs</span><span class="p">(</span><span class="n">code</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">MAX_STATUS</span> <span class="k">else</span> <span class="s2">"?"</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">, failed (exit </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2">)"</span></div>
+
+
+
+<div class="viewcode-block" id="parse_since">
+<a class="viewcode-back" href="../../_autosummary/hatchway.audit.html#hatchway.audit.parse_since">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">parse_since</span><span class="p">(</span>
+    <span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">now</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">tz</span><span class="p">:</span> <span class="n">tzinfo</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">datetime</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The start of the window ``text`` names: a span back from ``now`` (``30m``, ``24h``,</span>
+<span class="sd">    ``7d``, ``2w``) or a date or time (``2026-12-01``, ``2026-12-01T09:00``), read in ``tz``</span>
+<span class="sd">    (default: this machine's zone, as the page shows its days) unless it names its own.</span>
+
+<span class="sd">    &gt;&gt;&gt; now = datetime(2026, 12, 20, 12, tzinfo=UTC)</span>
+<span class="sd">    &gt;&gt;&gt; parse_since("7d", now=now).isoformat()</span>
+<span class="sd">    '2026-12-13T12:00:00+00:00'</span>
+<span class="sd">    &gt;&gt;&gt; parse_since("2026-12-01", tz=UTC).isoformat()</span>
+<span class="sd">    '2026-12-01T00:00:00+00:00'</span>
+<span class="sd">    &gt;&gt;&gt; parse_since("soon")</span>
+<span class="sd">    Traceback (most recent call last):</span>
+<span class="sd">    ...</span>
+<span class="sd">    ValueError: --since 'soon': give a span (30m, 24h, 7d, 2w) or a date (2026-12-01)</span>
+<span class="sd">    """</span>
+    <span class="n">now</span> <span class="o">=</span> <span class="n">now</span> <span class="ow">or</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">m</span> <span class="o">:=</span> <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\s*(\d+)\s*([mhdw])\s*"</span><span class="p">,</span> <span class="n">text</span><span class="p">):</span>
+            <span class="n">when</span> <span class="o">=</span> <span class="n">now</span> <span class="o">-</span> <span class="n">timedelta</span><span class="p">(</span><span class="o">**</span><span class="p">{</span><span class="n">_UNITS</span><span class="p">[</span><span class="n">m</span><span class="p">[</span><span class="mi">2</span><span class="p">]]:</span> <span class="nb">int</span><span class="p">(</span><span class="n">m</span><span class="p">[</span><span class="mi">1</span><span class="p">])})</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">when</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">fromisoformat</span><span class="p">(</span><span class="n">text</span><span class="o">.</span><span class="n">strip</span><span class="p">())</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">when</span><span class="o">.</span><span class="n">tzinfo</span><span class="p">:</span>
+                <span class="n">when</span> <span class="o">=</span> <span class="n">when</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">tzinfo</span><span class="o">=</span><span class="n">tz</span><span class="p">)</span> <span class="k">if</span> <span class="n">tz</span> <span class="k">else</span> <span class="n">when</span><span class="o">.</span><span class="n">astimezone</span><span class="p">()</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="mi">1</span> <span class="o">&lt;</span> <span class="n">when</span><span class="o">.</span><span class="n">year</span> <span class="o">&lt;</span> <span class="mi">9999</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">OverflowError</span>
+        <span class="n">when</span><span class="o">.</span><span class="n">astimezone</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span>  <span class="c1"># the page shows it in a zone: it must be one it can reach</span>
+    <span class="k">except</span> <span class="ne">OverflowError</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"--since </span><span class="si">{</span><span class="n">text</span><span class="si">!r}</span><span class="s2">: too far back or ahead to place"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"--since </span><span class="si">{</span><span class="n">text</span><span class="si">!r}</span><span class="s2">: </span><span class="si">{</span><span class="n">_SPAN_HELP</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+    <span class="k">return</span> <span class="n">when</span></div>
+
+
+
+<div class="viewcode-block" id="read_calls">
+<a class="viewcode-back" href="../../_autosummary/hatchway.audit.html#hatchway.audit.read_calls">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">read_calls</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">],</span> <span class="nb">int</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The records of ``calls.jsonl`` at ``path`` from ``since`` on, and how many lines could</span>
+<span class="sd">    not be read (not a JSON object, or no readable time). Read line by line: only the window</span>
+<span class="sd">    is kept, however long the log has grown.</span>
+
+<span class="sd">    A missing log is an empty one.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+        <span class="k">return</span> <span class="p">[],</span> <span class="mi">0</span>
+    <span class="n">records</span><span class="p">,</span> <span class="n">bad</span> <span class="o">=</span> <span class="p">[],</span> <span class="mi">0</span>
+    <span class="k">with</span> <span class="n">path</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">f</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">line</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+                <span class="k">continue</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">record</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">line</span><span class="p">)</span>
+            <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">RecursionError</span><span class="p">):</span>  <span class="c1"># RecursionError: nested too deep to read</span>
+                <span class="n">bad</span> <span class="o">+=</span> <span class="mi">1</span>
+                <span class="k">continue</span>
+            <span class="n">when</span> <span class="o">=</span> <span class="n">_when</span><span class="p">(</span><span class="n">record</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="n">when</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">bad</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="k">elif</span> <span class="n">since</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">when</span> <span class="o">&gt;=</span> <span class="n">since</span><span class="p">:</span>
+                <span class="n">records</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">records</span><span class="p">,</span> <span class="n">bad</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_text</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A field as the page may show it: a string or a number, cut short, each unprintable</span>
+<span class="sd">    character shown as ``\ufffd`` (never dropped: the page must not respell what was logged);</span>
+<span class="sd">    anything else empty."""</span>
+    <span class="n">value</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">float</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="k">return</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">c</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">isprintable</span><span class="p">()</span> <span class="k">else</span> <span class="s2">"</span><span class="se">\ufffd</span><span class="s2">"</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">)[:</span><span class="n">FIELD_LIMIT</span><span class="p">])</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_who</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bool</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""``(who, attributed, claim)``: the ``auth=`` id of ``client`` when it starts with one</span>
+<span class="sd">    (:func:`hatchway.mcp.client_label` puts it first), else :data:`UNATTRIBUTED` and what the</span>
+<span class="sd">    caller claimed."""</span>
+    <span class="n">client</span> <span class="o">=</span> <span class="n">_text</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="s2">"client"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">client</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"auth="</span><span class="p">):</span>
+        <span class="n">who</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">rest</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s2">"auth="</span><span class="p">)</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">" "</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">who</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">who</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="n">rest</span>
+    <span class="n">relayed</span> <span class="o">=</span> <span class="n">_text</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="s2">"relayed_client"</span><span class="p">)</span>
+    <span class="n">claim</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">w</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="p">(</span><span class="n">client</span><span class="p">,</span> <span class="n">relayed</span> <span class="ow">and</span> <span class="sa">f</span><span class="s2">"relayed </span><span class="si">{</span><span class="n">relayed</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="k">if</span> <span class="n">w</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">UNATTRIBUTED</span><span class="p">,</span> <span class="kc">False</span><span class="p">,</span> <span class="n">claim</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_when</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The record's time (UTC when it names no zone), or None when it has none a page can</span>
+<span class="sd">    place: unreadable, or so near year 1 or 9999 that a zone could carry it out of range."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">when</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">fromisoformat</span><span class="p">(</span><span class="n">_text</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="s2">"ts"</span><span class="p">))</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="mi">1</span> <span class="o">&lt;</span> <span class="n">when</span><span class="o">.</span><span class="n">year</span> <span class="o">&lt;</span> <span class="mi">9999</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">when</span> <span class="k">if</span> <span class="n">when</span><span class="o">.</span><span class="n">tzinfo</span> <span class="k">else</span> <span class="n">when</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">tzinfo</span><span class="o">=</span><span class="n">UTC</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_key</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What a run's ``start`` and ``end`` lines share (one call at a time per agent)."""</span>
+    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">_text</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"ts"</span><span class="p">,</span> <span class="s2">"agent"</span><span class="p">,</span> <span class="s2">"request"</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_rows</span><span class="p">(</span><span class="n">records</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">dict</span><span class="p">],</span> <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="n">AuditRow</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]:</span>
+    <span class="n">records</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">records</span><span class="p">)</span>
+    <span class="c1"># counted, and used up one per start in log order: two runs with the same key (the same</span>
+    <span class="c1"># request twice in one second) are two rows, and one cut short still shows</span>
+    <span class="n">ends</span> <span class="o">=</span> <span class="n">Counter</span><span class="p">(</span><span class="n">_key</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">records</span> <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"phase"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"end"</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">records</span><span class="p">:</span>
+        <span class="n">when</span> <span class="o">=</span> <span class="n">_when</span><span class="p">(</span><span class="n">r</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">when</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">yield</span> <span class="kc">None</span>  <span class="c1"># a record with no readable time: counted, not placed</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">since</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">when</span> <span class="o">&lt;</span> <span class="n">since</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">started</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"phase"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"start"</span>
+        <span class="k">if</span> <span class="n">started</span> <span class="ow">and</span> <span class="n">ends</span><span class="p">[</span><span class="n">_key</span><span class="p">(</span><span class="n">r</span><span class="p">)]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">ends</span><span class="p">[</span><span class="n">_key</span><span class="p">(</span><span class="n">r</span><span class="p">)]</span> <span class="o">-=</span> <span class="mi">1</span>
+            <span class="k">continue</span>  <span class="c1"># its end line is the row</span>
+        <span class="n">who</span><span class="p">,</span> <span class="n">attributed</span><span class="p">,</span> <span class="n">claim</span> <span class="o">=</span> <span class="n">_who</span><span class="p">(</span><span class="n">r</span><span class="p">)</span>
+        <span class="k">yield</span> <span class="n">AuditRow</span><span class="p">(</span>
+            <span class="n">when</span><span class="o">=</span><span class="n">when</span><span class="p">,</span>
+            <span class="n">agent</span><span class="o">=</span><span class="n">_text</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="s2">"agent"</span><span class="p">),</span>
+            <span class="n">who</span><span class="o">=</span><span class="n">who</span><span class="p">,</span>
+            <span class="n">attributed</span><span class="o">=</span><span class="n">attributed</span><span class="p">,</span>
+            <span class="n">request</span><span class="o">=</span><span class="n">_text</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="s2">"request"</span><span class="p">),</span>
+            <span class="n">decision</span><span class="o">=</span><span class="n">_text</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="s2">"decision"</span><span class="p">),</span>
+            <span class="n">klass</span><span class="o">=</span><span class="n">_text</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="s2">"class"</span><span class="p">),</span>
+            <span class="n">status</span><span class="o">=</span><span class="n">_text</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">),</span>
+            <span class="n">reason</span><span class="o">=</span><span class="n">_text</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="s2">"reason"</span><span class="p">),</span>
+            <span class="n">via</span><span class="o">=</span><span class="n">_text</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="s2">"via"</span><span class="p">),</span>
+            <span class="n">seconds</span><span class="o">=</span><span class="n">_text</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="s2">"seconds"</span><span class="p">),</span>
+            <span class="n">ended</span><span class="o">=</span><span class="ow">not</span> <span class="n">started</span><span class="p">,</span>
+            <span class="n">claim</span><span class="o">=</span><span class="n">claim</span><span class="p">,</span>
+        <span class="p">)</span>
+
+
+<div class="viewcode-block" id="audit_rows">
+<a class="viewcode-back" href="../../_autosummary/hatchway.audit.html#hatchway.audit.audit_rows">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">audit_rows</span><span class="p">(</span><span class="n">records</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">dict</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">AuditRow</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The rows of ``records`` from ``since`` on, newest first (records with no readable</span>
+<span class="sd">    time are left out: :func:`audit_page` counts them)."""</span>
+    <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span>
+        <span class="p">(</span><span class="n">row</span> <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">_rows</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="n">since</span><span class="p">)</span> <span class="k">if</span> <span class="n">row</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">),</span>
+        <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">row</span><span class="p">:</span> <span class="n">row</span><span class="o">.</span><span class="n">when</span><span class="p">,</span>
+        <span class="n">reverse</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span></div>
+
+
+
+<span class="n">_CSS</span> <span class="o">=</span> <span class="s2">"""</span>
+<span class="s2">body{font:15px/1.4 system-ui,sans-serif;margin:0 auto;max-width:52rem;padding:0 .8rem 3rem;color:#1b1f24;background:#fff}</span>
+<span class="s2">h1{font-size:1.3rem;margin:1rem 0 .2rem}h2{font-size:1rem;margin:1.4rem 0 .4rem;border-bottom:1px solid #d0d7de}</span>
+<span class="s2">.meta{color:#57606a;font-size:.85rem}label{display:block;margin:.8rem 0;font-size:.95rem}</span>
+<span class="s2">ol{list-style:none;padding:0;margin:0}li{padding:.45rem 0;border-bottom:1px solid #eaeef2}</span>
+<span class="s2">.top{display:flex;flex-wrap:wrap;gap:.2rem .7rem;font-size:.85rem;color:#57606a}</span>
+<span class="s2">.req{font-family:ui-monospace,monospace;font-size:.9rem;overflow-wrap:anywhere;margin-top:.15rem;overflow:hidden}</span>
+<span class="s2">.who{font-weight:600;color:#1b1f24}.claim,.none{font-style:italic}.none{color:#cf222e}</span>
+<span class="s2">.tag{border-radius:.6rem;padding:0 .45rem;background:#eaeef2}.changed .tag{background:#fff8c5}</span>
+<span class="s2">.refused .tag{background:#ffebe9}.reason{color:#57606a;font-size:.85rem;overflow-wrap:anywhere}</span>
+<span class="s2">#all:not(:checked)~main li.other,#all:not(:checked)~main section.quiet{display:none}</span>
+<span class="s2">@media (prefers-color-scheme:dark){body{background:#0d1117;color:#e6edf3}.who{color:#e6edf3}</span>
+<span class="s2">li{border-color:#21262d}h2{border-color:#30363d}.tag</span><span class="si">{background:#21262d}</span>
+<span class="s2">.changed .tag{background:#3b2e00}.refused .tag</span><span class="si">{background:#490202}</span><span class="s2">}</span>
+<span class="s2">"""</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_row_html</span><span class="p">(</span><span class="n">row</span><span class="p">:</span> <span class="n">AuditRow</span><span class="p">,</span> <span class="n">tz</span><span class="p">:</span> <span class="n">tzinfo</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="n">e</span> <span class="o">=</span> <span class="n">html</span><span class="o">.</span><span class="n">escape</span>
+    <span class="n">kind</span> <span class="o">=</span> <span class="s2">"changed"</span> <span class="k">if</span> <span class="n">row</span><span class="o">.</span><span class="n">changed</span> <span class="k">else</span> <span class="p">(</span><span class="s2">"refused"</span> <span class="k">if</span> <span class="n">row</span><span class="o">.</span><span class="n">decision</span> <span class="o">==</span> <span class="s2">"refused"</span> <span class="k">else</span> <span class="s2">"other"</span><span class="p">)</span>
+    <span class="n">css</span> <span class="o">=</span> <span class="s2">"refused other"</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"refused"</span> <span class="k">else</span> <span class="n">kind</span>
+    <span class="n">who_class</span> <span class="o">=</span> <span class="s2">"who"</span> <span class="k">if</span> <span class="n">row</span><span class="o">.</span><span class="n">attributed</span> <span class="k">else</span> <span class="s2">"who none"</span>
+    <span class="n">local</span> <span class="o">=</span> <span class="n">row</span><span class="o">.</span><span class="n">when</span><span class="o">.</span><span class="n">astimezone</span><span class="p">(</span><span class="n">tz</span><span class="p">)</span>
+    <span class="n">attrs</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">'datetime="</span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">when</span><span class="o">.</span><span class="n">isoformat</span><span class="p">())</span><span class="si">}</span><span class="s1">" title="</span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">local</span><span class="o">.</span><span class="n">isoformat</span><span class="p">())</span><span class="si">}</span><span class="s1">"'</span>
+    <span class="n">parts</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="sa">f</span><span class="s2">"&lt;time </span><span class="si">{</span><span class="n">attrs</span><span class="si">}</span><span class="s2">&gt;</span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">local</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s1">'%H:%M:%S'</span><span class="p">))</span><span class="si">}</span><span class="s2">&lt;/time&gt;"</span><span class="p">,</span>
+        <span class="sa">f</span><span class="s1">'&lt;span class="</span><span class="si">{</span><span class="n">who_class</span><span class="si">}</span><span class="s1">"&gt;</span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">who</span><span class="p">)</span><span class="si">}</span><span class="s1">&lt;/span&gt;'</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">([</span><span class="sa">f</span><span class="s1">'&lt;span class="claim"&gt;</span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">claim</span><span class="p">)</span><span class="si">}</span><span class="s1">&lt;/span&gt;'</span><span class="p">]</span> <span class="k">if</span> <span class="n">row</span><span class="o">.</span><span class="n">claim</span> <span class="k">else</span> <span class="p">[]),</span>
+        <span class="sa">f</span><span class="s2">"&lt;span&gt;key </span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">agent</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'?'</span><span class="si">}</span><span class="s2">&lt;/span&gt;"</span><span class="p">,</span>
+        <span class="sa">f</span><span class="s1">'&lt;span class="tag"&gt;</span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">outcome</span><span class="p">)</span><span class="si">}</span><span class="s1">&lt;/span&gt;'</span><span class="p">,</span>
+    <span class="p">]</span>
+    <span class="k">if</span> <span class="n">row</span><span class="o">.</span><span class="n">via</span><span class="p">:</span>
+        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"&lt;span&gt;via </span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">via</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/span&gt;"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">row</span><span class="o">.</span><span class="n">seconds</span><span class="p">:</span>
+        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"&lt;span&gt;</span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">seconds</span><span class="p">)</span><span class="si">}</span><span class="s2">s&lt;/span&gt;"</span><span class="p">)</span>
+    <span class="n">reason</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">'&lt;div class="reason"&gt;</span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">reason</span><span class="p">)</span><span class="si">}</span><span class="s1">&lt;/div&gt;'</span> <span class="k">if</span> <span class="n">row</span><span class="o">.</span><span class="n">reason</span> <span class="k">else</span> <span class="s2">""</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="sa">f</span><span class="s1">'&lt;li class="</span><span class="si">{</span><span class="n">css</span><span class="si">}</span><span class="s1">"&gt;&lt;div class="top"&gt;</span><span class="si">{</span><span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span><span class="si">}</span><span class="s1">&lt;/div&gt;'</span>
+        <span class="sa">f</span><span class="s1">'&lt;div class="req"&gt;</span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">request</span><span class="p">)</span><span class="si">}</span><span class="s1">&lt;/div&gt;</span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s1">&lt;/li&gt;'</span>
+    <span class="p">)</span>
+
+
+<div class="viewcode-block" id="audit_page">
+<a class="viewcode-back" href="../../_autosummary/hatchway.audit.html#hatchway.audit.audit_page">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">audit_page</span><span class="p">(</span>
+    <span class="n">records</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">dict</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">unreadable</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">tz</span><span class="p">:</span> <span class="n">tzinfo</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"hatchway audit"</span><span class="p">,</span>
+    <span class="n">now</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""One self-contained HTML page of ``records`` (see the module docstring).</span>
+
+<span class="sd">    ``tz`` is the zone the days and times are shown in (default: this machine's; each time's</span>
+<span class="sd">    own offset is in its tooltip, so a window across a clock change reads right);</span>
+<span class="sd">    ``unreadable`` is the count of log lines :func:`read_calls` could not read, said on the</span>
+<span class="sd">    page so a damaged log never reads as a quiet one.</span>
+<span class="sd">    """</span>
+    <span class="n">e</span> <span class="o">=</span> <span class="n">html</span><span class="o">.</span><span class="n">escape</span>
+    <span class="n">now</span> <span class="o">=</span> <span class="p">(</span><span class="n">now</span> <span class="ow">or</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">))</span><span class="o">.</span><span class="n">astimezone</span><span class="p">(</span><span class="n">tz</span><span class="p">)</span>
+    <span class="n">records</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">records</span><span class="p">)</span>
+    <span class="n">undated</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">_when</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">records</span><span class="p">)</span>
+    <span class="n">rows</span> <span class="o">=</span> <span class="n">audit_rows</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="n">since</span><span class="o">=</span><span class="n">since</span><span class="p">)</span>
+    <span class="n">changed</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">changed</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">)</span>
+    <span class="n">days</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="n">AuditRow</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">:</span>
+        <span class="n">days</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">when</span><span class="o">.</span><span class="n">astimezone</span><span class="p">(</span><span class="n">tz</span><span class="p">)</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s2">"%Y-%m-</span><span class="si">%d</span><span class="s2"> </span><span class="si">%a</span><span class="s2">"</span><span class="p">),</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">row</span><span class="p">)</span>
+    <span class="n">sections</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">day</span><span class="p">,</span> <span class="n">day_rows</span> <span class="ow">in</span> <span class="n">days</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">quiet</span> <span class="o">=</span> <span class="s2">""</span> <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">changed</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">day_rows</span><span class="p">)</span> <span class="k">else</span> <span class="s1">' class="quiet"'</span>
+        <span class="n">n</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">changed</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">day_rows</span><span class="p">)</span>
+        <span class="n">items</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_row_html</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">tz</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">day_rows</span><span class="p">)</span>
+        <span class="n">sections</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s1">'&lt;section</span><span class="si">{</span><span class="n">quiet</span><span class="si">}</span><span class="s1">&gt;&lt;h2&gt;</span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">day</span><span class="p">)</span><span class="si">}</span><span class="s1"> &lt;span class="meta"&gt;</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s1"> changed, '</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">day_rows</span><span class="p">)</span><span class="si">}</span><span class="s2"> in all&lt;/span&gt;&lt;/h2&gt;&lt;ol&gt;</span><span class="si">{</span><span class="n">items</span><span class="si">}</span><span class="s2">&lt;/ol&gt;&lt;/section&gt;"</span>
+        <span class="p">)</span>
+    <span class="n">window</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"since </span><span class="si">{</span><span class="n">since</span><span class="o">.</span><span class="n">astimezone</span><span class="p">(</span><span class="n">tz</span><span class="p">)</span><span class="si">:</span><span class="s2">%Y-%m-%d %H:%M</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">since</span> <span class="k">else</span> <span class="s2">"the whole log"</span>
+    <span class="n">damaged</span> <span class="o">=</span> <span class="n">unreadable</span> <span class="o">+</span> <span class="n">undated</span>
+    <span class="n">notes</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="sa">f</span><span class="s1">'&lt;p class="meta none"&gt;</span><span class="si">{</span><span class="n">damaged</span><span class="si">}</span><span class="s1"> log line(s) could not be read and are not shown.&lt;/p&gt;'</span>
+        <span class="k">if</span> <span class="n">damaged</span>
+        <span class="k">else</span> <span class="s2">""</span>
+    <span class="p">)</span>
+    <span class="n">empty</span> <span class="o">=</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">rows</span> <span class="k">else</span> <span class="s1">'&lt;p class="meta"&gt;No calls in this window.&lt;/p&gt;'</span>
+    <span class="n">minutes</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">now</span><span class="o">.</span><span class="n">utcoffset</span><span class="p">()</span><span class="o">.</span><span class="n">total_seconds</span><span class="p">()</span> <span class="o">//</span> <span class="mi">60</span><span class="p">)</span>
+    <span class="n">offset</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">'-'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">minutes</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'+'</span><span class="si">}{</span><span class="nb">abs</span><span class="p">(</span><span class="n">minutes</span><span class="p">)</span><span class="w"> </span><span class="o">//</span><span class="w"> </span><span class="mi">60</span><span class="si">:</span><span class="s2">02d</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="nb">abs</span><span class="p">(</span><span class="n">minutes</span><span class="p">)</span><span class="w"> </span><span class="o">%</span><span class="w"> </span><span class="mi">60</span><span class="si">:</span><span class="s2">02d</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="s1">'&lt;!DOCTYPE html&gt;&lt;html lang="en"&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;'</span>
+        <span class="s1">'&lt;meta name="viewport" content="width=device-width,initial-scale=1"&gt;'</span>
+        <span class="sa">f</span><span class="s2">"&lt;title&gt;</span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">title</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/title&gt;&lt;style&gt;</span><span class="si">{</span><span class="n">_CSS</span><span class="si">}</span><span class="s2">&lt;/style&gt;&lt;/head&gt;&lt;body&gt;"</span>
+        <span class="sa">f</span><span class="s2">"&lt;h1&gt;</span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">title</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/h1&gt;"</span>
+        <span class="sa">f</span><span class="s1">'&lt;p class="meta"&gt;</span><span class="si">{</span><span class="n">changed</span><span class="si">}</span><span class="s1"> change(s) of </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span><span class="si">}</span><span class="s1"> call(s), </span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">window</span><span class="p">)</span><span class="si">}</span><span class="s1">. '</span>
+        <span class="sa">f</span><span class="s2">"Times are UTC</span><span class="si">{</span><span class="n">offset</span><span class="si">}</span><span class="s2"> (each time's own offset is in its tooltip). "</span>
+        <span class="sa">f</span><span class="s2">"Made </span><span class="si">{</span><span class="n">now</span><span class="si">:</span><span class="s2">%Y-%m-%d %H:%M</span><span class="si">}</span><span class="s2">. "</span>
+        <span class="s2">"Who: the client id this machine's MCP server authenticated; &lt;i&gt;unattributed&lt;/i&gt; means "</span>
+        <span class="s2">"the log holds none, and what the caller said about itself, unchecked, is beside it in "</span>
+        <span class="s2">"&lt;i&gt;italics&lt;/i&gt;.&lt;/p&gt;"</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">notes</span><span class="si">}</span><span class="s2">"</span>
+        <span class="s1">'&lt;input type="checkbox" id="all"&gt;&lt;label for="all"&gt;Show reads, refusals and the rest '</span>
+        <span class="s2">"too&lt;/label&gt;"</span>
+        <span class="sa">f</span><span class="s2">"&lt;main&gt;</span><span class="si">{</span><span class="s1">''</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">sections</span><span class="p">)</span><span class="si">}{</span><span class="n">empty</span><span class="si">}</span><span class="s2">&lt;/main&gt;&lt;/body&gt;&lt;/html&gt;</span><span class="se">\n</span><span class="s2">"</span>
+    <span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="write_page">
+<a class="viewcode-back" href="../../_autosummary/hatchway.audit.html#hatchway.audit.write_page">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">write_page</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">page</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Write ``page`` to ``path``, readable by its owner only (it holds the gate's log): a new</span>
+<span class="sd">    file put in place, so a symlink or another user's file at ``path`` is replaced, never</span>
+<span class="sd">    written through."""</span>
+    <span class="n">write_atomic</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">page</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">path</span></div>
+
+</pre></div>
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

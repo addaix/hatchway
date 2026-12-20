@@ -1,4 +1,4 @@
-> built 2026-12-20 14:20 UTC from 3a23d57 (main) · hatchway 0.0.91. Details: build_info.json
+> built 2026-12-20 14:24 UTC from bdd1a76 (main) · hatchway 0.0.92. Details: build_info.json
 
 # index.html.md
 
@@ -20,7 +20,7 @@ It is the “reach in” half of connecting an outside agent to the tools on you
 
 - **An allowlist as data.** A rule names the words the agent sends, the command that actually runs (with fixed arguments the agent cannot remove, such as `--no-verify`), and exactly which flags and names it may add. Names are checked against a pattern and passed after `--`, so they can never be read as options. Shell characters are refused outright. A value flag given twice (`--note a --note b`) is refused: the target command might keep the first value, the last, or both, and the profile’s author checked only one. A flag without a value (`-q`) may repeat. A rule that carries the same flag name twice (two value flags sharing a name, or a name that is both a flag and a value flag) is refused when the profile loads, and `hatchway check-profile` reports it in a private profile (and exits 1); so are two rules of one file with the same `match` (only the first would ever decide a request) and a `match` that is not a non-empty list of non-empty words (an empty one would prefix every request). A key that its table does not know is refused too, naming the key and the table with the nearest known key (`require_flag` would otherwise leave a class with no gate, `rejects` a value flag without its refusals); each file is checked before `extends` merges it, so a refusal names the file it is in. `hatchway check`, `help` and the gate answer a refused profile in one line (the gate tells the agent only that the profile does not load, and logs why).
 - **A confined key.** `hatchway authorize` writes one `authorized_keys` line with `command="hatchway gate --agent NAME"`, `restrict` (no shell, no port, agent or X11 forwarding, no pty), and `from=` set to what you pass as `--from`: the agent’s own address (what `tailscale ip -4` prints on its machine), so the key works from that one machine even if sshd is reachable elsewhere. `--from tailnet` admits every node of the tailnet (shared-in devices too) and `--anywhere` removes the restriction; both are warned about, and the command refuses to run without one of the three. `hatchway check-keys` lists the gate’s lines in `authorized_keys` that admit more than one machine. It keeps every other line, backs the file up first, and is idempotent. `hatchway revoke --agent NAME` takes it out.
-- **A log of every call** in `~/.local/share/hatchway/calls.jsonl`: when, which agent, from where, what was asked, allowed or refused, exit status. Never the output. `hatchway log` shows the tail.
+- **A log of every call** in `~/.local/share/hatchway/calls.jsonl`: when, which agent, from where, what was asked, allowed or refused, exit status. Never the output. `hatchway log` shows the tail. `hatchway audit --out audit.html` renders it as one self-contained page a phone can read (no script, nothing loaded): who changed what and when, newest first and grouped by day, one row per allowed request of a class other than `read` (its start and end lines paired, a non-zero exit marked failed, a start with no end marked so); reads and refusals behind a checkbox; `--since 24h` or a date (default 7d), `--all` for the whole log. Every field is escaped and each unprintable character in it shown as `�`, the file is written mode 0600 as a new file (a symlink at `--out` is replaced, not followed), and only an identity this machine’s MCP server authenticated (the `auth=` part of the logged client) names who made a call: anything else, what a caller said about itself, is shown as an unchecked claim beside the word unattributed.
 - **Gated classes.** A rule can belong to a class that stays off until a flag file exists. The bundled profile’s `dispatch` class (starting a Claude Code session) needs both `~/.config/hatchway/allow-dispatch` and a list of directories it may start sessions in.
 - **A snapshot for pulling instead of waiting.** `hatchway snapshot` runs the profile’s snapshot requests (through the same allowlist) and writes the answers atomically to `~/.local/share/hatchway/out/`, with an `index.json`. The agent reads them through the gate (`snapshot triage.md`) without waiting for anything to run. `hatchway schedule --every 300` keeps them fresh: as a [whenthen](https://github.com/thorwhalen/whenthen) job when whenthen is installed, else with launchd (macOS) or a systemd user timer (Linux). `hatchway schedule --status` says which, and its state.
 - **Skills for the agents that set it up.** `hatchway install-skills` links the bundled skills into one or more Claude Code homes.
@@ -484,6 +484,7 @@ Run every snapshot request once; return the index that was written.
 
 | [`apply`](_autosummary/hatchway.apply.html.md#module-hatchway.apply)         | Change a machine's private profile and prove the change, or put it back.                             |
 |--------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
+| [`audit`](_autosummary/hatchway.audit.html.md#module-hatchway.audit)         | An attributed audit page from the gate's `calls.jsonl`: who changed what, and when.                  |
 | [`check`](_autosummary/hatchway.check.html.md#module-hatchway.check)         | Check a private profile against the rules it shadows.                                                |
 | [`clock`](_autosummary/hatchway.clock.html.md#module-hatchway.clock)         | Times in an answer, in the reader's own zone, with the zone named.                                   |
 | [`config`](_autosummary/hatchway.config.html.md#module-hatchway.config)       | Where hatchway keeps its configuration and its records, and how a profile is found.                  |
@@ -571,6 +572,165 @@ One request per line of `path`; blank lines and lines starting with `#` are skip
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+
+# _autosummary/hatchway.audit.html.md
+
+# hatchway.audit
+
+An attributed audit page from the gate’s `calls.jsonl`: who changed what, and when.
+
+The gate appends one line per request (agent, client, rule, outcome), never the command’s
+output; a request it runs gets two, a `start` before and an `end` after, which the page
+pairs into one row (a start with no end is shown as such: the connection dropped, or it still
+runs). [`audit_page()`](_autosummary/hatchway.audit.html.md#hatchway.audit.audit_page) turns those lines into one self-contained HTML page a phone can
+read: newest first, grouped by day, one row per request that changed something (an allowed
+request of any class but `read`, marked failed when it exited non-zero, since it may have
+done part of its work); reads, refusals and the rest are on the page too, shown by a
+checkbox that needs no script.
+
+Every field comes from a caller, so in every field what is unprintable (bidi overrides,
+escapes, zero-width characters) is shown as `�` and everything is escaped, and the
+page shows only what the log holds. Who made a call is said only when the log holds an identity a server checked: the
+`auth=` part of `client`, the OAuth client id this machine’s MCP server authenticated
+([`hatchway.mcp.client_label()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.client_label)). Everything else a caller says about itself (`claimed=`,
+`ua=`, a far caller’s `relayed_client`) is shown as a claim beside the word
+unattributed, never guessed from the agent’s key.
+
+```pycon
+>>> rows = audit_rows([{"ts": "2026-12-20T10:00:00+00:00", "agent": "muse",
+...     "request": "notes add x", "decision": "allowed", "class": "write",
+...     "client": "auth=phone-app ua=Muse/2"}])
+>>> rows[0].changed, rows[0].who, rows[0].claim
+(True, 'phone-app', 'ua=Muse/2')
+```
+
+### Module Attributes
+
+| [`READ_CLASS`](_autosummary/hatchway.audit.html.md#hatchway.audit.READ_CLASS)   | the class a reading rule has; an allowed request of any other class changed something     |
+|---------------------------------------------------------------|-------------------------------------------------------------------------------------------|
+| [`DFLT_SINCE`](_autosummary/hatchway.audit.html.md#hatchway.audit.DFLT_SINCE)   | the window `hatchway audit` covers when `--since` is not given                            |
+| [`FIELD_LIMIT`](_autosummary/hatchway.audit.html.md#hatchway.audit.FIELD_LIMIT)  | the most characters of one field the page shows (the gate keeps at most 500 of a request) |
+| [`MAX_STATUS`](_autosummary/hatchway.audit.html.md#hatchway.audit.MAX_STATUS)   | the largest exit status (or signal, negative) a run can end with; a larger one is forged  |
+
+### Functions
+
+| [`audit_page`](_autosummary/hatchway.audit.html.md#hatchway.audit.audit_page)(records, \*[, since, unreadable, ...])   | One self-contained HTML page of `records` (see the module docstring).                                                                                                                                                                          |
+|------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`audit_rows`](_autosummary/hatchway.audit.html.md#hatchway.audit.audit_rows)(records, \*[, since])                    | The rows of `records` from `since` on, newest first (records with no readable time are left out: [`audit_page()`](_autosummary/hatchway.audit.html.md#hatchway.audit.audit_page) counts them).                                                                   |
+| [`parse_since`](_autosummary/hatchway.audit.html.md#hatchway.audit.parse_since)(text, \*[, now, tz])                    | The start of the window `text` names: a span back from `now` (`30m`, `24h`, `7d`, `2w`) or a date or time (`2026-12-01`, `2026-12-01T09:00`), read in `tz` (default: this machine's zone, as the page shows its days) unless it names its own. |
+| [`read_calls`](_autosummary/hatchway.audit.html.md#hatchway.audit.read_calls)(path, \*[, since])                       | The records of `calls.jsonl` at `path` from `since` on, and how many lines could not be read (not a JSON object, or no readable time).                                                                                                         |
+| [`write_page`](_autosummary/hatchway.audit.html.md#hatchway.audit.write_page)(path, page)                              | Write `page` to `path`, readable by its owner only (it holds the gate's log): a new file put in place, so a symlink or another user's file at `path` is replaced, never written through.                                                       |
+
+### Classes
+
+| [`AuditRow`](_autosummary/hatchway.audit.html.md#hatchway.audit.AuditRow)(when, agent, who, attributed, ...)   | One logged request, as the page shows it.   |
+|------------------------------------------------------------------------------------------------|---------------------------------------------|
+
+### *class* hatchway.audit.AuditRow(when, agent, who, attributed, request, decision, klass, status, reason, via, seconds='', ended=True, claim='')
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+One logged request, as the page shows it.
+
+#### *property* changed *: [bool](https://docs.python.org/3/builtins/functions.html#bool)*
+
+what the page is for (failed or not).
+
+* **Type:**
+  An allowed request of a writing class
+
+#### claim *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)* *= ''*
+
+what the caller said about itself, unchecked (`claimed=`, `ua=`, a relayed client)
+
+#### ended *: [bool](https://docs.python.org/3/builtins/functions.html#bool)* *= True*
+
+False for a request whose start was logged and whose end was not
+
+#### *property* outcome *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)*
+
+the decision and class, and how a run ended.
+
+* **Type:**
+  What the row’s tag says
+
+### hatchway.audit.DFLT_SINCE *= '7d'*
+
+the window `hatchway audit` covers when `--since` is not given
+
+### hatchway.audit.FIELD_LIMIT *= 1000*
+
+the most characters of one field the page shows (the gate keeps at most 500 of a request)
+
+### hatchway.audit.MAX_STATUS *= 255*
+
+the largest exit status (or signal, negative) a run can end with; a larger one is forged
+
+### hatchway.audit.READ_CLASS *= 'read'*
+
+the class a reading rule has; an allowed request of any other class changed something
+
+### hatchway.audit.audit_page(records, `*`, since=None, unreadable=0, tz=None, title='hatchway audit', now=None)
+
+One self-contained HTML page of `records` (see the module docstring).
+
+`tz` is the zone the days and times are shown in (default: this machine’s; each time’s
+own offset is in its tooltip, so a window across a clock change reads right);
+`unreadable` is the count of log lines [`read_calls()`](_autosummary/hatchway.audit.html.md#hatchway.audit.read_calls) could not read, said on the
+page so a damaged log never reads as a quiet one.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### hatchway.audit.audit_rows(records, `*`, since=None)
+
+The rows of `records` from `since` on, newest first (records with no readable
+time are left out: [`audit_page()`](_autosummary/hatchway.audit.html.md#hatchway.audit.audit_page) counts them).
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`AuditRow`](_autosummary/hatchway.audit.html.md#hatchway.audit.AuditRow)]
+
+### hatchway.audit.parse_since(text, `*`, now=None, tz=None)
+
+The start of the window `text` names: a span back from `now` (`30m`, `24h`,
+`7d`, `2w`) or a date or time (`2026-12-01`, `2026-12-01T09:00`), read in `tz`
+(default: this machine’s zone, as the page shows its days) unless it names its own.
+
+```pycon
+>>> now = datetime(2026, 12, 20, 12, tzinfo=UTC)
+>>> parse_since("7d", now=now).isoformat()
+'2026-12-13T12:00:00+00:00'
+>>> parse_since("2026-12-01", tz=UTC).isoformat()
+'2026-12-01T00:00:00+00:00'
+>>> parse_since("soon")
+Traceback (most recent call last):
+...
+ValueError: --since 'soon': give a span (30m, 24h, 7d, 2w) or a date (2026-12-01)
+```
+
+* **Return type:**
+  [`datetime`](https://docs.python.org/3/library/datetime.html#datetime.datetime)
+
+### hatchway.audit.read_calls(path, `*`, since=None)
+
+The records of `calls.jsonl` at `path` from `since` on, and how many lines could
+not be read (not a JSON object, or no readable time). Read line by line: only the window
+is kept, however long the log has grown.
+
+A missing log is an empty one.
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)], [`int`](https://docs.python.org/3/builtins/functions.html#int)]
+
+### hatchway.audit.write_page(path, page)
+
+Write `page` to `path`, readable by its owner only (it holds the gate’s log): a new
+file put in place, so a symlink or another user’s file at `path` is replaced, never
+written through.
+
+* **Return type:**
+  [`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)
 
 
 # _autosummary/hatchway.check.html.md
@@ -2816,18 +2976,16 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-20 14:20 UTC** from commit 3a23d57 on branch main, for **hatchway 0.0.91** (from pyproject.toml).
+This documentation was built on **2026-12-20 14:24 UTC** from commit bdd1a76 on branch main, for **hatchway 0.0.92** (from pyproject.toml).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.91) is behind the latest release on PyPI (0.0.92): `pip install hatchway` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 3a23d57a8815331db5082f9c6ca105708ce97dcb |
+| Commit              | bdd1a76b6c018d9bf639822d34c3c5886bf630fa |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2838,9 +2996,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 50636342356                                                                   |
+| Run          | 50636869111                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 3a23d57a8815331db5082f9c6ca105708ce97dcb (in the history of the built commit) |
+| Event commit | bdd1a76b6c018d9bf639822d34c3c5886bf630fa (in the history of the built commit) |
 
 ## Tools
 
@@ -2865,13 +3023,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.92, newer than the documented version (0.0.91).
+Latest release: 0.0.92, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 3a23d57a8815331db5082f9c6ca105708ce97dcb
+git checkout bdd1a76b6c018d9bf639822d34c3c5886bf630fa
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
