@@ -433,3 +433,44 @@ def test_key_line_keeps_addresses_networks_patterns_and_negations():
         KEY, agent="muse", binary="/b/hatchway", from_="100.1.2.3,!10.0.0.0/8,100.*,fd7a::1"
     )
     assert 'from="100.1.2.3,!10.0.0.0/8,100.*,fd7a::1"' in line
+
+
+WITHHOLDING = Profile.from_dict(
+    {
+        "rule": [
+            {
+                "match": ["fake", "find"],
+                "argv": ["fake", "find"],
+                "max_positional": 1,
+                "positional_pattern": "[a-z]{1,20}",
+                "withhold": True,
+            },
+            {"match": ["fake", "list"], "argv": ["fake", "list"], "max_positional": 1},
+        ]
+    }
+)
+
+
+def _log(settings):
+    return [
+        json.loads(x) for x in (settings.data_dir / "calls.jsonl").read_text().splitlines()
+    ]
+
+
+def test_a_withholding_rule_logs_its_words_never_its_arguments(settings, capfd):
+    assert gate("fake find secretword", profile=WITHHOLDING, settings=settings) == 0
+    assert "ran:find -- secretword" in capfd.readouterr().out
+    assert gate("fake find NOT-ALLOWED", profile=WITHHOLDING, settings=settings) == 126
+    assert gate("fake list visible", profile=WITHHOLDING, settings=settings) == 0
+    log = _log(settings)
+    assert "secretword" not in json.dumps(log) and "NOT-ALLOWED" not in json.dumps(log)
+    ran, refused, other = [r for r in log if r.get("phase") != "start"]
+    assert ran["request"] == "fake find [arguments withheld: 20 chars]"
+    assert ran["argv"] == ["fake", "find", "[withheld]"] and ran["decision"] == "allowed"
+    assert refused["decision"] == "refused" and refused["request"].startswith("fake find [arguments withheld")
+    assert other["request"] == "fake list visible"  # the other rule logs as before
+
+
+def test_withhold_must_be_a_real_boolean():
+    with pytest.raises(ValueError, match="withhold"):
+        Profile.from_dict({"rule": [{"match": ["a"], "argv": ["a"], "withhold": "false"}]})

@@ -369,6 +369,50 @@ def ssh_runner(
     return run
 
 
+def pinned_ssh(known_hosts: str, *, port: int | str | None = None) -> tuple[str, ...]:
+    """The ``ssh`` command a server-side connector reaches a gate with: no prompt, the far
+    host's key checked strictly against ``known_hosts`` (pinned by whoever provisioned the
+    connector, never learned on first use), and a far end that accepts then stalls dropped
+    in about ten seconds rather than at the request's timeout. ``port``: a tunnel's local end.
+
+    >>> pinned_ssh("/k/known_hosts", port=2222)[-4:]
+    ('-p', '2222', '-o', 'StrictHostKeyChecking=yes')
+    """
+    return (
+        "ssh",
+        "-T",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=6",
+        "-o",
+        "ServerAliveInterval=5",
+        "-o",
+        "ServerAliveCountMax=2",
+        "-o",
+        f"UserKnownHostsFile={known_hosts}",
+        *(("-p", str(port)) if port else ()),
+        "-o",
+        "StrictHostKeyChecking=yes",
+    )
+
+
+def pinned_ssh_runner(
+    destination: str,
+    *,
+    identity: str,
+    known_hosts: str,
+    port: int | str | None = None,
+    **kwargs,
+) -> Runner:
+    """:func:`ssh_runner` over :func:`pinned_ssh`: how a connector on a server reaches a
+    machine's gate (directly, or through the reverse tunnel the machine keeps to the server,
+    ``port`` being the tunnel's end) with a key confined there to ``hatchway gate``."""
+    return ssh_runner(
+        destination, identity=identity, ssh=pinned_ssh(known_hosts, port=port), **kwargs
+    )
+
+
 UNREACHABLE = 255  # what ssh exits with when it cannot connect
 
 
