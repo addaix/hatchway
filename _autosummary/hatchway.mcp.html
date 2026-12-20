@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=c4d1762f"></script>
+    <script src="../_static/documentation_options.js?v=60a9f236"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.94" />
+  <meta name="docsearch:version" content="0.0.95" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -1078,10 +1078,11 @@ carrying <code class="docutils literal notranslate"><span class="pre">via</span>
 <code class="docutils literal notranslate"><span class="pre">relayed_client</span></code>: over SSH a label is only claimed), and the <code class="docutils literal notranslate"><span class="pre">match</span></code> of the rule the
 tool was built from, so the far gate refuses a request its own profile would decide with
 another rule (a longer rule only the far profile has). The label is data, never a
-decision input; the rule can only refuse. Off by default: a far gate older than the
-marker does not know the word and would refuse every request, so turn it on once the
-far side is updated (a gate with the marker but older than its rule part logs the rule as
-part of the label and does not check it).</p>
+decision input; the rule can only refuse. Unmarked, the far gate checks none of this
+(the rule, its class, its MCP mode): over SSH they travel only in the marker. Off by
+default: a far gate older than the marker does not know the word and would refuse every
+request, so turn it on once the far side is updated (a gate with the marker but older
+than its rule part logs the rule as part of the label and does not check it).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>], <a class="reference internal" href="#hatchway.mcp.Result" title="hatchway.mcp.Result"><code class="xref py py-class docutils literal notranslate"><span class="pre">Result</span></code></a>]</span></p>

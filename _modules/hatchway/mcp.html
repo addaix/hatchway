@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=c4d1762f"></script>
+    <script src="../../_static/documentation_options.js?v=60a9f236"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.94" />
+  <meta name="docsearch:version" content="0.0.95" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1083,10 +1083,11 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    ``relayed_client``: over SSH a label is only claimed), and the ``match`` of the rule the</span>
 <span class="sd">    tool was built from, so the far gate refuses a request its own profile would decide with</span>
 <span class="sd">    another rule (a longer rule only the far profile has). The label is data, never a</span>
-<span class="sd">    decision input; the rule can only refuse. Off by default: a far gate older than the</span>
-<span class="sd">    marker does not know the word and would refuse every request, so turn it on once the</span>
-<span class="sd">    far side is updated (a gate with the marker but older than its rule part logs the rule as</span>
-<span class="sd">    part of the label and does not check it).</span>
+<span class="sd">    decision input; the rule can only refuse. Unmarked, the far gate checks none of this</span>
+<span class="sd">    (the rule, its class, its MCP mode): over SSH they travel only in the marker. Off by</span>
+<span class="sd">    default: a far gate older than the marker does not know the word and would refuse every</span>
+<span class="sd">    request, so turn it on once the far side is updated (a gate with the marker but older</span>
+<span class="sd">    than its rule part logs the rule as part of the label and does not check it).</span>
 <span class="sd">    """</span>
     <span class="n">base</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">ssh</span><span class="p">)</span> <span class="o">+</span> <span class="p">([</span><span class="s2">"-i"</span><span class="p">,</span> <span class="n">identity</span><span class="p">,</span> <span class="s2">"-o"</span><span class="p">,</span> <span class="s2">"IdentitiesOnly=yes"</span><span class="p">]</span> <span class="k">if</span> <span class="n">identity</span> <span class="k">else</span> <span class="p">[])</span>
 

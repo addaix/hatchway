@@ -1,34 +1,34 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-20T14:33:24Z",
+  "built_at": "2026-12-20T14:42:48Z",
   "package": {
     "name": "hatchway",
-    "version": "0.0.94",
+    "version": "0.0.95",
     "display_name": "hatchway",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "5a02ea4a603c6cdfe4252893f73d8c9d73e3e22b",
-    "short_commit": "5a02ea4",
+    "commit": "2d89d467616141e69326bb1a8803b7788baa439f",
+    "short_commit": "2d89d46",
     "branch": "main",
     "tags": [
-      "0.0.94"
+      "0.0.95"
     ],
     "dirty": false,
     "remote_url": "https://github.com/addaix/hatchway",
-    "commit_url": "https://github.com/addaix/hatchway/commit/5a02ea4a603c6cdfe4252893f73d8c9d73e3e22b",
+    "commit_url": "https://github.com/addaix/hatchway/commit/2d89d467616141e69326bb1a8803b7788baa439f",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/hatchway",
-    "sha": "c0d0bd84732225f2bc79c20745a2ef74881f4c92",
+    "sha": "2e14d2ee20f40fe8812a5706bf6ba17bf97b4112",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "50637733551",
-    "run_url": "https://github.com/addaix/hatchway/actions/runs/50637733551",
+    "run_id": "50638698567",
+    "run_url": "https://github.com/addaix/hatchway/actions/runs/50638698567",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -62,11 +62,11 @@
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.94",
+    "latest": "0.0.95",
     "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/hatchway && cd hatchway\ngit checkout 5a02ea4a603c6cdfe4252893f73d8c9d73e3e22b\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/hatchway && cd hatchway\ngit checkout 2d89d467616141e69326bb1a8803b7788baa439f\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,
