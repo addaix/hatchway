@@ -222,11 +222,23 @@ def _as_root_with_root_home(monkeypatch):
 
     monkeypatch.setattr(jobs, "effective_uid", lambda: 0)
     monkeypatch.setenv("HOME", pwd.getpwuid(0).pw_dir)
+    for var in ("PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE"):  # a test runner's own
+        monkeypatch.delenv(var, raising=False)
     return pwd.getpwuid(0).pw_dir
 
 
 @pytest.mark.parametrize(
-    "var", ["HATCHWAY_CONFIG_DIR", "HATCHWAY_DATA_DIR", "HATCHWAY_ANYTHING", "WHENTHEN_HOME"]
+    "var",
+    [
+        "HATCHWAY_CONFIG_DIR",
+        "HATCHWAY_DATA_DIR",
+        "HATCHWAY_SOME_NEW_DIR",
+        "WHENTHEN_DATA_DIR",
+        "WHENTHEN_HOME",
+        "PYTHONPATH",
+        "PYTHONUSERBASE",
+        "PYTHONHOME",
+    ],
 )
 def test_as_root_a_hatchway_or_whenthen_variable_is_refused(
     monkeypatch, tmp_path, whole_env, var
@@ -261,7 +273,6 @@ def test_as_root_under_su_the_callers_path_xdg_and_claude_dir_are_dropped(
     monkeypatch.setenv("PATH", f"{tmp_path}/bin:/usr/bin")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / ".claude"))
-    monkeypatch.setenv("SSH_AUTH_SOCK", str(tmp_path / "agent"))
     seen = {}
 
     def write_config(**k):
@@ -272,7 +283,7 @@ def test_as_root_under_su_the_callers_path_xdg_and_claude_dir_are_dropped(
     with pytest.raises(RuntimeError, match="stop here"):
         install.setup("ssh-ed25519 AAAA x", agent="muse")
     assert seen["HOME"] == root_home and str(tmp_path) not in seen["PATH"]
-    assert {"XDG_CONFIG_HOME", "CLAUDE_CONFIG_DIR", "SSH_AUTH_SOCK"}.isdisjoint(seen)
+    assert {"XDG_CONFIG_HOME", "CLAUDE_CONFIG_DIR"}.isdisjoint(seen)
     assert seen["PATH"].split(os.pathsep)[0] == str(Path(sys.executable).parent)
 
 
@@ -336,3 +347,68 @@ def test_a_dry_run_says_when_the_stored_intent_differs(monkeypatch, tmp_path):
     monkeypatch.setattr(install, "_whenthen", with_old_intent)
     res = install.schedule_via_whenthen(every=300, dry_run=True)
     assert "differs" in res["intent"]
+
+
+def test_as_root_whenthens_task_variables_pass_and_are_kept(monkeypatch, whole_env):
+    """Round 2 of #133: whenthen runs every task with WHENTHEN_FIRE, _JOB and _OCCURRENCE
+    set; refusing them refused root's scheduled snapshot on every run."""
+    _as_root_with_root_home(monkeypatch)
+    task = {
+        "WHENTHEN_FIRE": "1",
+        "WHENTHEN_JOB": "hatchway-snapshot",
+        "WHENTHEN_OCCURRENCE": "x",
+    }
+    for k, v in task.items():
+        monkeypatch.setenv(k, v)
+    install.root_environment()
+    assert {k: os.environ.get(k) for k in task} == task
+    assert {k: v for k, v in install.whenthen_env().items() if k in task} == task
+
+
+@pytest.mark.parametrize(
+    "var",
+    [
+        "HATCHWAY_TZ",
+        "HATCHWAY_OAUTH_CLIENT_ID",
+        "HATCHWAY_OAUTH_CLIENT_SECRET",
+        "SSH_AUTH_SOCK",
+    ],
+)
+def test_as_root_a_variable_that_moves_no_folder_is_kept(monkeypatch, whole_env, var):
+    _as_root_with_root_home(monkeypatch)
+    monkeypatch.setenv(var, "value")
+    install.root_environment()
+    assert os.environ[var] == "value"
+
+
+def test_as_root_any_other_hatchway_variable_is_dropped_not_refused(monkeypatch, whole_env):
+    _as_root_with_root_home(monkeypatch)
+    monkeypatch.setenv("HATCHWAY_EXPECT", "x")
+    monkeypatch.setenv("PYTHONUNBUFFERED", "1")
+    install.root_environment()
+    assert "HATCHWAY_EXPECT" not in os.environ and "PYTHONUNBUFFERED" not in os.environ
+
+
+def test_whenthen_env_never_carries_the_connectors_secret(monkeypatch):
+    monkeypatch.setattr(jobs, "effective_uid", lambda: 0)
+    monkeypatch.setenv("HATCHWAY_OAUTH_CLIENT_SECRET", "s")
+    assert "HATCHWAY_OAUTH_CLIENT_SECRET" not in install.whenthen_env()
+
+
+def test_a_dry_run_after_a_real_one_does_not_say_the_intent_differs(monkeypatch, tmp_path):
+    """whenthen stores ``shlex.join(argv)``: the same command, quoted otherwise."""
+    import shlex
+
+    fake, _ = _setup(monkeypatch, tmp_path)
+    real = fake.__call__
+    bundled = json.loads(install.INTENT_FILE.read_text())["command"]
+
+    def with_stored(*args):
+        if args[0] == "intents":
+            stored = shlex.join(shlex.split(bundled))
+            return 0, [{"key": install.WHENTHEN_INTENT, "command": stored}]
+        return real(*args)
+
+    monkeypatch.setattr(install, "_whenthen", with_stored)
+    res = install.schedule_via_whenthen(every=300, dry_run=True)
+    assert "intent" not in res

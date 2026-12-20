@@ -40,7 +40,7 @@ _FROM_REQUIRED = (
 #: (:func:`hatchway.install.root_environment`); the gate gets its environment from sshd
 ROOT_CLEAN_COMMANDS = frozenset(
     {"setup", "schedule", "snapshot", "authorize", "revoke", "install-skills", "profile",
-     "tunnel", "mcp", "connector"}
+     "tunnel", "mcp", "connector", "audit"}
 )  # fmt: skip
 
 
