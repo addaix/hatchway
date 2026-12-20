@@ -210,3 +210,96 @@ def test_every_dropped_rule_restated_under_another_name_is_refused(
     )
     with pytest.raises(ProfileError, match=f"again as {named}"):
         load_profile(str(tmp_path / "mine.toml"))
+
+
+# A drop in a middle base, and a list of bases that still holds the rule (#129).
+
+
+def _three(tmp_path, order, c_body=""):
+    """``mid`` drops ``remove_all`` from ``base``; ``c`` extends both, in ``order``."""
+    (tmp_path / "base.toml").write_text(BASE)
+    (tmp_path / "mid.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mid"\ndrop = ["remove_all"]\n'
+    )
+    bases = ", ".join(f'"{tmp_path / f"{n}.toml"}"' for n in order)
+    (tmp_path / "c.toml").write_text(f'extends = [{bases}]\nname = "c"\n{c_body}')
+    return str(tmp_path / "c.toml")
+
+
+@pytest.mark.parametrize("order", [("base", "mid"), ("mid", "base")])
+def test_a_list_of_bases_cannot_bring_back_a_rule_a_middle_base_dropped(tmp_path, order):
+    """Abuse: ``base`` still serves ``remove_all``; through the list it would come back."""
+    path = _three(tmp_path, order)
+    with pytest.raises(ProfileError, match=r"'remove_all'.*profile 'mid' drops it") as e:
+        load_profile(path)
+    assert "c.toml" in str(e.value)
+    assert any(f.kind == "invalid" and "mid" in f.message for f in check_profile(path))
+
+
+@pytest.mark.parametrize("order", [("base", "mid"), ("mid", "base")])
+def test_dropping_it_again_in_the_extending_profile_loads(tmp_path, order):
+    p = load_profile(_three(tmp_path, order, 'drop = ["remove_all"]\n'))
+    assert not _ok(p, "thing remove") and _ok(p, "thing read")
+
+
+@pytest.mark.parametrize("order", [("base", "mid"), ("mid", "base")])
+def test_restating_it_in_the_extending_profile_serves_it_on_purpose(tmp_path, order):
+    body = '[[rule]]\ntool = "remove_all"\nmatch = ["thing", "remove"]\nargv = ["true"]\n'
+    p = load_profile(_three(tmp_path, order, body))
+    assert _ok(p, "thing remove")
+
+
+def test_a_drop_is_carried_through_a_profile_that_extends_the_dropping_one(tmp_path):
+    """Abuse: ``mid2`` extends ``mid`` and drops nothing itself; the drop still counts."""
+    _three(tmp_path, ("mid",))
+    (tmp_path / "mid2.toml").write_text(
+        f'extends = "{tmp_path / "mid.toml"}"\nname = "mid2"\n'
+    )
+    bases = f'["{tmp_path / "mid2.toml"}", "{tmp_path / "base.toml"}"]'
+    (tmp_path / "top.toml").write_text(f'extends = {bases}\nname = "top"\n')
+    with pytest.raises(ProfileError, match="profile 'mid' drops it"):
+        load_profile(str(tmp_path / "top.toml"))
+
+
+def test_a_restated_rule_is_no_longer_carried_as_dropped(tmp_path):
+    """``mid2`` serves ``remove_all`` again on purpose, so extending it with ``base`` loads."""
+    _three(tmp_path, ("mid",))
+    (tmp_path / "mid2.toml").write_text(
+        f'extends = "{tmp_path / "mid.toml"}"\nname = "mid2"\n'
+        '[[rule]]\ntool = "remove_all"\nmatch = ["thing", "remove"]\nargv = ["true"]\n'
+    )
+    bases = f'["{tmp_path / "mid2.toml"}", "{tmp_path / "base.toml"}"]'
+    (tmp_path / "top.toml").write_text(f'extends = {bases}\nname = "top"\n')
+    assert _ok(load_profile(str(tmp_path / "top.toml")), "thing remove")
+
+
+def test_extending_the_dropping_base_alone_keeps_it_dropped(tmp_path):
+    p = load_profile(_three(tmp_path, ("mid",)))
+    assert not _ok(p, "thing remove") and _ok(p, "thing read")
+
+
+def test_dropped_matches_names_the_profile_whose_drop_it_was(tmp_path):
+    from hatchway.config import dropped_matches
+
+    path = _three(tmp_path, ("mid",))
+    assert dropped_matches(path) == {("thing", "remove"): "mid"}
+    assert dropped_matches(str(tmp_path / "base.toml")) == {}
+
+
+def test_check_profile_says_when_a_wider_rule_still_allows_a_dropped_request(tmp_path):
+    """Abuse: dropping ``thing remove`` while adding ``thing`` with a positional still allows it."""
+    body = (
+        'drop = ["remove_all"]\n[[rule]]\ntool = "thing_any"\nmatch = ["thing"]\n'
+        'argv = ["true"]\nmax_positional = 1\n'
+    )
+    path = _mine(tmp_path, body)
+    assert _ok(load_profile(path), "thing remove")  # what the finding is about
+    found = [f for f in check_profile(path) if f.kind == "drop-still-allowed"]
+    assert len(found) == 1 and "'thing'" in found[0].message and "'mine'" in found[0].message
+    assert not found[0].informational
+    assert any("drop-still-allowed" in w for w in load_profile(path, check=True).warnings)
+
+
+def test_check_profile_is_quiet_when_a_dropped_request_is_refused(tmp_path):
+    path = _mine(tmp_path, 'drop = ["remove_all"]\n')
+    assert not [f for f in check_profile(path) if f.kind == "drop-still-allowed"]

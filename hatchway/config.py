@@ -560,7 +560,50 @@ def _checked_file(d: dict, path: Path) -> dict:
 
 
 def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
-    """A profile's TOML as a dict, with ``extends`` resolved.
+    """A profile's TOML as a dict, with ``extends`` resolved (:func:`_resolved`)."""
+    return _resolved(name_or_path, settings=settings, seen=seen)[0]
+
+
+def dropped_matches(
+    name_or_path: str = DFLT_PROFILE, *, settings: Settings | None = None
+) -> dict[tuple[str, ...], str]:
+    """The ``match`` of every rule a ``drop`` took away from this profile, here or in a base,
+    each with the name of the profile whose ``drop`` it was (none for a profile that drops nothing).
+
+    A rule the profile restates by ``[[rule]]`` is served again, so it is not listed.
+    ``hatchway check-profile`` asks of each whether another rule still allows its request.
+    """
+    return _resolved(name_or_path, settings=settings)[1]
+
+
+def _refuse_drop_served_again(
+    merged: dict, dropped_by: dict[tuple[str, ...], str], own: set[tuple[str, ...]]
+) -> None:
+    """Refuse a list of bases in which one serves a rule another base dropped.
+
+    The bases merge in order, so a base that still has the rule (the one the dropping base
+    extends, say) would bring it back through the list: access wider than the profile that
+    dropped it wrote. A rule this profile restates by ``[[rule]]`` is served on purpose; one
+    it drops again is gone. Anything else is refused, naming the profile that dropped it.
+    """
+    for r in merged["rule"]:
+        m = tuple(r["match"])
+        if m in dropped_by and m not in own:
+            raise ValueError(
+                f"{_served_as(r)!r} {list(m)!r}: profile {dropped_by[m]!r} drops it, and "
+                "another profile this one extends serves it again; drop it here too "
+                f'(drop = ["{_served_as(r)}"]), or restate it with a [[rule]] to serve it'
+            )
+
+
+def _resolved(
+    name_or_path: str, *, settings, seen: tuple = ()
+) -> tuple[dict, dict[tuple[str, ...], str]]:
+    """A profile's TOML as a dict, with ``extends`` resolved, and the rules ``drop`` took away.
+
+    The second item maps the ``match`` of each dropped rule to the profile whose ``drop`` it
+    was, carried up through every profile that extends it (:func:`dropped_matches`), so a
+    list of bases cannot bring a dropped rule back (:func:`_refuse_drop_served_again`).
 
     ``extends = "claude-ai"`` takes that profile's rules, classes, snapshot and
     instructions first; this file's rules come after them and replace a rule with the
@@ -571,7 +614,8 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
 
     ``extends`` may also be a list of names: each is resolved as a single one would be,
     and they are merged in order (a later base overrides an earlier on the same tool),
-    then this profile overrides them all.
+    then this profile overrides them all. A rule one base dropped and another still serves is
+    refused unless this profile drops it again or restates it.
     """
     path = profile_path(name_or_path, settings=settings)
     if path in seen:
@@ -597,26 +641,41 @@ def _profile_dict(name_or_path: str, *, settings, seen: tuple = ()) -> dict:
             raise ProfileError(
                 f"{path}: profile {path.stem!r}: [[narrow]] needs `extends`: there is nothing to narrow"
             )
-        return d
+        return d, {}
     if isinstance(base_names, str):
         base_names = [base_names]
     base: dict = {}
+    dropped_by: dict[
+        tuple[str, ...], str
+    ] = {}  # inherited: match -> the profile that dropped it
     for base_name in base_names:
         try:
             if base_name == path.stem:  # a local copy extends the one it shadows
                 below = _shadowed_by(base_name, path, settings=settings)
                 if below is not None:
                     base_name = str(below)
-            one = _profile_dict(base_name, settings=settings, seen=(*seen, path))
+            one, one_dropped = _resolved(base_name, settings=settings, seen=(*seen, path))
         except ProfileError:
             raise
         except (OSError, ValueError) as e:  # the base is missing, or two packages give it
             raise ProfileError(f"{path}: extends {base_name!r}: {e}") from None
         with _naming(path):
             base = _merge_profiles(base, one)
+        for m, by in one_dropped.items():
+            dropped_by.setdefault(m, by)
     drop = set(d.pop("drop", ()))  # tools this profile takes away from what it extends
+    own = {
+        tuple(r["match"])
+        for r in d.get("rule", ())
+        if isinstance(r, dict) and is_match(r.get("match"))
+    }
     with _naming(path):
-        return _merge_profiles(base, d, drop)
+        merged = _merge_profiles(base, d, drop)
+        _refuse_drop_served_again(merged, dropped_by, own)
+    for r in base.get("rule", ()):
+        if _served_as(r) in drop:
+            dropped_by.setdefault(tuple(r["match"]), path.stem)
+    return merged, {m: by for m, by in dropped_by.items() if m not in own}
 
 
 def load_profile(
