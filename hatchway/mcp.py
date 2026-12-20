@@ -348,8 +348,8 @@ def ssh_runner(
     decision input; the rule can only refuse. Unmarked, the far gate checks none of this
     (the rule, its class, its MCP mode): over SSH they travel only in the marker. Off by
     default: a far gate older than the marker does not know the word and would refuse every
-    request, so turn it on once the far side is updated (a gate with the marker but older than its rule part logs the rule as
-    part of the label and does not check it).
+    request, so turn it on once the far side is updated (a gate with the marker but older
+    than its rule part logs the rule as part of the label and does not check it).
     """
     base = list(ssh) + (["-i", identity, "-o", "IdentitiesOnly=yes"] if identity else [])
 

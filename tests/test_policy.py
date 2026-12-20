@@ -444,10 +444,36 @@ def test_a_pattern_that_does_not_compile_is_refused_at_load_naming_the_field(kw,
         Rule.from_dict(_rule(**kw))
 
 
-def test_a_marker_followed_by_a_tab_is_refused_saying_so():
-    """hatchway#99: only crafted input does it; the reason names it."""
+@pytest.mark.parametrize(
+    "request_",
+    [
+        "HATCHWAY-MARK:mcp:x:expect=fake\tfake",  # a tab, not a space
+        "HATCHWAY-MARK:mcp:x:expect=%22 fake",  # an expect it cannot read
+        "HATCHWAY-MARK:mcp:x:class= fake",  # an empty part
+        "HATCHWAY-MARK:mcp:x:expect=a:expect=b fake",  # a repeated part
+    ],
+)
+def test_a_marker_the_gate_cannot_read_is_refused_and_nothing_runs(tmp_path, capfd, request_):
+    """hatchway#99: the gate never runs the words after a marker it cannot read, and says
+    why, rather than dropping the marker and deciding the rest unmarked."""
+    import stat
+
+    from hatchway import Profile, Settings, gate
     from hatchway.gate import _unreadable_mark, parse_mark
 
-    request = "HATCHWAY-MARK:mcp:x:expect=ol\tol"
-    assert parse_mark(request).request == request  # not read as a marker
-    assert "not followed by a space" in _unreadable_mark(request).reason
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    tool = bin_dir / "fake"
+    tool.write_text('#!/bin/sh\necho "ran:$*"\n')
+    tool.chmod(tool.stat().st_mode | stat.S_IEXEC)
+    settings = Settings(
+        path=[str(bin_dir)], config_dir=tmp_path / "c", data_dir=tmp_path / "d"
+    )
+    profile = Profile.from_dict({"rule": [{"match": ["fake"], "argv": ["fake"]}]})
+    assert gate("fake", profile=profile, settings=settings) == 0  # the words alone run
+    capfd.readouterr()
+    assert parse_mark(request_).request == request_  # not read as a marker
+    assert "cannot read" in _unreadable_mark(request_).reason
+    assert gate(request_, profile=profile, settings=settings) != 0
+    out = capfd.readouterr()
+    assert "ran:" not in out.out and "marker" in out.err
