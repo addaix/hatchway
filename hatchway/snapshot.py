@@ -33,10 +33,17 @@ def _make_private_folders(folder: Path) -> None:
     while not folder.exists() and folder != folder.parent:
         missing.append(folder)
         folder = folder.parent
+    nofollow = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
     for part in reversed(missing):
         with contextlib.suppress(FileExistsError):  # made meanwhile: checked by its writer
             part.mkdir(mode=0o700)
-            os.chmod(part, 0o700)  # mkdir's mode is masked by the umask, never widened
+            # mkdir's mode is masked by the umask, never widened; set it on the folder just
+            # made, never through a link swapped in for it
+            fd = os.open(part, nofollow)
+            try:
+                os.fchmod(fd, 0o700)
+            finally:
+                os.close(fd)
 
 
 def write_atomic(path: Path, text: str) -> None:

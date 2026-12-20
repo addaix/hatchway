@@ -894,6 +894,7 @@ def _ids(monkeypatch, ids, home_of, gids=None):
 
     monkeypatch.setattr(tunnel.os, "getresuid", lambda: ids, raising=False)
     monkeypatch.setattr(tunnel.os, "getresgid", lambda: gids or (1000,) * 3, raising=False)
+    monkeypatch.setattr(tunnel.os, "getgroups", lambda: [(gids or (1000,))[0]], raising=False)
     monkeypatch.setattr(tunnel.os, "geteuid", lambda: ids[1], raising=False)
     monkeypatch.setattr(tunnel.os, "getuid", lambda: ids[0], raising=False)
 
@@ -1115,7 +1116,7 @@ def _installed_unit(home, *, ssh="/usr/bin/ssh", server="h", port=2222, **kw):
 
 @pytest.mark.parametrize(
     "ssh",
-    ["/usr/bin/ssh", "/opt/my tools/ssh", "/opt/a%b/ssh", "/opt/a$b/ssh", '/opt/a"b/ssh'],
+    ["/usr/bin/ssh", "/opt/my tools/ssh", "/opt/a%b/ssh", "/opt/\u00e9/ssh"],
 )
 def test_a_unit_as_hatchway_wrote_it_names_its_ssh(tmp_path, ssh):
     unit = _installed_unit(tmp_path, ssh=ssh, local_port=2200)
@@ -1178,7 +1179,8 @@ def test_any_drop_in_folder_beside_the_unit_names_no_ssh(tmp_path, drop_in):
     assert tunnel.installed_ssh(unit, home=tmp_path) is None
 
 
-def test_a_drop_in_in_another_user_unit_folder_names_no_ssh(tmp_path):
+def test_a_drop_in_in_another_user_unit_folder_names_no_ssh(tmp_path, monkeypatch):
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
     unit = _installed_unit(tmp_path)
     other = tmp_path / ".local/share/systemd/user" / f"{unit.name}.d"
     other.mkdir(parents=True)
@@ -1216,3 +1218,71 @@ def test_a_fifo_where_the_job_file_is_never_hangs_status(tmp_path, platform):
 def test_a_job_file_is_trusted_only_with_one_plain_group(tmp_path, monkeypatch, gids, trusted):
     _ids(monkeypatch, (1000, 1000, 1000), tmp_path, gids=gids)
     assert _TRUSTS_JOB_FILES(tmp_path) is trusted
+
+
+def test_a_job_file_is_not_trusted_with_group_0_among_the_supplementary_groups(
+    tmp_path, monkeypatch
+):
+    _ids(monkeypatch, (1000, 1000, 1000), tmp_path)
+    monkeypatch.setattr(tunnel.os, "getgroups", lambda: [1000, 0], raising=False)
+    assert _TRUSTS_JOB_FILES(tmp_path) is False
+
+
+@pytest.mark.parametrize(
+    "ssh",
+    ["/opt/a$b/ssh", "/x\\q/ssh", '/a"b/ssh', "/a'b/ssh", "/opt/*/ssh", "/opt/[x]/ssh",
+     "/a\tb/ssh", "/a\rb/ssh", "/a\x00/ssh", "/a\x7f/ssh"],
+)  # fmt: skip
+def test_an_ssh_systemd_would_not_run_as_written_is_refused_and_never_read(tmp_path, ssh):
+    """Review of #145: `$` is never substituted in a program path (systemd runs `$$` as
+    written), and a backslash, quote, glob or control character fails the unit."""
+    with pytest.raises(ValueError, match="systemd"):
+        tunnel.install_tunnel(
+            "h", 2222, ssh=ssh, run=FakeRun(), home=tmp_path, platform="linux"
+        )
+    unit = _installed_unit(tmp_path)
+    word = tunnel._quote_systemd(ssh)
+    unit.write_text(unit.read_text().replace("ExecStart=/usr/bin/ssh", f"ExecStart={word}"))
+    assert tunnel.installed_ssh(unit, home=tmp_path) is None
+
+
+@pytest.mark.parametrize(
+    "folder",
+    [
+        ".config/systemd/user.control",
+        ".local/share/systemd/user",
+        "xdg-config-dir/systemd/user",
+        "runtime/systemd/transient",
+        "runtime/systemd/user",
+    ],
+)
+def test_a_same_named_unit_or_drop_in_in_any_unit_folder_names_no_ssh(
+    tmp_path, monkeypatch, folder
+):
+    monkeypatch.setenv("XDG_CONFIG_DIRS", str(tmp_path / "xdg-config-dir"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "runtime"))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    unit = _installed_unit(tmp_path)
+    assert tunnel.installed_ssh(unit, home=tmp_path) == "/usr/bin/ssh"
+    other = tmp_path / folder
+    other.mkdir(parents=True)
+    (other / unit.name).write_text("[Service]\nExecStart=/opt/b/ssh h\n")
+    assert tunnel.installed_ssh(unit, home=tmp_path) is None
+    (other / unit.name).unlink()
+    (other / f"{unit.name}.d").mkdir()
+    assert tunnel.installed_ssh(unit, home=tmp_path) is None
+
+
+def test_without_xdg_runtime_dir_the_runtime_folder_is_still_looked_at(tmp_path, monkeypatch):
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    dirs = {str(d) for d in tunnel._unit_dirs(home=tmp_path)}
+    assert f"/run/user/{tunnel.os.getuid()}/systemd/transient" in dirs
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "relative")  # never against the working folder
+    assert not [d for d in tunnel._unit_dirs(home=tmp_path) if not d.is_absolute()]
+
+
+def test_a_job_file_too_large_to_be_hatchways_is_not_read(tmp_path):
+    unit = _installed_unit(tmp_path)
+    unit.write_text(unit.read_text() + "#" * tunnel.JOB_FILE_MAX_BYTES)
+    assert tunnel.installed_ssh(unit, home=tmp_path) is None

@@ -126,8 +126,8 @@ def _trusts_job_files(home: str | Path | None = None) -> bool:
     """Whether a job file's ssh may run in this process: one plain, non-root user in its own home.
 
     The real, effective and saved user ids must be one non-zero id (with a real or saved id
-    of 0 a child can take root back), and so must the group ids (group 0 owns files a child
-    could change), and the home the job files are read from must be that
+    of 0 a child can take root back), and so must the group ids, with group 0 not among the
+    supplementary groups either (group 0 owns files a child could change), and the home the job files are read from must be that
     user's home in the password database (``sudo -u other`` keeps the invoker's ``HOME``, and
     the invoker would choose the ssh ``other`` runs). Where there is no saved id (macOS), the
     real and effective ids; where there are no user ids at all (Windows), True.
@@ -136,7 +136,8 @@ def _trusts_job_files(home: str | Path | None = None) -> bool:
         return True
     ids = os.getresuid() if hasattr(os, "getresuid") else (os.getuid(), os.geteuid())
     gids = os.getresgid() if hasattr(os, "getresgid") else (os.getgid(), os.getegid())
-    if 0 in ids or len(set(ids)) != 1 or 0 in gids or len(set(gids)) != 1:
+    groups = os.getgroups() if hasattr(os, "getgroups") else []
+    if 0 in ids or len(set(ids)) != 1 or 0 in gids or len(set(gids)) != 1 or 0 in groups:
         return False
     try:
         import pwd
@@ -184,25 +185,58 @@ def _job_ssh(path: str | Path, *, home: str | Path | None = None) -> str | None:
     return program if Path(program).name in ("ssh", "ssh.exe") else None
 
 
-#: the folders systemd reads user units and their drop-ins from, besides the unit's own
-#: (``systemd.unit(5)``, "User Unit Search Path"); ``~`` and ``$XDG_RUNTIME_DIR`` expanded
+#: the folders systemd reads user units and their drop-ins from (``systemd.unit(5)``, "User
+#: Unit Search Path", plus the control, transient and generator folders): ``$XDG_*`` from
+#: the environment when absolute, else their defaults; ``$XDG_CONFIG_DIRS`` adds its own
 USER_UNIT_DIRS = (
-    "~/.config/systemd/user",
+    "$XDG_CONFIG_HOME/systemd/user.control",
+    "$XDG_RUNTIME_DIR/systemd/user.control",
+    "$XDG_RUNTIME_DIR/systemd/transient",
+    "$XDG_RUNTIME_DIR/systemd/generator.early",
+    "$XDG_CONFIG_HOME/systemd/user",
+    "/etc/xdg/systemd/user",
     "/etc/systemd/user",
     "$XDG_RUNTIME_DIR/systemd/user",
     "/run/systemd/user",
-    "~/.local/share/systemd/user",
+    "$XDG_RUNTIME_DIR/systemd/generator",
+    "$XDG_DATA_HOME/systemd/user",
     "/usr/local/share/systemd/user",
     "/usr/share/systemd/user",
     "/usr/local/lib/systemd/user",
     "/usr/lib/systemd/user",
+    "/lib/systemd/user",
+    "$XDG_RUNTIME_DIR/systemd/generator.late",
 )
 
 
+def _unit_dirs(*, home: str | Path | None = None) -> list[Path]:
+    """:data:`USER_UNIT_DIRS` with ``$XDG_*`` resolved, and each ``$XDG_CONFIG_DIRS`` folder."""
+    home = Path(home).expanduser() if home else Path.home()
+
+    def xdg(var, default):
+        value = os.environ.get(var, "")
+        return value if os.path.isabs(value) else str(default)
+
+    values = {
+        "$XDG_CONFIG_HOME": xdg("XDG_CONFIG_HOME", home / ".config"),
+        "$XDG_DATA_HOME": xdg("XDG_DATA_HOME", home / ".local" / "share"),
+        "$XDG_RUNTIME_DIR": xdg("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"),
+    }
+    dirs = []
+    for d in USER_UNIT_DIRS:
+        for var, value in values.items():
+            d = d.replace(var, value)
+        dirs.append(Path(d))
+    for d in os.environ.get("XDG_CONFIG_DIRS", "").split(":"):
+        if os.path.isabs(d):
+            dirs.append(Path(d) / "systemd" / "user")
+    return dirs
+
+
 def _drop_in_dirs(path: Path, *, home: str | Path | None = None) -> list[Path]:
-    """Every folder whose ``*.conf`` systemd would read as a drop-in of the unit at ``path``:
+    """Every folder whose ``*.conf`` systemd could read as a drop-in of the unit at ``path``:
     ``NAME.service.d``, each dash-prefix one (``io.github.hatchway.tunnel-.service.d``) and
-    the type-level ``service.d``, in the unit's own folder and in each of :data:`USER_UNIT_DIRS`.
+    the type-level ``service.d``, in the unit's own folder and in each of :func:`_unit_dirs`.
 
     >>> [d.name for d in _drop_in_dirs(Path("/u/a-b-c.service"))][:4]
     ['a-b-c.service.d', 'a-.service.d', 'a-b-.service.d', 'service.d']
@@ -213,14 +247,18 @@ def _drop_in_dirs(path: Path, *, home: str | Path | None = None) -> list[Path]:
         *(f"{'-'.join(parts[:i])}-{path.suffix}.d" for i in range(1, len(parts))),
         f"{path.suffix.lstrip('.')}.d",
     ]
-    home = str(Path(home).expanduser() if home else Path.home())
-    runtime = os.environ.get("XDG_RUNTIME_DIR", "")
-    roots = [path.parent] + [
-        Path(d.replace("~", home, 1).replace("$XDG_RUNTIME_DIR", runtime))
-        for d in USER_UNIT_DIRS
-        if runtime or "$XDG_RUNTIME_DIR" not in d
-    ]
-    return [root / name for root in roots for name in names]
+    return [root / name for root in [path.parent, *_unit_dirs(home=home)] for name in names]
+
+
+def _shadowed(path: Path, *, home: str | Path | None = None) -> bool:
+    """Whether a unit of the same name exists in another unit folder (one may win over it)."""
+    return any(
+        (d / path.name).exists() and (d / path.name) != path for d in _unit_dirs(home=home)
+    )
+
+
+#: a job file hatchway writes is under a kilobyte; anything this large is not one
+JOB_FILE_MAX_BYTES = 64 * 1024
 
 
 def _read_job_file(path: Path) -> bytes:
@@ -229,12 +267,20 @@ def _read_job_file(path: Path) -> bytes:
     Opened without blocking and checked before it is read: a FIFO planted where a job file
     should be would otherwise hang the reader (a device or a folder is refused the same way).
     """
-    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    flags = os.O_RDONLY
+    for name in ("O_NONBLOCK", "O_NOCTTY", "O_CLOEXEC"):
+        flags |= getattr(os, name, 0)
+    fd = os.open(path, flags)
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise OSError(f"{path} is not a regular file")
         with os.fdopen(fd, "rb", closefd=False) as f:
-            return f.read()
+            data = f.read(JOB_FILE_MAX_BYTES + 1)
+        if len(data) > JOB_FILE_MAX_BYTES:
+            raise OSError(
+                f"{path} is over {JOB_FILE_MAX_BYTES} bytes: not a job file hatchway wrote"
+            )
+        return data
     finally:
         os.close(fd)
 
@@ -265,7 +311,7 @@ def _unit_ssh(path: Path, *, home: str | Path | None = None) -> str | None:
     and no folder holds a drop-in systemd would read beside it (:func:`_drop_in_dirs`). A
     unit edited by hand, or overridden, is ``None``: the caller then uses its own ssh.
     """
-    if any(d.exists() for d in _drop_in_dirs(path, home=home)):
+    if _shadowed(path, home=home) or any(d.exists() for d in _drop_in_dirs(path, home=home)):
         return None
     text = _read_job_file(path).decode()
     desc = re.search(
@@ -399,6 +445,11 @@ def tunnel_units(
 </dict></plist>
 """
         return {str(home / "Library" / "LaunchAgents" / f"{name}.plist"): plist}
+    if m := _SYSTEMD_UNSAFE_PATH.search(ssh):
+        raise ValueError(
+            f"ssh {ssh!r} has {m[0]!r} in its path: systemd would run another program or "
+            "refuse the unit (no `$`, backslash, quote, glob character or control character)"
+        )
     exec_start = " ".join(_quote_systemd(a) for a in argv)
     unit = f"""[Unit]
 Description=hatchway reverse tunnel to {server} (far end 127.0.0.1:{port})
@@ -412,6 +463,12 @@ RestartSec={THROTTLE_S}
 WantedBy=default.target
 """
     return {str(home / ".config" / "systemd" / "user" / f"{name}.service"): unit}
+
+
+#: what systemd does not take as written in an ExecStart program path: ``$`` is not
+#: substituted there (``$$`` stays two), and a backslash, quote, glob character or control
+#: character makes it refuse the unit (``string_is_safe``, ``path_is_valid``)
+_SYSTEMD_UNSAFE_PATH = re.compile(r"[$\\\"'*?\[\]\x00-\x1f\x7f]")
 
 
 def _quote_systemd(arg: str) -> str:
