@@ -27,6 +27,7 @@ import re
 import secrets
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 from collections.abc import Callable, Mapping
@@ -95,11 +96,13 @@ def installed_server(path: str | Path) -> str | None:
         if path.suffix == ".plist":
             import plistlib
 
-            args = plistlib.loads(path.read_bytes())["ProgramArguments"]
+            args = plistlib.loads(_read_job_file(path))["ProgramArguments"]
             server = args[-1] if isinstance(args, list) and args else None
             return server if isinstance(server, str) and server else None
         m = re.search(
-            r"^Description=hatchway reverse tunnel to (\S+) \(", path.read_text(), re.MULTILINE
+            r"^Description=hatchway reverse tunnel to (\S+) \(",
+            _read_job_file(path).decode(),
+            re.MULTILINE,
         )
         return m.group(1) if m else None
     except (OSError, ValueError, KeyError, IndexError, TypeError):
@@ -123,7 +126,8 @@ def _trusts_job_files(home: str | Path | None = None) -> bool:
     """Whether a job file's ssh may run in this process: one plain, non-root user in its own home.
 
     The real, effective and saved user ids must be one non-zero id (with a real or saved id
-    of 0 a child can take root back), and the home the job files are read from must be that
+    of 0 a child can take root back), and so must the group ids, with group 0 not among the
+    supplementary groups either (group 0 owns files a child could change), and the home the job files are read from must be that
     user's home in the password database (``sudo -u other`` keeps the invoker's ``HOME``, and
     the invoker would choose the ssh ``other`` runs). Where there is no saved id (macOS), the
     real and effective ids; where there are no user ids at all (Windows), True.
@@ -131,7 +135,9 @@ def _trusts_job_files(home: str | Path | None = None) -> bool:
     if not hasattr(os, "geteuid"):
         return True
     ids = os.getresuid() if hasattr(os, "getresuid") else (os.getuid(), os.geteuid())
-    if 0 in ids or len(set(ids)) != 1:
+    gids = os.getresgid() if hasattr(os, "getresgid") else (os.getgid(), os.getegid())
+    groups = os.getgroups() if hasattr(os, "getgroups") else []
+    if 0 in ids or len(set(ids)) != 1 or 0 in gids or len(set(gids)) != 1 or 0 in groups:
         return False
     try:
         import pwd
@@ -148,13 +154,10 @@ def _job_ssh(path: str | Path, *, home: str | Path | None = None) -> str | None:
 
     The job runs the path written into it at install time, which may not be the ``ssh`` that
     is first on a later ``PATH``; a status check reads the configuration with this one. A
-    plist's ``Program`` key wins over ``ProgramArguments``; a systemd unit's one
-    ``ExecStart`` left in force counts (``ExecStart=`` alone resets the list; two in force is no ssh), in the unit or in a drop-in
-    beside it (``NAME.service.d/*.conf``; drop-ins in systemd's other folders are not read),
-    its first word read as systemd reads it (:func:`_systemd_words`), without its
-    prefixes (``-@+!:``), ``%h`` being ``home``. Only an absolute path whose name is ``ssh``
+    plist's ``Program`` key wins over ``ProgramArguments``; a systemd unit counts only as
+    hatchway wrote it (:func:`_unit_ssh`). Only an absolute path whose name is ``ssh``
     counts: anything else (an ``env`` or ``sh -c`` wrapper, ``ssh-keygen``, a value of the
-    wrong type) is ``None``.
+    wrong type) is ``None``. Only a regular file is read (:func:`_read_job_file`).
 
     >>> import tempfile
     >>> for platform in ("linux", "darwin"):
@@ -171,10 +174,10 @@ def _job_ssh(path: str | Path, *, home: str | Path | None = None) -> str | None:
         if path.suffix == ".plist":
             import plistlib
 
-            job = plistlib.loads(path.read_bytes())
+            job = plistlib.loads(_read_job_file(path))
             program = job.get("Program") or (job.get("ProgramArguments") or [None])[0]
         else:
-            program = _exec_start_program(path, home=home)
+            program = _unit_ssh(path, home=home)
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
         return None
     if not isinstance(program, str) or not program.startswith("/") or "\0" in program:
@@ -182,215 +185,161 @@ def _job_ssh(path: str | Path, *, home: str | Path | None = None) -> str | None:
     return program if Path(program).name in ("ssh", "ssh.exe") else None
 
 
-def _unit_texts(path: Path) -> list[str]:
-    """The texts of a unit and of the drop-ins beside it, in systemd's order."""
-    folder = path.parent / f"{path.name}.d"
-    drop_ins = sorted(folder.glob("*.conf")) if folder.is_dir() else []
-    return [p.read_text() for p in (path, *drop_ins)]
-
-
-def _exec_start_program(path: Path, *, home: str | Path | None = None) -> str | None:
-    r"""The program of the ExecStart that systemd keeps from a unit and its drop-ins.
-
-    Read as systemd reads it (``config_parse_exec``): only ``[Service]`` counts; a comment
-    line (``#`` or ``;``) is dropped before a line ending in ``\`` is joined to the next;
-    ``ExecStart=`` alone empties the list; a lone ``;`` separates two commands; each word is
-    unquoted and unescaped (an escape systemd does not know is kept as written), then its
-    specifiers expanded (``%h`` is ``home``, ``%%`` is ``%``). A program path systemd
-    refuses (a quote left open in its command, a backslash, a quote, a glob or a control
-    character in it) fails the unit, unless its command's prefix has a ``-``, which drops
-    that command and the rest of its line. ``None`` when the unit fails, or when other than
-    one command is left in force (the tunnel's unit is a simple service, and systemd refuses
-    one with two), so no ssh of it ever runs.
-
-    >>> import tempfile
-    >>> with tempfile.TemporaryDirectory() as d:
-    ...     f = Path(d) / "t.service"
-    ...     _ = f.write_text('[Service]\nExecStart=/usr/bin/ssh h\nExecStart=\nExecStart = "/opt/a\\x20b/ssh" \\q h\nExecStart=-/x\\q/ssh\n')
-    ...     _exec_start_program(f)
-    '/opt/a b/ssh'
-    """
-    commands: list[str] = []
-    for text in _unit_texts(path):
-        section = ""
-        lines = [line for line in text.split("\n") if not line.lstrip().startswith(("#", ";"))]
-        for line in re.sub(r"\\\n", " ", "\n".join(lines)).split("\n"):
-            line = line.strip()
-            if line.startswith("[") and line.endswith("]"):
-                section = line[1:-1]
-            elif section == "Service" and (m := re.fullmatch(r"ExecStart\s*=\s*(.*)", line)):
-                if not m[1]:
-                    commands = []  # `ExecStart=` alone empties the list
-                    continue
-                try:
-                    kept = _exec_programs(m[1], home=home)
-                except _UnitFails:
-                    return None  # systemd fails the unit: nothing starts
-                commands += kept
-    return commands[0] if len(commands) == 1 else None  # more than one: no ssh starts
-
-
-class _UnitFails(Exception):
-    """An ExecStart value that makes systemd fail the whole unit."""
-
-
-def _exec_programs(value: str, *, home: str | Path | None = None) -> list[str]:
-    r"""The program of each command of one ExecStart value that systemd keeps.
-
-    A command systemd cannot take ends the value: the commands before it are kept, it and
-    the rest dropped when its prefix has a ``-`` (or a quote is left open in its first
-    word), else :class:`_UnitFails`.
-
-    >>> _exec_programs(r"/a/ssh h ; -/b\q/ssh ; /c"), _exec_programs(r"/a/ssh h ; '/b c")
-    (['/a/ssh'], ['/a/ssh'])
-    """
-    try:
-        words, cut = _systemd_words(value), False
-    except _BadWord as bad:  # a quote left open: the command it is in never completes
-        words, cut = bad.words, True
-    commands: list[list[str]] = [[]]
-    for word in words:
-        if word is None:
-            commands.append([])
-        else:
-            commands[-1].append(word)
-    last = commands.pop() if cut else None
-    kept: list[str] = []
-    for command in filter(None, commands):
-        prefix = _prefix(command[0])
-        program = _expand_specifiers(command[0][len(prefix) :], home=home)
-        if not _path_is_safe(program):
-            if "-" in prefix:
-                return kept
-            raise _UnitFails(program)
-        kept.append(program)
-    if last is not None and last and "-" not in _prefix(last[0]):
-        raise _UnitFails(value)  # a quote left open after a command's first word
-    return kept  # (one left open in a first word: systemd ignores the rest)
-
-
-def _prefix(word: str) -> str:
-    """The run of ExecStart prefixes (``-@+!:``) a command's first word starts with."""
-    return re.match(r"[-@+!:]*", word)[0]
-
-
-def _path_is_safe(program: str) -> bool:
-    r"""Whether systemd takes ``program`` as a command's path (``string_is_safe``).
-
-    >>> [_path_is_safe(p) for p in ("/a b/ssh", "/a\\b", "/[x]/ssh", "/a\tb", "")]
-    [True, False, False, False, False]
-    """
-    return bool(program) and not re.search(r"[\x00-\x1f\x7f\\\"'*?\[\]\ud800-\udfff]", program)
-
-
-def _expand_specifiers(value: str, *, home: str | Path | None = None) -> str:
-    """One unescaped word with ``%h`` (``home``) and ``%%`` expanded, any other specifier left as written.
-
-    >>> _expand_specifiers("%h/bin/ssh %% %x", home="/u")
-    '/u/bin/ssh % %x'
-    """
-    specifiers = {"%": "%", "h": str(Path(home).expanduser() if home else Path.home())}
-    return re.sub(r"%(.)", lambda m: specifiers.get(m[1], m[0]), value)
-
-
-#: systemd's one-letter C escapes (``\s`` is a space).
-_C_ESCAPES = {
-    "a": "\a", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t", "v": "\v",
-    "s": " ", "\\": "\\", '"': '"', "'": "'",
-}  # fmt: skip
-#: A numeric C escape: ``\xNN`` and ``\NNN`` (octal) are bytes, ``\uNNNN``/``\UNNNNNNNN`` characters.
-_C_NUMERIC = re.compile(
-    r"x([0-9A-Fa-f]{2})|([0-3][0-7]{2})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})"
+#: the folders systemd reads user units and their drop-ins from (``systemd.unit(5)``, "User
+#: Unit Search Path", plus the control, transient and generator folders): ``$XDG_*`` from
+#: the environment when absolute, else their defaults; ``$XDG_CONFIG_DIRS`` adds its own
+USER_UNIT_DIRS = (
+    "$XDG_CONFIG_HOME/systemd/user.control",
+    "$XDG_RUNTIME_DIR/systemd/user.control",
+    "$XDG_RUNTIME_DIR/systemd/transient",
+    "$XDG_RUNTIME_DIR/systemd/generator.early",
+    "$XDG_CONFIG_HOME/systemd/user",
+    "/etc/xdg/systemd/user",
+    "/etc/systemd/user",
+    "$XDG_RUNTIME_DIR/systemd/user",
+    "/run/systemd/user",
+    "$XDG_RUNTIME_DIR/systemd/generator",
+    "$XDG_DATA_HOME/systemd/user",
+    "/usr/local/share/systemd/user",
+    "/usr/share/systemd/user",
+    "/usr/local/lib/systemd/user",
+    "/usr/lib/systemd/user",
+    "/lib/systemd/user",
+    "$XDG_RUNTIME_DIR/systemd/generator.late",
 )
 
 
-def _c_escape(line: str, at: int) -> tuple[bytes, int] | None:
-    """The bytes of the C escape starting at ``line[at]`` (after its backslash) and where it ends; ``None`` if systemd does not know it."""
-    if m := _C_NUMERIC.match(line, at):
-        hexa, octal, u4, u8 = m.groups()
-        if hexa or octal:
-            byte = int(hexa, 16) if hexa else int(octal, 8)
-            return (bytes([byte]), m.end()) if byte else None  # a NUL is refused
-        try:
-            char = chr(int(u4 or u8, 16))
-            return (char.encode(), m.end()) if char != "\0" else None
-        except (ValueError, UnicodeEncodeError):
-            return None
-    if line[at] in _C_ESCAPES:
-        return _C_ESCAPES[line[at]].encode(), at + 1
-    return None
+def _unit_dirs(*, home: str | Path | None = None) -> list[Path]:
+    """:data:`USER_UNIT_DIRS` with ``$XDG_*`` resolved, and each ``$XDG_CONFIG_DIRS`` folder."""
+    home = Path(home).expanduser() if home else Path.home()
+
+    def xdg(var, default):
+        value = os.environ.get(var, "")
+        return value if os.path.isabs(value) else str(default)
+
+    values = {
+        "$XDG_CONFIG_HOME": xdg("XDG_CONFIG_HOME", home / ".config"),
+        "$XDG_DATA_HOME": xdg("XDG_DATA_HOME", home / ".local" / "share"),
+        "$XDG_RUNTIME_DIR": xdg("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"),
+    }
+    dirs = []
+    for d in USER_UNIT_DIRS:
+        for var, value in values.items():
+            d = d.replace(var, value)
+        dirs.append(Path(d))
+    for d in os.environ.get("XDG_CONFIG_DIRS", "").split(":"):
+        if os.path.isabs(d):
+            dirs.append(Path(d) / "systemd" / "user")
+    return dirs
 
 
-class _BadWord(ValueError):
-    """An ExecStart value systemd cannot split: ``words`` are those before the bad one."""
+def _drop_in_dirs(path: Path, *, home: str | Path | None = None) -> list[Path]:
+    """Every folder whose ``*.conf`` systemd could read as a drop-in of the unit at ``path``:
+    ``NAME.service.d``, each dash-prefix one (``io.github.hatchway.tunnel-.service.d``) and
+    the type-level ``service.d``, in the unit's own folder and in each of :func:`_unit_dirs`.
 
-    def __init__(self, why: str, *, words: list[str | None]):
-        super().__init__(why)
-        self.words = words
-
-
-def _systemd_words(line: str) -> list[str | None]:
-    r"""The words of an ExecStart value, each unquoted and C-unescaped as systemd reads it.
-
-    A lone unquoted ``;`` (a command separator) is ``None``. An escape systemd does not
-    know (``\q``, a NUL, a trailing backslash) is kept as written, as its relaxed retry does;
-    bytes that are not UTF-8 come back as surrogates. A quote left open is a
-    :class:`_BadWord` (a ``ValueError``), the one word systemd cannot split.
-
-    >>> _systemd_words(r'"/a b/ssh" -N'), _systemd_words(r"/a\x20b\\c/ssh -N")
-    (['/a b/ssh', '-N'], ['/a b\\c/ssh', '-N'])
-    >>> _systemd_words(r"'/o p/s\040t' x ; /b"), _systemd_words(r"/\xc3\xa9\sb \; \q\x00\\")
-    (['/o p/s t', 'x', None, '/b'], ['/é b', ';', '\\q\\x00\\'])
+    >>> [d.name for d in _drop_in_dirs(Path("/u/a-b-c.service"))][:4]
+    ['a-b-c.service.d', 'a-.service.d', 'a-b-.service.d', 'service.d']
     """
-    words: list[str | None] = []
-    word, quote, started, plain, i = bytearray(), None, False, True, 0
+    parts = path.stem.split("-")
+    names = [
+        f"{path.name}.d",
+        *(f"{'-'.join(parts[:i])}-{path.suffix}.d" for i in range(1, len(parts))),
+        f"{path.suffix.lstrip('.')}.d",
+    ]
+    return [root / name for root in [path.parent, *_unit_dirs(home=home)] for name in names]
+    # a folder only counts when it exists: :func:`os.path.lexists` (a dangling link too)
 
-    def end() -> None:
-        text = word.decode(errors="surrogateescape")
-        words.append(None if plain and text == ";" else text)
-        word.clear()
 
-    while i < len(line):
-        c = line[i]
-        if c == "\\":
-            if i + 1 == len(line):
-                word += b"\\"  # kept as written
-                started, plain = True, False
-                i += 1
-                continue
-            if not started and line[i + 1] == ";" and line[i + 2 : i + 3] in ("", " ", "\t"):
-                word += b";"  # the word `\;` is a literal `;`, not a separator
-                started, plain = True, False
-                i += 2
-                continue
-            started, plain = True, False
-            if escaped := _c_escape(line, i + 1):
-                word += escaped[0]
-                i = escaped[1]
-                continue
-            word += b"\\"  # an escape systemd does not know: kept as written
-            i += 1
-            continue
-        if quote:
-            if c == quote:
-                quote = None
-            else:
-                word += c.encode()
-        elif c in "\"'":
-            quote, started, plain = c, True, False
-        elif c in " \t":
-            if started:
-                end()
-                started, plain = False, True
-        else:
-            word += c.encode()
-            started = True
-        i += 1
-    if quote:
-        raise _BadWord("a quote left open", words=words)
-    if started:
-        end()
-    return words
+def _shadowed(path: Path, *, home: str | Path | None = None) -> bool:
+    """Whether a unit of the same name exists in another unit folder (one may win over it)."""
+    own = os.path.realpath(path)
+    return any(
+        os.path.lexists(d / path.name) and os.path.realpath(d / path.name) != own
+        for d in _unit_dirs(home=home)
+    )
+
+
+#: a job file hatchway writes is under a kilobyte; anything this large is not one
+JOB_FILE_MAX_BYTES = 64 * 1024
+
+
+def _read_job_file(path: Path) -> bytes:
+    """The bytes of the regular file at ``path``; an ``OSError`` for anything else.
+
+    Opened without blocking and checked before it is read: a FIFO planted where a job file
+    should be would otherwise hang the reader (a device or a folder is refused the same way).
+    """
+    flags = os.O_RDONLY
+    for name in ("O_NONBLOCK", "O_NOCTTY", "O_CLOEXEC"):
+        flags |= getattr(os, name, 0)
+    fd = os.open(path, flags)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError(f"{path} is not a regular file")
+        with os.fdopen(fd, "rb", closefd=False) as f:
+            data = f.read(JOB_FILE_MAX_BYTES + 1)
+        if len(data) > JOB_FILE_MAX_BYTES:
+            raise OSError(
+                f"{path} is over {JOB_FILE_MAX_BYTES} bytes: not a job file hatchway wrote"
+            )
+        return data
+    finally:
+        os.close(fd)
+
+
+def _unquote_first_word(exec_start: str) -> str:
+    r"""The first word of an ``ExecStart`` value as :func:`_quote_systemd` writes one, unquoted.
+
+    Only the inverse of hatchway's own writer, not systemd's reader: the caller compares the
+    unit hatchway would write for it with the one on disk, so a word it misreads only fails
+    that comparison.
+
+    >>> _unquote_first_word(r'"/a b/%%h$$X\"" -N'), _unquote_first_word("/usr/bin/ssh -N")
+    ('/a b/%h$X"', '/usr/bin/ssh')
+    """
+    if m := re.match(r'"((?:[^"\\]|\\.)*)"', exec_start):
+        word = re.sub(r"\\(.)", r"\1", m[1])
+    else:
+        word = exec_start.split(" ", 1)[0]
+    return word.replace("%%", "%").replace("$$", "$")
+
+
+def _unit_ssh(path: Path, *, home: str | Path | None = None) -> str | None:
+    """The ssh of the systemd unit at ``path`` when hatchway wrote it as it stands, else ``None``.
+
+    Not systemd's reader (which has more cases than any copy of it keeps up with: escapes,
+    specifiers, prefixes, drop-ins in nine folders): the unit counts only when its text is,
+    byte for byte, what :func:`tunnel_units` writes for the server, ports and ssh it names,
+    and no folder holds a drop-in systemd would read beside it (:func:`_drop_in_dirs`). A
+    unit edited by hand, or overridden, is ``None``: the caller then uses its own ssh.
+    """
+    if _shadowed(path, home=home) or any(
+        os.path.lexists(d) for d in _drop_in_dirs(path, home=home)
+    ):
+        return None
+    text = _read_job_file(path).decode()
+    desc = re.search(
+        r"^Description=hatchway reverse tunnel to (\S+) \(far end 127\.0\.0\.1:(\d+)\)$",
+        text,
+        re.MULTILINE,
+    )
+    exec_start = re.search(r"^ExecStart=(.*)$", text, re.MULTILINE)
+    if not (desc and exec_start):
+        return None
+    ssh = _unquote_first_word(exec_start[1])
+    local = re.search(rf"127\.0\.0\.1:{desc[2]}:127\.0\.0\.1:(\d+) ", exec_start[1])
+    try:
+        ((_, written),) = tunnel_units(
+            desc[1],
+            int(desc[2]),
+            local_port=int(local[1]) if local else DFLT_LOCAL_PORT,
+            ssh=ssh,
+            platform="linux",
+        ).items()
+    except ValueError:  # a server or port tunnel_units refuses: not one it wrote
+        return None
+    return ssh if text == written else None
 
 
 def _refuse_other_server(units: Mapping[str, str], server: str) -> None:
@@ -485,6 +434,17 @@ def tunnel_units(
     platform: str | None = None,
 ) -> dict[str, str]:
     """``{path: text}`` of the launchd plist (macOS) or the systemd user unit (elsewhere)."""
+    if not isinstance(ssh, str) or not os.path.isabs(ssh) or os.path.normpath(ssh) != ssh:
+        raise ValueError(
+            f"ssh {ssh!r} is not an absolute, normalized path (no `..`, `.` or `//`): "
+            "systemd would refuse the unit, or read a leading `-` as a prefix"
+        )
+    if m := _SYSTEMD_UNSAFE_PATH.search(ssh):
+        raise ValueError(
+            f"ssh {ssh!r} has {m[0]!r} in its path: systemd would run another program or "
+            "refuse the unit (no `$`, backslash, quote, glob character, control character "
+            "or a byte that is not UTF-8)"
+        )
     argv = tunnel_argv(server, port, local_port=local_port, ssh=ssh)
     home = Path(home).expanduser() if home else Path.home()
     name = label(server, port)
@@ -514,6 +474,12 @@ RestartSec={THROTTLE_S}
 WantedBy=default.target
 """
     return {str(home / ".config" / "systemd" / "user" / f"{name}.service"): unit}
+
+
+#: what systemd does not take as written in an ExecStart program path: ``$`` is not
+#: substituted there (``$$`` stays two), and a backslash, quote, glob character or control
+#: character makes it refuse the unit (``string_is_safe``, ``path_is_valid``)
+_SYSTEMD_UNSAFE_PATH = re.compile(r"[$\\\"'*?\[\]\x00-\x1f\x7f\ud800-\udfff]")
 
 
 def _quote_systemd(arg: str) -> str:
@@ -583,7 +549,8 @@ def _installed_forward(
     local_port = None
     for path in paths:
         try:
-            m = re.search(rf"127\.0\.0\.1:{port}:127\.0\.0\.1:(\d+)", Path(path).read_text())
+            text = _read_job_file(Path(path)).decode()
+            m = re.search(rf"127\.0\.0\.1:{port}:127\.0\.0\.1:(\d+)", text)
             if m and 1 <= int(m.group(1)) <= 65535:
                 local_port = int(m.group(1))
         except (OSError, ValueError):  # UnicodeDecodeError is a ValueError

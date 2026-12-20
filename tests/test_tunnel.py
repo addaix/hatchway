@@ -242,9 +242,14 @@ def test_an_alias_that_adds_its_own_forwards_is_refused_and_nothing_is_written(t
     run = SshG("hostname h\nremoteforward 9000 localhost:9000\nuser me\n")
     with pytest.raises(ValueError, match="remoteforward 9000"):
         tunnel.install_tunnel(
-            "alias", 2222, home=tmp_path, platform="linux", run=run, which=lambda n: n
+            "alias",
+            2222,
+            home=tmp_path,
+            platform="linux",
+            run=run,
+            which=lambda n: "/usr/bin/" + n,
         )
-    assert run.calls == [["ssh", "-G", *tunnel.SSH_OPTIONS, "alias"]] and not list(
+    assert run.calls == [["/usr/bin/ssh", "-G", *tunnel.SSH_OPTIONS, "alias"]] and not list(
         tmp_path.rglob("*.service")
     )
 
@@ -325,7 +330,7 @@ def test_a_dry_run_says_what_the_install_would_refuse(tmp_path):
             home=tmp_path,
             platform="linux",
             run=SshG("remoteforward 9000 localhost:9000\n"),
-            which=lambda n: n,
+            which=lambda n: "/usr/bin/" + n,
         )
 
 
@@ -396,7 +401,12 @@ def test_a_config_ssh_cannot_read_is_refused_not_installed(tmp_path):
         ValueError, match="cannot read the ssh configuration.*Bad configuration option"
     ):
         tunnel.install_tunnel(
-            "alias", 2222, home=tmp_path, platform="linux", run=run, which=lambda n: n
+            "alias",
+            2222,
+            home=tmp_path,
+            platform="linux",
+            run=run,
+            which=lambda n: "/usr/bin/" + n,
         )
     assert not list(tmp_path.rglob("*.service"))
 
@@ -789,44 +799,6 @@ def test_a_plist_names_its_ssh_only_as_a_path_to_an_ssh(tmp_path, job, ssh):
     assert tunnel.installed_ssh(_plist(tmp_path, job)) == ssh
 
 
-@pytest.mark.parametrize(
-    ("text", "ssh"),
-    [
-        ("ExecStart=-/usr/bin/ssh -N h\n", "/usr/bin/ssh"),
-        ("ExecStart=@/usr/bin/ssh ssh -N h\n", "/usr/bin/ssh"),
-        ("ExecStart=+!:/usr/bin/ssh -N h\n", "/usr/bin/ssh"),
-        ("ExecStart=/old/ssh -N h\nExecStart=\nExecStart=/new/ssh -N h\n", "/new/ssh"),
-        ("ExecStart=/old/ssh -N h\nExecStart=\n", None),
-        ("ExecStart = /spaced/ssh -N h\n", "/spaced/ssh"),
-        ("ExecStart=/opt/my\\x20tools/ssh -N h\n", "/opt/my tools/ssh"),
-        ("ExecStart=/opt/a\\\\x41/ssh -N h\n", None),  # an escaped backslash: unsafe path
-        ("ExecStart=/opt/o\\040p/ssh -N h\n", "/opt/o p/ssh"),  # octal
-        ('ExecStart="-/usr/bin/ssh" -N h\n', "/usr/bin/ssh"),  # prefixes after unquoting
-        ("ExecStart=ssh -N h\n", None),  # not an absolute path
-        ("ExecStart=/usr/bin/ssh-keygen -N h\n", None),
-        ("ExecStart=/usr/bin/sshpass -p x ssh h\n", None),
-        ("ExecStart=%h/bin/ssh -N h\n", str(Path.home() / "bin/ssh")),
-        ('ExecStart="/a b/%%x/ssh" -N h\n', "/a b/%x/ssh"),
-        ("ExecStart=/usr/bin/env ssh -N h\n", None),
-        ("ExecStart=/bin/sh -c 'ssh -N h'\n", None),
-    ],
-)
-def test_a_unit_names_its_ssh_as_systemd_reads_it(tmp_path, text, ssh):
-    f = tmp_path / "t.service"
-    f.write_text("[Service]\n" + text)
-    assert tunnel.installed_ssh(f) == ssh
-
-
-def test_a_drop_in_s_exec_start_wins_over_the_unit_s(tmp_path):
-    f = tmp_path / "t.service"
-    f.write_text("[Service]\nExecStart=/usr/bin/ssh -N h\n")
-    (tmp_path / "t.service.d").mkdir()
-    (tmp_path / "t.service.d" / "override.conf").write_text(
-        "[Service]\nExecStart=\nExecStart=/opt/other/ssh -N h\n"
-    )
-    assert tunnel.installed_ssh(f) == "/opt/other/ssh"
-
-
 SOLARIS = """
 UDP: IPv4
    Local Address         Remote Address       State
@@ -865,20 +837,13 @@ def test_a_solaris_non_listener_through_status_is_not_listening(tmp_path):
     assert res["listening"] is False and res["exposed"] is None and res["bound"] == []
 
 
-def test_percent_h_is_the_home_the_caller_names(tmp_path):
-    f = tmp_path / "t.service"
-    f.write_text("[Service]\nExecStart=%h/bin/ssh -N h\n")
-    assert tunnel.installed_ssh(f, home=tmp_path) == str(tmp_path / "bin/ssh")
-
-
 def test_root_never_takes_the_ssh_of_a_job_file(tmp_path, monkeypatch):
     """Not even a file root owns: a user can make one say what they like (/proc/PID/environ)."""
-    f = tmp_path / "t.service"
-    f.write_text("[Service]\nExecStart=/usr/bin/ssh -N h\n")
+    f = _installed_unit(tmp_path)
     monkeypatch.setattr(tunnel, "_trusts_job_files", lambda home=None: False)
-    assert tunnel.installed_ssh(f) is None
+    assert tunnel.installed_ssh(f, home=tmp_path) is None
     monkeypatch.setattr(tunnel, "_trusts_job_files", lambda home=None: True)
-    assert tunnel.installed_ssh(f) == "/usr/bin/ssh"
+    assert tunnel.installed_ssh(f, home=tmp_path) == "/usr/bin/ssh"
 
 
 def test_root_s_status_asks_with_its_own_ssh(tmp_path, monkeypatch):
@@ -898,41 +863,6 @@ def test_a_plist_server_of_the_wrong_type_is_none(tmp_path, args):
     assert tunnel.installed_server(f) is None  # a string was its last character
 
 
-@pytest.mark.parametrize(
-    ("value", "ssh"),
-    [
-        ("/opt/a\\x00/ssh h", None),  # a NUL: kept as written, an unsafe path fails the unit
-        ("/opt/\\uD800/ssh h", None),  # a surrogate: the same
-        ("/opt/\\q/ssh h", None),  # an unknown escape: the same
-        ("-/opt/\\q/ssh h", "/usr/bin/ssh"),  # ... unless `-`: the line is dropped
-        ("'/opt/x/ssh h", "/usr/bin/ssh"),  # a quote left open in the first word: ignored
-        ("/opt/\\777/ssh h", None),  # octal past a byte: an unknown escape
-        ("/opt/\\xc3\\xa9/ssh h", None),  # valid: two in force, a unit systemd refuses
-    ],
-)
-def test_a_value_systemd_rejects_is_read_as_systemd_reads_it(tmp_path, value, ssh):
-    f = tmp_path / "t.service"
-    f.write_text(f"[Service]\nExecStart=/usr/bin/ssh -N h\nExecStart={value}\n")
-    assert tunnel.installed_ssh(f) == ssh
-
-
-def test_only_the_service_section_counts_and_a_backslash_continues_a_line(tmp_path):
-    f = tmp_path / "t.service"
-    f.write_text(
-        "[Unit]\nDescription=x \\\nExecStart=/unit/ssh\n"
-        "[Service]\nExecStart=/usr/bin/ssh \\\n  -N h\n[Install]\nExecStart=/x/ssh\n"
-    )
-    assert tunnel.installed_ssh(f) == "/usr/bin/ssh"
-
-
-def test_a_unicode_line_separator_is_not_a_line_end(tmp_path):
-    f = tmp_path / "t.service"
-    f.write_text(
-        "[Service]\nExecStart=/usr/bin/ssh -N h\nDescription=a\u2028ExecStart=/opt/b/ssh\n"
-    )
-    assert tunnel.installed_ssh(f) == "/usr/bin/ssh"  # systemd ends a line only at \n
-
-
 def test_a_nul_in_a_job_s_ssh_never_blocks_a_removal(tmp_path):
     kw = {"home": tmp_path, "platform": "linux"}
     tunnel.install_tunnel("h", 2222, run=FakeRun(), which=lambda n: "/usr/bin/ssh", **kw)
@@ -943,112 +873,6 @@ def test_a_nul_in_a_job_s_ssh_never_blocks_a_removal(tmp_path):
     Path(unit).write_text(text)
     res = tunnel.remove_tunnel("h", 2222, run=FakeRun(), which=lambda n: "/usr/bin/ssh", **kw)
     assert res["removed"] and not Path(unit).exists()
-
-
-def _unit(tmp_path, body):
-    f = tmp_path / "t.service"
-    f.write_text("[Service]\n" + body)
-    return tunnel.installed_ssh(f, home=tmp_path)
-
-
-def test_bytes_in_an_escape_are_read_as_utf8(tmp_path):
-    assert _unit(tmp_path, "ExecStart=/opt/\\xc3\\xa9/ssh h\n") == "/opt/\u00e9/ssh"
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        "ExecStart=/usr/bin/ssh -N h\nExecStart=/opt/b/ssh -N h\n",  # two, no reset
-        "ExecStart=/usr/bin/ssh -N h\n",  # with a drop-in below adding one more
-    ],
-)
-def test_two_exec_starts_in_force_name_no_ssh(tmp_path, body):
-    """systemd refuses a simple unit with two ExecStart lines: no ssh of it ever runs."""
-    if body.count("ExecStart") == 1:
-        (tmp_path / "t.service.d").mkdir()
-        (tmp_path / "t.service.d" / "x.conf").write_text("[Service]\nExecStart=/opt/b/ssh h\n")
-    assert _unit(tmp_path, body) is None
-
-
-def test_a_reset_in_a_drop_in_leaves_its_own_exec_start(tmp_path):
-    (tmp_path / "t.service.d").mkdir()
-    (tmp_path / "t.service.d" / "x.conf").write_text(
-        "[Service]\nExecStart=\nExecStart=/opt/b/ssh h\n"
-    )
-    assert _unit(tmp_path, "ExecStart=/usr/bin/ssh -N h\n") == "/opt/b/ssh"
-
-
-def test_an_unknown_escape_is_kept_as_written_as_systemd_s_relaxed_retry_does(tmp_path):
-    r"""Round 2 of #128's review: systemd warns and keeps ``\q``; only the path must be safe."""
-    assert _unit(tmp_path, "ExecStart=/b/ssh -N \\q h\n") == "/b/ssh"
-    assert _unit(tmp_path, "ExecStart=/b/ssh -N h \\\n") == "/b/ssh"  # a trailing backslash
-
-
-@pytest.mark.parametrize(
-    "program",
-    ["/x\\q/ssh", "/opt/[x]/ssh", "/opt/*/ssh", "/a\\x00/ssh", '"/a\\"b/ssh"', "/a\\x01/ssh"],
-)
-def test_a_program_path_systemd_refuses_fails_the_unit(tmp_path, program):
-    """string_is_safe: no backslash, quote, glob or control character; the unit fails."""
-    assert _unit(tmp_path, f"ExecStart=/a/ssh h\nExecStart={program} h\n") is None
-    # with a `-` prefix the line is dropped instead, and the other one stays
-    assert _unit(tmp_path, f"ExecStart=/a/ssh h\nExecStart=-{program} h\n") == "/a/ssh"
-
-
-def test_a_dash_anywhere_in_the_prefix_drops_the_line(tmp_path):
-    assert _unit(tmp_path, "ExecStart=/a/ssh h\nExecStart=@-/x\\q/ssh ssh h\n") == "/a/ssh"
-
-
-def test_bytes_that_are_not_utf8_in_the_program_fail_the_unit(tmp_path):
-    assert _unit(tmp_path, "ExecStart=/a/ssh h\nExecStart=/opt/\\xff/ssh h\n") is None
-
-
-def test_a_quote_left_open(tmp_path):
-    """systemd cannot split it: in a first word the rest is ignored, after one the unit fails."""
-    assert _unit(tmp_path, "ExecStart=/a/ssh h\nExecStart='/b/ssh h\n") == "/a/ssh"
-    assert _unit(tmp_path, "ExecStart=/a/ssh h\nExecStart=/b/ssh 'h\n") is None
-    assert _unit(tmp_path, "ExecStart=/a/ssh h\nExecStart=-/b/ssh 'h\n") == "/a/ssh"
-    assert _unit(tmp_path, "ExecStart=/a/ssh h ; '/b/ssh h\n") == "/a/ssh"
-
-
-def test_a_home_with_a_quote_makes_the_program_unsafe(tmp_path):
-    home = tmp_path / 'a"b'
-    home.mkdir()
-    f = home / "t.service"
-    f.write_text("[Service]\nExecStart=%h/bin/ssh h\n")
-    assert tunnel.installed_ssh(f, home=home) is None
-
-
-def test_dollars_in_the_program_path_are_kept(tmp_path):
-    assert _unit(tmp_path, "ExecStart=/opt/a$$b/ssh h\n") == "/opt/a$$b/ssh"
-
-
-def test_a_lone_semicolon_separates_two_commands(tmp_path):
-    """Two commands in one value: a simple unit with two is refused, as with two lines."""
-    assert _unit(tmp_path, "ExecStart=/a/ssh h ; /b/ssh h\n") is None
-    assert (
-        _unit(tmp_path, "ExecStart=/a/ssh h \\; x\n") == "/a/ssh"
-    )  # an escaped one is a word
-    assert _unit(tmp_path, "ExecStart=/a/ssh h ;\n") == "/a/ssh"  # nothing after it
-
-
-def test_a_comment_ending_in_a_backslash_does_not_swallow_the_next_line(tmp_path):
-    body = "# old: \\\nExecStart=/opt/b/ssh -N h\n"
-    assert _unit(tmp_path, body) == "/opt/b/ssh"
-
-
-def test_specifiers_are_expanded_per_word_after_unescaping(tmp_path):
-    """As ``config_parse_exec`` does: unquote and unescape a word, then expand its specifiers."""
-    assert _unit(tmp_path, "ExecStart=/opt/\\x25h/ssh h\n") == f"/opt/{tmp_path}/ssh"
-    assert _unit(tmp_path, "ExecStart=%h/bin/ssh h\n") == str(tmp_path / "bin/ssh")
-    assert _unit(tmp_path, "ExecStart=/opt/%%h/ssh h\n") == "/opt/%h/ssh"
-    spaced = tmp_path / "a b"
-    spaced.mkdir()
-    f = spaced / "t.service"
-    f.write_text('[Service]\nExecStart="%h/bin/ssh" h\n')
-    assert tunnel.installed_ssh(f, home=spaced) == str(spaced / "bin/ssh")
-    f.write_text("[Service]\nExecStart=%h/bin/ssh h\n")
-    assert tunnel.installed_ssh(f, home=spaced) == str(spaced / "bin/ssh")
 
 
 @pytest.mark.parametrize("platform", ["linux", "darwin"])
@@ -1073,11 +897,14 @@ def test_root_never_runs_a_job_file_s_ssh_end_to_end(tmp_path, monkeypatch, acti
     assert run.calls and not [c for c in run.calls if c[0] == planted]
 
 
-def _ids(monkeypatch, ids, home_of):
-    """This process as the user ids ``ids`` (real, effective, saved), whose home is ``home_of``."""
+def _ids(monkeypatch, ids, home_of, gids=None):
+    """This process as the user ids ``ids`` (real, effective, saved), whose home is ``home_of``,
+    with the group ids ``gids`` (a plain group by default)."""
     import pwd
 
     monkeypatch.setattr(tunnel.os, "getresuid", lambda: ids, raising=False)
+    monkeypatch.setattr(tunnel.os, "getresgid", lambda: gids or (1000,) * 3, raising=False)
+    monkeypatch.setattr(tunnel.os, "getgroups", lambda: [(gids or (1000,))[0]], raising=False)
     monkeypatch.setattr(tunnel.os, "geteuid", lambda: ids[1], raising=False)
     monkeypatch.setattr(tunnel.os, "getuid", lambda: ids[0], raising=False)
 
@@ -1287,3 +1114,208 @@ def test_root_s_schedule_in_another_home_never_runs_whenthen(tmp_path, monkeypat
         with pytest.raises(ValueError, match="not root's home"):
             install.install_schedule(every=300, use_whenthen=use, home=tmp_path, dry_run=True)
     assert ran == []
+
+
+# hatchway#132: a unit counts only as hatchway wrote it; no systemd reader is emulated
+
+
+def _installed_unit(home, *, ssh="/usr/bin/ssh", server="h", port=2222, **kw):
+    tunnel.install_tunnel(
+        server, port, ssh=ssh, run=FakeRun(), home=home, platform="linux", **kw
+    )
+    (unit,) = tunnel.tunnel_units(server, port, home=home, platform="linux")
+    return Path(unit)
+
+
+@pytest.mark.parametrize(
+    "ssh",
+    ["/usr/bin/ssh", "/opt/my tools/ssh", "/opt/a%b/ssh", "/opt/\u00e9/ssh"],
+)
+def test_a_unit_as_hatchway_wrote_it_names_its_ssh(tmp_path, ssh):
+    unit = _installed_unit(tmp_path, ssh=ssh, local_port=2200)
+    assert tunnel.installed_ssh(unit, home=tmp_path) == ssh
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("ExecStart=/usr/bin/ssh", "ExecStart=-/usr/bin/ssh"),  # a prefix
+        ("ExecStart=/usr/bin/ssh", "ExecStart=/usr/bin/env ssh"),  # a wrapper
+        ("ExecStart=/usr/bin/ssh", "ExecStart=/usr/bin/sshpass"),  # not an ssh
+        ("ExecStart=/usr/bin/ssh", "ExecStart = /usr/bin/ssh"),  # spaced
+        ("ExecStart=/usr/bin/ssh", "ExecStart=%h/bin/ssh"),  # a specifier
+        ("ExecStart=/usr/bin/ssh", "ExecStart=/usr/bin/ssh\\x20"),  # an escape
+        ("ExecStart=", "ExecStart=/opt/b/ssh h\nExecStart=\nExecStart="),  # a reset
+        ("[Service]", "[Service]\nExecStartPre=/opt/b/x"),  # a line added
+        ("[Service]", "\ufeff[Service]"),  # a byte-order mark inside
+        ("Restart=always", "Restart=always\nEnvironment=PATH=/tmp"),
+    ],
+)
+def test_a_unit_edited_by_hand_names_no_ssh(tmp_path, old, new):
+    """Every case systemd reads its own way (#128, #131, #132) is simply not hatchway's text."""
+    unit = _installed_unit(tmp_path)
+    text = unit.read_text()
+    assert old in text
+    unit.write_text(text.replace(old, new, 1))
+    assert tunnel.installed_ssh(unit, home=tmp_path) is None
+
+
+def test_another_ssh_written_as_hatchway_writes_it_is_that_ssh(tmp_path):
+    """What ``--ssh /opt/b/ssh`` writes: the unit is hatchway's text for that ssh."""
+    unit = _installed_unit(tmp_path)
+    unit.write_text(unit.read_text().replace("ExecStart=/usr/bin/ssh", "ExecStart=/opt/b/ssh"))
+    assert tunnel.installed_ssh(unit, home=tmp_path) == "/opt/b/ssh"
+
+
+def test_a_unit_whose_ssh_is_not_its_server_s_or_ports_names_no_ssh(tmp_path):
+    unit = _installed_unit(tmp_path)
+    unit.write_text(unit.read_text().replace("tunnel to h ", "tunnel to other "))
+    assert tunnel.installed_ssh(unit, home=tmp_path) is None
+
+
+@pytest.mark.parametrize(
+    "drop_in",
+    [
+        "{name}.d/override.conf",
+        "io.github.hatchway.tunnel-.service.d/x.conf",  # a dash prefix of the unit's name
+        "service.d/x.conf",  # every service
+        "{name}.d/.hidden.conf",  # skipped by systemd, still a reason not to guess
+        "{name}.d/notes.txt",
+    ],
+)
+def test_any_drop_in_folder_beside_the_unit_names_no_ssh(tmp_path, drop_in):
+    unit = _installed_unit(tmp_path)
+    assert unit.name.startswith("io.github.hatchway.tunnel-"), unit.name
+    f = unit.parent / drop_in.format(name=unit.name)
+    f.parent.mkdir(parents=True)
+    f.write_text("[Service]\n")
+    assert tunnel.installed_ssh(unit, home=tmp_path) is None
+
+
+def test_a_drop_in_in_another_user_unit_folder_names_no_ssh(tmp_path, monkeypatch):
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    unit = _installed_unit(tmp_path)
+    other = tmp_path / ".local/share/systemd/user" / f"{unit.name}.d"
+    other.mkdir(parents=True)
+    assert tunnel.installed_ssh(unit, home=tmp_path) is None
+
+
+def test_the_drop_in_folders_cover_the_dash_prefixes_and_the_type():
+    names = {d.name for d in tunnel._drop_in_dirs(Path("/u/a-b-c.service"))}
+    assert names == {"a-b-c.service.d", "a-.service.d", "a-b-.service.d", "service.d"}
+
+
+@pytest.mark.skipif(not hasattr(tunnel.os, "mkfifo"), reason="no FIFOs on this platform")
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_a_fifo_where_the_job_file_is_never_hangs_status(tmp_path, platform):
+    """#132 item 4: a FIFO planted at the job file's path would block a plain open forever."""
+    (unit,) = tunnel.tunnel_units("h", 2222, home=tmp_path, platform=platform)
+    Path(unit).parent.mkdir(parents=True)
+    tunnel.os.mkfifo(unit)
+    assert tunnel.installed_ssh(Path(unit), home=tmp_path) is None
+    assert tunnel.installed_server(Path(unit)) is None
+    assert tunnel._installed_forward([unit], 2222, home=tmp_path) == (None, None)
+
+
+@pytest.mark.skipif(not hasattr(tunnel.os, "geteuid"), reason="no user ids on this platform")
+@pytest.mark.parametrize(
+    ("gids", "trusted"),
+    [
+        ((1000, 1000, 1000), True),
+        ((0, 1000, 1000), False),  # a real gid of 0
+        ((1000, 1000, 0), False),  # a saved gid of 0
+        ((0, 0, 0), False),
+        ((1000, 1001, 1000), False),  # mixed
+    ],
+)
+def test_a_job_file_is_trusted_only_with_one_plain_group(tmp_path, monkeypatch, gids, trusted):
+    _ids(monkeypatch, (1000, 1000, 1000), tmp_path, gids=gids)
+    assert _TRUSTS_JOB_FILES(tmp_path) is trusted
+
+
+def test_a_job_file_is_not_trusted_with_group_0_among_the_supplementary_groups(
+    tmp_path, monkeypatch
+):
+    _ids(monkeypatch, (1000, 1000, 1000), tmp_path)
+    monkeypatch.setattr(tunnel.os, "getgroups", lambda: [1000, 0], raising=False)
+    assert _TRUSTS_JOB_FILES(tmp_path) is False
+
+
+@pytest.mark.parametrize(
+    "ssh",
+    ["/opt/a$b/ssh", "/x\\q/ssh", '/a"b/ssh', "/a'b/ssh", "/opt/*/ssh", "/opt/[x]/ssh",
+     "/a\tb/ssh", "/a\rb/ssh", "/a\x00/ssh", "/a\x7f/ssh", "/opt/\udcff/ssh",
+     "/opt/../usr/bin/ssh", "/usr//bin/ssh", "bin/ssh", "-x/ssh"],
+)  # fmt: skip
+def test_an_ssh_systemd_would_not_run_as_written_is_refused_and_never_read(tmp_path, ssh):
+    """Review of #145: `$` is never substituted in a program path (systemd runs `$$` as
+    written), and a backslash, quote, glob or control character fails the unit."""
+    with pytest.raises(ValueError, match="systemd"):
+        tunnel.install_tunnel(
+            "h", 2222, ssh=ssh, run=FakeRun(), home=tmp_path, platform="linux"
+        )
+    unit = _installed_unit(tmp_path)
+    word = tunnel._quote_systemd(ssh)
+    text = unit.read_text().replace("ExecStart=/usr/bin/ssh", f"ExecStart={word}")
+    unit.write_bytes(text.encode("utf-8", "surrogateescape"))
+    assert tunnel.installed_ssh(unit, home=tmp_path) is None
+
+
+@pytest.mark.parametrize(
+    "folder",
+    [
+        ".config/systemd/user.control",
+        ".local/share/systemd/user",
+        "xdg-config-dir/systemd/user",
+        "runtime/systemd/transient",
+        "runtime/systemd/user",
+    ],
+)
+def test_a_same_named_unit_or_drop_in_in_any_unit_folder_names_no_ssh(
+    tmp_path, monkeypatch, folder
+):
+    monkeypatch.setenv("XDG_CONFIG_DIRS", str(tmp_path / "xdg-config-dir"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "runtime"))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    unit = _installed_unit(tmp_path)
+    assert tunnel.installed_ssh(unit, home=tmp_path) == "/usr/bin/ssh"
+    other = tmp_path / folder
+    other.mkdir(parents=True)
+    (other / unit.name).write_text("[Service]\nExecStart=/opt/b/ssh h\n")
+    assert tunnel.installed_ssh(unit, home=tmp_path) is None
+    (other / unit.name).unlink()
+    (other / f"{unit.name}.d").mkdir()
+    assert tunnel.installed_ssh(unit, home=tmp_path) is None
+
+
+def test_without_xdg_runtime_dir_the_runtime_folder_is_still_looked_at(tmp_path, monkeypatch):
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    dirs = {str(d) for d in tunnel._unit_dirs(home=tmp_path)}
+    assert f"/run/user/{tunnel.os.getuid()}/systemd/transient" in dirs
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "relative")  # never against the working folder
+    assert not [d for d in tunnel._unit_dirs(home=tmp_path) if not d.is_absolute()]
+
+
+def test_a_job_file_too_large_to_be_hatchways_is_not_read(tmp_path):
+    unit = _installed_unit(tmp_path)
+    unit.write_text(unit.read_text() + "#" * tunnel.JOB_FILE_MAX_BYTES)
+    assert tunnel.installed_ssh(unit, home=tmp_path) is None
+
+
+def test_a_dangling_link_in_a_folder_that_wins_names_no_ssh(tmp_path, monkeypatch):
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    unit = _installed_unit(tmp_path)
+    control = tmp_path / ".config/systemd/user.control"
+    control.mkdir(parents=True)
+    (control / unit.name).symlink_to(tmp_path / "missing")
+    assert tunnel.installed_ssh(unit, home=tmp_path) is None
+
+
+def test_the_unit_reached_through_a_linked_home_is_not_its_own_shadow(tmp_path, monkeypatch):
+    real = tmp_path / "real"
+    real.mkdir()
+    (tmp_path / "link").symlink_to(real)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(real / ".config"))
+    unit = _installed_unit(tmp_path / "link")
+    assert tunnel.installed_ssh(unit, home=tmp_path / "link") == "/usr/bin/ssh"

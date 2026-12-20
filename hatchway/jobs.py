@@ -132,9 +132,21 @@ def refuse_steerable_path(path: str | Path) -> None:
     but the folder in which a missing part would be made must not be writable by others at
     all, sticky or not, or another user could make that part first (a link, between this
     check and the write).
+
+    It trusts what ``lstat`` reports: an access control list (macOS ``chmod +a``) that lets
+    another user write a folder, or a FUSE mount with ``allow_other`` that reports uid 0, is
+    not seen. Run as root only on a home whose folders carry neither.
     """
     path = Path(path).expanduser().absolute()
-    for chain in (path, path.resolve()):
+    try:
+        resolved = path.resolve()
+    except (RuntimeError, OSError) as e:  # a link loop (RuntimeError before 3.13)
+        raise ValueError(
+            f"{path} cannot be resolved ({type(e).__name__}: a link loop?): as root, a job "
+            "file is written only through folders that resolve (use `sudo -H`, or run this "
+            "as that user)"
+        ) from None
+    for chain in (path, resolved):
         parts = (*reversed(chain.parents), chain)
         for above, part in zip((None, *parts), parts):
             try:
@@ -156,6 +168,12 @@ def refuse_steerable_path(path: str | Path) -> None:
                         "first (use `sudo -H`, or run this as that user)"
                     ) from None
                 break  # made by root, when the write makes it
+            except OSError as e:  # a link loop (ELOOP), a part that is not a folder...
+                raise ValueError(
+                    f"{part} cannot be read ({e.strerror or type(e).__name__}): as root, a job "
+                    "file is written only through folders that resolve (use `sudo -H`, or run "
+                    "this as that user)"
+                ) from None
             loose = stat.S_ISDIR(st.st_mode) and st.st_mode & 0o022 and not st.st_mode & 0o1000
             if st.st_uid != 0 or loose:
                 why = f"owned by uid {st.st_uid}" if st.st_uid != 0 else "writable by others"

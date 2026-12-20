@@ -25,8 +25,33 @@ from hatchway.gate import command_env
 from hatchway.policy import Profile, decide
 
 
+def _make_private_folders(folder: Path) -> None:
+    """Make ``folder`` and each missing parent, every one made here ``0o700`` whatever the
+    umask: as root under ``umask 0``, ``mkdir -p`` makes folders open to all, where another
+    user could plant the next part as a link between two ``mkdir`` calls."""
+    missing = []
+    while not folder.exists() and folder != folder.parent:
+        missing.append(folder)
+        folder = folder.parent
+    nofollow = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    for part in reversed(missing):
+        # made meanwhile by another writer: left as it is (a caller writing as root into
+        # a folder others can write checks the path first: jobs.refuse_steerable_path)
+        with contextlib.suppress(FileExistsError):
+            part.mkdir(mode=0o700)
+            # mkdir's mode is masked by the umask, never widened; set it on the folder just
+            # made, never through a link swapped in for it
+            fd = os.open(part, nofollow)
+            try:
+                os.fchmod(fd, 0o700)
+            finally:
+                os.close(fd)
+
+
 def write_atomic(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    """Write ``text`` to ``path`` all at once (a temporary file, then a rename), mode ``0o600``;
+    the folders it makes are ``0o700``."""
+    _make_private_folders(path.parent)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
