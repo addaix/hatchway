@@ -9,15 +9,19 @@ request of any class but ``read``, marked failed when it exited non-zero, since 
 done part of its work); reads, refusals and the rest are on the page too, shown by a
 checkbox that needs no script.
 
-Every field comes from a caller, so every field is stripped of what is unprintable (bidi
-overrides, escapes) and escaped, and the page shows only what the log holds. Who made a call is said as the log says it: ``client`` is the label this machine's
-own MCP server gave it, ``relayed_client`` is what a far caller *claimed* (marked as a claim),
-and a call with neither is labelled unattributed, never guessed from the agent's key.
+Every field comes from a caller, so in every field what is unprintable (bidi overrides,
+escapes, zero-width characters) is shown as ``\ufffd`` and everything is escaped, and the
+page shows only what the log holds. Who made a call is said only when the log holds an identity a server checked: the
+``auth=`` part of ``client``, the OAuth client id this machine's MCP server authenticated
+(:func:`hatchway.mcp.client_label`). Everything else a caller says about itself (``claimed=``,
+``ua=``, a far caller's ``relayed_client``) is shown as a claim beside the word
+unattributed, never guessed from the agent's key.
 
 >>> rows = audit_rows([{"ts": "2026-12-20T10:00:00+00:00", "agent": "muse",
-...     "request": "notes add x", "decision": "allowed", "class": "write", "client": "phone"}])
->>> rows[0].changed, rows[0].who
-(True, 'phone')
+...     "request": "notes add x", "decision": "allowed", "class": "write",
+...     "client": "auth=phone-app ua=Muse/2"}])
+>>> rows[0].changed, rows[0].who, rows[0].claim
+(True, 'phone-app', 'ua=Muse/2')
 """
 
 from __future__ import annotations
@@ -25,12 +29,12 @@ from __future__ import annotations
 import html
 import json
 import re
+from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, tzinfo
 from pathlib import Path
 
-from hatchway.gate import printable
 from hatchway.snapshot import write_atomic
 
 #: the class a reading rule has; an allowed request of any other class changed something
@@ -41,6 +45,8 @@ _UNITS = {"m": "minutes", "h": "hours", "d": "days", "w": "weeks"}
 UNATTRIBUTED = "unattributed"
 #: the most characters of one field the page shows (the gate keeps at most 500 of a request)
 FIELD_LIMIT = 1000
+#: the largest exit status (or signal, negative) a run can end with; a larger one is forged
+MAX_STATUS = 255
 _SPAN_HELP = "give a span (30m, 24h, 7d, 2w) or a date (2026-12-01)"
 
 
@@ -50,8 +56,8 @@ class AuditRow:
 
     when: datetime
     agent: str
-    who: str  # the client, a claimed client, or UNATTRIBUTED
-    attributed: bool  # ``who`` is this machine's own label (``client``), not a claim
+    who: str  # the authenticated client id, or UNATTRIBUTED
+    attributed: bool  # ``who`` is an identity this machine's MCP server checked (``auth=``)
     request: str
     decision: str
     klass: str
@@ -61,6 +67,8 @@ class AuditRow:
     seconds: str = ""
     #: False for a request whose start was logged and whose end was not
     ended: bool = True
+    #: what the caller said about itself, unchecked (``claimed=``, ``ua=``, a relayed client)
+    claim: str = ""
 
     @property
     def changed(self) -> bool:
@@ -75,9 +83,16 @@ class AuditRow:
             return said
         if not self.ended:
             return f"{said}, no end logged"
-        if self.status not in ("", "0"):
-            return f"{said}, failed (exit {self.status})"
-        return said
+        if self.status == "":
+            return said
+        try:
+            code = int(self.status)
+        except ValueError:  # not a number (a forged or damaged line), or too long to be one
+            code = None
+        if code == 0:
+            return said
+        shown = code if code is not None and abs(code) <= MAX_STATUS else "?"
+        return f"{said}, failed (exit {shown})"
 
 
 def parse_since(
@@ -100,13 +115,19 @@ def parse_since(
     now = now or datetime.now(UTC)
     try:
         if m := re.fullmatch(r"\s*(\d+)\s*([mhdw])\s*", text):
-            return now - timedelta(**{_UNITS[m[2]]: int(m[1])})
-        when = datetime.fromisoformat(text.strip())
-        if when.tzinfo:
-            return when
-        return when.replace(tzinfo=tz) if tz else when.astimezone()
-    except (ValueError, OverflowError):
+            when = now - timedelta(**{_UNITS[m[2]]: int(m[1])})
+        else:
+            when = datetime.fromisoformat(text.strip())
+            if not when.tzinfo:
+                when = when.replace(tzinfo=tz) if tz else when.astimezone()
+        if not 1 < when.year < 9999:
+            raise OverflowError
+        when.astimezone(UTC)  # the page shows it in a zone: it must be one it can reach
+    except OverflowError:
+        raise ValueError(f"--since {text!r}: too far back or ahead to place") from None
+    except ValueError:
         raise ValueError(f"--since {text!r}: {_SPAN_HELP}") from None
+    return when
 
 
 def read_calls(path: Path, *, since: datetime | None = None) -> tuple[list[dict], int]:
@@ -137,19 +158,27 @@ def read_calls(path: Path, *, since: datetime | None = None) -> tuple[list[dict]
 
 
 def _text(record: dict, key: str) -> str:
-    """A field as the page may show it: a string or a number, printable, cut short; else empty."""
+    """A field as the page may show it: a string or a number, cut short, each unprintable
+    character shown as ``\ufffd`` (never dropped: the page must not respell what was logged);
+    anything else empty."""
     value = record.get(key)
     if isinstance(value, bool) or not isinstance(value, str | int | float):
         return ""
-    return printable(str(value), limit=FIELD_LIMIT)
+    return "".join(c if c.isprintable() else "\ufffd" for c in str(value)[:FIELD_LIMIT])
 
 
-def _who(record: dict) -> tuple[str, bool]:
-    if client := _text(record, "client"):
-        return client, True
-    if claimed := _text(record, "relayed_client"):
-        return f"claims {claimed}", False
-    return UNATTRIBUTED, False
+def _who(record: dict) -> tuple[str, bool, str]:
+    """``(who, attributed, claim)``: the ``auth=`` id of ``client`` when it starts with one
+    (:func:`hatchway.mcp.client_label` puts it first), else :data:`UNATTRIBUTED` and what the
+    caller claimed."""
+    client = _text(record, "client")
+    if client.startswith("auth="):
+        who, _, rest = client.removeprefix("auth=").partition(" ")
+        if who:
+            return who, True, rest
+    relayed = _text(record, "relayed_client")
+    claim = " ".join(w for w in (client, relayed and f"relayed {relayed}") if w)
+    return UNATTRIBUTED, False, claim
 
 
 def _when(record: dict) -> datetime | None:
@@ -171,7 +200,9 @@ def _key(record: dict) -> tuple:
 
 def _rows(records: Iterable[dict], since: datetime | None) -> Iterator[AuditRow | None]:
     records = list(records)
-    ends = {_key(r) for r in records if r.get("phase") == "end"}
+    # counted, and used up one per start in log order: two runs with the same key (the same
+    # request twice in one second) are two rows, and one cut short still shows
+    ends = Counter(_key(r) for r in records if r.get("phase") == "end")
     for r in records:
         when = _when(r)
         if when is None:
@@ -180,9 +211,10 @@ def _rows(records: Iterable[dict], since: datetime | None) -> Iterator[AuditRow 
         if since is not None and when < since:
             continue
         started = r.get("phase") == "start"
-        if started and _key(r) in ends:
+        if started and ends[_key(r)] > 0:
+            ends[_key(r)] -= 1
             continue  # its end line is the row
-        who, attributed = _who(r)
+        who, attributed, claim = _who(r)
         yield AuditRow(
             when=when,
             agent=_text(r, "agent"),
@@ -196,6 +228,7 @@ def _rows(records: Iterable[dict], since: datetime | None) -> Iterator[AuditRow 
             via=_text(r, "via"),
             seconds=_text(r, "seconds"),
             ended=not started,
+            claim=claim,
         )
 
 
@@ -215,7 +248,7 @@ h1{font-size:1.3rem;margin:1rem 0 .2rem}h2{font-size:1rem;margin:1.4rem 0 .4rem;
 .meta{color:#57606a;font-size:.85rem}label{display:block;margin:.8rem 0;font-size:.95rem}
 ol{list-style:none;padding:0;margin:0}li{padding:.45rem 0;border-bottom:1px solid #eaeef2}
 .top{display:flex;flex-wrap:wrap;gap:.2rem .7rem;font-size:.85rem;color:#57606a}
-.req{font-family:ui-monospace,monospace;font-size:.9rem;overflow-wrap:anywhere;margin-top:.15rem}
+.req{font-family:ui-monospace,monospace;font-size:.9rem;overflow-wrap:anywhere;margin-top:.15rem;overflow:hidden}
 .who{font-weight:600;color:#1b1f24}.claim,.none{font-style:italic}.none{color:#cf222e}
 .tag{border-radius:.6rem;padding:0 .45rem;background:#eaeef2}.changed .tag{background:#fff8c5}
 .refused .tag{background:#ffebe9}.reason{color:#57606a;font-size:.85rem;overflow-wrap:anywhere}
@@ -230,14 +263,13 @@ def _row_html(row: AuditRow, tz: tzinfo | None) -> str:
     e = html.escape
     kind = "changed" if row.changed else ("refused" if row.decision == "refused" else "other")
     css = "refused other" if kind == "refused" else kind
-    who_class = (
-        "who" if row.attributed else ("who none" if row.who == UNATTRIBUTED else "who claim")
-    )
+    who_class = "who" if row.attributed else "who none"
     local = row.when.astimezone(tz)
     attrs = f'datetime="{e(row.when.isoformat())}" title="{e(local.isoformat())}"'
     parts = [
         f"<time {attrs}>{e(local.strftime('%H:%M:%S'))}</time>",
         f'<span class="{who_class}">{e(row.who)}</span>',
+        *([f'<span class="claim">{e(row.claim)}</span>'] if row.claim else []),
         f"<span>key {e(row.agent) or '?'}</span>",
         f'<span class="tag">{e(row.outcome)}</span>',
     ]
@@ -294,17 +326,19 @@ def audit_page(
         else ""
     )
     empty = "" if rows else '<p class="meta">No calls in this window.</p>'
-    offset = now.strftime("%z")
+    minutes = int(now.utcoffset().total_seconds() // 60)
+    offset = f"{'-' if minutes < 0 else '+'}{abs(minutes) // 60:02d}:{abs(minutes) % 60:02d}"
     return (
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f"<title>{e(title)}</title><style>{_CSS}</style></head><body>"
         f"<h1>{e(title)}</h1>"
         f'<p class="meta">{changed} change(s) of {len(rows)} call(s), {e(window)}. '
-        f"Times are UTC{offset[:3]}:{offset[3:]} (each time's own offset is in its tooltip). "
+        f"Times are UTC{offset} (each time's own offset is in its tooltip). "
         f"Made {now:%Y-%m-%d %H:%M}. "
-        "Who: the client this machine's MCP server named; <i>claims</i> marks a name a far "
-        "caller gave; <i>unattributed</i> means the log names no client.</p>"
+        "Who: the client id this machine's MCP server authenticated; <i>unattributed</i> means "
+        "the log holds none, and what the caller said about itself, unchecked, is beside it in "
+        "<i>italics</i>.</p>"
         f"{notes}"
         '<input type="checkbox" id="all"><label for="all">Show reads, refusals and the rest '
         "too</label>"

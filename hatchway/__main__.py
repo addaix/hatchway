@@ -639,7 +639,13 @@ def _command(args, ap, settings) -> int:
         records, unreadable = read_calls(settings.data_dir / "calls.jsonl", since=since)
         page = audit_page(records, since=since, unreadable=unreadable)
         if args.out:
-            _print(str(write_page(Path(args.out).expanduser(), page)))
+            out = Path(args.out).expanduser()
+            if not out.parent.is_dir() or out.is_dir():
+                ap.error(f"--out {args.out}: give a file in a folder that exists")
+            try:
+                _print(str(write_page(out, page)))
+            except OSError as e:
+                ap.error(f"--out {args.out}: {e.strerror or e}")
         else:
             sys.stdout.write(page)
         return 0

@@ -60,18 +60,23 @@ def test_since_leaves_out_older_calls():
     assert [r.when.day for r in rows] == [19]
 
 
-def test_who_is_the_client_a_claim_or_unattributed_never_the_key():
+def test_who_is_the_authenticated_id_and_everything_else_a_claim_never_the_key():
+    """The real label format (``mcp.client_label``): only ``auth=`` is an identity."""
     rows = audit_rows(
         [
-            _rec("2026-12-20T10:00:03+00:00", client="phone"),
+            _rec("2026-12-20T10:00:05+00:00", client="auth=phone-app claimed=x ua=Muse/2"),
+            _rec("2026-12-20T10:00:04+00:00", client="claimed=foo ua=curl/8"),
+            _rec("2026-12-20T10:00:03+00:00", client="ua=x auth=owner-phone"),
             _rec("2026-12-20T10:00:02+00:00", relayed_client="laptop"),
             _rec("2026-12-20T10:00:01+00:00"),
         ]
     )
-    assert [(r.who, r.attributed) for r in rows] == [
-        ("phone", True),
-        ("claims laptop", False),
-        (UNATTRIBUTED, False),
+    assert [(r.who, r.attributed, r.claim) for r in rows] == [
+        ("phone-app", True, "claimed=x ua=Muse/2"),
+        (UNATTRIBUTED, False, "claimed=foo ua=curl/8"),
+        (UNATTRIBUTED, False, "ua=x auth=owner-phone"),  # abuse: an auth= the UA wrote
+        (UNATTRIBUTED, False, "relayed laptop"),
+        (UNATTRIBUTED, False, ""),
     ]
     page = _page([_rec()])
     assert f'class="who none">{UNATTRIBUTED}<' in page
@@ -138,7 +143,7 @@ def test_cli_writes_the_page_from_the_configured_log(tmp_path, monkeypatch, caps
     monkeypatch.setenv("HATCHWAY_DATA_DIR", str(tmp_path))
     ts = datetime.now(UTC).isoformat(timespec="seconds")
     (tmp_path / "calls.jsonl").write_text(
-        json.dumps(_rec(ts, request="notes add today", client="phone", **{"class": "w"}))
+        json.dumps(_rec(ts, request="notes add today", client="auth=phone", **{"class": "w"}))
         + "\n"
     )
     out = tmp_path / "page.html"
@@ -174,7 +179,7 @@ def gated(tmp_path):
                 {"match": ["ok"], "argv": ["ok"], "class": "w"},
                 {"match": ["bad"], "argv": ["bad"], "class": "w"},
                 {"match": ["look"], "argv": ["ok"]},
-            ]
+            ],
         }
     )
     return settings, profile
@@ -217,11 +222,14 @@ def test_an_out_symlink_is_replaced_never_written_through(tmp_path):
     assert stat.S_IMODE(link.stat().st_mode) == 0o600
 
 
-def test_bidi_and_control_characters_are_dropped_from_every_field():
-    """Abuse: a right-to-left override or an escape must not respell what the page shows."""
-    page = _page([_rec(request="notes add \u202etxt.exe\x1b[2J\x00", reason="r\u202ex")])
+def test_bidi_and_control_characters_are_shown_not_obeyed_or_dropped():
+    """Abuse: a right-to-left override, an escape or a zero-width space must neither respell
+    what the page shows nor vanish from it."""
+    page = _page(
+        [_rec(request="notes add \u202etxt.exe\x1b[2J\x00\trm\u200bx", reason="r\u202ex")]
+    )
     assert "\u202e" not in page and "\x1b" not in page and "\x00" not in page
-    assert "notes add txt.exe[2J" in page
+    assert "notes add \ufffdtxt.exe\ufffd[2J\ufffd\ufffdrm\ufffdx" in page
 
 
 def test_a_time_at_the_edge_of_the_calendar_is_counted_not_a_crash():
@@ -266,3 +274,48 @@ def test_a_bare_since_date_is_read_in_the_pages_zone():
 
     cet = timezone(timedelta(hours=1))
     assert parse_since("2026-12-01", tz=cet).isoformat() == "2026-12-01T00:00:00+01:00"
+
+
+# Review round 2
+
+
+def test_two_runs_with_the_same_key_are_two_rows_and_a_cut_one_still_shows():
+    """Abuse: the same request twice in one second, the second cut off (no end)."""
+    run = {"class": "w"}
+    rows = audit_rows(
+        [
+            _rec(phase="start", **run),
+            _rec(phase="end", status=0, **run),
+            _rec(phase="start", **run),
+        ]
+    )
+    assert sorted(r.outcome for r in rows) == ["allowed w", "allowed w, no end logged"]
+
+
+@pytest.mark.parametrize("since", ["0001-01-01T00:00+14:00", "9999-12-31T23:59-14:00"])
+def test_a_since_at_the_edge_of_the_calendar_is_refused_not_a_crash(since):
+    with pytest.raises(ValueError, match="too far"):
+        parse_since(since)
+
+
+@pytest.mark.parametrize(
+    ("status", "said"), [(1, "exit 1"), ("0.0", "exit ?"), ("9" * 5000, "exit ?")]
+)
+def test_an_odd_exit_status_is_failed_and_never_printed_whole(status, said):
+    (row,) = audit_rows([_rec(phase="end", status=status, **{"class": "w"})])
+    assert row.outcome == f"allowed w, failed ({said})"
+
+
+def test_an_out_that_is_a_folder_or_has_no_folder_is_a_usage_error(tmp_path, monkeypatch):
+    monkeypatch.setenv("HATCHWAY_DATA_DIR", str(tmp_path))
+    for out in (tmp_path, tmp_path / "missing" / "a.html"):
+        with pytest.raises(SystemExit):
+            main(["audit", "--out", str(out)])
+    assert not (tmp_path / "missing").exists()
+
+
+def test_an_offset_with_seconds_reads_as_hours_and_minutes():
+    from datetime import timedelta, timezone
+
+    odd = timezone(timedelta(hours=5, minutes=30, seconds=45))
+    assert "Times are UTC+05:30 " in audit_page([], tz=odd, now=NOW)
