@@ -15,20 +15,22 @@ NO_FLAGS = frozenset()
 
 def _profile(probe_mcp):
     """``has`` (the probe) in class ``p`` with ``mcp = probe_mcp``; ``tell`` in class ``w``."""
-    return Profile.from_dict(
-        {
-            "classes": {"p": {"mcp": probe_mcp}, "w": {"mcp": "on"}},
-            "rule": [
-                {"match": ["has"], "argv": ["true"], "class": "p", "max_positional": 1},
-                {
-                    "match": ["tell"],
-                    "argv": ["echo", "TOLD"],
-                    "class": "w",
-                    "max_positional": 1,
-                },
-            ],
-        }
-    )
+    return Profile.from_dict(_dict(probe_mcp))
+
+
+def _dict(probe_mcp):
+    return {
+        "classes": {"p": {"mcp": probe_mcp}, "w": {"mcp": "on"}},
+        "rule": [
+            {"match": ["has"], "argv": ["true"], "class": "p", "max_positional": 1},
+            {
+                "match": ["tell"],
+                "argv": ["echo", "TOLD"],
+                "class": "w",
+                "max_positional": 1,
+            },
+        ],
+    }
 
 
 def _gate(profile, *, sent, flags=NO_FLAGS):
@@ -56,9 +58,10 @@ def _gate(profile, *, sent, flags=NO_FLAGS):
 def _send(machines, **kw):
     kw.setdefault("flags_present", lambda: NO_FLAGS)
     kw.setdefault("default_mode", "on")
+    kw.setdefault("classes", ("read", "p", "w"))  # the server offers the probe's class
+    kw.setdefault("probe", lambda r: "has " + r.split()[-1])
     return probe_then_send(
         machines,
-        probe=lambda r: "has " + r.split()[-1],
         probe_match=["has"],
         none_status=3,
         **kw,
@@ -225,3 +228,112 @@ def test_through_ssh_marked_or_not(tmp_path, monkeypatch, mark, here, far, told)
     if told is None:  # the far machine never serves the probe: only a mark tells it so
         told = not mark
     assert ("TOLD" in result.out) is told, result
+
+
+# hatchway#126: the probe against the served classes, and smaller edges
+
+
+def test_a_probe_in_a_class_the_server_does_not_offer_is_refused_when_built():
+    """Abuse: the probe rule is in ``p``; a server offering only ``w`` never serves ``p``."""
+    with pytest.raises(ValueError, match="class 'p' is not one this server offers"):
+        _send({"a": lambda r: Result(0, "", "")}, profile=_profile("on"), classes=("w",))
+
+
+def test_the_offered_classes_default_to_the_profiles_serve_then_reading():
+    served = Profile.from_dict({**_dict("on"), "serve": ["p", "w"]})
+    _send({"a": lambda r: Result(0, "", "")}, profile=served, classes=None)
+    with pytest.raises(ValueError, match=r"not one this server offers \(\['read'\]\)"):
+        _send({"a": lambda r: Result(0, "", "")}, profile=_profile("on"), classes=None)
+
+
+def test_probe_class_may_only_repeat_the_profiles():
+    """``read`` for a probe the profile files in ``p`` was accepted before; now refused."""
+    with pytest.raises(ValueError, match="files the probe in 'p'"):
+        _send({"a": lambda r: Result(0, "", "")}, probe_class="read", profile=_profile("on"))
+    assert _send({"a": lambda r: Result(0, "", "")}, probe_class="p", profile=_profile("on"))
+
+
+def _boom(request):
+    raise RuntimeError("operator bug")
+
+
+@pytest.mark.parametrize(
+    ("probe", "said"),
+    [(_boom, "the probe failed (RuntimeError)"), (lambda r: None, "gave NoneType")],
+)
+def test_a_probe_that_raises_or_gives_no_text_is_a_refusal(probe, said):
+    asked = []
+    send = probe_then_send(
+        {"a": asked.append},
+        probe=probe,
+        probe_match=["has"],
+        none_status=3,
+        profile=_profile("on"),
+        classes=("p",),
+        flags_present=lambda: NO_FLAGS,
+        default_mode="on",
+    )
+    result = send("tell x")
+    assert result.status == 126 and said in result.err and asked == []
+
+
+@pytest.mark.parametrize("asked", ["", "   ", "has 'unclosed", "hasx"])
+def test_an_empty_unparseable_or_other_probe_is_refused(asked):
+    seen = []
+    send = probe_then_send(
+        {"a": seen.append},
+        probe=lambda r: asked,
+        probe_match=["has"],
+        none_status=3,
+        profile=_profile("on"),
+        classes=("p",),
+        flags_present=lambda: NO_FLAGS,
+        default_mode="on",
+    )
+    result = send("tell x")
+    assert result.status == 126 and "is not ['has']" in result.err and seen == []
+
+
+def test_a_refusal_through_a_tool_says_refused_once():
+    from hatchway.mcp import mk_tools
+
+    (tool,) = [
+        t
+        for t in mk_tools(
+            _profile("on"),
+            runner=lambda r: Result(126, "", "hatchway: refused: not here\n"),
+            classes=("p",),
+            flags_present=lambda: NO_FLAGS,
+            default_mode="on",
+        )
+    ]
+    assert tool(positional=["x"]) == "refused: not here"
+
+
+def test_explicit_classes_override_the_profiles_serve():
+    served = Profile.from_dict({**_dict("on"), "serve": ["p"]})
+    with pytest.raises(ValueError, match="not one this server offers"):
+        _send({"a": lambda r: Result(0, "", "")}, profile=served, classes=("w",))
+
+
+def test_classes_given_as_a_string_are_refused():
+    with pytest.raises(TypeError, match="not a string"):
+        _send({"a": lambda r: Result(0, "", "")}, profile=_profile("on"), classes="p")
+
+
+def test_a_raising_probe_is_logged_by_type_and_place_never_its_message(caplog):
+    """Its message may quote a withheld argument: neither the caller nor the log gets it."""
+    send = _send({"a": lambda r: Result(0, "", "")}, profile=_profile("on"), probe=_quoting)
+    result = send("tell PERSONAL-NAME")
+    assert "PERSONAL" not in result.err and "the probe failed (KeyError)" in result.err
+    assert "PERSONAL" not in caplog.text
+    assert "KeyError" in caplog.text and "_quoting" in caplog.text
+
+
+def _quoting(request):
+    raise KeyError(request)
+
+
+def test_classes_override_serve_both_ways():
+    served = Profile.from_dict({**_dict("on"), "serve": ["w"]})
+    assert _send({"a": lambda r: Result(0, "", "")}, profile=served, classes=("p",))

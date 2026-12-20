@@ -86,7 +86,7 @@ def test_long_answers_are_paged():
 
 def test_failure_and_refusal_are_said_plainly(claude_ai):
     tools = mk_tools(claude_ai, runner=lambda r: Result(126, "", "hatchway: refused: no\n"))
-    assert _tool(tools, "session_triage")() == "refused: hatchway: refused: no"
+    assert _tool(tools, "session_triage")() == "refused: no"
     tools = mk_tools(claude_ai, runner=lambda r: Result(1, "", "boom"))
     assert _tool(tools, "session_triage")() == "failed (exit 1): boom"
 
