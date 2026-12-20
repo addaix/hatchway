@@ -422,8 +422,9 @@ def _unreadable_mark(request: str) -> Decision | None:
     return Decision(
         False,
         request[:200],
-        f"a marker word this gate cannot read (over {MARK_MAX_CHARS} characters, or a part "
-        "this release does not know): update this gate, or turn the marker off",
+        f"a marker word this gate cannot read (over {MARK_MAX_CHARS} characters, not "
+        "followed by a space, or a part this release does not know or cannot read): update "
+        "this gate or fix the client, or turn the marker off",
     )
 
 

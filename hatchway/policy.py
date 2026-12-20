@@ -702,7 +702,7 @@ def decide(
     rule = profile.rule_for(tokens)
     if rule is None:
         return _refuse(request, f"no rule allows {' '.join(tokens[:2])[:60]!r}")
-    if expect and tuple(expect) != rule.match:
+    if expect and expect != rule.match:
         # the reason goes back to the caller: it names the tool's rule, never this profile's
         return _refuse(
             request,
