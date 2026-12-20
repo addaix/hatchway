@@ -351,43 +351,87 @@ def refuse_whenthen_as_root() -> None:
 #: the folders on ``PATH`` for whenthen run as root, after root's own ``~/.local/bin``: none
 #: a user other than root can write, so the job whenthen saves never runs a planted command
 ROOT_PATH = ("/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin")
-#: environment variables that may steer the gate's files when set as root
-HATCHWAY_DIR_VARS = ("HATCHWAY_CONFIG_DIR", "HATCHWAY_DATA_DIR")
+#: prefixes of environment variables that steer hatchway or whenthen: refused as root
+ROOT_REFUSED_PREFIXES = ("HATCHWAY_", "WHENTHEN_")
+#: root's own runtime folder (systemd-logind's, root's alone)
+ROOT_RUNTIME_DIR = "/run/user/0"
+
+
+def _root_home() -> str:
+    import pwd
+
+    return pwd.getpwuid(0).pw_dir
+
+
+def root_env(*, with_python: bool = False) -> dict[str, str]:
+    """Root's own minimal environment: root's ``HOME`` (from the password database), a
+    ``PATH`` of root's ``~/.local/bin`` and :data:`ROOT_PATH` (with ``with_python``, the
+    folder of this interpreter first, so its own scripts are found), root's runtime folder
+    when there is one, and a fixed locale."""
+    home = _root_home()
+    folders = [str(Path(home) / ".local" / "bin"), *ROOT_PATH]
+    if with_python:
+        folders.insert(0, str(Path(sys.executable).parent))
+    env = {
+        "HOME": home,
+        "PATH": os.pathsep.join(folders),
+        "USER": "root",
+        "LOGNAME": "root",
+        "LANG": "C.UTF-8",
+    }
+    if Path(ROOT_RUNTIME_DIR).is_dir():  # `systemctl --user` finds root's bus there
+        env["XDG_RUNTIME_DIR"] = ROOT_RUNTIME_DIR
+    return env
 
 
 def whenthen_env(*, euid: Callable[[], int] | None = None) -> dict[str, str] | None:
-    """The environment whenthen runs in: the caller's (``None``), but as root a minimal one.
+    """The environment whenthen runs in: the caller's (``None``), but as root :func:`root_env`.
 
-    As root, ``su`` without ``-``, ``sudo -E`` and an ``env_keep`` entry carry another user's
-    ``XDG_*`` (whenthen's systemd clock folder), ``PATH`` (saved into the job, so root would
-    run what that user put first), ``PYTHONPATH`` and ``WHENTHEN_*``. So root's whenthen gets
-    root's ``HOME``, :data:`ROOT_PATH` and nothing else but a fixed locale.
+    whenthen saves the ``PATH`` it runs with into the job, and reads ``XDG_*`` for its
+    systemd clock folder: as root, neither may be another user's.
     """
-    if (euid or jobs.effective_uid)() != 0:
-        return None
-    import pwd
-
-    home = pwd.getpwuid(0).pw_dir
-    path = os.pathsep.join([str(Path(home) / ".local" / "bin"), *ROOT_PATH])
-    return {"HOME": home, "PATH": path, "USER": "root", "LOGNAME": "root", "LANG": "C.UTF-8"}
+    return root_env() if (euid or jobs.effective_uid)() == 0 else None
 
 
 def refuse_foreign_environment(*, euid: Callable[[], int] | None = None) -> None:
-    """As root, a ``ValueError`` (a refusal) when the environment is another user's.
+    """As root, a ``ValueError`` (a refusal) when the environment may be another user's.
 
-    ``setup`` writes the config (whose ``path`` goes first on the gate's ``PATH``) and
-    ``authorized_keys``, and runs the snapshot, which runs the profile's commands: under
-    another user's ``HOME`` (``sudo`` without ``-H``), or with ``HATCHWAY_CONFIG_DIR`` or
-    ``HATCHWAY_DATA_DIR`` set, root would act on files that user controls.
+    ``HOME`` must be root's home exactly as written (``sudo`` without ``-H`` keeps the
+    invoker's; a link to root's home could be re-pointed after this check), and no
+    ``HATCHWAY_*`` or ``WHENTHEN_*`` variable may be set (each moves a folder root writes or
+    reads). Other variables (``PATH``, ``XDG_*``, ``CLAUDE_CONFIG_DIR``, which ``su`` without
+    ``-`` keeps) are not refused here: :func:`root_environment` replaces them.
     """
     if (euid or jobs.effective_uid)() != 0:
         return
-    refuse_foreign_home(euid=lambda: 0)
-    if set_ := [v for v in HATCHWAY_DIR_VARS if os.environ.get(v)]:
+    if os.environ.get("HOME") != _root_home():
         raise ValueError(
-            f"{', '.join(set_)} set: as root, hatchway runs only on root's own folders "
+            f"HOME is {os.environ.get('HOME')!r}, not root's home: as root, hatchway runs "
+            "only in root's own environment (use `sudo -H` or `su -`, or run it as that user)"
+        )
+    if found := sorted(k for k in os.environ if k.startswith(ROOT_REFUSED_PREFIXES)):
+        raise ValueError(
+            f"{', '.join(found)} set: as root, hatchway runs only on root's own folders "
             "(unset it, or run this as that user)"
         )
+
+
+def root_environment(*, euid: Callable[[], int] | None = None) -> None:
+    """As root, refuse another user's environment (:func:`refuse_foreign_environment`), then
+    make this process's environment root's own (:func:`root_env`): every later reader of
+    ``PATH``, ``XDG_*`` or ``CLAUDE_CONFIG_DIR`` (the config's tool folders, the commands the
+    snapshot runs, ``systemctl``, the Claude homes skills are linked into) sees root's.
+
+    Called by the CLI before any command that writes or runs something, and by
+    :func:`setup`; a library caller of the others runs it first itself. A plain user's
+    environment is left alone.
+    """
+    if (euid or jobs.effective_uid)() != 0:
+        return
+    refuse_foreign_environment(euid=lambda: 0)
+    clean = root_env(with_python=True)
+    os.environ.clear()
+    os.environ.update(clean)
 
 
 def whenthen_available(*, python: str | None = None) -> bool:
@@ -463,14 +507,12 @@ def _os_timer_present() -> bool:
     return Path("~/.config/systemd/user/hatchway-snapshot.timer").expanduser().exists()
 
 
-def _has_intent(key: str) -> bool:
-    """Whether whenthen's vocabulary already has the intent ``key`` (reading only)."""
+def _stored_intent(key: str) -> dict | None:
+    """The intent ``key`` as whenthen's vocabulary holds it, or ``None`` (reading only)."""
     code, listed = _whenthen("intents")
-    return (
-        code == 0
-        and isinstance(listed, list)
-        and any(isinstance(i, dict) and i.get("key") == key for i in listed)
-    )
+    if code != 0 or not isinstance(listed, list):
+        return None
+    return next((i for i in listed if isinstance(i, dict) and i.get("key") == key), None)
 
 
 def schedule_via_whenthen(
@@ -488,12 +530,16 @@ def schedule_via_whenthen(
     A dry run writes nothing: when whenthen does not know the snapshot's intent yet, it says
     the real run adds it first, and stops there (the job's own dry run needs the intent).
     """
-    if dry_run and not _has_intent(WHENTHEN_INTENT):
+    stored = _stored_intent(WHENTHEN_INTENT) if dry_run else None
+    if dry_run and stored is None:
         return {
             "scheduler": "whenthen",
             "dry_run": True,
             "intent": f"{WHENTHEN_INTENT!r} is added from {INTENT_FILE} on a real run",
         }
+    stale = dry_run and stored.get("command") != json.loads(INTENT_FILE.read_text()).get(
+        "command"
+    )
     if not dry_run:
         _whenthen("intent-add", "--from", str(INTENT_FILE), "--replace")
     add = [
@@ -515,7 +561,13 @@ def schedule_via_whenthen(
     if code != 0:
         return {"scheduler": "whenthen", "error": dry}
     if dry_run:
-        return {"scheduler": "whenthen", "dry_run": True, "echo": dry.get("echo")}
+        out = {"scheduler": "whenthen", "dry_run": True, "echo": dry.get("echo")}
+        if stale:
+            out["intent"] = (
+                f"the stored {WHENTHEN_INTENT!r} differs from {INTENT_FILE}: a real run "
+                "replaces it first, so the job may run another command than this echo"
+            )
+        return out
     removed = _stop_os_timer()
     code, added = _whenthen(*add)
     if code != 0:
@@ -684,7 +736,7 @@ def setup(
     config, self-test, authorize, snapshot and its timer, skills. Idempotent."""
     from hatchway.snapshot import snapshot
 
-    refuse_foreign_environment()  # as root: before anything is written or run
+    root_environment()  # as root: refused, or root's own, before anything is written or run
     settings = settings or load_settings()
     report = {"config": write_config(settings=settings)}
     settings = load_settings()

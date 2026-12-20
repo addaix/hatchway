@@ -1,6 +1,9 @@
 """The snapshot schedule: handed to whenthen when it is there, launchd/systemd otherwise."""
 
 import json
+import os
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -158,7 +161,10 @@ def test_as_root_whenthen_runs_with_roots_own_minimal_environment(monkeypatch):
     install._whenthen("show", "x")
     for env in envs:
         assert env["HOME"] == root_home and "/home/someone" not in env["PATH"]
-        assert not {k for k in env if k.startswith(("XDG_", "WHENTHEN_", "PYTHON"))}
+        assert not {k for k in env if k.startswith(("XDG_", "WHENTHEN_", "PYTHON"))} - {
+            "XDG_RUNTIME_DIR"
+        }
+        assert env.get("XDG_RUNTIME_DIR", install.ROOT_RUNTIME_DIR) == install.ROOT_RUNTIME_DIR
         assert env["PATH"].split(":")[1:] == list(install.ROOT_PATH)
 
 
@@ -202,15 +208,131 @@ def test_as_root_in_another_home_setup_writes_and_runs_nothing(monkeypatch, tmp_
     assert ran == [] and touched == [] and not list(tmp_path.iterdir())
 
 
-@pytest.mark.parametrize("var", list(install.HATCHWAY_DIR_VARS))
-def test_as_root_a_hatchway_dir_variable_is_refused(monkeypatch, tmp_path, var):
+@pytest.fixture
+def whole_env():
+    """root_environment clears os.environ: put every variable back after the test."""
+    saved = dict(os.environ)
+    yield
+    os.environ.clear()
+    os.environ.update(saved)
+
+
+def _as_root_with_root_home(monkeypatch):
     import pwd
 
     monkeypatch.setattr(jobs, "effective_uid", lambda: 0)
     monkeypatch.setenv("HOME", pwd.getpwuid(0).pw_dir)
+    return pwd.getpwuid(0).pw_dir
+
+
+@pytest.mark.parametrize(
+    "var", ["HATCHWAY_CONFIG_DIR", "HATCHWAY_DATA_DIR", "HATCHWAY_ANYTHING", "WHENTHEN_HOME"]
+)
+def test_as_root_a_hatchway_or_whenthen_variable_is_refused(
+    monkeypatch, tmp_path, whole_env, var
+):
+    _as_root_with_root_home(monkeypatch)
     monkeypatch.setenv(var, str(tmp_path))
     touched = []
     monkeypatch.setattr(install, "write_config", lambda **k: touched.append("config"))
     with pytest.raises(ValueError, match=var):
         install.setup("ssh-ed25519 AAAA x", agent="muse")
     assert touched == []
+
+
+def test_as_root_a_home_that_links_to_roots_is_refused(monkeypatch, tmp_path, whole_env):
+    """Abuse: a user's link to root's home passes a resolved check, and can be re-pointed
+    after it; only root's home exactly as written is accepted."""
+    root_home = _as_root_with_root_home(monkeypatch)
+    link = tmp_path / "h"
+    link.symlink_to(root_home)
+    monkeypatch.setenv("HOME", str(link))
+    with pytest.raises(ValueError, match="not root's home"):
+        install.root_environment()
+
+
+def test_as_root_under_su_the_callers_path_xdg_and_claude_dir_are_dropped(
+    monkeypatch, tmp_path, whole_env
+):
+    """Abuse: `su` without `-` keeps root's HOME but the user's PATH (written into the
+    config's `path`, first on every gate command's PATH), XDG_* (git's config, run by gh)
+    and CLAUDE_CONFIG_DIR (where skills are linked)."""
+    root_home = _as_root_with_root_home(monkeypatch)
+    monkeypatch.setenv("PATH", f"{tmp_path}/bin:/usr/bin")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / ".claude"))
+    monkeypatch.setenv("SSH_AUTH_SOCK", str(tmp_path / "agent"))
+    seen = {}
+
+    def write_config(**k):
+        seen.update(os.environ)
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(install, "write_config", write_config)
+    with pytest.raises(RuntimeError, match="stop here"):
+        install.setup("ssh-ed25519 AAAA x", agent="muse")
+    assert seen["HOME"] == root_home and str(tmp_path) not in seen["PATH"]
+    assert {"XDG_CONFIG_HOME", "CLAUDE_CONFIG_DIR", "SSH_AUTH_SOCK"}.isdisjoint(seen)
+    assert seen["PATH"].split(os.pathsep)[0] == str(Path(sys.executable).parent)
+
+
+def test_as_root_the_cli_refuses_another_users_home_before_anything(
+    monkeypatch, tmp_path, whole_env, capsys
+):
+    from hatchway.__main__ import main
+
+    monkeypatch.setattr(jobs, "effective_uid", lambda: 0)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert main(["snapshot"]) == 2
+    assert "not root's home" in capsys.readouterr().err
+    assert not list(tmp_path.iterdir())
+
+
+def test_as_root_the_cli_runs_in_roots_environment(monkeypatch, tmp_path, whole_env):
+    from hatchway import __main__ as cli
+
+    _as_root_with_root_home(monkeypatch)
+    monkeypatch.setenv("PATH", f"{tmp_path}/bin:/usr/bin")
+    seen = {}
+    monkeypatch.setattr(cli, "_command", lambda *a: seen.update(os.environ) or 0)
+    assert cli.main(["snapshot"]) == 0
+    assert str(tmp_path) not in seen["PATH"]
+
+
+def test_the_gate_and_check_keep_their_environment(monkeypatch, tmp_path, whole_env):
+    """The gate's environment comes from sshd: never replaced, even as root."""
+    from hatchway import __main__ as cli
+
+    monkeypatch.setattr(jobs, "effective_uid", lambda: 0)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    seen = {}
+    monkeypatch.setattr(cli, "_command", lambda *a: seen.update(os.environ) or 0)
+    assert cli.main(["check", "x"]) == 0 and seen["HOME"] == str(tmp_path)
+
+
+def test_as_a_plain_user_the_environment_is_left_alone(monkeypatch, tmp_path, whole_env):
+    monkeypatch.setattr(jobs, "effective_uid", lambda: 1000)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    install.root_environment()
+    assert os.environ["CLAUDE_CONFIG_DIR"] == str(tmp_path)
+
+
+def test_root_env_names_roots_runtime_folder_only_when_it_exists(monkeypatch, tmp_path):
+    monkeypatch.setattr(install, "ROOT_RUNTIME_DIR", str(tmp_path))
+    assert install.root_env()["XDG_RUNTIME_DIR"] == str(tmp_path)
+    monkeypatch.setattr(install, "ROOT_RUNTIME_DIR", str(tmp_path / "missing"))
+    assert "XDG_RUNTIME_DIR" not in install.root_env()
+
+
+def test_a_dry_run_says_when_the_stored_intent_differs(monkeypatch, tmp_path):
+    fake, _ = _setup(monkeypatch, tmp_path)
+    real = fake.__call__
+
+    def with_old_intent(*args):
+        if args[0] == "intents":
+            return 0, [{"key": install.WHENTHEN_INTENT, "command": ["old"]}]
+        return real(*args)
+
+    monkeypatch.setattr(install, "_whenthen", with_old_intent)
+    res = install.schedule_via_whenthen(every=300, dry_run=True)
+    assert "differs" in res["intent"]

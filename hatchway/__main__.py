@@ -36,6 +36,14 @@ _FROM_REQUIRED = (
 )
 
 
+#: commands that write or run something: as root they run only in root's own environment
+#: (:func:`hatchway.install.root_environment`); the gate gets its environment from sshd
+ROOT_CLEAN_COMMANDS = frozenset(
+    {"setup", "schedule", "snapshot", "authorize", "revoke", "install-skills", "profile",
+     "tunnel", "mcp", "connector"}
+)  # fmt: skip
+
+
 def _print(obj) -> None:
     print(json.dumps(obj, indent=2, ensure_ascii=False) if not isinstance(obj, str) else obj)
 
@@ -367,6 +375,14 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     args = ap.parse_args(argv)
+    if args.cmd in ROOT_CLEAN_COMMANDS:
+        from hatchway.install import root_environment
+
+        try:  # as root: refused, or root's own environment, before settings are read
+            root_environment()
+        except ValueError as e:
+            print(f"hatchway: {e}", file=sys.stderr)
+            return 2
     settings = load_settings()
     try:
         return _command(args, ap, settings)
