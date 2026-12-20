@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=ab2062fb"></script>
+    <script src="../../_static/documentation_options.js?v=c4d1762f"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.92" />
+  <meta name="docsearch:version" content="0.0.94" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -751,6 +751,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">traceback</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Sequence</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">contextvars</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContextVar</span><span class="p">,</span> <span class="n">copy_context</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
@@ -1492,9 +1493,7 @@ window.runMermaid = runMermaid;</script>
 
 
 
-<div class="viewcode-block" id="mcp_checks">
-<a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.mcp_checks">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">mcp_checks</span><span class="p">(</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_mcp_checks</span><span class="p">(</span>
     <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">flags_present</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -1514,16 +1513,22 @@ window.runMermaid = runMermaid;</script>
     <span class="k">def</span><span class="w"> </span><span class="nf">refuse</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">mcp_refusal</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="n">flags_present</span><span class="p">(),</span> <span class="n">default</span><span class="o">=</span><span class="n">default_mode</span><span class="p">)</span>
 
-    <span class="k">return</span> <span class="n">default_mode</span><span class="p">,</span> <span class="n">refuse</span></div>
+    <span class="k">return</span> <span class="n">default_mode</span><span class="p">,</span> <span class="n">refuse</span>
 
 
-
-<span class="k">def</span><span class="w"> </span><span class="nf">_probe_rule</span><span class="p">(</span><span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">probe_match</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="n">probe_class</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Rule</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""The rule of ``profile`` that serves the probe; its class is the profile's to say.</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_probe_rule</span><span class="p">(</span>
+    <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">probe_match</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="n">probe_class</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Rule</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The rule of ``profile`` that serves the probe; its class is the profile's to say, and</span>
+<span class="sd">    ``probe_class``, when given, may only repeat it.</span>
 
 <span class="sd">    &gt;&gt;&gt; p = Profile.from_dict({"rule": [{"match": ["has"], "argv": ["true"]}]})</span>
-<span class="sd">    &gt;&gt;&gt; _probe_rule(p, ("has",), "read").match</span>
+<span class="sd">    &gt;&gt;&gt; _probe_rule(p, ("has",), None).match</span>
 <span class="sd">    ('has',)</span>
+<span class="sd">    &gt;&gt;&gt; _probe_rule(p, ("has",), "w")</span>
+<span class="sd">    Traceback (most recent call last):</span>
+<span class="sd">    ...</span>
+<span class="sd">    ValueError: probe_class 'w': the profile files the probe in 'read'; leave probe_class out</span>
 <span class="sd">    &gt;&gt;&gt; _probe_rule(p, ("is",), "read")</span>
 <span class="sd">    Traceback (most recent call last):</span>
 <span class="sd">    ...</span>
@@ -1532,9 +1537,10 @@ window.runMermaid = runMermaid;</script>
     <span class="n">rule</span> <span class="o">=</span> <span class="n">profile</span><span class="o">.</span><span class="n">rule_for</span><span class="p">(</span><span class="n">probe_match</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">rule</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">rule</span><span class="o">.</span><span class="n">match</span> <span class="o">!=</span> <span class="n">probe_match</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"probe_match </span><span class="si">{</span><span class="nb">list</span><span class="p">(</span><span class="n">probe_match</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> is no rule of the profile"</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">probe_class</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"read"</span><span class="p">,</span> <span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">probe_class</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">probe_class</span> <span class="o">!=</span> <span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"probe_class </span><span class="si">{</span><span class="n">probe_class</span><span class="si">!r}</span><span class="s2">: the profile files the probe in </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="si">!r}</span><span class="s2">"</span>
+            <span class="sa">f</span><span class="s2">"probe_class </span><span class="si">{</span><span class="n">probe_class</span><span class="si">!r}</span><span class="s2">: the profile files the probe in </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="si">!r}</span><span class="s2">; "</span>
+            <span class="s2">"leave probe_class out"</span>
         <span class="p">)</span>
     <span class="k">return</span> <span class="n">rule</span>
 
@@ -1554,8 +1560,9 @@ window.runMermaid = runMermaid;</script>
     <span class="n">ambiguous_status</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">REFUSED</span><span class="p">,</span>
     <span class="n">probe_deadline</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">DFLT_FAN_OUT_DEADLINE</span><span class="p">,</span>
     <span class="n">send_deadline</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">probe_class</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"read"</span><span class="p">,</span>
+    <span class="n">probe_class</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span>
+    <span class="n">classes</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">flags_present</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">default_mode</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Runner</span><span class="p">:</span>
@@ -1565,9 +1572,12 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    ``probe_match`` is the ``match`` of the rule of ``profile`` (the server's, as given to</span>
 <span class="sd">    :func:`mk_tools`) that serves the probe, and ``profile`` says its class (``probe_class``</span>
-<span class="sd">    may only repeat it). At each call, before any machine is asked, the probe is checked as a</span>
-<span class="sd">    tool's own call is: its words must be decided by that rule (not a longer one), and its</span>
-<span class="sd">    class must be served over MCP (:func:`mcp_refusal`, with ``flags_present`` and</span>
+<span class="sd">    may only repeat it). That class must be one the server offers (``classes``, as</span>
+<span class="sd">    :func:`mk_tools` takes them: the profile's ``serve`` classes, else reading only), or this</span>
+<span class="sd">    is refused when built. Pass the same ``classes`` as to :func:`mk_tools`: this checks the</span>
+<span class="sd">    operator's own wiring, it cannot see what the server was given. At each call, before any</span>
+<span class="sd">    machine is asked, the probe is checked as a tool's own call is: its words must be decided</span>
+<span class="sd">    by that rule (not a longer one), and its class must be served over MCP (:func:`mcp_refusal`, with ``flags_present`` and</span>
 <span class="sd">    ``default_mode`` as :func:`mk_tools` takes them); a class served by ``confirm`` or ``off``</span>
 <span class="sd">    is refused when this is built. The probe then goes out expecting that rule, class and mode,</span>
 <span class="sd">    so a gate that receives them (a local runner, or ``ssh_runner(mark=True)``; unmarked,</span>
@@ -1620,7 +1630,13 @@ window.runMermaid = runMermaid;</script>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"probe_match is the probe rule's match: a non-empty list of words"</span><span class="p">)</span>
     <span class="n">names</span><span class="p">,</span> <span class="n">probe_rule</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">runners</span><span class="p">),</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">probe_match</span><span class="p">)</span>
     <span class="n">rule</span> <span class="o">=</span> <span class="n">_probe_rule</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">probe_rule</span><span class="p">,</span> <span class="n">probe_class</span><span class="p">)</span>
-    <span class="n">default_mode</span><span class="p">,</span> <span class="n">refuse</span> <span class="o">=</span> <span class="n">mcp_checks</span><span class="p">(</span>
+    <span class="n">offered</span> <span class="o">=</span> <span class="n">_served_classes</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">classes</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">klass</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">offered</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"the probe's class </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="si">!r}</span><span class="s2"> is not one this server offers "</span>
+            <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">offered</span><span class="p">)</span><span class="si">}</span><span class="s2">): pass classes= as to mk_tools"</span>
+        <span class="p">)</span>
+    <span class="n">default_mode</span><span class="p">,</span> <span class="n">refuse</span> <span class="o">=</span> <span class="n">_mcp_checks</span><span class="p">(</span>
         <span class="n">profile</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="n">flags_present</span><span class="p">,</span> <span class="n">default_mode</span><span class="o">=</span><span class="n">default_mode</span>
     <span class="p">)</span>
     <span class="n">served_as</span> <span class="o">=</span> <span class="n">mcp_mode</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="n">default_mode</span><span class="p">)</span>
@@ -1634,7 +1650,25 @@ window.runMermaid = runMermaid;</script>
         <span class="c1"># checked here as a tool's own call is (mk_tool), before any machine is asked: the</span>
         <span class="c1"># words must be the probe rule's (not a longer rule), and its class served over MCP;</span>
         <span class="c1"># a runner without a marker carries neither to the machine</span>
-        <span class="n">asked</span> <span class="o">=</span> <span class="n">probe</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">asked</span> <span class="o">=</span> <span class="n">probe</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - the operator's probe: a refusal, never a raise</span>
+            <span class="c1"># where it failed to the server's log, never its message (it may quote a withheld</span>
+            <span class="c1"># argument), and nothing to the caller but the exception's type</span>
+            <span class="n">_log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                <span class="s2">"probe_then_send: the probe raised </span><span class="si">%s</span><span class="se">\n</span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span>
+                <span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span>
+                <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">traceback</span><span class="o">.</span><span class="n">format_tb</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">__traceback__</span><span class="p">)),</span>
+            <span class="p">)</span>
+            <span class="k">return</span> <span class="n">Result</span><span class="p">(</span>
+                <span class="n">REFUSED</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"hatchway: refused: the probe failed (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">)</span><span class="se">\n</span><span class="s2">"</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">asked</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">Result</span><span class="p">(</span>
+                <span class="n">REFUSED</span><span class="p">,</span>
+                <span class="s2">""</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"hatchway: refused: the probe gave </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">asked</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">, not a request</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span>
+            <span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">words</span> <span class="o">=</span> <span class="n">shlex</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">asked</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
@@ -1832,7 +1866,9 @@ window.runMermaid = runMermaid;</script>
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_answer</span><span class="p">(</span><span class="n">result</span><span class="p">:</span> <span class="n">Result</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">offset</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">max_chars</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
     <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">REFUSED</span><span class="p">:</span>
-        <span class="k">return</span> <span class="sa">f</span><span class="s2">"refused: </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">err</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'not allowed'</span><span class="si">}</span><span class="s2">"</span>
+        <span class="c1"># the gate's own line says "hatchway: refused: ...": one "refused:" is enough</span>
+        <span class="n">said</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">err</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s2">"hatchway: refused:"</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"refused: </span><span class="si">{</span><span class="n">said</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'not allowed'</span><span class="si">}</span><span class="s2">"</span>
     <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
         <span class="n">detail</span> <span class="o">=</span> <span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">err</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">or</span> <span class="n">result</span><span class="o">.</span><span class="n">out</span><span class="o">.</span><span class="n">strip</span><span class="p">())[</span><span class="o">-</span><span class="mi">800</span><span class="p">:]</span>
         <span class="k">return</span> <span class="sa">f</span><span class="s2">"failed (exit </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">): </span><span class="si">{</span><span class="n">detail</span><span class="si">}</span><span class="s2">"</span>
@@ -1968,9 +2004,22 @@ window.runMermaid = runMermaid;</script>
 <span class="n">_KW</span> <span class="o">=</span> <span class="n">inspect</span><span class="o">.</span><span class="n">Parameter</span><span class="o">.</span><span class="n">KEYWORD_ONLY</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_served_classes</span><span class="p">(</span><span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">classes</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The classes offered: ``classes``, else those the profile says it serves (``serve``), else reading only.</span>
+
+<span class="sd">    &gt;&gt;&gt; _served_classes(Profile.from_dict({"rule": []}), "read")</span>
+<span class="sd">    Traceback (most recent call last):</span>
+<span class="sd">    ...</span>
+<span class="sd">    TypeError: classes is a list of class names, not a string</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">classes</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>  <span class="c1"># a string would be read as its letters</span>
+        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"classes is a list of class names, not a string"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">set</span><span class="p">(</span><span class="n">classes</span> <span class="k">if</span> <span class="n">classes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">profile</span><span class="o">.</span><span class="n">serve</span> <span class="ow">or</span> <span class="n">DFLT_CLASSES</span><span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_served</span><span class="p">(</span><span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">classes</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Rule</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""The rules offered: those of ``classes``, else of the classes the profile says it serves (``serve``), else reading only."""</span>
-    <span class="n">classes</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">classes</span> <span class="k">if</span> <span class="n">classes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">profile</span><span class="o">.</span><span class="n">serve</span> <span class="ow">or</span> <span class="n">DFLT_CLASSES</span><span class="p">)</span>
+<span class="w">    </span><span class="sd">"""The rules offered: those of :func:`_served_classes`."""</span>
+    <span class="n">classes</span> <span class="o">=</span> <span class="n">_served_classes</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">classes</span><span class="p">)</span>
     <span class="k">return</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">profile</span><span class="o">.</span><span class="n">rules</span> <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">klass</span> <span class="ow">in</span> <span class="n">classes</span><span class="p">]</span>
 
 
@@ -2004,7 +2053,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    seam for MCP elicitation or any out-of-band approval); with none wired, or when it says</span>
 <span class="sd">    anything but ``True`` or raises, the call is refused (:func:`confirmation_refusal`).</span>
 <span class="sd">    """</span>
-    <span class="n">default_mode</span><span class="p">,</span> <span class="n">refuse</span> <span class="o">=</span> <span class="n">mcp_checks</span><span class="p">(</span>
+    <span class="n">default_mode</span><span class="p">,</span> <span class="n">refuse</span> <span class="o">=</span> <span class="n">_mcp_checks</span><span class="p">(</span>
         <span class="n">profile</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="n">flags_present</span><span class="p">,</span> <span class="n">default_mode</span><span class="o">=</span><span class="n">default_mode</span>
     <span class="p">)</span>
 
