@@ -1178,7 +1178,6 @@ def test_a_unit_whose_ssh_is_not_its_server_s_or_ports_names_no_ssh(tmp_path):
     [
         "{name}.d/override.conf",
         "io.github.hatchway.tunnel-.service.d/x.conf",  # a dash prefix of the unit's name
-        "service.d/x.conf",  # every service
         "{name}.d/.hidden.conf",  # skipped by systemd, still a reason not to guess
         "{name}.d/notes.txt",
     ],
@@ -1190,6 +1189,32 @@ def test_any_drop_in_folder_beside_the_unit_names_no_ssh(tmp_path, drop_in):
     f.parent.mkdir(parents=True)
     f.write_text("[Service]\n")
     assert tunnel.installed_ssh(unit, home=tmp_path) is None
+
+
+@pytest.mark.parametrize(
+    "conf, names_ssh",
+    [
+        ("[Service]\nTimeoutStopSec=10\n", True),  # a distribution's, for every service
+        ("[Service]\nExecStart=\nExecStart=/bin/other\n", False),
+        ("[Service]\n  ExecStart = /bin/other\n", False),
+        ("[Service]\nEnvironment=A=1 \\\nExecStart=/bin/other\n", False),  # continued
+        (None, False),  # a conf that is not a regular file: cannot tell
+    ],
+)
+def test_the_type_level_drop_in_counts_only_when_it_may_set_exec_start(
+    tmp_path, conf, names_ssh
+):
+    """#147: a `service.d` that only sets a timeout made every unit read as overridden, so
+    `--status` always used the ssh on PATH."""
+    unit = _installed_unit(tmp_path)
+    folder = unit.parent / "service.d"
+    folder.mkdir()
+    if conf is None:
+        (folder / "x.conf").mkdir()
+    else:
+        (folder / "x.conf").write_text(conf)
+    got = tunnel.installed_ssh(unit, home=tmp_path)
+    assert (got is not None) == names_ssh
 
 
 def test_a_drop_in_in_another_user_unit_folder_names_no_ssh(tmp_path, monkeypatch):
@@ -1245,7 +1270,7 @@ def test_a_job_file_is_not_trusted_with_group_0_among_the_supplementary_groups(
     "ssh",
     ["/opt/a$b/ssh", "/x\\q/ssh", '/a"b/ssh', "/a'b/ssh", "/opt/*/ssh", "/opt/[x]/ssh",
      "/a\tb/ssh", "/a\rb/ssh", "/a\x00/ssh", "/a\x7f/ssh", "/opt/\udcff/ssh",
-     "/opt/../usr/bin/ssh", "/usr//bin/ssh", "bin/ssh", "-x/ssh"],
+     "/opt/../usr/bin/ssh", "/usr//bin/ssh", "//usr/bin/ssh", "bin/ssh", "-x/ssh"],
 )  # fmt: skip
 def test_an_ssh_systemd_would_not_run_as_written_is_refused_and_never_read(tmp_path, ssh):
     """Review of #145: `$` is never substituted in a program path (systemd runs `$$` as
@@ -1262,11 +1287,47 @@ def test_an_ssh_systemd_would_not_run_as_written_is_refused_and_never_read(tmp_p
 
 
 @pytest.mark.parametrize(
+    "ssh", ["/Volumes/Bob's disk/bin/ssh", "/opt/a$b/ssh", "/x\\q/ssh", "/opt/[x]*/ssh"]
+)
+def test_on_macos_a_path_launchd_runs_as_written_is_accepted(tmp_path, ssh):
+    """#147: launchd runs ProgramArguments with no shell: what only systemd misreads is
+    fine there (an ssh under a volume named with an apostrophe installs again)."""
+    import plistlib
+
+    ((_, text),) = tunnel.tunnel_units(
+        "h", 2222, home=tmp_path, platform="darwin", ssh=ssh
+    ).items()
+    assert plistlib.loads(text.encode())["ProgramArguments"][0] == ssh
+
+
+@pytest.mark.parametrize(
+    "ssh",
+    ["/a\tb/ssh", "/a\x00/ssh", "/a\x7f/ssh", "/opt/\udcff/ssh", "//usr/bin/ssh",
+     "/usr//bin/ssh", "/opt/../usr/bin/ssh", "bin/ssh"],
+)  # fmt: skip
+def test_on_macos_a_path_that_is_not_one_file_is_still_refused(tmp_path, ssh):
+    with pytest.raises(ValueError, match="ssh"):
+        tunnel.tunnel_units("h", 2222, home=tmp_path, platform="darwin", ssh=ssh)
+
+
+def test_a_relative_ssh_on_path_falls_back_to_the_system_one(tmp_path):
+    """#147: a `.` on PATH made `which` answer `ssh` or `./ssh`, which the install refused
+    with no way out (the CLI has no --ssh)."""
+    res = tunnel.install_tunnel(
+        "h", 2222, home=tmp_path, platform="linux", dry_run=True, run=FakeRun(),
+        which=lambda n: "bin/ssh",
+    )  # fmt: skip
+    ((_, unit),) = res["files"].items()
+    assert "ExecStart=/usr/bin/ssh " in unit
+
+
+@pytest.mark.parametrize(
     "folder",
     [
         ".config/systemd/user.control",
         ".local/share/systemd/user",
         "xdg-config-dir/systemd/user",
+        "xdg-data-dir/systemd/user",  # #147
         "runtime/systemd/transient",
         "runtime/systemd/user",
     ],
@@ -1275,6 +1336,7 @@ def test_a_same_named_unit_or_drop_in_in_any_unit_folder_names_no_ssh(
     tmp_path, monkeypatch, folder
 ):
     monkeypatch.setenv("XDG_CONFIG_DIRS", str(tmp_path / "xdg-config-dir"))
+    monkeypatch.setenv("XDG_DATA_DIRS", f"relative:{tmp_path / 'xdg-data-dir'}")
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "runtime"))
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     monkeypatch.delenv("XDG_DATA_HOME", raising=False)

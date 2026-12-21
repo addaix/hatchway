@@ -210,7 +210,9 @@ USER_UNIT_DIRS = (
 
 
 def _unit_dirs(*, home: str | Path | None = None) -> list[Path]:
-    """:data:`USER_UNIT_DIRS` with ``$XDG_*`` resolved, and each ``$XDG_CONFIG_DIRS`` folder."""
+    """:data:`USER_UNIT_DIRS` with ``$XDG_*`` resolved, and each ``$XDG_CONFIG_DIRS`` and
+    ``$XDG_DATA_DIRS`` folder. Every ``XDG_*`` is read from this process, not from the user
+    manager's environment (``systemctl --user show-environment``), which may differ."""
     home = Path(home).expanduser() if home else Path.home()
 
     def xdg(var, default):
@@ -227,9 +229,10 @@ def _unit_dirs(*, home: str | Path | None = None) -> list[Path]:
         for var, value in values.items():
             d = d.replace(var, value)
         dirs.append(Path(d))
-    for d in os.environ.get("XDG_CONFIG_DIRS", "").split(":"):
-        if os.path.isabs(d):
-            dirs.append(Path(d) / "systemd" / "user")
+    for var in ("XDG_CONFIG_DIRS", "XDG_DATA_DIRS"):
+        for d in os.environ.get(var, "").split(":"):
+            if os.path.isabs(d):
+                dirs.append(Path(d) / "systemd" / "user")
     return dirs
 
 
@@ -248,7 +251,32 @@ def _drop_in_dirs(path: Path, *, home: str | Path | None = None) -> list[Path]:
         f"{path.suffix.lstrip('.')}.d",
     ]
     return [root / name for root in [path.parent, *_unit_dirs(home=home)] for name in names]
-    # a folder only counts when it exists: :func:`os.path.lexists` (a dangling link too)
+    # a folder counts when it exists (a dangling link too); the type-level `service.d`,
+    # which a distribution may ship for every service, only when it may change the ssh
+
+
+def _may_set_exec_start(folder: Path) -> bool:
+    """Whether the drop-in folder ``folder`` may change what the unit runs: it exists and
+    one of its ``*.conf`` sets ``ExecStart``, or cannot be read to tell (not a folder, a
+    file that is not a regular one or is too large, a line continued with a backslash,
+    which systemd joins before it reads a key). Used for the type-level ``service.d``: one
+    a distribution ships to set a timeout leaves the unit's own ssh in force.
+    """
+    if not os.path.lexists(folder):
+        return False
+    try:
+        confs = [f for f in os.listdir(folder) if f.endswith(".conf")]
+    except OSError:  # not a folder, or not readable: fail closed
+        return True
+    for name in confs:
+        try:
+            text = _read_job_file(folder / name).decode()
+        except (OSError, ValueError):
+            return True
+        for line in text.splitlines():
+            if line.rstrip().endswith("\\") or re.match(r"\s*ExecStart\s*=", line):
+                return True
+    return False
 
 
 def _shadowed(path: Path, *, home: str | Path | None = None) -> bool:
@@ -315,7 +343,8 @@ def _unit_ssh(path: Path, *, home: str | Path | None = None) -> str | None:
     unit edited by hand, or overridden, is ``None``: the caller then uses its own ssh.
     """
     if _shadowed(path, home=home) or any(
-        os.path.lexists(d) for d in _drop_in_dirs(path, home=home)
+        _may_set_exec_start(d) if d.name == "service.d" else os.path.lexists(d)
+        for d in _drop_in_dirs(path, home=home)
     ):
         return None
     text = _read_job_file(path).decode()
@@ -433,22 +462,43 @@ def tunnel_units(
     home: str | Path | None = None,
     platform: str | None = None,
 ) -> dict[str, str]:
-    """``{path: text}`` of the launchd plist (macOS) or the systemd user unit (elsewhere)."""
-    if not isinstance(ssh, str) or not os.path.isabs(ssh) or os.path.normpath(ssh) != ssh:
+    """``{path: text}`` of the launchd plist (macOS) or the systemd user unit (elsewhere).
+
+    The ssh must be an absolute, normalized path (no ``..``, ``.`` or ``//``), with no
+    control character or byte that is not UTF-8. For systemd, which reads the path itself,
+    also no ``$``, backslash, quote or glob character; launchd runs ``ProgramArguments``
+    with no shell, so on macOS those are written as they are.
+    """
+    darwin = (platform or sys.platform) == "darwin"
+    if (
+        not isinstance(ssh, str)
+        or not os.path.isabs(ssh)
+        or os.path.normpath(ssh) != ssh
+        or "//" in ssh  # normpath keeps a leading `//`
+    ):
         raise ValueError(
             f"ssh {ssh!r} is not an absolute, normalized path (no `..`, `.` or `//`): "
-            "systemd would refuse the unit, or read a leading `-` as a prefix"
+            + (
+                "launchd would run another file than the one named"
+                if darwin
+                else "systemd would refuse the unit, or read a leading `-` as a prefix"
+            )
         )
-    if m := _SYSTEMD_UNSAFE_PATH.search(ssh):
+    if m := (_UNSAFE_PATH if darwin else _SYSTEMD_UNSAFE_PATH).search(ssh):
         raise ValueError(
-            f"ssh {ssh!r} has {m[0]!r} in its path: systemd would run another program or "
-            "refuse the unit (no `$`, backslash, quote, glob character, control character "
-            "or a byte that is not UTF-8)"
+            f"ssh {ssh!r} has {m[0]!r} in its path: "
+            + (
+                "no control character or byte that is not UTF-8"
+                if darwin
+                else "systemd would run another program or refuse the unit (no `$`, "
+                "backslash, quote, glob character, control character or a byte that is "
+                "not UTF-8)"
+            )
         )
     argv = tunnel_argv(server, port, local_port=local_port, ssh=ssh)
     home = Path(home).expanduser() if home else Path.home()
     name = label(server, port)
-    if (platform or sys.platform) == "darwin":
+    if darwin:
         args = "".join(f"<string>{_xml(a)}</string>" for a in argv)
         plist = f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -480,6 +530,8 @@ WantedBy=default.target
 #: substituted there (``$$`` stays two), and a backslash, quote, glob character or control
 #: character makes it refuse the unit (``string_is_safe``, ``path_is_valid``)
 _SYSTEMD_UNSAFE_PATH = re.compile(r"[$\\\"'*?\[\]\x00-\x1f\x7f\ud800-\udfff]")
+#: what no job file takes in a program path: a control character, a byte that is not UTF-8
+_UNSAFE_PATH = re.compile(r"[\x00-\x1f\x7f\ud800-\udfff]")
 
 
 def _quote_systemd(arg: str) -> str:
@@ -558,6 +610,17 @@ def _installed_forward(
     return ssh, local_port
 
 
+def _ssh_on_path(which: Callable = shutil.which) -> str:
+    """The ssh on ``PATH`` when ``PATH`` gives an absolute one, else ``/usr/bin/ssh``: a
+    relative folder on ``PATH`` (``.``) names a file that depends on where the job starts.
+
+    >>> _ssh_on_path(lambda name: "bin/ssh"), _ssh_on_path(lambda name: "/opt/bin/ssh")
+    ('/usr/bin/ssh', '/opt/bin/ssh')
+    """
+    found = which("ssh")
+    return found if found and os.path.isabs(found) else "/usr/bin/ssh"
+
+
 def install_tunnel(
     server: str,
     port: int,
@@ -572,7 +635,7 @@ def install_tunnel(
 ) -> dict:
     """Write the job and load it. ``dry_run`` returns the files and their text and touches nothing."""
     plat = _platform(platform)
-    ssh = ssh or which("ssh") or "/usr/bin/ssh"
+    ssh = ssh or _ssh_on_path(which)
     units = tunnel_units(
         server, port, local_port=local_port, home=home, platform=plat, ssh=ssh
     )
@@ -647,9 +710,7 @@ def remove_tunnel(
         Path(path).unlink()
     if plat != "darwin" and present:
         run(["systemctl", "--user", "daemon-reload"], capture_output=True, check=False)
-    _cancel_old_master(
-        server, port, local_port, ssh=ssh or which("ssh") or "/usr/bin/ssh", run=run
-    )
+    _cancel_old_master(server, port, local_port, ssh=ssh or _ssh_on_path(which), run=run)
     return {"removed": present}
 
 
@@ -691,12 +752,7 @@ def tunnel_status(
     # the job runs the ssh written into its unit, so both questions are asked with that one
     # (another ssh reads another system ssh_config, so the alias may name another host); an
     # ssh that is gone since the install (a collected store path) falls back to this PATH's
-    ssh = (
-        ssh
-        or _installed_forward(installed, port, home=home)[0]
-        or which("ssh")
-        or "/usr/bin/ssh"
-    )
+    ssh = ssh or _installed_forward(installed, port, home=home)[0] or _ssh_on_path(which)
     token = new_probe_token()
     said = _far_probe(
         server, port, ssh=ssh, run=run, timeout=timeout, token=token
