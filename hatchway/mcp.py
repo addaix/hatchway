@@ -307,6 +307,10 @@ def local_runner(
         argv += ["--profile", profile]
 
     def run(request: str) -> Result:
+        try:  # again at each call: this server lives on, and what it imports can change
+            refuse_foreign_python()
+        except ValueError as e:  # RootRefusal
+            return Result(126, "", f"hatchway: refused: {e}")
         env = {
             # never an inherited label or rule, and no SSH_*: a server started from an ssh
             # login must not make the gate take its call for one that came through sshd

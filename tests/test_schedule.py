@@ -1057,7 +1057,10 @@ def test_as_root_the_script_that_runs_this_python_has_its_imports_checked(
     (tmp_path / "other").mkdir()
     other = _root_owned_interpreter(tmp_path / "other")
     script = _script(python.parent, str(other))
+    read = []  # another venv's is read from its files (#166 review: not running it)
+    monkeypatch.setattr(install, "foreign_venv_code", lambda p: read.append(p) or [])
     assert install.hatchway_bin(euid=lambda: 0) == str(script.resolve())
+    assert read == [other]
 
 
 @pytest.mark.parametrize("call", ["available", "run"])
@@ -1090,3 +1093,77 @@ def test_as_root_a_file_or_folder_with_a_macos_acl_is_not_roots_alone(monkeypatc
     marked.clear()
     marked.add(str(tmp_path))  # a folder above, not sticky
     assert install.only_root_writes(folder) is None
+
+
+def _weak(folder):
+    """A folder any user may write (what another user's would be)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    folder.chmod(0o777)
+    return folder
+
+
+def test_as_root_what_another_user_can_add_or_swap_later_is_named(monkeypatch, tmp_path):
+    """#166 review: a sys.path entry not there yet in another user's folder, a .pyc of an
+    imported module, a file inside the package, and the user site were not checked."""
+    _owned_by_me(monkeypatch)
+    python = _root_owned_interpreter(tmp_path)
+    weak = _weak(tmp_path / "theirs")
+    pkg = tmp_path / "pkg"
+    (pkg / "__pycache__").mkdir(parents=True)
+    (pkg / "__init__.py").write_text("")
+    planted = pkg / "__pycache__" / "__main__.cpython-313.pyc"
+    planted.write_text("")
+    planted.chmod(0o666)
+    module = type(sys)("m")
+    module.__file__ = str(tmp_path / "pkg" / "__init__.py")
+    module.__cached__ = str(weak / "__pycache__" / "m.pyc")  # not there yet
+    found = install.foreign_python_code(
+        executable=str(python), prefix=str(tmp_path), path=[str(weak / "lib")],
+        modules=[module], packages=[], trees=[str(pkg)], user_site=str(weak / "site"),
+    )  # fmt: skip
+    assert found == [
+        f"{weak / 'lib'} on sys.path",
+        f"{weak / 'site'} on sys.path",
+        f"{weak / '__pycache__' / 'm.pyc'} (imported)",
+        f"{planted} (imported from {pkg})",
+    ]
+
+
+def test_as_root_another_venv_is_read_from_its_files(monkeypatch, tmp_path):
+    """#166 review: a script run by another venv's interpreter had only that file checked;
+    its site-packages, the folders its .pth files add and its editable checkouts are read."""
+    _owned_by_me(monkeypatch)
+    weak = _weak(tmp_path / "theirs")
+    venv = tmp_path / "venv"
+    sp = venv / "lib" / "python3.13" / "site-packages"
+    sp.mkdir(parents=True)
+    (venv / "pyvenv.cfg").write_text("home = /usr/bin\n")
+    python = venv / "bin" / "python"
+    python.parent.mkdir()
+    python.write_bytes(b"\x7fELF")
+    python.chmod(0o755)
+    (sp / "extra.pth").write_text(f"import os\n{weak / 'added'}\n")
+    (sp / "__editable___hatchway_finder.py").write_text(
+        f"MAPPING: dict[str, str] = {{'hatchway': {str(weak / 'checkout')!r}}}\n"
+    )
+    (weak / "checkout").mkdir()
+    found = install.foreign_venv_code(python)
+    assert f"{weak / 'added'} on sys.path" in found
+    assert any(f.startswith(str(weak / "checkout")) for f in found), found
+    (sp / "extra.pth").write_text("")
+    (sp / "__editable___hatchway_finder.py").unlink()
+    assert install.foreign_venv_code(python) == []
+
+
+def test_one_venv_is_not_every_venv_on_its_base(tmp_path):
+    """#166 review: a venv's python links to the base, so comparing resolved files made every
+    venv on that base look like this one."""
+    base = tmp_path / "base" / "python3"
+    base.parent.mkdir()
+    base.write_text("")
+    a, b = tmp_path / "a" / "bin", tmp_path / "b" / "bin"
+    for folder in (a, b):
+        folder.mkdir(parents=True)
+        (folder / "python").symlink_to(base)
+    assert install._same_venv(a / "python", a / "python")
+    assert not install._same_venv(a / "python", b / "python")
