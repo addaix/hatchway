@@ -1195,6 +1195,11 @@ def test_any_drop_in_folder_beside_the_unit_names_no_ssh(tmp_path, drop_in):
     "conf, names_ssh",
     [
         ("[Service]\nTimeoutStopSec=10\n", True),  # a distribution's, for every service
+        ("# a note\n; another\n\n[Service]\nRestart=always\nMemoryMax=1G\n", True),
+        ("[Service]\0ExecStart=\0ExecStart=/bin/other\n", False),  # systemd splits at NUL
+        ("[Service]\nBindReadOnlyPaths=/bin/other:/usr/bin/ssh\n", False),
+        ("[Service]\nRootDirectory=/srv/other\n", False),
+        ("[Service]\nEnvironment=LD_PRELOAD=/tmp/x.so\n", False),
         ("[Service]\nExecStart=\nExecStart=/bin/other\n", False),
         ("[Service]\n  ExecStart = /bin/other\n", False),
         ("[Service]\nEnvironment=A=1 \\\nExecStart=/bin/other\n", False),  # continued
@@ -1302,12 +1307,28 @@ def test_on_macos_a_path_launchd_runs_as_written_is_accepted(tmp_path, ssh):
 
 @pytest.mark.parametrize(
     "ssh",
-    ["/a\tb/ssh", "/a\x00/ssh", "/a\x7f/ssh", "/opt/\udcff/ssh", "//usr/bin/ssh",
+    ["/a\ufffeb/ssh", "/a\uffffb/ssh", "/a\tb/ssh", "/a\x00/ssh", "/a\x7f/ssh",
+     "/opt/\udcff/ssh", "//usr/bin/ssh",
      "/usr//bin/ssh", "/opt/../usr/bin/ssh", "bin/ssh"],
 )  # fmt: skip
 def test_on_macos_a_path_that_is_not_one_file_is_still_refused(tmp_path, ssh):
     with pytest.raises(ValueError, match="ssh"):
         tunnel.tunnel_units("h", 2222, home=tmp_path, platform="darwin", ssh=ssh)
+
+
+def test_a_plist_that_is_not_well_formed_names_no_ssh_and_no_server(tmp_path):
+    f = tmp_path / "x.plist"
+    f.write_text("<?xml version='1.0'?><plist><dict><key>a</key><string>\ufffe</string>")
+    assert tunnel.installed_ssh(f) is None and tunnel.installed_server(f) is None
+
+
+@pytest.mark.parametrize(
+    "found, want",
+    [("bin/ssh", "/usr/bin/ssh"), (None, "/usr/bin/ssh"), ("/usr/./bin/ssh", "/usr/bin/ssh"),
+     ("//opt/bin/ssh", "/opt/bin/ssh"), ("/opt/bin/ssh", "/opt/bin/ssh")],
+)  # fmt: skip
+def test_the_ssh_on_path_is_absolute_and_normalized(found, want):
+    assert tunnel._ssh_on_path(lambda n: found) == want
 
 
 def test_a_relative_ssh_on_path_falls_back_to_the_system_one(tmp_path):

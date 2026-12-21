@@ -32,6 +32,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
+from xml.parsers.expat import ExpatError
 
 from hatchway import jobs
 from hatchway.jobs import load_user_job
@@ -105,7 +106,7 @@ def installed_server(path: str | Path) -> str | None:
             re.MULTILINE,
         )
         return m.group(1) if m else None
-    except (OSError, ValueError, KeyError, IndexError, TypeError):
+    except (OSError, ValueError, KeyError, IndexError, TypeError, ExpatError):
         return None
 
 
@@ -178,7 +179,9 @@ def _job_ssh(path: str | Path, *, home: str | Path | None = None) -> str | None:
             program = job.get("Program") or (job.get("ProgramArguments") or [None])[0]
         else:
             program = _unit_ssh(path, home=home)
-    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+    except (
+        OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, ExpatError
+    ):  # fmt: skip
         return None
     if not isinstance(program, str) or not program.startswith("/") or "\0" in program:
         return None
@@ -255,12 +258,23 @@ def _drop_in_dirs(path: Path, *, home: str | Path | None = None) -> list[Path]:
     # which a distribution may ship for every service, only when it may change the ssh
 
 
+#: the keys a type-level ``service.d`` may set and still leave the program a unit runs, and
+#: the file it is, as they are: time limits, restarts, how it is stopped, resource limits
+_INERT_DROP_IN_KEY = re.compile(
+    r"(Timeout\w*|Restart\w*|StartLimit\w*|Kill\w*|SendSIG\w*|FinalKillSignal|"
+    r"WatchdogSec|OOMPolicy|OOMScoreAdjust|Nice|CPU\w*|Memory\w*|IO\w*|Tasks\w*|"
+    r"Description|Documentation)"
+)
+
+
 def _may_set_exec_start(folder: Path) -> bool:
     """Whether the drop-in folder ``folder`` may change what the unit runs: it exists and
-    one of its ``*.conf`` sets ``ExecStart``, or cannot be read to tell (not a folder, a
-    file that is not a regular one or is too large, a line continued with a backslash,
-    which systemd joins before it reads a key). Used for the type-level ``service.d``: one
-    a distribution ships to set a timeout leaves the unit's own ssh in force.
+    one of its ``*.conf`` sets anything but :data:`_INERT_DROP_IN_KEY` (``ExecStart``, and
+    what swaps the file under an absolute path or what it loads: ``BindPaths``,
+    ``RootDirectory``, ``Environment``, ...), or cannot be read to tell (not a folder, a
+    file that is not a regular one or is too large, a NUL byte or a line continued with a
+    backslash, which systemd reads otherwise than line by line). Used for the type-level
+    ``service.d``: one a distribution ships to set a timeout leaves the unit's ssh in force.
     """
     if not os.path.lexists(folder):
         return False
@@ -273,8 +287,14 @@ def _may_set_exec_start(folder: Path) -> bool:
             text = _read_job_file(folder / name).decode()
         except (OSError, ValueError):
             return True
+        if "\0" in text:  # systemd ends a line there too
+            return True
         for line in text.splitlines():
-            if line.rstrip().endswith("\\") or re.match(r"\s*ExecStart\s*=", line):
+            line = line.strip()
+            if not line or line[0] in "#;" or (line[0] == "[" and line[-1] == "]"):
+                continue
+            key = line.partition("=")[0].strip()
+            if line.endswith("\\") or not _INERT_DROP_IN_KEY.fullmatch(key):
                 return True
     return False
 
@@ -529,9 +549,9 @@ WantedBy=default.target
 #: what systemd does not take as written in an ExecStart program path: ``$`` is not
 #: substituted there (``$$`` stays two), and a backslash, quote, glob character or control
 #: character makes it refuse the unit (``string_is_safe``, ``path_is_valid``)
-_SYSTEMD_UNSAFE_PATH = re.compile(r"[$\\\"'*?\[\]\x00-\x1f\x7f\ud800-\udfff]")
+_SYSTEMD_UNSAFE_PATH = re.compile(r"[$\\\"'*?\[\]\x00-\x1f\x7f\ud800-\udfff\ufffe\uffff]")
 #: what no job file takes in a program path: a control character, a byte that is not UTF-8
-_UNSAFE_PATH = re.compile(r"[\x00-\x1f\x7f\ud800-\udfff]")
+_UNSAFE_PATH = re.compile(r"[\x00-\x1f\x7f\ud800-\udfff\ufffe\uffff]")
 
 
 def _quote_systemd(arg: str) -> str:
@@ -618,7 +638,10 @@ def _ssh_on_path(which: Callable = shutil.which) -> str:
     ('/usr/bin/ssh', '/opt/bin/ssh')
     """
     found = which("ssh")
-    return found if found and os.path.isabs(found) else "/usr/bin/ssh"
+    if not found or not os.path.isabs(found):
+        return "/usr/bin/ssh"
+    found = os.path.normpath(found)  # a `/usr/./bin` folder on PATH
+    return "/" + found.lstrip("/")  # normpath keeps a leading `//`
 
 
 def install_tunnel(
