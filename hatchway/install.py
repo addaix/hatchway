@@ -145,10 +145,16 @@ _SHELLS = frozenset({"sh", "bash", "dash", "zsh", "ksh", "mksh", "csh", "tcsh", 
 _WRAPPER_SHELL = "sh"
 #: the path in single quotes (uv: nothing in them is special to sh), in double quotes
 #: (pip: refused when it holds what sh expands there, ``$``, a backquote or a backslash), or
-#: bare (only characters sh reads as themselves)
+#: bare (only characters sh reads as themselves: no byte of a UTF-8 character above ASCII
+#: is one sh treats specially, and pip writes a long path bare)
 _EXEC_LINE = re.compile(
-    rb"'''exec' ('[^']+'|\"[^\"$`\\]+\"|[\w./+@%:,=-]+) \"\$0\" \"\$@\"\s*"
+    rb"'''exec' ('[^']+'|\"[^\"$`\\]+\"|[\w./+@%:,=\x80-\xff-]+) \"\$0\" \"\$@\"\s*"
 )
+
+
+#: the bytes of a script's start Linux reads for its ``#!`` line (``BINPRM_BUF_SIZE``): a
+#: longer line can fail to start (``ENOEXEC``), and a shell then runs the file as a script
+_KERNEL_SHEBANG_BYTES = 256
 
 
 def _script_interpreter(first: bytes, second: bytes) -> list[Path] | None:
@@ -169,16 +175,19 @@ def _script_interpreter(first: bytes, second: bytes) -> list[Path] | None:
     ...     b"'''exec' /opt/~x/python \"$0\" \"$@\"\n",
     ...     b"'''exec' '/opt/py\x00' \"$0\" \"$@\"\n")]
     [None, None, None]
+    >>> _script_interpreter(b"#!/bin/sh\n", "'''exec' /opt/\xe9t\xe9/python \"$0\" \"$@\"\n".encode())  # pip's
+    [PosixPath('/bin/sh'), PosixPath('/opt/été/python')]
+    >>> _script_interpreter(b"#!/" + b"x" * 300 + b"/python\n", b"")  # past what Linux reads
     >>> [_script_interpreter(f, b"") for f in (b"#!/usr/bin/env python3\n", b"#!python\n", b"#!/bin/sh\n")]
     [None, None, None]
     """
     if not first.startswith(b"#!") or not first.endswith(b"\n") or b"\0" in first + second:
         return None
+    if len(first) > _KERNEL_SHEBANG_BYTES:  # its end is not what the kernel reads
+        return None
     # as the kernel reads it: the interpreter ends at a space or a tab (a CR stays in its name)
     words = re.split(rb"[ \t]+", first[2:-1].strip(b" \t"))
     if not words[0]:
-        return None
-    if not words:
         return None
     named = Path(os.fsdecode(words[0]))
     if not named.is_absolute() or named.name == "env":
