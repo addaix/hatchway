@@ -166,7 +166,8 @@ _SWALLOWS_ITS_END = re.compile(rb"[\x80-\xff][\x00-\xff]{0,2}\Z")
 #: bytes, and drops ``\x01`` after the start of an unfinished multibyte character (GB18030
 #: ``\x8e7\x01``, EUC-TW ``\x8e\xa1\x01``) mid-path: it runs another folder than the one
 #: checked (#169 review). No installer writes one. Only where ``sh`` is bash (Fedora, RHEL,
-#: Arch); Debian's dash ignores the locale.
+#: Arch); Debian's dash ignores the locale. ``_EXEC_LINE`` already keeps them out of a bare
+#: path, so this matters for the quoted forms.
 _CONTROL_BYTE = re.compile(rb"[\x00-\x1f\x7f]")
 
 #: the bytes of a script's start Linux reads for its ``#!`` line: 256 since Linux 5.1, 128
