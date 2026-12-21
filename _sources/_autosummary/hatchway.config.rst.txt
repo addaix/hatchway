@@ -25,6 +25,7 @@ hatchway.config
       dropped_rules
       load_profile
       load_settings
+      narrowed_rules
       profile_candidates
       profile_dirs
       profile_path

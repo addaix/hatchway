@@ -1,4 +1,4 @@
-> built 2026-12-21 23:29 UTC from 950327e (main) · hatchway 0.0.106. Details: build_info.json
+> built 2026-12-21 23:49 UTC from e34ad02 (main) · hatchway 0.0.108. Details: build_info.json
 
 # index.html.md
 
@@ -144,7 +144,7 @@ names = ["--repo"]
 pattern = "myorg/[A-Za-z0-9_.-]+"
 ```
 
-Only patterns may be narrowed (a rule’s positional pattern and its value flags’ patterns); `argv`, flags and class are inherited. A narrowing is kept as one more pattern beside the rule’s own (a value must fullmatch every one), so it can only remove what the rule allowed, whatever the new pattern says, and the “did you mean” hint still reads the rule’s names. A `[[narrow]]` that names no rule, carries anything but patterns, or holds a pattern that is not a valid expression is refused when the profile loads. Narrowing keeps a fix to the bundled rule reaching the machine; it does not stop the same profile from replacing a rule with `[[rule]]`. `hatchway check-profile` lists each `[[narrow]]` as an informational finding. A `[[narrow]]`’s `tool` and each `drop = [...]` name are the names the MCP server shows (a rule’s `tool`, else its words joined by `_`, every other character but letters, digits and `_` also becoming `_`). A `drop` is refused when the profile loads if it names no tool of the profile it extends, if a `[[rule]]` of the profile serves the dropped match again under another name, or if the profile has no `extends`: a name that names no tool never loads with the tool it meant to take away still served. A rule restated under the same name, or a new rule that takes the dropped name, replaces it as written. What a profile changes of what it extends (a rule it drops, narrows or restates) is carried up through every profile that extends it: a profile that extends a list of bases, in which another base serves such a rule in another form (as it was before the change, say, or even narrower: any difference counts), is refused when it loads until it drops the rule again or restates it with `[[rule]]` (a `[[narrow]]` is not enough), so a list cannot undo a drop, a narrow or a restatement. Rules are compared as written. Bases that merely override each other on a rule neither of them changed still merge in order. A `drop` removes a rule, not a request: a wider rule of the profile’s own can still allow what the dropped rule did, and `hatchway check-profile` says so (`drop-still-allowed`) when another rule still allows one of the dropped rule’s forms: its bare words, its required words, then each flag, each value flag with a value its pattern takes, and one more positional. Only forms the dropped rule itself allowed are reported, and a value comes from a few placeholders or a pattern’s own plain choice (`open|closed`, `(?:open|closed)`), so not every value a pattern takes is tried; a dropped file or tree rule is tried by its bare words only, since its forms depend on this machine’s roots and trees. Likewise a `[[narrow]]` narrows one rule, not a request: since the longest match decides, only a rule whose match extends the narrowed rule’s can serve a request it refuses (`git checkout release` as its own rule, with `git checkout` narrowed to `main`). `check-profile` puts each form of each such rule to the narrowed rule, before and after its narrowing, as the gate reads it, and reports one the narrow refuses and the longer rule serves (`narrow-still-allowed`). It tries the same forms as for a drop, so a value the longer rule takes beyond them is not tried, and narrowed exec rules only.
+Only patterns may be narrowed (a rule’s positional pattern and its value flags’ patterns); `argv`, flags and class are inherited. A narrowing is kept as one more pattern beside the rule’s own (a value must fullmatch every one), so it can only remove what the rule allowed, whatever the new pattern says, and the “did you mean” hint still reads the rule’s names. A `[[narrow]]` that names no rule, carries anything but patterns, or holds a pattern that is not a valid expression is refused when the profile loads. Narrowing keeps a fix to the bundled rule reaching the machine; it does not stop the same profile from replacing a rule with `[[rule]]`. `hatchway check-profile` lists each `[[narrow]]` as an informational finding. A `[[narrow]]`’s `tool` and each `drop = [...]` name are the names the MCP server shows (a rule’s `tool`, else its words joined by `_`, every other character but letters, digits and `_` also becoming `_`). A `drop` is refused when the profile loads if it names no tool of the profile it extends, if a `[[rule]]` of the profile serves the dropped match again under another name, or if the profile has no `extends`: a name that names no tool never loads with the tool it meant to take away still served. A rule restated under the same name, or a new rule that takes the dropped name, replaces it as written. What a profile changes of what it extends (a rule it drops, narrows or restates) is carried up through every profile that extends it: a profile that extends a list of bases, in which another base serves such a rule in another form (as it was before the change, say, or even narrower: any difference counts), is refused when it loads until it drops the rule again or restates it with `[[rule]]` (a `[[narrow]]` is not enough), so a list cannot undo a drop, a narrow or a restatement. Rules are compared as written. Bases that merely override each other on a rule neither of them changed still merge in order. A `drop` removes a rule, not a request: a wider rule of the profile’s own can still allow what the dropped rule did, and `hatchway check-profile` says so (`drop-still-allowed`) when another rule still allows one of the dropped rule’s forms: its bare words, its required words, then each flag, each value flag with a value its pattern takes, and one more positional. Only forms the dropped rule itself allowed are reported, and a value comes from a few placeholders or a pattern’s own plain choice (`open|closed`, `(?:open|closed)`), so not every value a pattern takes is tried; a dropped file or tree rule is tried by its bare words only, since its forms depend on this machine’s roots and trees. Likewise a `[[narrow]]` narrows one rule, not a request: since the longest match decides, only a rule whose match extends the narrowed rule’s can serve a request it refuses (`git checkout release` as its own rule, with `git checkout` narrowed to `main`). `check-profile` puts each form of each such rule to the narrowed rule, before any narrow (its own patterns kept) and after, as the gate reads it (a required flag the form lacks counts as given, on both sides), and reports a narrow that refuses what the longer rule serves (`narrow-still-allowed`, one finding per narrowed rule, naming the longer rules). It tries the same forms as for a drop, so a value the longer rule takes beyond them is not tried, and only exec rules, both the narrowed one and the longer ones: a file or tree rule’s answer depends on this machine’s roots and trees.
 
 ## A reverse tunnel for a machine nobody can reach
 
@@ -944,6 +944,7 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 | [`dropped_rules`](_autosummary/hatchway.config.html.md#hatchway.config.dropped_rules)([name_or_path, settings])       | [`dropped_matches()`](_autosummary/hatchway.config.html.md#hatchway.config.dropped_matches), each with the rule itself as the profile it was dropped from served it (its flags, value flags and positionals): `hatchway check-profile` tries each form of it, not only its bare words (#159).    |
 | [`load_profile`](_autosummary/hatchway.config.html.md#hatchway.config.load_profile)([name_or_path, settings, check]) | The profile, with `extends` resolved.                                                                                                                                                                                                                                   |
 | [`load_settings`](_autosummary/hatchway.config.html.md#hatchway.config.load_settings)(\*[, config_file])              | Read `config.toml` (absent is fine) into [`Settings`](_autosummary/hatchway.config.html.md#hatchway.config.Settings).                                                                                                                                                                     |
+| [`narrowed_rules`](_autosummary/hatchway.config.html.md#hatchway.config.narrowed_rules)([name_or_path, settings])      | Each rule a `[[narrow]]` narrowed, here or in a base, as it was before any narrow (its own `also` patterns kept): `hatchway check-profile` asks what the narrow took away, and only of rules a narrow touched (#170).                                                   |
 | [`profile_candidates`](_autosummary/hatchway.config.html.md#hatchway.config.profile_candidates)(name, \*[, settings])      | Every file named `<name>.toml` in [`profile_dirs()`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs), in lookup order.                                                                                                                                                     |
 | [`profile_dirs`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs)(\*[, settings])                  | Where a profile name is looked up, first found wins: config, contributed, bundled.                                                                                                                                                                                      |
 | [`profile_path`](_autosummary/hatchway.config.html.md#hatchway.config.profile_path)(name_or_path, \*[, settings])    | A profile by path, else the first `<name>.toml` in [`profile_dirs()`](_autosummary/hatchway.config.html.md#hatchway.config.profile_dirs).                                                                                                                                                     |
@@ -1094,6 +1095,15 @@ Read `config.toml` (absent is fine) into [`Settings`](_autosummary/hatchway.conf
 
 * **Return type:**
   [`Settings`](_autosummary/hatchway.config.html.md#hatchway.config.Settings)
+
+### hatchway.config.narrowed_rules(name_or_path='claude-fleet', `*`, settings=None)
+
+Each rule a `[[narrow]]` narrowed, here or in a base, as it was before any narrow
+(its own `also` patterns kept): `hatchway check-profile` asks what the narrow took
+away, and only of rules a narrow touched (#170).
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)], [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
 ### hatchway.config.profile_candidates(name, `*`, settings=None)
 
@@ -3188,7 +3198,7 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-21 23:29 UTC** from commit 950327e on branch main, for **hatchway 0.0.106** (from pyproject.toml).
+This documentation was built on **2026-12-21 23:49 UTC** from commit e34ad02 on branch main, for **hatchway 0.0.108** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -3197,9 +3207,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 950327e6f2cff571ddfe8a085203f4c31195dcba |
+| Commit              | e34ad0274e9f62c492c2b6e2ce127289d59561ee |
 | Branch              | main                                     |
-| Tags at this commit | none                                     |
+| Tags at this commit | 0.0.108                                  |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/hatchway       |
 
@@ -3208,9 +3218,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 50924950562                                                                   |
+| Run          | 50928518163                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 950327e6f2cff571ddfe8a085203f4c31195dcba (in the history of the built commit) |
+| Event commit | 0c238222db8fb1287db2219015ab69a164e0bfe6 (in the history of the built commit) |
 
 ## Tools
 
@@ -3235,13 +3245,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.106, the same as the documented version.
+Latest release: 0.0.108, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 950327e6f2cff571ddfe8a085203f4c31195dcba
+git checkout e34ad0274e9f62c492c2b6e2ce127289d59561ee
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

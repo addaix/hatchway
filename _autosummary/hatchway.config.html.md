@@ -49,6 +49,7 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 | [`dropped_rules`](#hatchway.config.dropped_rules)([name_or_path, settings])       | [`dropped_matches()`](#hatchway.config.dropped_matches), each with the rule itself as the profile it was dropped from served it (its flags, value flags and positionals): `hatchway check-profile` tries each form of it, not only its bare words (#159).    |
 | [`load_profile`](#hatchway.config.load_profile)([name_or_path, settings, check]) | The profile, with `extends` resolved.                                                                                                                                                                                                                                   |
 | [`load_settings`](#hatchway.config.load_settings)(\*[, config_file])              | Read `config.toml` (absent is fine) into [`Settings`](#hatchway.config.Settings).                                                                                                                                                                     |
+| [`narrowed_rules`](#hatchway.config.narrowed_rules)([name_or_path, settings])      | Each rule a `[[narrow]]` narrowed, here or in a base, as it was before any narrow (its own `also` patterns kept): `hatchway check-profile` asks what the narrow took away, and only of rules a narrow touched (#170).                                                   |
 | [`profile_candidates`](#hatchway.config.profile_candidates)(name, \*[, settings])      | Every file named `<name>.toml` in [`profile_dirs()`](#hatchway.config.profile_dirs), in lookup order.                                                                                                                                                     |
 | [`profile_dirs`](#hatchway.config.profile_dirs)(\*[, settings])                  | Where a profile name is looked up, first found wins: config, contributed, bundled.                                                                                                                                                                                      |
 | [`profile_path`](#hatchway.config.profile_path)(name_or_path, \*[, settings])    | A profile by path, else the first `<name>.toml` in [`profile_dirs()`](#hatchway.config.profile_dirs).                                                                                                                                                     |
@@ -199,6 +200,15 @@ Read `config.toml` (absent is fine) into [`Settings`](#hatchway.config.Settings)
 
 * **Return type:**
   [`Settings`](#hatchway.config.Settings)
+
+### hatchway.config.narrowed_rules(name_or_path='claude-fleet', `*`, settings=None)
+
+Each rule a `[[narrow]]` narrowed, here or in a base, as it was before any narrow
+(its own `also` patterns kept): `hatchway check-profile` asks what the narrow took
+away, and only of rules a narrow touched (#170).
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)], [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
 ### hatchway.config.profile_candidates(name, `*`, settings=None)
 

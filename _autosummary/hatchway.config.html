@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=cfdca9bd"></script>
+    <script src="../_static/documentation_options.js?v=83be8e66"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.106" />
+  <meta name="docsearch:version" content="0.0.108" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -469,13 +469,16 @@ machine that installs it finds them with no config line), then hatchway’s bund
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.config.load_settings" title="hatchway.config.load_settings"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_settings</span></code></a>(*[, config_file])</p></td>
 <td><p>Read <code class="docutils literal notranslate"><span class="pre">config.toml</span></code> (absent is fine) into <a class="reference internal" href="#hatchway.config.Settings" title="hatchway.config.Settings"><code class="xref py py-class docutils literal notranslate"><span class="pre">Settings</span></code></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.config.profile_candidates" title="hatchway.config.profile_candidates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">profile_candidates</span></code></a>(name, *[, settings])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.config.narrowed_rules" title="hatchway.config.narrowed_rules"><code class="xref py py-obj docutils literal notranslate"><span class="pre">narrowed_rules</span></code></a>([name_or_path, settings])</p></td>
+<td><p>Each rule a <code class="docutils literal notranslate"><span class="pre">[[narrow]]</span></code> narrowed, here or in a base, as it was before any narrow (its own <code class="docutils literal notranslate"><span class="pre">also</span></code> patterns kept): <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">check-profile</span></code> asks what the narrow took away, and only of rules a narrow touched (#170).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.config.profile_candidates" title="hatchway.config.profile_candidates"><code class="xref py py-obj docutils literal notranslate"><span class="pre">profile_candidates</span></code></a>(name, *[, settings])</p></td>
 <td><p>Every file named <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.toml</span></code> in <a class="reference internal" href="#hatchway.config.profile_dirs" title="hatchway.config.profile_dirs"><code class="xref py py-func docutils literal notranslate"><span class="pre">profile_dirs()</span></code></a>, in lookup order.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.config.profile_dirs" title="hatchway.config.profile_dirs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">profile_dirs</span></code></a>(*[, settings])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.config.profile_dirs" title="hatchway.config.profile_dirs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">profile_dirs</span></code></a>(*[, settings])</p></td>
 <td><p>Where a profile name is looked up, first found wins: config, contributed, bundled.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.config.profile_path" title="hatchway.config.profile_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">profile_path</span></code></a>(name_or_path, *[, settings])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.config.profile_path" title="hatchway.config.profile_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">profile_path</span></code></a>(name_or_path, *[, settings])</p></td>
 <td><p>A profile by path, else the first <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.toml</span></code> in <a class="reference internal" href="#hatchway.config.profile_dirs" title="hatchway.config.profile_dirs"><code class="xref py py-func docutils literal notranslate"><span class="pre">profile_dirs()</span></code></a>.</p></td>
 </tr>
 </tbody>
@@ -684,6 +687,19 @@ a new process per request and must not pay for it or print it.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="hatchway.config.narrowed_rules">
+<span class="sig-prename descclassname"><span class="pre">hatchway.config.</span></span><span class="sig-name descname"><span class="pre">narrowed_rules</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name_or_path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'claude-fleet'</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">settings</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/config.html#narrowed_rules"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.config.narrowed_rules" title="Link to this definition">#</a></dt>
+<dd><p>Each rule a <code class="docutils literal notranslate"><span class="pre">[[narrow]]</span></code> narrowed, here or in a base, as it was before any narrow
+(its own <code class="docutils literal notranslate"><span class="pre">also</span></code> patterns kept): <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">check-profile</span></code> asks what the narrow took
+away, and only of rules a narrow touched (#170).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/constants.html#Ellipsis" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">...</span></code></a>], <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="hatchway.config.profile_candidates">
 <span class="sig-prename descclassname"><span class="pre">hatchway.config.</span></span><span class="sig-name descname"><span class="pre">profile_candidates</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">settings</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/config.html#profile_candidates"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.config.profile_candidates" title="Link to this definition">#</a></dt>
 <dd><p>Every file named <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.toml</span></code> in <a class="reference internal" href="#hatchway.config.profile_dirs" title="hatchway.config.profile_dirs"><code class="xref py py-func docutils literal notranslate"><span class="pre">profile_dirs()</span></code></a>, in lookup order.</p>
@@ -786,6 +802,7 @@ profile of the same name extends: <code class="docutils literal notranslate"><sp
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.dropped_rules"><code class="docutils literal notranslate"><span class="pre">dropped_rules()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.load_profile"><code class="docutils literal notranslate"><span class="pre">load_profile()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.load_settings"><code class="docutils literal notranslate"><span class="pre">load_settings()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.narrowed_rules"><code class="docutils literal notranslate"><span class="pre">narrowed_rules()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.profile_candidates"><code class="docutils literal notranslate"><span class="pre">profile_candidates()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.profile_dirs"><code class="docutils literal notranslate"><span class="pre">profile_dirs()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.profile_path"><code class="docutils literal notranslate"><span class="pre">profile_path()</span></code></a></li>
