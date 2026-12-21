@@ -337,3 +337,72 @@ def _quoting(request):
 def test_classes_override_serve_both_ways():
     served = Profile.from_dict({**_dict("on"), "serve": ["w"]})
     assert _send({"a": lambda r: Result(0, "", "")}, profile=served, classes=("p",))
+
+
+# -- the operator's checks: a raise is a refusal, never a raise out of the tool (#144)
+
+
+def _machines():
+    sent = []
+
+    def machine(name, here):
+        def run(request):
+            if request.startswith("has "):
+                return Result(0 if here else 3, "", "" if here else "not here")
+            sent.append(name)
+            return Result(0, f"done on {name}", "")
+
+        return run
+
+    return {"a": machine("a", False), "b": machine("b", True)}, sent
+
+
+@pytest.mark.parametrize(
+    ("check", "fn"),
+    [
+        ("confirms", lambda r, a: {}[r]),
+        ("is_none", lambda a: {}[a.err]),
+        ("is_down", lambda a: 1 / 0),
+        ("is_refusal", lambda a: int("not a number")),
+        ("confirms", lambda r, a: _Untruthy()),
+    ],
+)
+def test_a_check_that_raises_is_a_refusal_naming_only_its_type(check, fn, caplog):
+    machines, sent = _machines()
+    send = _send(machines, profile=_profile("on"), **{check: fn})
+    result = send("tell SECRET")
+    assert result.status == 126 and sent == []
+    assert result.err.startswith(f"hatchway: refused: the {check} check failed (")
+    assert "SECRET" not in result.err and "SECRET" not in caplog.text
+    assert f"the {check} check raised" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("check", "fn", "said"),
+    [
+        ("confirms", lambda r, a: a.status == 0, "done on b"),
+        ("is_none", lambda a: "not here" in a.err, "done on b"),
+    ],
+)
+def test_a_check_that_answers_is_used(check, fn, said):
+    machines, sent = _machines()
+    assert _send(machines, profile=_profile("on"), **{check: fn})("tell x").out == said
+    assert sent == ["b"]
+
+
+def test_a_chained_raise_logs_neither_message(caplog):
+    def chained(request):
+        try:
+            raise KeyError(request)
+        except KeyError as e:
+            raise RuntimeError(request) from e
+
+    send = _send({"a": lambda r: Result(0, "", "")}, profile=_profile("on"), probe=chained)
+    result = send("tell PERSONAL-NAME")
+    assert "the probe failed (RuntimeError)" in result.err
+    assert "PERSONAL" not in result.err and "PERSONAL" not in caplog.text
+
+
+class _Untruthy:
+    def __bool__(self):
+        raise ValueError("no truth")
