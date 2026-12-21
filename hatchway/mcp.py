@@ -45,7 +45,7 @@ from typing import Annotated
 
 from hatchway.config import DFLT_BUSY_WAIT, DFLT_TIMEOUT, Settings, load_profile, load_settings
 from hatchway.gate import CLASS_ENV, EXPECT_ENV, MODE_ENV, mark_request, printable
-from hatchway.policy import Profile, Rule, effective_mcp_mode
+from hatchway.policy import Profile, Rule, effective_mcp_mode, flag_names
 from hatchway.policy import tool_name as policy_tool_name
 
 #: how many characters of a command's output one tool call returns; the rest is paged
@@ -218,7 +218,9 @@ def mcp_refusal(
     ``allow-mcp-NAME`` exists in the config folder, ``on`` always, ``off`` never. This is
     on top of the gate's own ``requires_flag``, and it is read at each call, so removing
     the file switches the class off without restarting the server. A flag file is a
-    standing switch an operator sets, not a confirmation of each call.
+    standing switch an operator sets, not a confirmation of each call. ``flags_present``
+    is a set of flag file names, read only under ``flag`` (a string raises ``TypeError``,
+    :func:`~hatchway.policy.flag_names`).
 
     >>> from hatchway.policy import Profile
     >>> p = Profile.from_dict({"rule": [{"match": ["x"], "argv": ["x"], "class": "w"}], "classes": {"w": {}}})
@@ -229,7 +231,7 @@ def mcp_refusal(
     """
     mode = mcp_mode(rule, profile, default=default)
     flag = f"allow-mcp-{rule.klass}"
-    if mode in ("on", "confirm") or (mode == "flag" and flag in flags_present):
+    if mode in ("on", "confirm") or (mode == "flag" and flag in flag_names(flags_present)):
         return None  # ``confirm`` is asked per call, by :func:`confirmation_refusal`
     how = (
         "its profile says never (mcp = off)"
@@ -753,10 +755,12 @@ def _mcp_checks(
         default_mode = default_mode or settings.mcp_default
 
     def refuse(rule: Rule) -> str | None:
-        # read as a set, as probe_then_send reads it: a string would otherwise be checked by
-        # substring ("allow-mcp-w" in "allow-mcp-write"), and the tools would serve a call the
-        # probe refuses (#150); as a set of characters it names no flag, so both refuse
-        names = frozenset(flags_present())
+        # the flags are read only for a class served under ``flag``: a ``read`` or ``on``
+        # tool never depends on them; read, they are a set (a string raises, never a
+        # substring match that would serve a call the probe refuses, #150)
+        if mcp_mode(rule, profile, default=default_mode) != "flag":
+            return mcp_refusal(rule, profile, flags_present=(), default=default_mode)
+        names = flag_names(flags_present())
         return mcp_refusal(rule, profile, flags_present=names, default=default_mode)
 
     return default_mode, refuse
@@ -927,7 +931,7 @@ def probe_then_send(
 
         def flags_present():
             return _operators_call(
-                "the flags_present check", lambda: frozenset(operators_flags())
+                "the flags_present check", lambda: flag_names(operators_flags())
             )
 
     default_mode, refuse = _mcp_checks(
@@ -1314,7 +1318,7 @@ def mk_tools(
     classes: Iterable[str] | None = None,
     max_chars: int = DFLT_MAX_CHARS,
     tz: str | None = None,
-    flags_present: Callable[[], frozenset[str]] | None = None,
+    flags_present: Callable[[], Iterable[str]] | None = None,
     default_mode: str | None = None,
     confirmer: Confirmer | None = None,
 ) -> list[Callable]:
