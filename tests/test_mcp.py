@@ -378,6 +378,19 @@ def test_a_write_class_is_off_over_mcp_until_its_mcp_flag_exists():
     assert do_it().startswith("refused:") and calls == ["do it"]
 
 
+def test_flags_given_as_a_string_are_names_not_a_substring():
+    """#150: a flags_present that returns a string was read by substring in the tools
+    ("allow-mcp-w" in "allow-mcp-write"), so they served a call probe_then_send refuses."""
+    calls, run = _calls()
+    (do_it,) = mk_tools(
+        _write_profile("flag"),
+        runner=run,
+        classes=("w",),
+        flags_present=lambda: "allow-mcp-write",
+    )
+    assert do_it().startswith("refused:") and calls == []
+
+
 def test_mcp_on_serves_without_a_flag_and_off_never():
     calls, run = _calls()
     (on,) = mk_tools(

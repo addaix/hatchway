@@ -753,7 +753,11 @@ def _mcp_checks(
         default_mode = default_mode or settings.mcp_default
 
     def refuse(rule: Rule) -> str | None:
-        return mcp_refusal(rule, profile, flags_present=flags_present(), default=default_mode)
+        # read as a set, as probe_then_send reads it: a string would otherwise be checked by
+        # substring ("allow-mcp-w" in "allow-mcp-write"), and the tools would serve a call the
+        # probe refuses (#150); as a set of characters it names no flag, so both refuse
+        names = frozenset(flags_present())
+        return mcp_refusal(rule, profile, flags_present=names, default=default_mode)
 
     return default_mode, refuse
 
