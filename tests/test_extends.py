@@ -238,6 +238,8 @@ def test_an_empty_base_name_is_refused(tmp_path, extends):
 
 def test_a_base_in_a_home_that_is_not_there_is_a_profile_error(tmp_path):
     """#152: ``~nosuchuser/base`` raised a bare RuntimeError out of ``expanduser``."""
-    child = _write(tmp_path, "c", 'extends = ["~nosuchuser-152/base"]\nname = "c"\n' + _rule("t2"))
+    child = _write(
+        tmp_path, "c", 'extends = ["~nosuchuser-152/base"]\nname = "c"\n' + _rule("t2")
+    )
     with pytest.raises(ProfileError, match=r"extends '~nosuchuser-152/base': no profile"):
         load_profile(child)
