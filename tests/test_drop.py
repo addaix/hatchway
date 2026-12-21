@@ -479,3 +479,51 @@ def test_one_base_by_its_stem_is_still_named_by_it(tmp_path):
     _mid2(tmp_path, ZAP)
     with pytest.raises(ProfileError, match=r"profile 'mid2' changes it, and profile 'base'"):
         load_profile(_top(tmp_path, ("mid2", "base")))
+
+
+FLAGGED = """\
+name = "base"
+[[rule]]
+tool = "remove_all"
+match = ["thing", "remove"]
+argv = ["true"]
+flags = ["--all"]
+max_positional = 1
+positional_pattern = "[a-z]+"
+[[rule]]
+tool = "read_thing"
+match = ["thing", "read"]
+argv = ["true"]
+"""
+
+
+@pytest.mark.parametrize(
+    ("wider", "form"),
+    [
+        ('match = ["thing", "remove", "--all"]\n', "--all"),
+        ('match = ["thing"]\nmax_positional = 2\nmin_positional = 2\n', "'thing remove x'"),
+    ],
+)
+def test_check_profile_tries_each_form_of_a_dropped_rule(tmp_path, wider, form):
+    """#159: only the bare words were asked, so a wider rule that allows only the flagged or
+    longer form of the dropped rule went unreported."""
+    from hatchway.check import check_profile
+
+    (tmp_path / "base.toml").write_text(FLAGGED)
+    (tmp_path / "mine.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mine"\ndrop = ["remove_all"]\n'
+        f'[[rule]]\ntool = "wide"\nargv = ["true"]\n{wider}'
+    )
+    path = str(tmp_path / "mine.toml")
+    assert not _ok(load_profile(path), "thing remove")  # the bare words are refused
+    (finding,) = [f for f in check_profile(path) if f.kind == "drop-still-allowed"]
+    assert finding.rule == "thing remove" and form in finding.message
+    assert "a form it took" in finding.message
+
+
+def test_dropped_rules_keep_the_rule_as_it_was_served(tmp_path):
+    from hatchway.config import dropped_rules
+
+    path = _three(tmp_path, ("mid",))
+    ((match, (by, rule)),) = dropped_rules(path).items()
+    assert (match, by, rule["tool"]) == (("thing", "remove"), "mid", "remove_all")
