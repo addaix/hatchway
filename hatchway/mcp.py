@@ -787,6 +787,44 @@ def _probe_rule(
     return rule
 
 
+class _OperatorFailed(Exception):
+    """An operator's callable raised: :attr:`result` is the refusal to answer with."""
+
+    def __init__(self, result: Result):
+        super().__init__(result.err)
+        self.result = result
+
+
+def _guarded(what: str, fn: Callable | None) -> Callable | None:
+    """``fn``, a check of the operator's, called through :func:`_operators_call` (its truth)."""
+    return None if fn is None else lambda *args: _operators_call(what, fn, *args, test=True)
+
+
+def _operators_call(what: str, fn: Callable, *args, test: bool = False):
+    """``fn(*args)`` (its truth when ``test``), where ``fn`` is a probe or a check the operator
+    may supply (hatchway's default ``is_down`` and ``is_refusal`` go through it too, under the
+    same name): a raise is :class:`_OperatorFailed` carrying a refusal, never the raise itself.
+
+    Where it failed goes to the server's log, never its message (it may quote a withheld
+    argument), and nothing goes to the caller but the exception's type's name. The callable's
+    own code may log what it likes, and its file and type names are its own.
+    """
+    try:
+        got = fn(*args)
+        return bool(got) if test else got
+    except Exception as e:  # noqa: BLE001 - the operator's: a refusal, never a raise
+        _log.warning(
+            "probe_then_send: %s raised %s\n%s",
+            what,
+            type(e).__name__,
+            "".join(traceback.format_tb(e.__traceback__)),
+        )
+        result = Result(
+            REFUSED, "", f"hatchway: refused: {what} failed ({type(e).__name__})\n"
+        )
+        raise _OperatorFailed(result) from None
+
+
 def probe_then_send(
     runners: Mapping[str, Runner],
     *,
@@ -829,6 +867,10 @@ def probe_then_send(
     a machine it could not reach, so it is refused when this is built
     (a wrapper must keep the mark: :data:`COMPOSITE_ATTR`). Build the probe from the same
     words the request names, or check the yes with ``confirms``.
+
+    The probe and the checks (``confirms``, ``is_none``, ``is_down``, ``is_refusal``, and
+    ``flags_present``) are the operator's: one that raises answers with a refusal naming only
+    the exception's type, never its message, which goes to no log either.
 
     Sent only when exactly one machine said yes and every other one was checked (it said
     ``none_status``): a machine that could not be checked (down, late, refused, failed, or a
@@ -876,6 +918,14 @@ def probe_then_send(
             f"the probe's class {rule.klass!r} is not one this server offers "
             f"({sorted(offered)}): pass classes= as to mk_tools"
         )
+    if flags_present is not None:  # the operator's: guarded like the checks below
+        operators_flags = flags_present
+
+        def flags_present():
+            return _operators_call(
+                "the flags_present check", lambda: frozenset(operators_flags())
+            )
+
     default_mode, refuse = _mcp_checks(
         profile, flags_present=flags_present, default_mode=default_mode
     )
@@ -886,23 +936,23 @@ def probe_then_send(
             "cannot be put to a person, and an 'off' class is never served"
         )
 
+    # the operator's checks: a raise is a refusal, never a raise out of the tool
+    confirms = _guarded("the confirms check", confirms)
+    is_none = _guarded("the is_none check", is_none)
+    is_down = _guarded("the is_down check", is_down)
+    is_refusal = _guarded("the is_refusal check", is_refusal)
+
     def run(request: str) -> Result:
+        try:
+            return _run(request)
+        except _OperatorFailed as failed:
+            return failed.result
+
+    def _run(request: str) -> Result:
         # checked here as a tool's own call is (mk_tool), before any machine is asked: the
         # words must be the probe rule's (not a longer rule), and its class served over MCP;
         # a runner without a marker carries neither to the machine
-        try:
-            asked = probe(request)
-        except Exception as e:  # noqa: BLE001 - the operator's probe: a refusal, never a raise
-            # where it failed to the server's log, never its message (it may quote a withheld
-            # argument), and nothing to the caller but the exception's type
-            _log.warning(
-                "probe_then_send: the probe raised %s\n%s",
-                type(e).__name__,
-                "".join(traceback.format_tb(e.__traceback__)),
-            )
-            return Result(
-                REFUSED, "", f"hatchway: refused: the probe failed ({type(e).__name__})\n"
-            )
+        asked = _operators_call("the probe", probe, request)
         if not isinstance(asked, str):
             return Result(
                 REFUSED,
