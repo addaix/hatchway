@@ -419,27 +419,35 @@ def test_as_root_a_variable_that_moves_no_folder_is_kept(
 
 
 def _agent_socket(folder):
-    """A listening unix socket in ``folder`` (a short path: a socket's is limited)."""
+    """A listening unix socket in ``folder``, which must be short: a socket's path is."""
     import socket
-    import tempfile
 
     folder.mkdir(mode=0o700, exist_ok=True)
     path = folder / "agent.1"
-    if len(str(path)) > 100:  # pragma: no cover - a long tmp_path
-        path = Path(tempfile.mkdtemp(dir="/tmp")) / "agent.1"
     sock = socket.socket(socket.AF_UNIX)
     sock.bind(str(path))
     return sock, path
 
 
+@pytest.fixture
+def short_tmp():
+    """A folder with a short path (a unix socket's path is limited to about 100 bytes)."""
+    import shutil
+    import tempfile
+
+    folder = Path(tempfile.mkdtemp(prefix="hw", dir="/tmp")).resolve()
+    yield folder
+    shutil.rmtree(folder, ignore_errors=True)
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="unix sockets and modes")
 def test_as_root_roots_own_ssh_agent_is_kept_and_anothers_is_dropped(
-    monkeypatch, tmp_path, whole_env
+    monkeypatch, tmp_path, whole_env, short_tmp
 ):
     """#146: with `AddKeysToAgent`, root's ssh adds root's key to the agent it finds: only
     an agent whose socket and folder are root's, the folder no one else's to write."""
     _as_root_with_root_home(monkeypatch, tmp_path)
-    sock, path = _agent_socket(tmp_path / "ssh-own")
+    sock, path = _agent_socket(short_tmp / "ssh-own")
     try:
         monkeypatch.setenv("SSH_AUTH_SOCK", str(path))
         install.root_environment()
@@ -459,10 +467,33 @@ def test_as_root_roots_own_ssh_agent_is_kept_and_anothers_is_dropped(
         path.parent.chmod(0o700)
         link = path.parent / "link"
         link.symlink_to(path)
-        for given in (str(tmp_path), str(link), "value"):
+        for given in (str(short_tmp), str(link), "value", "ssh-own/agent.1"):
             monkeypatch.setenv("SSH_AUTH_SOCK", given)
+            monkeypatch.chdir(short_tmp)  # a relative path: read against any folder
             install.root_environment()
             assert "SSH_AUTH_SOCK" not in os.environ
+    finally:
+        sock.close()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="unix sockets and links")
+def test_as_root_an_agent_reached_through_a_link_is_kept_by_its_real_path(
+    monkeypatch, tmp_path, whole_env, short_tmp
+):
+    """#146 review: a link on the way, in a folder another user can write, could be
+    re-pointed at their own agent once checked; the real path is what is kept."""
+    _as_root_with_root_home(monkeypatch, tmp_path)
+    inner = short_tmp / "in"
+    inner.mkdir(mode=0o755)
+    sock, path = _agent_socket(inner / "ssh-x")
+    shared = short_tmp / "sh"
+    shared.mkdir()
+    shared.chmod(0o777)
+    (shared / "l").symlink_to(inner)
+    try:
+        monkeypatch.setenv("SSH_AUTH_SOCK", str(shared / "l" / "ssh-x" / "agent.1"))
+        install.root_environment()
+        assert os.environ["SSH_AUTH_SOCK"] == str(path)
     finally:
         sock.close()
 

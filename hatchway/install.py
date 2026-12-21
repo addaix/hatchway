@@ -414,22 +414,27 @@ def only_root_writes(folder: str | os.PathLike[str]) -> Path | None:
     return real
 
 
-def _roots_own_agent(sock: str) -> bool:
-    """Whether the ssh agent at ``sock`` is root's own: the socket (not a link) and its
-    folder belong to root, and no one else can write that folder. Root's ssh adds root's
-    key to the agent it finds (``AddKeysToAgent``): never to another user's."""
+def roots_own_agent(sock: str) -> str | None:
+    """The path of the ssh agent at ``sock``, resolved, when it is root's own, else ``None``:
+    an absolute path whose folder only root can change (:func:`only_root_writes`, every
+    folder above it and the links on the way resolved), and the socket in it root's (not a
+    link). Root's ssh adds root's key to the agent it finds (``AddKeysToAgent``): never to
+    another user's. The resolved path is what is kept, so a link on the way that is
+    re-pointed later changes nothing."""
     import stat
 
     path = Path(sock)
+    if not path.is_absolute():  # read against whatever folder ssh runs in
+        return None
+    folder = only_root_writes(path.parent)
+    if folder is None:
+        return None
+    real = folder / path.name
     try:
-        st = os.lstat(path)
+        st = os.lstat(real)
     except OSError:
-        return False
-    return (
-        stat.S_ISSOCK(st.st_mode)
-        and st.st_uid in ROOT_OWNERS
-        and _roots_alone(path.parent, stat_of=os.lstat)
-    )
+        return None
+    return str(real) if stat.S_ISSOCK(st.st_mode) and st.st_uid in ROOT_OWNERS else None
 
 
 def _root_home() -> str:
@@ -459,8 +464,10 @@ def root_env(*, with_python: bool = False, keep: Iterable[str] = ()) -> dict[str
     if Path(ROOT_RUNTIME_DIR).is_dir():  # `systemctl --user` finds root's bus there
         env["XDG_RUNTIME_DIR"] = ROOT_RUNTIME_DIR
     kept = {k: os.environ[k] for k in keep if k in os.environ}
-    if "SSH_AUTH_SOCK" in kept and not _roots_own_agent(kept["SSH_AUTH_SOCK"]):
-        del kept["SSH_AUTH_SOCK"]
+    if "SSH_AUTH_SOCK" in kept:
+        agent = roots_own_agent(kept.pop("SSH_AUTH_SOCK"))
+        if agent:
+            kept["SSH_AUTH_SOCK"] = agent
     return {**kept, **env}
 
 
@@ -616,7 +623,8 @@ def _argv(command) -> list | None:
 def _intent_differs(listed: dict, bundled: dict) -> bool:
     """Whether the intent whenthen lists differs from the bundled file, in what its listing
     shows: the command (as words), and each of the phrases, the description, the
-    parameters' names and the folder it runs in that the listing carries.
+    parameters' names and the folder it runs in that the listing carries (whenthen's
+    ``intents`` lists no ``cwd`` yet: until it does, another folder is not seen).
 
     >>> same = {"command": "{python} -m x", "phrases": ["a"], "description": "d"}
     >>> _intent_differs({**same, "command": "'{python}' -m x", "params": {}}, same)
