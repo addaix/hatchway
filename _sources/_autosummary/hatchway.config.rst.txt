@@ -39,4 +39,5 @@ hatchway.config
    .. autosummary::
    
       ProfileError
+      RootRefusal
    

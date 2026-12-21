@@ -59,8 +59,9 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 
 ### Exceptions
 
-| [`ProfileError`](#hatchway.config.ProfileError)   | A profile refused when it loads, its message naming the file the refusal is in.   |
-|-----------------------------------------------------------------|-----------------------------------------------------------------------------------|
+| [`ProfileError`](#hatchway.config.ProfileError)   | A profile refused when it loads, its message naming the file the refusal is in.                                                                                                                                                                                                                           |
+|-----------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`RootRefusal`](#hatchway.config.RootRefusal)    | As root, a refusal to run or point root at something another user can change ([`hatchway.install.hatchway_bin()`](hatchway.install.html.md#hatchway.install.hatchway_bin)): the CLI prints it as one line, as it does a [`ProfileError`](#hatchway.config.ProfileError). |
 
 ### hatchway.config.Changed
 
@@ -101,6 +102,15 @@ Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueEr
 A profile refused when it loads, its message naming the file the refusal is in.
 
 A `ValueError`, as every load refusal is, so a caller catching that still does.
+
+### *exception* hatchway.config.RootRefusal
+
+Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
+
+As root, a refusal to run or point root at something another user can change
+([`hatchway.install.hatchway_bin()`](hatchway.install.html.md#hatchway.install.hatchway_bin)): the CLI prints it as one line, as it does a
+[`ProfileError`](#hatchway.config.ProfileError). Here, beside it, so the CLI catches it without importing the
+installer on the gate’s path.
 
 ### *class* hatchway.config.Settings(profile='claude-fleet', path=list(), timeout=120, busy_wait=30, busy_queue=4, roots=dict(), dispatch_roots=list(), trees=dict(), snapshot_to='', mcp_default='on', config_dir=config_dir(), data_dir=data_dir())
 

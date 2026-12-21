@@ -36,6 +36,7 @@ hatchway.install
       revoke
       root_env
       root_environment
+      root_only_folder
       roots_own_agent
       schedule_status
       schedule_units

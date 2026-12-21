@@ -7,15 +7,15 @@ Every function here is idempotent, backs a file up before changing it (into
 
 ### Module Attributes
 
-| [`TAILNET_WORD`](#hatchway.install.TAILNET_WORD)         | the whole tailnet range, on purpose.                                                                                                                                                                                                                                           |
-|-----------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [`WHENTHEN_INTENT`](#hatchway.install.WHENTHEN_INTENT)      | the key of the intent the job runs (data/intents/hatchway-snapshot.json)                                                                                                                                                                                                       |
-| [`ROOT_PATH`](#hatchway.install.ROOT_PATH)            | none a user other than root can write, so the job whenthen saves never runs a planted command                                                                                                                                                                                  |
-| [`ROOT_HARMLESS_PYTHON`](#hatchway.install.ROOT_HARMLESS_PYTHON) | as root every other `PYTHON*` one is refused (`PYTHONPYCACHEPREFIX` serves a planted `.pyc`, `PYTHONWARNINGS` and `PYTHONBREAKPOINT` import a module they name)                                                                                                                |
-| [`ROOT_REFUSED`](#hatchway.install.ROOT_REFUSED)         | as root, a variable that moves a folder hatchway or whenthen reads or writes, or that shapes this interpreter (its import path, what it imports), is refused                                                                                                                   |
-| [`ROOT_KEPT`](#hatchway.install.ROOT_KEPT)            | they move no folder (whenthen's task variables, the reader's time zone, the connector's OAuth app, the ssh agent's socket when it is root's own ([`root_env()`](#hatchway.install.root_env)), the terminal, a proxy: TLS is still checked against root's CAs) |
-| [`ROOT_RUNTIME_DIR`](#hatchway.install.ROOT_RUNTIME_DIR)     | root's own runtime folder (systemd-logind's, root's alone)                                                                                                                                                                                                                     |
-| [`ROOT_OWNERS`](#hatchway.install.ROOT_OWNERS)          | root alone (a test stands in for root with its own)                                                                                                                                                                                                                            |
+| [`TAILNET_WORD`](#hatchway.install.TAILNET_WORD)         | the whole tailnet range, on purpose.                                                                                                                                                                                                                                                                                                     |
+|-----------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`WHENTHEN_INTENT`](#hatchway.install.WHENTHEN_INTENT)      | the key of the intent the job runs (data/intents/hatchway-snapshot.json)                                                                                                                                                                                                                                                                 |
+| [`ROOT_PATH`](#hatchway.install.ROOT_PATH)            | the folders on `PATH` for whenthen run as root, after root's own `~/.local/bin`, each kept only when no user other than root can write it ([`root_only_folder()`](#hatchway.install.root_only_folder); Homebrew's `/usr/local/bin` on an Intel Mac is its admin user's), so the job whenthen saves never runs a planted command |
+| [`ROOT_HARMLESS_PYTHON`](#hatchway.install.ROOT_HARMLESS_PYTHON) | as root every other `PYTHON*` one is refused (`PYTHONPYCACHEPREFIX` serves a planted `.pyc`, `PYTHONWARNINGS` and `PYTHONBREAKPOINT` import a module they name)                                                                                                                                                                          |
+| [`ROOT_REFUSED`](#hatchway.install.ROOT_REFUSED)         | as root, a variable that moves a folder hatchway or whenthen reads or writes, or that shapes this interpreter (its import path, what it imports), is refused                                                                                                                                                                             |
+| [`ROOT_KEPT`](#hatchway.install.ROOT_KEPT)            | they move no folder (whenthen's task variables, the reader's time zone, the connector's OAuth app, the ssh agent's socket when it is root's own ([`root_env()`](#hatchway.install.root_env)), the terminal, a proxy: TLS is still checked against root's CAs)                                                           |
+| [`ROOT_RUNTIME_DIR`](#hatchway.install.ROOT_RUNTIME_DIR)     | root's own runtime folder (systemd-logind's, root's alone)                                                                                                                                                                                                                                                                               |
+| [`ROOT_OWNERS`](#hatchway.install.ROOT_OWNERS)          | root alone (a test stands in for root with its own)                                                                                                                                                                                                                                                                                      |
 
 ### Functions
 
@@ -24,7 +24,7 @@ Every function here is idempotent, backs a file up before changing it (into
 | `backup`(path, \*, settings)                                                                        |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | [`check_keys`](#hatchway.install.check_keys)([authorized_keys])                      | The gate's lines in `authorized_keys` whose `from=` admits more than one machine.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | [`from_warning`](#hatchway.install.from_warning)(from_)                                | Why a `from=` value is wider than one machine, or `""` when it is not.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| [`hatchway_bin`](#hatchway.install.hatchway_bin)()                                     | The absolute path of this install's `hatchway` script, for the forced command.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| [`hatchway_bin`](#hatchway.install.hatchway_bin)(\*[, euid])                           | The absolute path of this install's `hatchway` script, for the forced command.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | [`install_schedule`](#hatchway.install.install_schedule)(\*[, every, dry_run, ...])        | Run the snapshot every `every` seconds.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | [`install_skills`](#hatchway.install.install_skills)(\*[, homes, force, dry_run])        | Link the bundled skills (and agents, if any) into each Claude home.                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | [`key_line`](#hatchway.install.key_line)(public_key, \*, agent[, profile, ...])    | The `authorized_keys` line that confines `public_key` to the gate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -35,6 +35,7 @@ Every function here is idempotent, backs a file up before changing it (into
 | [`revoke`](#hatchway.install.revoke)(agent, \*[, authorized_keys, dry_run, ...]) | Remove every line whose forced command is the gate for `agent`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | [`root_env`](#hatchway.install.root_env)(\*[, with_python, keep])                  | Root's own minimal environment: root's `HOME` (from the password database), a `PATH` of root's `~/.local/bin` and [`ROOT_PATH`](#hatchway.install.ROOT_PATH) (with `with_python`, the folder of this interpreter first, so its own scripts are found, when only root can write it: [`only_root_writes()`](#hatchway.install.only_root_writes)), root's runtime folder when there is one, a fixed locale, and each variable named in `keep` that is set (`SSH_AUTH_SOCK` only when it is root's own agent). |
 | [`root_environment`](#hatchway.install.root_environment)(\*[, euid])                       | As root, refuse another user's environment ([`refuse_foreign_environment()`](#hatchway.install.refuse_foreign_environment)), then make this process's environment root's own ([`root_env()`](#hatchway.install.root_env)): every later reader of `PATH`, `XDG_*` or `CLAUDE_CONFIG_DIR` (the config's tool folders, the commands the snapshot runs, `systemctl`, the Claude homes skills are linked into) sees root's.                                                                                              |
+| [`root_only_folder`](#hatchway.install.root_only_folder)(folder)                           | Whether only root can change what `folder`, as written, names: every link met on the way sits in a folder only root changes (`_links_only_root_changes()`), and when it is there [`only_root_writes()`](#hatchway.install.only_root_writes) passes for it; when it is not (a dangling link is refused), only root can make it (its nearest folder that is there passes).                                                                                                                                                   |
 | [`roots_own_agent`](#hatchway.install.roots_own_agent)(sock)                              | The path of the ssh agent at `sock`, resolved, when it is root's own, else `None`: an absolute path whose folder only root can change ([`only_root_writes()`](#hatchway.install.only_root_writes), every folder above it and the links on the way resolved), and the socket in it root's (not a link): a root-owned socket, which this takes for root's agent.                                                                                                                                                             |
 | [`schedule_status`](#hatchway.install.schedule_status)()                                  | Who schedules the snapshot, and its state: the whenthen job when there is one.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | [`schedule_units`](#hatchway.install.schedule_units)(\*[, every, binary, platform, ...]) | The files that run `hatchway snapshot` every `every` seconds, for this OS (`platform`) under `home`.                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -45,7 +46,7 @@ Every function here is idempotent, backs a file up before changing it (into
 | [`whenthen_env`](#hatchway.install.whenthen_env)(\*[, euid])                           | The environment whenthen runs in: the caller's (`None`), but as root [`root_env()`](#hatchway.install.root_env).                                                                                                                                                                                                                                                                                                                                                                                                   |
 | [`write_config`](#hatchway.install.write_config)(\*[, tools, profile, settings])       | Write `config.toml` with `path` set to where `tools` live, unless one exists.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
-### hatchway.install.ROOT_HARMLESS_PYTHON *= ('PYTHONUNBUFFERED', 'PYTHONIOENCODING', 'PYTHONDONTWRITEBYTECODE', 'PYTHONUTF8', 'PYTHONHASHSEED', 'PYTHONSAFEPATH', 'PYTHONNOUSERSITE')*
+### hatchway.install.ROOT_HARMLESS_PYTHON *= ('PYTHONUNBUFFERED', 'PYTHONIOENCODING', 'PYTHONDONTWRITEBYTECODE', 'PYTHONUTF8', 'PYTHONHASHSEED', 'PYTHONSAFEPATH', 'PYTHONNOUSERSITE', 'PYTHON_COLORS', 'PYTHON_GIL', 'PYTHON_CPU_COUNT', 'PYTHONFAULTHANDLER', 'PYTHONNODEBUGRANGES', 'PYTHONINTMAXSTRDIGITS', 'PYTHONWARNDEFAULTENCODING', 'PYTHONCOERCECLOCALE', 'PYTHON_BASIC_REPL')*
 
 as root every other
 `PYTHON*` one is refused (`PYTHONPYCACHEPREFIX` serves a planted `.pyc`,
@@ -73,13 +74,12 @@ root alone (a test stands in for root with its own)
 
 ### hatchway.install.ROOT_PATH *= ('/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/sbin', '/bin')*
 
-none
-a user other than root can write, so the job whenthen saves never runs a planted command
+the folders on `PATH` for whenthen run as root, after root’s own `~/.local/bin`, each
+kept only when no user other than root can write it ([`root_only_folder()`](#hatchway.install.root_only_folder); Homebrew’s
+`/usr/local/bin` on an Intel Mac is its admin user’s), so the job whenthen saves never
+runs a planted command
 
-* **Type:**
-  the folders on `PATH` for whenthen run as root, after root’s own `~/.local/bin`
-
-### hatchway.install.ROOT_REFUSED *= re.compile('(HATCHWAY|WHENTHEN)_\\\\w\*(DIR|HOME|PATH|FILE)|(?!(?:PYTHONUNBUFFERED|PYTHONIOENCODING|PYTHONDONTWRITEBYTECODE|PYTHONUTF8|PYTHONHASHSEED|PYTHONSAFEPATH|PYTHONNOUSERSITE)$)PYTHON\\\\w+')*
+### hatchway.install.ROOT_REFUSED *= re.compile('(HATCHWAY|WHENTHEN)_\\\\w\*(DIR|HOME|PATH|FILE)|(?!(?:PYTHONUNBUFFERED|PYTHONIOENCODING|PYTHONDONTWRITEBYTECODE|PYTHONUTF8|PYTHONHASHSEED|PYTHONSAFEPATH|PYTHONNOUSERSITE|PYTHON_COLORS|PYTHON_GIL|PYTHON_)*
 
 as root, a variable that moves a folder hatchway or whenthen reads or writes, or that
 shapes this interpreter (its import path, what it imports), is refused
@@ -143,9 +143,14 @@ True
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### hatchway.install.hatchway_bin()
+### hatchway.install.hatchway_bin(`*`, euid=None)
 
 The absolute path of this install’s `hatchway` script, for the forced command.
+
+As root, the forced command, the schedule and the connector’s service run it as root, so
+only a script no one else can change is given (#154, `_roots_own_script()`), by its
+resolved path, so a link re-pointed later changes nothing. Else a `RootRefusal`.
+What that interpreter goes on to import is not checked here.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
@@ -270,6 +275,17 @@ environment is left alone.
 
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### hatchway.install.root_only_folder(folder)
+
+Whether only root can change what `folder`, as written, names: every link met on
+the way sits in a folder only root changes (`_links_only_root_changes()`), and when
+it is there [`only_root_writes()`](#hatchway.install.only_root_writes) passes for it; when it is not (a dangling link is
+refused), only root can make it (its nearest folder that is there passes). A folder kept
+on root’s `PATH`.
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
 ### hatchway.install.roots_own_agent(sock)
 

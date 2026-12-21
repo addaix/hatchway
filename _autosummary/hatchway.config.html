@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=5c5ca7ce"></script>
+    <script src="../_static/documentation_options.js?v=f82423d7"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.104" />
+  <meta name="docsearch:version" content="0.0.105" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -493,6 +493,9 @@ machine that installs it finds them with no config line), then hatchway’s bund
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.config.ProfileError" title="hatchway.config.ProfileError"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ProfileError</span></code></a></p></td>
 <td><p>A profile refused when it loads, its message naming the file the refusal is in.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.config.RootRefusal" title="hatchway.config.RootRefusal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RootRefusal</span></code></a></p></td>
+<td><p>As root, a refusal to run or point root at something another user can change (<a class="reference internal" href="hatchway.install.html#hatchway.install.hatchway_bin" title="hatchway.install.hatchway_bin"><code class="xref py py-func docutils literal notranslate"><span class="pre">hatchway.install.hatchway_bin()</span></code></a>): the CLI prints it as one line, as it does a <a class="reference internal" href="#hatchway.config.ProfileError" title="hatchway.config.ProfileError"><code class="xref py py-class docutils literal notranslate"><span class="pre">ProfileError</span></code></a>.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -544,6 +547,16 @@ Each entry point names a package (<code class="docutils literal notranslate"><sp
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">ValueError</span></code></a></p>
 <p>A profile refused when it loads, its message naming the file the refusal is in.</p>
 <p>A <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>, as every load refusal is, so a caller catching that still does.</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="hatchway.config.RootRefusal">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hatchway.config.</span></span><span class="sig-name descname"><span class="pre">RootRefusal</span></span><a class="reference internal" href="../_modules/hatchway/config.html#RootRefusal"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.config.RootRefusal" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">ValueError</span></code></a></p>
+<p>As root, a refusal to run or point root at something another user can change
+(<a class="reference internal" href="hatchway.install.html#hatchway.install.hatchway_bin" title="hatchway.install.hatchway_bin"><code class="xref py py-func docutils literal notranslate"><span class="pre">hatchway.install.hatchway_bin()</span></code></a>): the CLI prints it as one line, as it does a
+<a class="reference internal" href="#hatchway.config.ProfileError" title="hatchway.config.ProfileError"><code class="xref py py-class docutils literal notranslate"><span class="pre">ProfileError</span></code></a>. Here, beside it, so the CLI catches it without importing the
+installer on the gate’s path.</p>
 </dd></dl>
 
 <dl class="py class">
@@ -744,6 +757,7 @@ profile of the same name extends: <code class="docutils literal notranslate"><sp
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.MAX_BUSY_WAIT"><code class="docutils literal notranslate"><span class="pre">MAX_BUSY_WAIT</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.PROFILES_ENTRY_POINT_GROUP"><code class="docutils literal notranslate"><span class="pre">PROFILES_ENTRY_POINT_GROUP</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.ProfileError"><code class="docutils literal notranslate"><span class="pre">ProfileError</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.RootRefusal"><code class="docutils literal notranslate"><span class="pre">RootRefusal</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.Settings"><code class="docutils literal notranslate"><span class="pre">Settings</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.Settings.all_roots"><code class="docutils literal notranslate"><span class="pre">Settings.all_roots()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.Settings.mcp_default"><code class="docutils literal notranslate"><span class="pre">Settings.mcp_default</span></code></a></li>
