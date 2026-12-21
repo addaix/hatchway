@@ -261,6 +261,23 @@ def test_a_drop_is_carried_through_a_profile_that_extends_the_dropping_one(tmp_p
         load_profile(str(tmp_path / "top.toml"))
 
 
+def test_the_refusal_names_each_base_by_its_file_not_its_toml_name(tmp_path):
+    """#140: a base ``x.toml`` with ``name = "decoy"`` is named ``x``, as the dropping one is."""
+    (tmp_path / "base.toml").write_text(BASE)
+    (tmp_path / "x.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "decoy"\n'
+    )
+    (tmp_path / "mid.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "also-decoy"\ndrop = ["remove_all"]\n'
+    )
+    bases = f'["{tmp_path / "mid.toml"}", "{tmp_path / "x.toml"}"]'
+    (tmp_path / "c.toml").write_text(f'extends = {bases}\nname = "c"\n')
+    with pytest.raises(ProfileError) as e:
+        load_profile(str(tmp_path / "c.toml"))
+    assert "profile 'mid' drops it, and profile 'x'," in str(e.value)
+    assert "decoy" not in str(e.value)
+
+
 def _mid2(tmp_path, rule):
     """``mid2`` extends ``mid`` (which drops ``remove_all``) and serves its match again as ``rule``."""
     _three(tmp_path, ("mid",))
