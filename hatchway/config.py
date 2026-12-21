@@ -592,9 +592,18 @@ def dropped_matches(
     A rule the profile serves again (restated by ``[[rule]]``) is not listed.
     ``hatchway check-profile`` asks of each whether another rule still allows its request.
     """
-    d, changed = _resolved(name_or_path, settings=settings)
+    return {m: by for m, (by, _) in dropped_rules(name_or_path, settings=settings).items()}
+
+
+def dropped_rules(
+    name_or_path: str = DFLT_PROFILE, *, settings: Settings | None = None
+) -> dict[tuple[str, ...], tuple[str, dict]]:
+    """:func:`dropped_matches`, each with the rule itself as the profile it was dropped from
+    served it (its flags, value flags and positionals): ``hatchway check-profile`` tries
+    each form of it, not only its bare words (#159)."""
+    d, changed, gone = _resolved(name_or_path, settings=settings)
     served = {tuple(r["match"]) for r in d.get("rule", ())}
-    return {m: by for m, by in changed.items() if m not in served}
+    return {m: (by, gone[m]) for m, by in changed.items() if m not in served and m in gone}
 
 
 def _by_match(profile: dict) -> dict[tuple[str, ...], dict]:
@@ -657,12 +666,16 @@ def _refuse_a_change_undone(
             )
 
 
-def _resolved(name_or_path: str, *, settings, seen: tuple = ()) -> tuple[dict, Changed]:
+def _resolved(
+    name_or_path: str, *, settings, seen: tuple = ()
+) -> tuple[dict, Changed, dict[tuple[str, ...], dict]]:
     """A profile's TOML as a dict, with ``extends`` resolved, and the rules it changed.
 
     The second item (``Changed``) maps the ``match`` of each rule this profile or a base
     dropped, narrowed or restated to the profile that did, so a list of bases cannot undo
     the change (:func:`_refuse_a_change_undone`; :func:`dropped_matches` reads the drops).
+    The third maps the ``match`` of each rule taken away, here or in a base, to the rule as
+    it was served before (:func:`dropped_rules`).
 
     ``extends = "claude-ai"`` takes that profile's rules, classes, snapshot and
     instructions first; this file's rules come after them and replace a rule with the
@@ -700,10 +713,11 @@ def _resolved(name_or_path: str, *, settings, seen: tuple = ()) -> tuple[dict, C
             raise ProfileError(
                 f"{path}: profile {path.stem!r}: [[narrow]] needs `extends`: there is nothing to narrow"
             )
-        return d, {}
+        return d, {}, {}
     if isinstance(base_names, str):
         base_names = [base_names]
     base: dict = {}
+    gone: dict[tuple[str, ...], dict] = {}  # each rule taken away, as it was served
     bases: list[tuple[str, dict, Changed]] = []
     named: list[str] = []  # each base as extends names it
     for base_name in base_names:
@@ -712,7 +726,10 @@ def _resolved(name_or_path: str, *, settings, seen: tuple = ()) -> tuple[dict, C
                 below = _shadowed_by(base_name, path, settings=settings)
                 if below is not None:
                     base_name = str(below)
-            one, one_changed = _resolved(base_name, settings=settings, seen=(*seen, path))
+            one, one_changed, one_gone = _resolved(
+                base_name, settings=settings, seen=(*seen, path)
+            )
+            gone.update(one_gone)
             # as profile_path reads it: a .toml file by its stem, else a name (<name>.toml),
             # without its search of the profile folders again on the gate's path
             given = Path(base_name).expanduser()
@@ -751,7 +768,8 @@ def _resolved(name_or_path: str, *, settings, seen: tuple = ()) -> tuple[dict, C
     changed.update(
         {m: path.stem for m in {*before, *changed} if after.get(m) != before.get(m)}
     )
-    return merged, changed
+    gone.update({m: r for m, r in before.items() if m not in after})
+    return merged, changed, gone
 
 
 def load_profile(

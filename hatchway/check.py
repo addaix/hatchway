@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import shlex
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from hatchway.config import (
@@ -30,15 +30,17 @@ from hatchway.config import (
     DFLT_PROFILE,
     Settings,
     contributed_profile_dirs,
-    dropped_matches,
+    dropped_rules,
     load_profile,
     profile_path,
 )
 from hatchway.policy import (
+    _LITERALS,
     DuplicateFlagName,
     Profile,
     Rule,
     decide,
+    fullmatches,
     is_match,
     repeated_matches,
 )
@@ -46,6 +48,10 @@ from hatchway.policy import (
 #: ``rule`` fields that hold patterns: listed apart, since a restated pattern may narrow the
 #: bundled rule (what a private profile is for) or widen it, which this check cannot tell.
 PATTERN_FIELDS = frozenset({"positional_pattern", "positional_also"})
+
+#: values tried for a positional or a flag's value when a check needs one the rule accepts:
+#: the first that fits the pattern is used (no general way to make a value fit a regex)
+PLACEHOLDERS = ("x", "a", "1", "main", "file.txt", "x/y", "x-1", "A")
 
 
 #: Finding kinds that report what a profile does without calling it a problem.
@@ -60,8 +66,8 @@ class Finding:
 
     profile: str
     rule: str
-    #: "shadows", "drops-class", "drop-still-allowed", "duplicate-name", "duplicate-match",
-    #: "invalid", or "narrows" (informational)
+    #: "shadows", "drops-class", "drop-still-allowed", "narrow-still-allowed",
+    #: "duplicate-name", "duplicate-match", "invalid", or "narrows" (informational)
     kind: str
     message: str
 
@@ -271,38 +277,190 @@ def check_profile(
             )
         else:
             found += _drop_still_allowed(
-                path.stem, profile, dropped_matches(name_or_path, settings=settings)
+                path.stem, profile, dropped_rules(name_or_path, settings=settings)
             )
+            found += _narrow_still_allowed(path.stem, profile)
     return found
 
 
-def _drop_still_allowed(
-    profile_name: str, profile: Profile, dropped: dict[tuple[str, ...], str]
-) -> list[Finding]:
-    """One finding per dropped rule whose bare request another rule still allows.
+def _alternatives(pattern: str) -> tuple[str, ...]:
+    """The words of a pattern that is a plain choice (``open|closed``, ``(?:a|b)``, ``(a|b)``,
+    anchored or not), which no placeholder fits: values a check can try. Read as the gate's
+    "did you mean" reads them (``policy._LITERALS``); every value is still checked against
+    the pattern before use.
 
-    A ``drop`` removes a rule, not a request: a wider rule (``match = ["echo"]`` with a
-    positional) still serves what the dropped ``echo a`` did. Asked with every gate's flag
-    present, so a gated rule that allows it counts too.
+    >>> _alternatives("(open|closed)"), _alternatives("^(?:a|b)$"), _alternatives("[a-z]+")
+    (('open', 'closed'), ('a', 'b'), ())
     """
-    flags = frozenset(
+    inner = pattern.removeprefix("^").removesuffix("$")
+    if inner.startswith("(") and not inner.startswith("(?") and inner.endswith(")"):
+        inner = inner[1:-1]
+    m = _LITERALS.fullmatch(inner)
+    return tuple(w for w in (m.group(1) or m.group(2)).split("|") if w) if m else ()
+
+
+def _fitting(pattern: str, also=(), *, among=PLACEHOLDERS) -> str | None:
+    """The first of ``among`` (then of the pattern's own alternatives) that fullmatches
+    ``pattern`` and every ``also``, if any.
+
+    >>> _fitting("[0-9]+"), _fitting("[0-9]+", ("2",)), _fitting("[q-z]{9}"), _fitting("open|closed")
+    ('1', None, None, 'open')
+    """
+    candidates = (*among, *_alternatives(pattern))
+    return next((v for v in candidates if fullmatches(pattern, v, also)), None)
+
+
+def _value(flag) -> str | None:
+    """A value ``flag`` (a :class:`~hatchway.policy.ValueFlag`) takes, if one can be made: none
+    for a path that must be under a root, or a pattern no placeholder fits."""
+    if flag.path_under_roots:
+        return None
+    return "x" if flag.free else _fitting(flag.pattern, flag.also)
+
+
+def _required(rule: Rule) -> list[str] | None:
+    """The words every request of ``rule`` carries after its match: its required value
+    flags, then its fewest positionals; ``None`` when no value for one can be made."""
+    words: list[str] = []
+    for v in (v for v in rule.value_flags if v.required):
+        if (value := _value(v)) is None:
+            return None
+        words += [v.names[0], value]
+    positional = _fitting(rule.positional_pattern, rule.positional_also)
+    if rule.min_positional and positional is None:
+        return None
+    return words + [positional] * rule.min_positional
+
+
+def _forms(rule: Rule) -> list[tuple[str, ...]]:
+    """Requests ``rule`` allows: its bare words, the same with what it requires, then once
+    with each boolean flag, each optional value flag given a value its pattern takes, and
+    one more positional. What no value can be made for is left out (#159)."""
+    required = _required(rule)
+    if required is None:
+        return [rule.match]  # no form of it can be built: its bare words only
+    base = [*rule.match, *required]
+    extras = [[f] for f in sorted(rule.flags)]
+    extras += [
+        [v.names[0], value]
+        for v in rule.value_flags
+        if not v.required and (value := _value(v)) is not None
+    ]
+    positional = _fitting(rule.positional_pattern, rule.positional_also)
+    if rule.max_positional > rule.min_positional and positional is not None:
+        extras.append([positional])
+    forms = [tuple(base), *(tuple(base + extra) for extra in extras)]
+    return list(dict.fromkeys([rule.match, *forms]))
+
+
+def _gate_flags(profile: Profile) -> frozenset[str]:
+    """Every gate's flag: a request is asked with all present, so a gated rule counts too."""
+    return frozenset(
         str(c["requires_flag"]) for c in profile.classes.values() if c.get("requires_flag")
     )
+
+
+def _drop_still_allowed(
+    profile_name: str, profile: Profile, dropped: dict[tuple[str, ...], tuple[str, dict]]
+) -> list[Finding]:
+    """One finding per dropped rule that another rule still serves in one of its forms.
+
+    A ``drop`` removes a rule, not a request: a wider rule (``match = ["echo"]`` with a
+    positional) still serves what the dropped ``echo a`` did. Each form the dropped rule
+    took is asked (:func:`_forms`: its bare words, then each flag, value flag and
+    positional), with every gate's flag present, so a gated rule that allows it counts too.
+    """
+    flags = _gate_flags(profile)
     found = []
-    for match, by in sorted(dropped.items()):
-        request = shlex.join(match)
-        d = decide(request, profile, flags_present=flags)
-        if d.allowed:
+    for match, (by, rule_d) in sorted(dropped.items()):
+        try:
+            rule = Rule.from_dict(rule_d)
+            alone = replace(profile, rules=(rule,), warnings=())
+            # its bare words, then only the forms the dropped rule itself allowed: asked of
+            # it alone, which an exec rule can answer (a file or a tree rule needs this
+            # machine's roots and trees, so only its bare words are tried)
+            forms = [match] + [
+                f
+                for f in (_forms(rule)[1:] if rule.kind == "exec" else [])
+                if decide(shlex.join(f), alone, flags_present=flags).allowed
+            ]
+        except Exception:  # noqa: BLE001 - a base's rule it cannot read: its bare words still
+            forms = [match]
+        for form in forms:
+            request = shlex.join(form)
+            d = decide(request, profile, flags_present=flags)
+            if not d.allowed:
+                continue
+            bare = form == match
             found.append(
                 Finding(
                     profile_name,
-                    request,
+                    shlex.join(match),
                     "drop-still-allowed",
                     f"profile {by!r} drops this rule, but the rule {' '.join(d.rule.match)!r} "
-                    f"(class {d.rule.klass!r}) still allows its bare words: a drop removes a "
-                    "rule, not a request; narrow or drop that rule too",
+                    f"(class {d.rule.klass!r}) still allows "
+                    + ("its bare words" if bare else f"{request!r}, a form it took")
+                    + ": a drop removes a rule, not a request; narrow or drop that rule too",
                 )
             )
+            break  # one form is enough to say so
+    return found
+
+
+def _unnarrowed(rule: Rule) -> Rule:
+    """``rule`` as it was before every ``[[narrow]]``: without its narrowing patterns."""
+    flags = tuple(replace(v, also=()) for v in rule.value_flags)
+    return replace(rule, positional_also=(), value_flags=flags)
+
+
+def _narrow_still_allowed(profile_name: str, profile: Profile) -> list[Finding]:
+    """One finding per narrowed rule that a longer rule gets around.
+
+    A ``[[narrow]]`` narrows one rule, not a request. The longest match decides, so only a
+    rule whose ``match`` extends the narrowed rule's can serve a request that starts with
+    it: ``git checkout release``, its own rule, with ``git checkout`` narrowed to ``main``.
+    Each request the longer rule allows (:func:`_forms`) is put to the narrowed rule alone
+    and to its form before the narrow alone, through :func:`decide` itself, so flags,
+    ``--x=v`` and positionals are read as the gate reads them. Reported when the narrow
+    refuses what the original allowed and the longer rule serves it (#159). Exec rules only:
+    a file or a tree rule needs this machine's roots and trees to answer.
+    """
+    flags = _gate_flags(profile)
+    found = []
+    narrowed = [
+        r
+        for r in profile.rules
+        if r.kind == "exec" and (r.positional_also or any(v.also for v in r.value_flags))
+    ]
+    for rule in narrowed:
+        n = len(rule.match)
+        alone = replace(profile, rules=(rule,), warnings=())
+        before = replace(profile, rules=(_unnarrowed(rule),), warnings=())
+        for longer in profile.rules:
+            if len(longer.match) <= n or longer.match[:n] != rule.match:
+                continue
+            for form in _forms(longer):
+                request = shlex.join(form)
+                served = decide(request, profile, flags_present=flags)
+                if not (served.allowed and served.rule is not None):
+                    continue
+                if served.rule.match != longer.match:
+                    continue
+                now = decide(request, alone, flags_present=flags)
+                if now.allowed or not decide(request, before, flags_present=flags).allowed:
+                    continue  # the narrow lets it through, or the rule never took it
+                found.append(
+                    Finding(
+                        profile_name,
+                        " ".join(rule.match),
+                        "narrow-still-allowed",
+                        f"the narrowed rule would refuse {request!r} ({now.reason}), which it "
+                        f"took before the [[narrow]], but the longer rule "
+                        f"{' '.join(longer.match)!r} (class {longer.klass!r}) serves it: a "
+                        "narrow narrows one rule, not a request; narrow or drop that rule too",
+                    )
+                )
+                break
     return found
 
 
