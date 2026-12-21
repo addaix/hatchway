@@ -1,32 +1,34 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-21T20:05:40Z",
+  "built_at": "2026-12-21T21:06:49Z",
   "package": {
     "name": "hatchway",
-    "version": "0.0.103",
+    "version": "0.0.104",
     "display_name": "hatchway",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "396d851923af8a34fd928a6c01e28cbd568ae8d1",
-    "short_commit": "396d851",
+    "commit": "778237cbfb80cc95a5019fc443120af29da01238",
+    "short_commit": "778237c",
     "branch": "main",
-    "tags": [],
+    "tags": [
+      "0.0.104"
+    ],
     "dirty": false,
     "remote_url": "https://github.com/addaix/hatchway",
-    "commit_url": "https://github.com/addaix/hatchway/commit/396d851923af8a34fd928a6c01e28cbd568ae8d1",
+    "commit_url": "https://github.com/addaix/hatchway/commit/778237cbfb80cc95a5019fc443120af29da01238",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/hatchway",
-    "sha": "86d54af96d7f4aeb9811ec2ee91967d5b3deedcc",
+    "sha": "6de1e8c2a91bae06e131b73e148fd0fa7c3da4b6",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "50887054993",
-    "run_url": "https://github.com/addaix/hatchway/actions/runs/50887054993",
+    "run_id": "50898416920",
+    "run_url": "https://github.com/addaix/hatchway/actions/runs/50898416920",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -60,11 +62,11 @@
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.103",
+    "latest": "0.0.104",
     "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/hatchway && cd hatchway\ngit checkout 396d851923af8a34fd928a6c01e28cbd568ae8d1\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/hatchway && cd hatchway\ngit checkout 778237cbfb80cc95a5019fc443120af29da01238\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,
