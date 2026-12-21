@@ -611,7 +611,25 @@ def test_a_narrowed_rule_that_needs_a_flag_is_asked_with_it(tmp_path):
     )
     path = str(tmp_path / "mine.toml")
     (finding,) = [f for f in check_profile(path) if f.kind == "narrow-still-allowed"]
-    assert "'pub danger'" in finding.message
+    assert "'pub danger --text x'" in finding.message  # the words the rule was asked
+    assert "that rule too" in finding.message
+
+
+def test_a_narrow_on_a_required_flag_is_not_blamed_for_a_value_made_up_here(tmp_path):
+    """#171 review: the value made up for ``--repo`` fitted the original pattern, not the
+    narrowed one, so the narrow was said to refuse a request that never carried the flag."""
+    (tmp_path / "base.toml").write_text(
+        'name = "base"\n[[rule]]\ntool = "create"\nmatch = ["gh", "pr", "create"]\n'
+        'argv = ["true"]\nmax_positional = 1\n'
+        'value_flags = [{names = ["-R", "--repo"], pattern = "[a-z]+", required = true}]\n'
+    )
+    (tmp_path / "mine.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mine"\n'
+        '[[narrow]]\ntool = "create"\nvalue_flags = [{names = ["--repo"], pattern = "safe"}]\n'
+        '[[rule]]\ntool = "web"\nmatch = ["gh", "pr", "create", "web"]\nargv = ["true"]\n'
+    )
+    path = str(tmp_path / "mine.toml")
+    assert not [f for f in check_profile(path) if f.kind == "narrow-still-allowed"]
 
 
 def test_many_longer_rules_make_one_finding_per_narrow(tmp_path):
