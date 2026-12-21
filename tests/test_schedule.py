@@ -947,3 +947,27 @@ def test_as_root_a_shebang_longer_than_linux_reads_is_refused(monkeypatch, tmp_p
     _write_script(bin_dir, f"#!{python}\nimport sys\n".encode())
     with pytest.raises(ValueError, match="no other user can change"):
         _hatchway_bin_as_root(monkeypatch, bin_dir)
+
+
+@pytest.mark.parametrize("extra, read", [(0, True), (1, False)])
+def test_as_root_a_shebang_is_read_up_to_what_every_linux_reads(
+    monkeypatch, tmp_path, extra, read
+):
+    """#164 review: Linux before 5.1 read 128 bytes of the ``#!`` line, 256 since."""
+    _owned_by_me(monkeypatch)
+    base = tmp_path / "i"
+    room = 128 - len(f"#!{base}/\n") + extra  # the interpreter's name fills the line to 128
+    if room < 1:
+        pytest.skip("the test's folder is too long to build a line of 128 bytes")
+    python = base / ("p" * room)
+    base.mkdir()
+    python.write_text("")
+    python.chmod(0o755)
+    assert len(f"#!{python}\n") == 128 + extra
+    bin_dir = tmp_path / "venv" / "bin"
+    script = _write_script(bin_dir, f"#!{python}\nprint(1)\n".encode())
+    if read:
+        assert _hatchway_bin_as_root(monkeypatch, bin_dir) == str(script.resolve())
+    else:
+        with pytest.raises(ValueError, match="no other user can change"):
+            _hatchway_bin_as_root(monkeypatch, bin_dir)

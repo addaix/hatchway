@@ -145,16 +145,24 @@ _SHELLS = frozenset({"sh", "bash", "dash", "zsh", "ksh", "mksh", "csh", "tcsh", 
 _WRAPPER_SHELL = "sh"
 #: the path in single quotes (uv: nothing in them is special to sh), in double quotes
 #: (pip: refused when it holds what sh expands there, ``$``, a backquote or a backslash), or
-#: bare (only characters sh reads as themselves: no byte of a UTF-8 character above ASCII
-#: is one sh treats specially, and pip writes a long path bare)
+#: bare (only characters sh reads as themselves, and bytes above ASCII: pip writes a long
+#: path bare, and in UTF-8 none of them is special; see _SWALLOWS_ITS_END for a locale
+#: where one is)
 _EXEC_LINE = re.compile(
     rb"'''exec' ('[^']+'|\"[^\"$`\\]+\"|[\w./+@%:,=\x80-\xff-]+) \"\$0\" \"\$@\"\s*"
 )
 
 
-#: the bytes of a script's start Linux reads for its ``#!`` line (``BINPRM_BUF_SIZE``): a
-#: longer line can fail to start (``ENOEXEC``), and a shell then runs the file as a script
-_KERNEL_SHEBANG_BYTES = 256
+#: a path that ends in a byte bash, as ``sh`` in a GB18030 locale, reads as the start of a
+#: four-byte character with the digit after it: it swallows the quote or space that ends
+#: the path, so sh runs something other than the path checked
+_SWALLOWS_ITS_END = re.compile(rb"[\x81-\xfe][0-9]\Z")
+
+#: the bytes of a script's start Linux reads for its ``#!`` line: 256 since Linux 5.1, 128
+#: before (``BINPRM_BUF_SIZE``). A longer line can fail to start (``ENOEXEC``), and a shell
+#: then runs the file as a shell script. pip and uv write a line longer than 127 bytes as
+#: their ``/bin/sh`` wrapper, so the older bound costs no install of theirs.
+_KERNEL_SHEBANG_BYTES = 128
 
 
 def _script_interpreter(first: bytes, second: bytes) -> list[Path] | None:
@@ -178,6 +186,7 @@ def _script_interpreter(first: bytes, second: bytes) -> list[Path] | None:
     >>> _script_interpreter(b"#!/bin/sh\n", "'''exec' /opt/\xe9t\xe9/python \"$0\" \"$@\"\n".encode())  # pip's
     [PosixPath('/bin/sh'), PosixPath('/opt/été/python')]
     >>> _script_interpreter(b"#!/" + b"x" * 300 + b"/python\n", b"")  # past what Linux reads
+    >>> _script_interpreter(b"#!/bin/sh\n", b"'''exec' /opt/py\xe90 \"$0\" \"$@\"\n")  # GB18030
     >>> [_script_interpreter(f, b"") for f in (b"#!/usr/bin/env python3\n", b"#!python\n", b"#!/bin/sh\n")]
     [None, None, None]
     """
@@ -199,7 +208,10 @@ def _script_interpreter(first: bytes, second: bytes) -> list[Path] | None:
     m = _EXEC_LINE.fullmatch(second) if second.endswith(b"\n") else None
     if not m:
         return None
-    inner = Path(os.fsdecode(m[1][1:-1] if m[1][:1] in b"'\"" else m[1]))
+    raw = m[1][1:-1] if m[1][:1] in b"'\"" else m[1]
+    if _SWALLOWS_ITS_END.search(raw):
+        return None
+    inner = Path(os.fsdecode(raw))
     return [named, inner] if inner.is_absolute() else None
 
 
