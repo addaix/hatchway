@@ -254,7 +254,10 @@ def profile_candidates(name: str, *, settings: Settings | None = None) -> list[P
 
 def profile_path(name_or_path: str, *, settings: Settings | None = None) -> Path:
     """A profile by path, else the first ``<name>.toml`` in :func:`profile_dirs`."""
-    p = Path(name_or_path).expanduser()
+    try:
+        p = Path(name_or_path).expanduser()
+    except RuntimeError as e:  # "~nosuchuser/base": a home that is not there
+        raise FileNotFoundError(f"no profile {name_or_path!r}: {e}") from None
     if p.suffix == ".toml" and p.is_file():
         return p
     found = profile_candidates(name_or_path, settings=settings)
@@ -553,7 +556,10 @@ def _checked_file(d: dict, path: Path) -> dict:
     where = f"profile {path.stem!r}"
     refuse_unknown_keys(d, PROFILE_KEYS | EXTENDING_KEYS, where)
     extends = d.get("extends", [])
-    str_list([extends] if isinstance(extends, str) else extends, f"{where}: extends", "names")
+    names = [extends] if isinstance(extends, str) else extends
+    str_list(names, f"{where}: extends", "names")
+    if any(not n.strip() for n in names):  # "" would mean a file named ".toml"
+        raise ValueError(f"{where}: extends: an empty name names no profile")
     str_list(d.get("drop", []), f"{where}: drop", "tool names")
     profile_parts({k: v for k, v in d.items() if k not in EXTENDING_KEYS}, name=path.stem)
     return d
@@ -589,7 +595,12 @@ def _by_match(profile: dict) -> dict[tuple[str, ...], dict]:
 
 
 def _refuse_a_change_undone(
-    bases: list[tuple[str, dict, Changed]], merged: dict, *, restated: set, drop: set
+    bases: list[tuple[str, dict, Changed]],
+    merged: dict,
+    *,
+    restated: set,
+    drop: set,
+    given: list[str] | None = None,
 ) -> None:
     """Refuse a list of bases in which one undoes what another changed.
 
@@ -605,10 +616,15 @@ def _refuse_a_change_undone(
     Bases that merely override each other, where neither changed the rule, merge in order as
     before. A form that won is refused even when it is narrower than the changing base's:
     "another form" is any difference (fail closed). Each base in ``bases`` comes with its file
-    stem, the name both profiles are given by (a TOML ``name`` may say anything).
+    stem, the name both profiles are given by (a TOML ``name`` may say anything); ``given``,
+    each base as ``extends`` names it, names the bases that share a stem.
     """
     after = _by_match(merged)
-    for _, one, changed in bases:
+    stems = [stem for stem, _, _ in bases]
+    # a base by its file stem, or as ``extends`` gave it when two bases share a stem
+    # (``a/base`` and ``b/base``), so the refusal says which one
+    shown = [g if stems.count(s) > 1 else s for s, g in zip(stems, given or stems)]
+    for i, (stem, one, changed) in enumerate(bases):
         left = _by_match(one)
         for m, by in changed.items():
             got = after.get(m)
@@ -617,9 +633,15 @@ def _refuse_a_change_undone(
             how = "drops it" if m not in left else "changes it"
             name = _served_as(got or left[m])
             won = next(
-                (stem for stem, o, _ in reversed(bases) if _by_match(o).get(m) == got),
+                (
+                    shown[j]
+                    for j in reversed(range(len(bases)))
+                    if _by_match(bases[j][1]).get(m) == got
+                ),
                 "another",  # never: the form that won came from one of the bases
             )
+            if by == stem:  # the base itself changed it
+                by = shown[i]
             raise ValueError(
                 f"{name!r} {list(m)!r}: profile {by!r} {how}, and profile {won!r}, which this "
                 "one also extends, serves it in another form; drop it here too "
@@ -676,6 +698,7 @@ def _resolved(name_or_path: str, *, settings, seen: tuple = ()) -> tuple[dict, C
         base_names = [base_names]
     base: dict = {}
     bases: list[tuple[str, dict, Changed]] = []
+    named: list[str] = []  # each base as extends names it
     for base_name in base_names:
         try:
             if base_name == path.stem:  # a local copy extends the one it shadows
@@ -698,6 +721,7 @@ def _resolved(name_or_path: str, *, settings, seen: tuple = ()) -> tuple[dict, C
         with _naming(path):
             base = _merge_profiles(base, one)
         bases.append((stem, one, one_changed))
+        named.append(base_name)
     drop = set(d.pop("drop", ()))  # tools this profile takes away from what it extends
     restated = {
         tuple(r["match"])
@@ -705,7 +729,7 @@ def _resolved(name_or_path: str, *, settings, seen: tuple = ()) -> tuple[dict, C
         if isinstance(r, dict) and is_match(r.get("match"))
     }
     with _naming(path):
-        _refuse_a_change_undone(bases, base, restated=restated, drop=drop)
+        _refuse_a_change_undone(bases, base, restated=restated, drop=drop, given=named)
         merged = _merge_profiles(base, d, drop)
     changed: Changed = {}
     before, after = _by_match(base), _by_match(merged)

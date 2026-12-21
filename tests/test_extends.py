@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from hatchway import load_profile
-from hatchway.config import _profile_dict
+from hatchway.config import ProfileError, _profile_dict
 
 # Resolved bundled profiles, snapshotted before `extends` accepted a list.
 _BUNDLED_TOOLS = {
@@ -224,4 +224,20 @@ def test_a_child_class_table_without_a_flag_does_not_hide_the_gate_from_the_chec
         '[[rule]]\nmatch = ["tool", "go"]\nargv = ["true"]\n',
     )
     with pytest.raises(ValueError, match="leave the gate"):
+        load_profile(child)
+
+
+@pytest.mark.parametrize("extends", ['""', '[""]', '["  "]'])
+def test_an_empty_base_name_is_refused(tmp_path, extends):
+    """#152: ``extends = [""]`` used to mean a file named ``.toml``; ``extends = ""``, no base."""
+    (tmp_path / ".toml").write_text('name = "dot"\n' + _rule("t1"))
+    child = _write(tmp_path, "c", f'extends = {extends}\nname = "c"\n' + _rule("t2"))
+    with pytest.raises(ProfileError, match="extends: an empty name names no profile"):
+        load_profile(child)
+
+
+def test_a_base_in_a_home_that_is_not_there_is_a_profile_error(tmp_path):
+    """#152: ``~nosuchuser/base`` raised a bare RuntimeError out of ``expanduser``."""
+    child = _write(tmp_path, "c", 'extends = ["~nosuchuser-152/base"]\nname = "c"\n' + _rule("t2"))
+    with pytest.raises(ProfileError, match=r"extends '~nosuchuser-152/base': no profile"):
         load_profile(child)

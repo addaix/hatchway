@@ -456,3 +456,26 @@ def test_a_profile_that_restates_a_base_change_away_is_named_for_it(tmp_path):
     assert _resolved(str(tmp_path / "m.toml"), settings=None)[1] == {("thing", "remove"): "m"}
     with pytest.raises(ProfileError, match="profile 'm' changes it"):
         load_profile(_top(tmp_path, ("m", "a")))
+
+
+def test_two_bases_with_one_stem_are_named_apart_in_a_refusal(tmp_path):
+    """#152: ``a/base`` drops ``remove_all``, ``b/base`` still serves it; both are stem 'base',
+    so the refusal names each as ``extends`` gave it."""
+    (tmp_path / "root.toml").write_text(BASE)
+    for d, body in (("a", 'drop = ["remove_all"]\n'), ("b", "")):
+        (tmp_path / d).mkdir()
+        (tmp_path / d / "base.toml").write_text(
+            f'extends = "{tmp_path / "root.toml"}"\nname = "{d}"\n{body}'
+        )
+    a, b = (str(tmp_path / d / "base.toml") for d in "ab")
+    (tmp_path / "top.toml").write_text(f'extends = ["{a}", "{b}"]\nname = "top"\n')
+    with pytest.raises(ProfileError) as e:
+        load_profile(str(tmp_path / "top.toml"))
+    assert f"profile {a!r} drops it, and profile {b!r}" in str(e.value)
+
+
+def test_one_base_by_its_stem_is_still_named_by_it(tmp_path):
+    """Bases whose stems differ keep the short name (the message the earlier tests read)."""
+    _mid2(tmp_path, ZAP)
+    with pytest.raises(ProfileError, match=r"profile 'mid2' changes it, and profile 'base'"):
+        load_profile(_top(tmp_path, ("mid2", "base")))
