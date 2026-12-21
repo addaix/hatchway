@@ -418,9 +418,10 @@ def roots_own_agent(sock: str) -> str | None:
     """The path of the ssh agent at ``sock``, resolved, when it is root's own, else ``None``:
     an absolute path whose folder only root can change (:func:`only_root_writes`, every
     folder above it and the links on the way resolved), and the socket in it root's (not a
-    link). Root's ssh adds root's key to the agent it finds (``AddKeysToAgent``): never to
-    another user's. The resolved path is what is kept, so a link on the way that is
-    re-pointed later changes nothing."""
+    link): a root-owned socket, which this takes for root's agent. Root's ssh adds root's
+    key to the agent it finds (``AddKeysToAgent``): never to another user's. The resolved
+    path is what is kept, so a link on the way that is re-pointed later changes nothing
+    (a resolved path too long for a socket, about 104 bytes, makes the agent unusable)."""
     import stat
 
     path = Path(sock)

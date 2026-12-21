@@ -494,6 +494,9 @@ def test_as_root_an_agent_reached_through_a_link_is_kept_by_its_real_path(
         monkeypatch.setenv("SSH_AUTH_SOCK", str(shared / "l" / "ssh-x" / "agent.1"))
         install.root_environment()
         assert os.environ["SSH_AUTH_SOCK"] == str(path)
+        (shared / "l").unlink()  # re-pointed afterwards: the kept path does not move
+        (shared / "l").symlink_to(shared)
+        assert os.environ["SSH_AUTH_SOCK"] == str(path)
     finally:
         sock.close()
 
