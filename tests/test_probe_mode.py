@@ -365,12 +365,12 @@ def _machines():
         ("is_down", lambda a: {}[a.err]),
         ("is_refusal", lambda a: {}[a.err]),
         ("confirms", lambda r, a: _Untruthy(r)),
-        ("flags", None),
+        ("flags_present", None),
     ],
 )
 def test_a_check_that_raises_is_a_refusal_naming_only_its_type(check, fn, caplog):
     machines, sent = _machines()
-    if check == "flags":  # flags_present, read before any machine is asked
+    if check == "flags_present":  # read before any machine is asked
         withheld = "tell " + "SEC" + "RET"  # built, so no source line the log shows quotes it
         send = _send(machines, profile=_profile("flag"), flags_present=lambda: {}[withheld])
     else:

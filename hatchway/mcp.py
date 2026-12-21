@@ -801,8 +801,9 @@ def _guarded(what: str, fn: Callable | None) -> Callable | None:
 
 
 def _operators_call(what: str, fn: Callable, *args, test: bool = False):
-    """``fn(*args)`` (its truth when ``test``), where ``fn`` is the operator's own (a probe, a
-    check): a raise is :class:`_OperatorFailed` carrying a refusal, never the raise itself.
+    """``fn(*args)`` (its truth when ``test``), where ``fn`` is a probe or a check the operator
+    may supply (hatchway's default ``is_down`` and ``is_refusal`` go through it too, under the
+    same name): a raise is :class:`_OperatorFailed` carrying a refusal, never the raise itself.
 
     Where it failed goes to the server's log, never its message (it may quote a withheld
     argument), and nothing goes to the caller but the exception's type's name. The callable's
@@ -917,6 +918,14 @@ def probe_then_send(
             f"the probe's class {rule.klass!r} is not one this server offers "
             f"({sorted(offered)}): pass classes= as to mk_tools"
         )
+    if flags_present is not None:  # the operator's: guarded like the checks below
+        operators_flags = flags_present
+
+        def flags_present():
+            return _operators_call(
+                "the flags_present check", lambda: frozenset(operators_flags())
+            )
+
     default_mode, refuse = _mcp_checks(
         profile, flags_present=flags_present, default_mode=default_mode
     )
@@ -960,7 +969,7 @@ def probe_then_send(
                 "",
                 f"hatchway: refused: the probe {asked[:80]!r} is not {list(rule.match)}\n",
             )
-        if why := _operators_call("the flags check", refuse, rule):  # reads flags_present
+        if why := refuse(rule):
             return Result(REFUSED, "", f"hatchway: refused: the probe: {why}\n")
         # _gather copies these into each probe part: the probe's own rule, class and mode,
         # not the request's
