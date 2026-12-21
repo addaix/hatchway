@@ -1071,6 +1071,8 @@ def test_root_s_schedule_into_a_home_another_user_owns_is_a_refusal_not_a_traceb
     home.mkdir()
     _not_roots(home)
     monkeypatch.setattr(jobs, "effective_uid", lambda: 0)
+    # the script's own check (#154) is not what this test is about
+    monkeypatch.setattr(install, "hatchway_bin", lambda **k: "/b/hatchway")
     for dry_run in (True, False):
         with pytest.raises(ValueError, match="owned by uid"):
             install.install_schedule(

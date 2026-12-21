@@ -165,7 +165,9 @@ def test_as_root_whenthen_runs_with_roots_own_minimal_environment(monkeypatch):
             "XDG_RUNTIME_DIR"
         }
         assert env.get("XDG_RUNTIME_DIR", install.ROOT_RUNTIME_DIR) == install.ROOT_RUNTIME_DIR
-        assert env["PATH"].split(":")[1:] == list(install.ROOT_PATH)
+        # each of ROOT_PATH only root can change (#154: a CI runner's /usr/local/bin is not)
+        want = [f for f in install.ROOT_PATH if install.root_only_folder(f)]
+        assert env["PATH"].split(":")[1:] == want
 
 
 def test_as_a_plain_user_whenthen_keeps_the_callers_environment():
@@ -695,3 +697,90 @@ def test_as_root_which_interpreter_variables_are_refused(monkeypatch, tmp_path, 
             install.refuse_foreign_environment(euid=lambda: 0)
     else:
         install.refuse_foreign_environment(euid=lambda: 0)
+
+
+def _wrapper(folder, interpreter):
+    """pip's and uv's script for a long or spaced interpreter path."""
+    folder.mkdir(parents=True, exist_ok=True)
+    script = folder / "hatchway"
+    script.write_text(
+        "#!/bin/sh\n"
+        + "'''exec' \""
+        + str(interpreter)
+        + '" "$0" "$@"\n'
+        + "' '''\nprint(1)\n"
+    )
+    script.chmod(0o755)
+    return script
+
+
+@pytest.mark.parametrize("weak", [False, True])
+def test_as_root_pips_sh_wrapper_is_read_for_its_interpreter(monkeypatch, tmp_path, weak):
+    """#161 review: `#!/bin/sh` passed, and its exec line ran another user's python."""
+    _owned_by_me(monkeypatch)
+    python = _python(tmp_path)
+    if weak:
+        Path(python).parent.chmod(0o777)
+    bin_dir = tmp_path / "a long venv" / "bin"
+    script = _wrapper(bin_dir, python)
+    if weak:
+        with pytest.raises(ValueError, match="no other user can change"):
+            _hatchway_bin_as_root(monkeypatch, bin_dir)
+    else:
+        assert _hatchway_bin_as_root(monkeypatch, bin_dir) == str(script.resolve())
+
+
+@pytest.mark.parametrize(
+    "first", ["#!/usr/bin/env python3\n", "print(1)\n", "#!/bin/sh\necho hi\n"]
+)
+def test_as_root_a_script_whose_interpreter_is_not_named_outright_is_refused(
+    monkeypatch, tmp_path, first
+):
+    """#161 review: `env` searches the PATH sshd or systemd give the job, not the CLI's."""
+    _owned_by_me(monkeypatch)
+    bin_dir = tmp_path / "venv" / "bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "hatchway").write_text(first)
+    with pytest.raises(ValueError, match="no other user can change"):
+        _hatchway_bin_as_root(monkeypatch, bin_dir)
+
+
+def test_as_root_a_link_chain_through_another_users_folder_is_refused(monkeypatch, tmp_path):
+    """#161 review: venv python -> a link in another user's folder -> root's python; only
+    the first link's folder and the end were checked, so the middle could be re-pointed."""
+    _owned_by_me(monkeypatch)
+    python = _python(tmp_path)
+    open_ = tmp_path / "open"
+    open_.mkdir()
+    (open_ / "py").symlink_to(python)
+    (open_ / "dir").symlink_to(tmp_path / "py")
+    open_.chmod(0o777)
+    venv = tmp_path / "venv" / "bin"
+    venv.mkdir(parents=True)
+    (venv / "python").symlink_to(open_ / "py")
+    _script(venv, str(venv / "python"))
+    with pytest.raises(ValueError, match="no other user can change"):
+        _hatchway_bin_as_root(monkeypatch, venv)
+    # the same chain for a PATH folder
+    link = tmp_path / "bin-link"
+    link.symlink_to(open_ / "dir")
+    assert not install.root_only_folder(link)
+    assert install.root_only_folder(tmp_path / "py")
+
+
+def test_as_root_the_cli_refuses_a_weak_script_in_one_line(monkeypatch, tmp_path, capsys):
+    """#161 review: `authorize` printed the refusal as a traceback."""
+    from hatchway.__main__ import main
+
+    monkeypatch.setattr(install, "root_environment", lambda **k: None)
+    monkeypatch.setattr(jobs, "effective_uid", lambda: 0)
+    _owned_by_me(monkeypatch)
+    bin_dir = tmp_path / "venv" / "bin"
+    _script(bin_dir, _python(tmp_path))
+    bin_dir.chmod(0o777)
+    monkeypatch.setattr(install.sys, "executable", str(bin_dir / "python"))
+    monkeypatch.setattr(install.shutil, "which", lambda name: None)
+    argv = ["authorize", "ssh-ed25519 AAAAC3Nz x", "--agent", "muse", "--anywhere"]
+    argv += ["--authorized-keys", str(tmp_path / "ak"), "--dry-run"]
+    assert main(argv) == 2
+    assert "no other user can change" in capsys.readouterr().err

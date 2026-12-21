@@ -21,7 +21,7 @@ from pathlib import Path
 
 from hatchway import jobs
 from hatchway._bundled import claude_homes, install_bundled
-from hatchway.config import Settings, load_profile, load_settings
+from hatchway.config import RootRefusal, Settings, load_profile, load_settings
 from hatchway.jobs import load_user_job, refuse_foreign_home, refuse_steerable_units
 
 # Tailscale's address ranges (CGNAT IPv4 and its ULA IPv6): with `from=` set to these,
@@ -114,14 +114,15 @@ def hatchway_bin(*, euid: Callable[[], int] | None = None) -> str:
     """The absolute path of this install's ``hatchway`` script, for the forced command.
 
     As root, the forced command, the schedule and the connector's service run it as root, so
-    only a script no one else can change is given (#154): the script itself root's alone, in
-    a folder :func:`only_root_writes`, and so is the interpreter its first line names; its
-    resolved path, so a link re-pointed later changes nothing. Else a ``ValueError`` says why.
+    only a script no one else can change is given (#154, :func:`_roots_own_script`), by its
+    resolved path, so a link re-pointed later changes nothing. Else a :class:`RootRefusal`.
+    What that interpreter goes on to import is not checked here.
     """
     as_root = (euid or jobs.effective_uid)() == 0
     beside = Path(sys.executable).parent / "hatchway"
     found = shutil.which("hatchway")
-    candidates = [p for p in (beside if beside.exists() else None, found) if p]
+    named = (str(beside) if beside.exists() else None, found)
+    candidates = list(dict.fromkeys(p for p in named if p))
     if not candidates:
         raise FileNotFoundError("cannot find the hatchway script; is the package installed?")
     if not as_root:
@@ -129,50 +130,111 @@ def hatchway_bin(*, euid: Callable[[], int] | None = None) -> str:
     for script in candidates:
         if mine := _roots_own_script(Path(script)):
             return str(mine)
-    raise ValueError(
-        f"as root, hatchway runs only a script no other user can change, and "
-        f"{', '.join(map(str, candidates))} can be (it, its folder, a folder above or its "
-        "interpreter's is another user's, or writable by others): install hatchway where only "
-        "root writes, or run this as that user"
+    raise RootRefusal(
+        "as root, hatchway runs only a script no other user can change, and "
+        f"{', '.join(candidates)} can be (it, a folder or a link on its way, or its "
+        "interpreter is another user's or writable by others, or its interpreter is found "
+        "on PATH): install hatchway where only root writes, or run this as that user"
     )
 
 
-def _roots_own_script(script: Path) -> Path | None:
-    """``script`` resolved, when it, its folder and the interpreter its ``#!`` names (as
-    written and resolved) are root's alone (:func:`only_root_writes`), else ``None``.
+#: a script whose first line names a shell runs what the shell is told: only pip's and
+#: uv's own wrapper for a long or spaced interpreter path is read (its second line execs it)
+_SHELLS = frozenset({"sh", "bash", "dash", "zsh", "ksh"})
+_EXEC_LINE = re.compile(rb"'''exec' (\"[^\"]+\"|\S+) \"\$0\" \"\$@\"\s*")
 
-    A ``#!/usr/bin/env python`` finds ``python`` on ``PATH``: as root, the CLI has made that
-    root's own (:func:`root_environment`) before it writes anything."""
+
+def _script_interpreter(first: bytes, second: bytes) -> Path | None:
+    r"""The interpreter a script's first two lines run it with, when it is named outright:
+    ``#!/path/python``, or pip's and uv's ``#!/bin/sh`` wrapper (``'''exec' /path/python
+    "$0" "$@"``); ``None`` for ``env`` (it searches whatever ``PATH`` sshd or systemd give
+    the job when it runs), another shell script, or a relative path.
+
+    >>> _script_interpreter(b"#!/opt/v/bin/python\n", b"")
+    PosixPath('/opt/v/bin/python')
+    >>> _script_interpreter(b"#!/bin/sh\n", b"'''exec' \"/opt/a b/python\" \"$0\" \"$@\"\n")
+    PosixPath('/opt/a b/python')
+    >>> [_script_interpreter(f, b"") for f in (b"#!/usr/bin/env python3\n", b"#!python\n", b"#!/bin/sh\n")]
+    [None, None, None]
+    """
+    if not first.startswith(b"#!"):
+        return None
+    words = first[2:].split()
+    if not words:
+        return None
+    named = Path(os.fsdecode(words[0]))
+    if named.name == "env":
+        return None
+    if named.name in _SHELLS:
+        m = _EXEC_LINE.fullmatch(second)
+        if not m:
+            return None
+        named = Path(os.fsdecode(m[1].strip(b'"')))
+    return named if named.is_absolute() else None
+
+
+def _roots_own_file(path: Path) -> Path | None:
+    """``path`` resolved, when only root can change it: every link met on the way sits in a
+    folder only root changes (:func:`_links_only_root_changes`), and the file is root's
+    alone in a folder :func:`only_root_writes` passes; else ``None``."""
+    if not _links_only_root_changes(path):
+        return None
     try:
-        real = script.resolve(strict=True)
+        real = path.resolve(strict=True)
     except (OSError, RuntimeError):
         return None
     if only_root_writes(real.parent) is None or not _roots_alone(real, stat_of=os.stat):
         return None
+    return real
+
+
+def _roots_own_script(script: Path) -> Path | None:
+    """``script`` resolved, when it and the interpreter it runs with
+    (:func:`_script_interpreter`) are root's alone (:func:`_roots_own_file`), else ``None``.
+    A script with no ``#!`` line is run by whatever shell starts it: it is refused."""
+    real = _roots_own_file(script)
+    if real is None:
+        return None
     try:
         with open(real, "rb") as f:
-            first = f.readline(4096)
+            first, second = f.readline(4096), f.readline(4096)
     except OSError:
         return None
-    if first.startswith(b"#!"):
-        words = first[2:].split()
-        if not words:
-            return None
-        interpreter = Path(os.fsdecode(words[0]))
-        if not interpreter.is_absolute():
-            return None
-        try:
-            real_interpreter = interpreter.resolve(strict=True)
-        except (OSError, RuntimeError):
-            return None
-        # as written too: a link to root's python in a folder others write can be re-pointed
-        if (
-            not root_only_folder(interpreter.parent)
-            or only_root_writes(real_interpreter.parent) is None
-            or not _roots_alone(real_interpreter, stat_of=os.stat)
-        ):
-            return None
+    interpreter = _script_interpreter(first, second)
+    if interpreter is None or _roots_own_file(interpreter) is None:
+        return None
     return real
+
+
+def _links_only_root_changes(path: str | os.PathLike[str], *, hops: int = 40) -> bool:
+    """Whether every link met resolving ``path``, one step at a time (a link's target read
+    with ``os.readlink``, and the links in it followed in turn), sits in a folder
+    :func:`only_root_writes` passes: whoever can write that folder could re-point it. A
+    path that is not absolute, or with more than ``hops`` links, is refused.
+    """
+    p = Path(path)
+    if not p.is_absolute():
+        return False
+    here, rest = Path(p.anchor), list(p.parts[1:])
+    while rest:
+        name = rest.pop(0)
+        if name in ("", "."):
+            continue
+        if name == "..":
+            here = here.parent
+            continue
+        step = here / name
+        if step.is_symlink():
+            hops -= 1
+            if hops < 0 or only_root_writes(here) is None:
+                return False
+            target = Path(os.readlink(step))
+            if target.is_absolute():
+                here = Path(target.anchor)
+            rest = list(target.parts[1 if target.is_absolute() else 0 :]) + rest
+            continue
+        here = step
+    return True
 
 
 def backup(path: Path, *, settings: Settings) -> Path | None:
@@ -487,21 +549,18 @@ def only_root_writes(folder: str | os.PathLike[str]) -> Path | None:
 
 
 def root_only_folder(folder: str | os.PathLike[str]) -> bool:
-    """Whether only root can change what ``folder``, as written, names: when it is there,
-    :func:`only_root_writes` passes for it, and for the folder each link on the way sits in
-    (whoever can write that folder could re-point the link); when it is not, only root can
-    make it (its nearest folder that is there passes). A folder kept on root's ``PATH``.
+    """Whether only root can change what ``folder``, as written, names: every link met on
+    the way sits in a folder only root changes (:func:`_links_only_root_changes`), and when
+    it is there :func:`only_root_writes` passes for it; when it is not (a dangling link is
+    refused), only root can make it (its nearest folder that is there passes). A folder kept
+    on root's ``PATH``.
     """
     p = Path(folder)
-    if not p.is_absolute():  # read against whatever folder the command runs in
+    if not p.is_absolute() or not _links_only_root_changes(p):
         return False
     if not os.path.lexists(p):
         return root_only_folder(next(q for q in p.parents if os.path.lexists(q)))
-    if only_root_writes(p) is None:
-        return False
-    return all(
-        only_root_writes(q.parent) is not None for q in (p, *p.parents) if q.is_symlink()
-    )
+    return only_root_writes(p) is not None
 
 
 def roots_own_agent(sock: str) -> str | None:
