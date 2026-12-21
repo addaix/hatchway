@@ -971,3 +971,33 @@ def test_as_root_a_shebang_is_read_up_to_what_every_linux_reads(
     else:
         with pytest.raises(ValueError, match="no other user can change"):
             _hatchway_bin_as_root(monkeypatch, bin_dir)
+
+
+@pytest.mark.parametrize("quote", ["", "'", '"'])
+@pytest.mark.parametrize(
+    "end",
+    [
+        b"\xe90",  # GB18030: a lead byte and a digit start a four-byte character
+        b"\x8e\xa1",  # EUC-TW: SS2 and a byte above 0xa0 start a four-byte character (#165)
+        b"\xe9",
+        b"\xe9t",
+    ],
+)
+def test_a_wrapper_path_with_a_byte_above_ascii_near_its_end_is_refused(quote, end):
+    """#165: bash as sh, in a locale with characters of up to four bytes, reads such a byte
+    and what follows as one character that swallows the path's closing quote or space."""
+    q = quote.encode()
+    line = b"'''exec' " + q + b"/opt/py" + end + q + b' "$0" "$@"\n'
+    assert install._script_interpreter(b"#!/bin/sh\n", line) is None
+
+
+@pytest.mark.parametrize("quote", ["", "'", '"'])
+def test_a_wrapper_path_above_ascii_away_from_its_end_is_read(quote):
+    """Folders named in UTF-8 (``été``) still pass: only the last three bytes are refused."""
+    q = quote.encode()
+    path = "/opt/été/python".encode()
+    line = b"'''exec' " + q + path + q + b' "$0" "$@"\n'
+    assert install._script_interpreter(b"#!/bin/sh\n", line) == [
+        Path("/bin/sh"),
+        Path(os.fsdecode(path)),
+    ]
