@@ -264,9 +264,7 @@ def test_a_drop_is_carried_through_a_profile_that_extends_the_dropping_one(tmp_p
 def test_the_refusal_names_each_base_by_its_file_not_its_toml_name(tmp_path):
     """#140: a base ``x.toml`` with ``name = "decoy"`` is named ``x``, as the dropping one is."""
     (tmp_path / "base.toml").write_text(BASE)
-    (tmp_path / "x.toml").write_text(
-        f'extends = "{tmp_path / "base.toml"}"\nname = "decoy"\n'
-    )
+    (tmp_path / "x.toml").write_text(f'extends = "{tmp_path / "base.toml"}"\nname = "decoy"\n')
     (tmp_path / "mid.toml").write_text(
         f'extends = "{tmp_path / "base.toml"}"\nname = "also-decoy"\ndrop = ["remove_all"]\n'
     )
