@@ -140,37 +140,43 @@ def hatchway_bin(*, euid: Callable[[], int] | None = None) -> str:
 
 #: a script whose first line names a shell runs what the shell is told: only pip's and
 #: uv's own wrapper for a long or spaced interpreter path is read (its second line execs it)
-_SHELLS = frozenset({"sh", "bash", "dash", "zsh", "ksh"})
+_SHELLS = frozenset({"sh", "bash", "dash", "zsh", "ksh", "mksh", "csh", "tcsh", "fish"})
+#: of them, the one pip and uv write their wrapper for (bash reads BASH_ENV)
+_WRAPPER_SHELL = "sh"
 _EXEC_LINE = re.compile(rb"'''exec' (\"[^\"]+\"|\S+) \"\$0\" \"\$@\"\s*")
 
 
-def _script_interpreter(first: bytes, second: bytes) -> Path | None:
-    r"""The interpreter a script's first two lines run it with, when it is named outright:
-    ``#!/path/python``, or pip's and uv's ``#!/bin/sh`` wrapper (``'''exec' /path/python
-    "$0" "$@"``); ``None`` for ``env`` (it searches whatever ``PATH`` sshd or systemd give
-    the job when it runs), another shell script, or a relative path.
+def _script_interpreter(first: bytes, second: bytes) -> list[Path] | None:
+    r"""What a script's first two lines run it with, when it is named outright: the
+    interpreter of ``#!/path/python``, or ``/bin/sh`` and the interpreter of pip's and uv's
+    wrapper (``'''exec' /path/python "$0" "$@"``), each to be checked; ``None`` for ``env``
+    (it searches whatever ``PATH`` sshd or systemd give the job when it runs), another
+    shell or script, a relative path, or a line cut short.
 
     >>> _script_interpreter(b"#!/opt/v/bin/python\n", b"")
-    PosixPath('/opt/v/bin/python')
+    [PosixPath('/opt/v/bin/python')]
     >>> _script_interpreter(b"#!/bin/sh\n", b"'''exec' \"/opt/a b/python\" \"$0\" \"$@\"\n")
-    PosixPath('/opt/a b/python')
+    [PosixPath('/bin/sh'), PosixPath('/opt/a b/python')]
     >>> [_script_interpreter(f, b"") for f in (b"#!/usr/bin/env python3\n", b"#!python\n", b"#!/bin/sh\n")]
     [None, None, None]
     """
-    if not first.startswith(b"#!"):
+    if not first.startswith(b"#!") or not first.endswith(b"\n"):
         return None
     words = first[2:].split()
     if not words:
         return None
     named = Path(os.fsdecode(words[0]))
-    if named.name == "env":
+    if not named.is_absolute() or named.name == "env":
         return None
-    if named.name in _SHELLS:
-        m = _EXEC_LINE.fullmatch(second)
-        if not m:
-            return None
-        named = Path(os.fsdecode(m[1].strip(b'"')))
-    return named if named.is_absolute() else None
+    if named.name not in _SHELLS:
+        return [named]
+    if named.name != _WRAPPER_SHELL:
+        return None
+    m = _EXEC_LINE.fullmatch(second) if second.endswith(b"\n") else None
+    if not m:
+        return None
+    inner = Path(os.fsdecode(m[1].strip(b'"')))
+    return [named, inner] if inner.is_absolute() else None
 
 
 def _roots_own_file(path: Path) -> Path | None:
@@ -200,17 +206,32 @@ def _roots_own_script(script: Path) -> Path | None:
             first, second = f.readline(4096), f.readline(4096)
     except OSError:
         return None
-    interpreter = _script_interpreter(first, second)
-    if interpreter is None or _roots_own_file(interpreter) is None:
+    interpreters = _script_interpreter(first, second)
+    if interpreters is None:
         return None
+    for interpreter in interpreters:  # the wrapper's shell too: it is what the kernel runs
+        mine = _roots_own_file(interpreter)
+        if mine is None or _is_a_script(mine):  # Linux runs a script's script: unchecked
+            return None
     return real
+
+
+def _is_a_script(path: Path) -> bool:
+    """Whether ``path`` starts with ``#!`` (an unreadable one counts as one: refused)."""
+    try:
+        with open(path, "rb") as f:
+            return f.read(2) == b"#!"
+    except OSError:
+        return True
 
 
 def _links_only_root_changes(path: str | os.PathLike[str], *, hops: int = 40) -> bool:
     """Whether every link met resolving ``path``, one step at a time (a link's target read
     with ``os.readlink``, and the links in it followed in turn), sits in a folder
     :func:`only_root_writes` passes: whoever can write that folder could re-point it. A
-    path that is not absolute, or with more than ``hops`` links, is refused.
+    folder left by ``..`` must pass too (its owner could make it a link later, and ``..``
+    would then lead into their folders). A path that is not absolute, with more than
+    ``hops`` links, or that cannot be read on the way, is refused.
     """
     p = Path(path)
     if not p.is_absolute():
@@ -221,14 +242,19 @@ def _links_only_root_changes(path: str | os.PathLike[str], *, hops: int = 40) ->
         if name in ("", "."):
             continue
         if name == "..":
+            if only_root_writes(here) is None:
+                return False
             here = here.parent
             continue
         step = here / name
-        if step.is_symlink():
+        try:
+            target = Path(os.readlink(step)) if step.is_symlink() else None
+        except OSError:  # a folder this user cannot read (root squashed on NFS, say)
+            return False
+        if target is not None:
             hops -= 1
             if hops < 0 or only_root_writes(here) is None:
                 return False
-            target = Path(os.readlink(step))
             if target.is_absolute():
                 here = Path(target.anchor)
             rest = list(target.parts[1 if target.is_absolute() else 0 :]) + rest

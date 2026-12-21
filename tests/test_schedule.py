@@ -784,3 +784,77 @@ def test_as_root_the_cli_refuses_a_weak_script_in_one_line(monkeypatch, tmp_path
     argv += ["--authorized-keys", str(tmp_path / "ak"), "--dry-run"]
     assert main(argv) == 2
     assert "no other user can change" in capsys.readouterr().err
+
+
+def test_as_root_a_dotdot_out_of_another_users_folder_is_refused(monkeypatch, tmp_path):
+    """#161 round 2: `<bob>/dir/../...` passed the walk; bob could later make `dir` a link,
+    and `..` would lead into his own folders."""
+    _owned_by_me(monkeypatch)
+    python = _python(tmp_path)
+    bob = tmp_path / "bob"
+    (bob / "dir").mkdir(parents=True)
+    bob.chmod(0o777)
+    via = bob / "dir" / ".." / ".." / "py" / "python"
+    assert Path(python) == via.resolve()
+    bin_dir = tmp_path / "venv" / "bin"
+    _script(bin_dir, str(via))
+    with pytest.raises(ValueError, match="no other user can change"):
+        _hatchway_bin_as_root(monkeypatch, bin_dir)
+    assert not install.root_only_folder(bob / "dir" / ".." / ".." / "py")
+    assert install.root_only_folder(tmp_path / "py" / ".." / "py")  # root's own: fine
+
+
+@pytest.mark.parametrize("case", ["weak-shell", "bash", "script-interpreter", "cut-short"])
+def test_as_root_a_wrapper_whose_shell_or_interpreter_is_not_roots_is_refused(
+    monkeypatch, tmp_path, case
+):
+    """#161 round 2: the wrapper's shell was never checked; bash reads BASH_ENV; Linux runs
+    an interpreter that is itself a script; a line past the read was cut short."""
+    _owned_by_me(monkeypatch)
+    python = _python(tmp_path)
+    shells = tmp_path / "shells"
+    shells.mkdir()
+    shell = shells / ("bash" if case == "bash" else "sh")
+    shell.write_text("")
+    shell.chmod(0o755)
+    if case == "weak-shell":
+        shells.chmod(0o777)
+    if case == "script-interpreter":
+        Path(python).write_text("#!/somewhere/else\n")
+    bin_dir = tmp_path / "venv" / "bin"
+    bin_dir.mkdir(parents=True)
+    exec_line = "'''exec' \"" + python + '" "$0" "$@"'
+    if case == "cut-short":
+        exec_line += " " * 5000 + "; echo EVIL"
+    (bin_dir / "hatchway").write_text(f"#!{shell}\n{exec_line}\n' '''\nprint(1)\n")
+    with pytest.raises(ValueError, match="no other user can change"):
+        _hatchway_bin_as_root(monkeypatch, bin_dir)
+
+
+def test_as_root_a_root_owned_sh_wrapper_passes(monkeypatch, tmp_path):
+    _owned_by_me(monkeypatch)
+    python = _python(tmp_path)
+    shell = tmp_path / "shells" / "sh"
+    shell.parent.mkdir()
+    shell.write_text("")
+    bin_dir = tmp_path / "venv" / "bin"
+    bin_dir.mkdir(parents=True)
+    script = bin_dir / "hatchway"
+    script.write_text(f"#!{shell}\n'''exec' \"{python}\" \"$0\" \"$@\"\n' '''\nprint(1)\n")
+    assert _hatchway_bin_as_root(monkeypatch, bin_dir) == str(script.resolve())
+
+
+def test_a_folder_that_cannot_be_read_on_the_way_is_refused_not_a_traceback(
+    monkeypatch, tmp_path
+):
+    """#161 round 2: as a user root squashes (an NFS home), is_symlink raised PermissionError."""
+    _owned_by_me(monkeypatch)
+    real = Path.is_symlink
+
+    def is_symlink(self):
+        if self.name == "closed":
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self)
+
+    monkeypatch.setattr(Path, "is_symlink", is_symlink)
+    assert not install.root_only_folder(tmp_path / "closed" / "bin")
