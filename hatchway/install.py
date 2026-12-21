@@ -352,14 +352,23 @@ def refuse_whenthen_as_root() -> None:
 #: the folders on ``PATH`` for whenthen run as root, after root's own ``~/.local/bin``: none
 #: a user other than root can write, so the job whenthen saves never runs a planted command
 ROOT_PATH = ("/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin")
+#: the interpreter's variables that move no folder and import nothing: as root every other
+#: ``PYTHON*`` one is refused (``PYTHONPYCACHEPREFIX`` serves a planted ``.pyc``,
+#: ``PYTHONWARNINGS`` and ``PYTHONBREAKPOINT`` import a module they name)
+ROOT_HARMLESS_PYTHON = (
+    "PYTHONUNBUFFERED", "PYTHONIOENCODING", "PYTHONDONTWRITEBYTECODE", "PYTHONUTF8",
+    "PYTHONHASHSEED", "PYTHONSAFEPATH", "PYTHONNOUSERSITE",
+)  # fmt: skip
 #: as root, a variable that moves a folder hatchway or whenthen reads or writes, or that
-#: already shaped this interpreter (its import path), is refused
+#: shapes this interpreter (its import path, what it imports), is refused
 ROOT_REFUSED = re.compile(
-    r"(HATCHWAY|WHENTHEN)_\w*(DIR|HOME|PATH|FILE)|PYTHON(PATH|HOME|USERBASE|STARTUP)"
+    r"(HATCHWAY|WHENTHEN)_\w*(DIR|HOME|PATH|FILE)"
+    rf"|(?!(?:{'|'.join(ROOT_HARMLESS_PYTHON)})$)PYTHON\w+"
 )
 #: as root, these are kept when the rest of the caller's environment is dropped: they move
 #: no folder (whenthen's task variables, the reader's time zone, the connector's OAuth app,
-#: the ssh agent's socket, the terminal, a proxy: TLS is still checked against root's CAs)
+#: the ssh agent's socket when it is root's own (:func:`root_env`), the terminal, a proxy:
+#: TLS is still checked against root's CAs)
 ROOT_KEPT = (
     "WHENTHEN_FIRE", "WHENTHEN_JOB", "WHENTHEN_OCCURRENCE",
     "HATCHWAY_TZ", "HATCHWAY_OAUTH_CLIENT_ID", "HATCHWAY_OAUTH_CLIENT_SECRET",
@@ -368,6 +377,65 @@ ROOT_KEPT = (
 )  # fmt: skip
 #: root's own runtime folder (systemd-logind's, root's alone)
 ROOT_RUNTIME_DIR = "/run/user/0"
+#: the owners whose files root may trust: root alone (a test stands in for root with its own)
+ROOT_OWNERS = frozenset({0})
+
+
+def _roots_alone(path: Path, *, stat_of: Callable = os.lstat) -> bool:
+    """Whether ``path`` belongs to root and no one else can write it."""
+    try:
+        st = stat_of(path)
+    except OSError:
+        return False
+    return st.st_uid in ROOT_OWNERS and not st.st_mode & 0o022
+
+
+def only_root_writes(folder: str | os.PathLike[str]) -> Path | None:
+    """``folder`` resolved, when only root can change what is in it, else ``None``: it and
+    every folder above it belong to root, and none is writable by others (a folder above
+    may be, when it is sticky, as ``/tmp``: no one else can move what root put there)."""
+    import stat
+
+    try:
+        real = Path(folder).resolve(strict=True)
+    except (OSError, RuntimeError):
+        return None
+    if not _roots_alone(real, stat_of=os.stat):
+        return None
+    for above in real.parents:
+        try:
+            st = os.stat(above)
+        except OSError:
+            return None
+        if st.st_uid not in ROOT_OWNERS or (
+            st.st_mode & 0o022 and not st.st_mode & stat.S_ISVTX
+        ):
+            return None
+    return real
+
+
+def roots_own_agent(sock: str) -> str | None:
+    """The path of the ssh agent at ``sock``, resolved, when it is root's own, else ``None``:
+    an absolute path whose folder only root can change (:func:`only_root_writes`, every
+    folder above it and the links on the way resolved), and the socket in it root's (not a
+    link): a root-owned socket, which this takes for root's agent. Root's ssh adds root's
+    key to the agent it finds (``AddKeysToAgent``): never to another user's. The resolved
+    path is what is kept, so a link on the way that is re-pointed later changes nothing
+    (a resolved path too long for a socket, about 104 bytes, makes the agent unusable)."""
+    import stat
+
+    path = Path(sock)
+    if not path.is_absolute():  # read against whatever folder ssh runs in
+        return None
+    folder = only_root_writes(path.parent)
+    if folder is None:
+        return None
+    real = folder / path.name
+    try:
+        st = os.lstat(real)
+    except OSError:
+        return None
+    return str(real) if stat.S_ISSOCK(st.st_mode) and st.st_uid in ROOT_OWNERS else None
 
 
 def _root_home() -> str:
@@ -379,12 +447,14 @@ def _root_home() -> str:
 def root_env(*, with_python: bool = False, keep: Iterable[str] = ()) -> dict[str, str]:
     """Root's own minimal environment: root's ``HOME`` (from the password database), a
     ``PATH`` of root's ``~/.local/bin`` and :data:`ROOT_PATH` (with ``with_python``, the
-    folder of this interpreter first, so its own scripts are found), root's runtime folder
-    when there is one, a fixed locale, and each variable named in ``keep`` that is set."""
+    folder of this interpreter first, so its own scripts are found, when only root can
+    write it: :func:`only_root_writes`), root's runtime folder when there is one, a fixed
+    locale, and each variable named in ``keep`` that is set (``SSH_AUTH_SOCK`` only when
+    it is root's own agent)."""
     home = _root_home()
     folders = [str(Path(home) / ".local" / "bin"), *ROOT_PATH]
-    if with_python:
-        folders.insert(0, str(Path(sys.executable).parent))
+    if with_python and (mine := only_root_writes(Path(sys.executable).parent)):
+        folders.insert(0, str(mine))
     env = {
         "HOME": home,
         "PATH": os.pathsep.join(folders),
@@ -394,7 +464,12 @@ def root_env(*, with_python: bool = False, keep: Iterable[str] = ()) -> dict[str
     }
     if Path(ROOT_RUNTIME_DIR).is_dir():  # `systemctl --user` finds root's bus there
         env["XDG_RUNTIME_DIR"] = ROOT_RUNTIME_DIR
-    return {**{k: os.environ[k] for k in keep if k in os.environ}, **env}
+    kept = {k: os.environ[k] for k in keep if k in os.environ}
+    if "SSH_AUTH_SOCK" in kept:
+        agent = roots_own_agent(kept.pop("SSH_AUTH_SOCK"))
+        if agent:
+            kept["SSH_AUTH_SOCK"] = agent
+    return {**kept, **env}
 
 
 def whenthen_env(*, euid: Callable[[], int] | None = None) -> dict[str, str] | None:
@@ -415,9 +490,15 @@ def refuse_foreign_environment(*, euid: Callable[[], int] | None = None) -> None
     ``HOME`` must be root's home exactly as written (``sudo`` without ``-H`` keeps the
     invoker's; a link to root's home could be re-pointed after this check), and no variable
     :data:`ROOT_REFUSED` matches may be set (a ``HATCHWAY_*`` or ``WHENTHEN_*`` folder, or
-    ``PYTHONPATH`` and the like, already in this interpreter's import path). Other variables
-    (``PATH``, ``XDG_*``, ``CLAUDE_CONFIG_DIR``, which ``su`` without ``-`` keeps) are not
-    refused here: :func:`root_environment` drops them.
+    a ``PYTHON*`` variable but :data:`ROOT_HARMLESS_PYTHON`). Other variables (``PATH``,
+    ``XDG_*``, ``CLAUDE_CONFIG_DIR``, which ``su`` without ``-`` keeps) are not refused
+    here: :func:`root_environment` drops them.
+
+    What this cannot do: by the time it runs, the interpreter has already started with
+    ``PYTHONPATH``, ``PYTHONHOME`` and the like, and imported the standard library through
+    them. The refusal stops what would follow, not what already ran. The defence is an
+    environment reset before Python starts: ``sudo`` (whose ``env_reset`` drops them,
+    without ``-E`` or an ``env_keep`` for them) or ``su -``.
     """
     if (euid or jobs.effective_uid)() != 0:
         return
@@ -540,6 +621,38 @@ def _argv(command) -> list | None:
         return [command]
 
 
+def _intent_differs(listed: dict, bundled: dict) -> bool:
+    """Whether the intent whenthen lists differs from the bundled file, in what its listing
+    shows: the command (as words), and each of the phrases, the description, the
+    parameters' names and the folder it runs in that the listing carries (whenthen's
+    ``intents`` lists no ``cwd`` yet: until it does, another folder is not seen).
+
+    >>> same = {"command": "{python} -m x", "phrases": ["a"], "description": "d"}
+    >>> _intent_differs({**same, "command": "'{python}' -m x", "params": {}}, same)
+    False
+    >>> _intent_differs({**same, "params": {"n": "required"}}, same)
+    True
+    """
+    command = bundled.get("command") or bundled.get("argv")
+    fields = re.findall(r"\{(\w+)\??\}", " ".join(_argv(command) or []))
+    takes = {n for n in fields if n != "python"} | set(bundled.get("params") or {})
+    expected = {
+        "phrases": [w.strip() for w in bundled.get("phrases") or [] if w.strip()],
+        "description": (bundled.get("description") or "").strip(),
+        "params": takes,
+        "cwd": bundled.get("cwd"),
+    }
+    seen = {
+        "phrases": lambda v: list(v or []),
+        "description": lambda v: (v or "").strip(),
+        "params": lambda v: set(v or {}),
+        "cwd": lambda v: v,
+    }
+    return _argv(listed.get("command")) != _argv(command) or any(
+        seen[k](listed[k]) != expected[k] for k in expected if k in listed
+    )
+
+
 def _stored_intent(key: str) -> dict | None:
     """The intent ``key`` as whenthen's vocabulary holds it, or ``None`` (reading only)."""
     code, listed = _whenthen("intents")
@@ -570,9 +683,7 @@ def schedule_via_whenthen(
             "dry_run": True,
             "intent": f"{WHENTHEN_INTENT!r} is added from {INTENT_FILE} on a real run",
         }
-    stale = dry_run and _argv(stored.get("command")) != _argv(
-        json.loads(INTENT_FILE.read_text()).get("command")
-    )
+    stale = dry_run and _intent_differs(stored, json.loads(INTENT_FILE.read_text()))
     if not dry_run:
         _whenthen("intent-add", "--from", str(INTENT_FILE), "--replace")
     add = [
@@ -598,7 +709,7 @@ def schedule_via_whenthen(
         if stale:
             out["intent"] = (
                 f"the stored {WHENTHEN_INTENT!r} differs from {INTENT_FILE}: a real run "
-                "replaces it first, so the job may run another command than this echo"
+                "replaces it first, so the job may differ from this echo"
             )
         return out
     removed = _stop_os_timer()

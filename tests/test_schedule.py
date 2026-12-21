@@ -234,8 +234,10 @@ def _as_root_with_root_home(monkeypatch, tmp_path):
     monkeypatch.setattr(pwd, "getpwuid", getpwuid)
     monkeypatch.setattr(jobs, "effective_uid", lambda: 0)
     monkeypatch.setenv("HOME", str(root_home))
-    for var in ("PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE"):  # a test runner's own
-        monkeypatch.delenv(var, raising=False)
+    for var in [v for v in os.environ if v.startswith("PYTHON")]:  # a test runner's own
+        monkeypatch.delenv(var)
+    # the files this test made stand for root's: they are its own user's
+    monkeypatch.setattr(install, "ROOT_OWNERS", frozenset({0, os.geteuid()}))
     return str(root_home)
 
 
@@ -250,6 +252,11 @@ def _as_root_with_root_home(monkeypatch, tmp_path):
         "PYTHONPATH",
         "PYTHONUSERBASE",
         "PYTHONHOME",
+        # #146: any other interpreter variable that can bring code in
+        "PYTHONPYCACHEPREFIX",
+        "PYTHONWARNINGS",
+        "PYTHONBREAKPOINT",
+        "PYTHONSOMETHINGNEW",
     ],
 )
 def test_as_root_a_hatchway_or_whenthen_variable_is_refused(
@@ -361,6 +368,28 @@ def test_a_dry_run_says_when_the_stored_intent_differs(monkeypatch, tmp_path):
     assert "differs" in res["intent"]
 
 
+def test_a_stored_intent_is_stale_in_more_than_its_command():
+    """#146: another folder, parameters, phrases or description read as current before."""
+    bundled = json.loads(install.INTENT_FILE.read_text())
+    listed = {
+        "key": bundled["key"],
+        "command": "'{python}' -m hatchway snapshot",
+        "phrases": bundled["phrases"],
+        "description": bundled["description"],
+        "params": {},
+        "contributed_by": "hatchway",
+    }
+    assert not install._intent_differs(listed, bundled)
+    for change in (
+        {"params": {"days": "required"}},
+        {"phrases": ["something else"]},
+        {"description": "another"},
+        {"cwd": "/somewhere"},
+        {"command": "{python} -m hatchway other"},
+    ):
+        assert install._intent_differs({**listed, **change}, bundled), change
+
+
 def test_as_root_whenthens_task_variables_pass_and_are_kept(monkeypatch, tmp_path, whole_env):
     """Round 2 of #133: whenthen runs every task with WHENTHEN_FIRE, _JOB and _OCCURRENCE
     set; refusing them refused root's scheduled snapshot on every run."""
@@ -378,13 +407,7 @@ def test_as_root_whenthens_task_variables_pass_and_are_kept(monkeypatch, tmp_pat
 
 
 @pytest.mark.parametrize(
-    "var",
-    [
-        "HATCHWAY_TZ",
-        "HATCHWAY_OAUTH_CLIENT_ID",
-        "HATCHWAY_OAUTH_CLIENT_SECRET",
-        "SSH_AUTH_SOCK",
-    ],
+    "var", ["HATCHWAY_TZ", "HATCHWAY_OAUTH_CLIENT_ID", "HATCHWAY_OAUTH_CLIENT_SECRET"]
 )
 def test_as_root_a_variable_that_moves_no_folder_is_kept(
     monkeypatch, tmp_path, whole_env, var
@@ -393,6 +416,109 @@ def test_as_root_a_variable_that_moves_no_folder_is_kept(
     monkeypatch.setenv(var, "value")
     install.root_environment()
     assert os.environ[var] == "value"
+
+
+def _agent_socket(folder):
+    """A listening unix socket in ``folder``, which must be short: a socket's path is."""
+    import socket
+
+    folder.mkdir(mode=0o700, exist_ok=True)
+    path = folder / "agent.1"
+    sock = socket.socket(socket.AF_UNIX)
+    sock.bind(str(path))
+    return sock, path
+
+
+@pytest.fixture
+def short_tmp():
+    """A folder with a short path (a unix socket's path is limited to about 100 bytes)."""
+    import shutil
+    import tempfile
+
+    folder = Path(tempfile.mkdtemp(prefix="hw", dir="/tmp")).resolve()
+    yield folder
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="unix sockets and modes")
+def test_as_root_roots_own_ssh_agent_is_kept_and_anothers_is_dropped(
+    monkeypatch, tmp_path, whole_env, short_tmp
+):
+    """#146: with `AddKeysToAgent`, root's ssh adds root's key to the agent it finds: only
+    an agent whose socket and folder are root's, the folder no one else's to write."""
+    _as_root_with_root_home(monkeypatch, tmp_path)
+    sock, path = _agent_socket(short_tmp / "ssh-own")
+    try:
+        monkeypatch.setenv("SSH_AUTH_SOCK", str(path))
+        install.root_environment()
+        assert os.environ["SSH_AUTH_SOCK"] == str(path)
+        # the same socket, owned by another user
+        monkeypatch.setattr(install, "ROOT_OWNERS", frozenset({0}) - {os.geteuid()})
+        monkeypatch.setenv("SSH_AUTH_SOCK", str(path))
+        install.root_environment()
+        assert "SSH_AUTH_SOCK" not in os.environ
+        monkeypatch.setattr(install, "ROOT_OWNERS", frozenset({0, os.geteuid()}))
+        # a folder others can write: the socket could be swapped
+        path.parent.chmod(0o777)
+        monkeypatch.setenv("SSH_AUTH_SOCK", str(path))
+        install.root_environment()
+        assert "SSH_AUTH_SOCK" not in os.environ
+        # not a socket, or a link to one
+        path.parent.chmod(0o700)
+        link = path.parent / "link"
+        link.symlink_to(path)
+        for given in (str(short_tmp), str(link), "value", "ssh-own/agent.1"):
+            monkeypatch.setenv("SSH_AUTH_SOCK", given)
+            monkeypatch.chdir(short_tmp)  # a relative path: read against any folder
+            install.root_environment()
+            assert "SSH_AUTH_SOCK" not in os.environ
+    finally:
+        sock.close()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="unix sockets and links")
+def test_as_root_an_agent_reached_through_a_link_is_kept_by_its_real_path(
+    monkeypatch, tmp_path, whole_env, short_tmp
+):
+    """#146 review: a link on the way, in a folder another user can write, could be
+    re-pointed at their own agent once checked; the real path is what is kept."""
+    _as_root_with_root_home(monkeypatch, tmp_path)
+    inner = short_tmp / "in"
+    inner.mkdir(mode=0o755)
+    sock, path = _agent_socket(inner / "ssh-x")
+    shared = short_tmp / "sh"
+    shared.mkdir()
+    shared.chmod(0o777)
+    (shared / "l").symlink_to(inner)
+    try:
+        monkeypatch.setenv("SSH_AUTH_SOCK", str(shared / "l" / "ssh-x" / "agent.1"))
+        install.root_environment()
+        assert os.environ["SSH_AUTH_SOCK"] == str(path)
+        (shared / "l").unlink()  # re-pointed afterwards: the kept path does not move
+        (shared / "l").symlink_to(shared)
+        assert os.environ["SSH_AUTH_SOCK"] == str(path)
+    finally:
+        sock.close()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="modes")
+def test_as_root_an_interpreter_folder_others_can_write_is_not_on_path(
+    monkeypatch, tmp_path, whole_env
+):
+    """#146: the interpreter's folder leads root's PATH only when no one else can put a
+    command there, nor in a folder above it."""
+    _as_root_with_root_home(monkeypatch, tmp_path)
+    shared = tmp_path / "shared"
+    (shared / "bin").mkdir(parents=True)
+    (shared / "bin").chmod(0o777)
+    monkeypatch.setattr(install.sys, "executable", str(shared / "bin" / "python"))
+    assert str(shared / "bin") not in install.root_env(with_python=True)["PATH"]
+    (shared / "bin").chmod(0o755)
+    shared.chmod(0o777)  # above it: the folder itself could be swapped
+    assert str(shared / "bin") not in install.root_env(with_python=True)["PATH"]
+    shared.chmod(0o755)
+    first = install.root_env(with_python=True)["PATH"].split(os.pathsep)[0]
+    assert first == str((shared / "bin").resolve())
 
 
 def test_as_root_any_other_hatchway_variable_is_dropped_not_refused(
