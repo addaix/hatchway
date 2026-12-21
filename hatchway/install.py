@@ -153,14 +153,26 @@ _EXEC_LINE = re.compile(
 )
 
 
-#: a path that ends in a byte bash, as ``sh`` in a GB18030 locale, reads as the start of a
-#: four-byte character with the digit after it: it swallows the quote or space that ends
-#: the path, so sh runs something other than the path checked
-_SWALLOWS_ITS_END = re.compile(rb"[\x81-\xfe][0-9]\Z")
+#: a path with a byte above ASCII in its last three: bash, as ``sh`` in a locale whose
+#: characters take up to four bytes (GB18030: ``\x81``-``\xfe`` and a digit; EUC-TW:
+#: ``\x8e`` and a byte above ``\xa0``), can read it as the start of a character that goes
+#: on past the path: it swallows the quote or space that ends the path, so sh runs
+#: something other than the path checked (#165). pip and uv paths end in ``/bin/python``.
+#: (TCVN5712-1, which glibc does not list, can change bytes inside a quoted path; not
+#: covered.)
+_SWALLOWS_ITS_END = re.compile(rb"[\x80-\xff][\x00-\xff]{0,2}\Z")
+
+#: a control byte anywhere in the path: bash keeps ``\x01`` and ``\x7f`` as its own escape
+#: bytes, and drops ``\x01`` after the start of an unfinished multibyte character (GB18030
+#: ``\x8e7\x01``, EUC-TW ``\x8e\xa1\x01``) mid-path: it runs another folder than the one
+#: checked (#169 review). No installer writes one. Only where ``sh`` is bash (Fedora, RHEL,
+#: Arch); Debian's dash ignores the locale.
+_CONTROL_BYTE = re.compile(rb"[\x00-\x1f\x7f]")
 
 #: the bytes of a script's start Linux reads for its ``#!`` line: 256 since Linux 5.1, 128
-#: before (``BINPRM_BUF_SIZE``). A longer line can fail to start (``ENOEXEC``), and a shell
-#: then runs the file as a shell script. pip and uv write a line longer than 127 bytes as
+#: before (``BINPRM_BUF_SIZE``). A longer line fails to start (``ENOEXEC``) since 5.0, and a
+#: shell then runs the file as a shell script; before 5.0 it is cut short, so another
+#: interpreter than the one written runs. Either way the bound keeps the line whole. pip and uv write a line longer than 127 bytes as
 #: their ``/bin/sh`` wrapper, so the older bound costs no install of theirs.
 _KERNEL_SHEBANG_BYTES = 128
 
@@ -209,7 +221,7 @@ def _script_interpreter(first: bytes, second: bytes) -> list[Path] | None:
     if not m:
         return None
     raw = m[1][1:-1] if m[1][:1] in b"'\"" else m[1]
-    if _SWALLOWS_ITS_END.search(raw):
+    if _SWALLOWS_ITS_END.search(raw) or _CONTROL_BYTE.search(raw):
         return None
     inner = Path(os.fsdecode(raw))
     return [named, inner] if inner.is_absolute() else None
