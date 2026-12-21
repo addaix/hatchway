@@ -32,6 +32,7 @@ from hatchway.config import (
     contributed_profile_dirs,
     dropped_rules,
     load_profile,
+    narrowed_rules,
     profile_path,
 )
 from hatchway.policy import (
@@ -279,7 +280,9 @@ def check_profile(
             found += _drop_still_allowed(
                 path.stem, profile, dropped_rules(name_or_path, settings=settings)
             )
-            found += _narrow_still_allowed(path.stem, profile)
+            found += _narrow_still_allowed(
+                path.stem, profile, narrowed_rules(name_or_path, settings=settings)
+            )
     return found
 
 
@@ -407,60 +410,104 @@ def _drop_still_allowed(
     return found
 
 
-def _unnarrowed(rule: Rule) -> Rule:
-    """``rule`` as it was before every ``[[narrow]]``: without its narrowing patterns."""
-    flags = tuple(replace(v, also=()) for v in rule.value_flags)
-    return replace(rule, positional_also=(), value_flags=flags)
+#: how many longer rules a ``narrow-still-allowed`` finding names (the rest are counted)
+_LONGER_NAMED_AT_MOST = 3
 
 
-def _narrow_still_allowed(profile_name: str, profile: Profile) -> list[Finding]:
-    """One finding per narrowed rule that a longer rule gets around.
+def _lacking_made_optional(rule: Rule, form: tuple[str, ...]) -> Rule:
+    """``rule`` with each required value flag that ``form`` lacks made optional: the rule is
+    asked about the words the longer rule serves, not refused for a flag the longer rule had
+    no need of, and no value is made up for it, which the narrow might refuse in turn or no
+    placeholder might fit (#170, #171 review).
+
+    >>> r = Rule.from_dict({"match": ["p"], "argv": ["true"], "value_flags": [{"names": ["--t"], "free": True, "required": True}]})
+    >>> _lacking_made_optional(r, ("p",)).value_flags[0].required
+    False
+    >>> _lacking_made_optional(r, ("p", "--t=1")).value_flags[0].required
+    True
+    """
+    given = {w.partition("=")[0] for w in form if w.startswith("-")}
+    flags = tuple(
+        replace(v, required=False) if v.required and not given & set(v.names) else v
+        for v in rule.value_flags
+    )
+    return replace(rule, value_flags=flags)
+
+
+def _narrow_still_allowed(
+    profile_name: str, profile: Profile, unnarrowed: dict[tuple[str, ...], dict]
+) -> list[Finding]:
+    """One finding per narrowed rule that longer rules get around.
 
     A ``[[narrow]]`` narrows one rule, not a request. The longest match decides, so only a
     rule whose ``match`` extends the narrowed rule's can serve a request that starts with
     it: ``git checkout release``, its own rule, with ``git checkout`` narrowed to ``main``.
-    Each request the longer rule allows (:func:`_forms`) is put to the narrowed rule alone
-    and to its form before the narrow alone, through :func:`decide` itself, so flags,
-    ``--x=v`` and positionals are read as the gate reads them. Reported when the narrow
-    refuses what the original allowed and the longer rule serves it (#159). Exec rules only:
-    a file or a tree rule needs this machine's roots and trees to answer.
+    Each request a longer exec rule allows (:func:`_forms`) is put to the narrowed rule
+    alone, and to that rule as it was before any narrow (``unnarrowed``, from
+    :func:`~hatchway.config.narrowed_rules`: its own ``also`` patterns kept), through
+    :func:`decide` itself, so flags, ``--x=v`` and positionals are read as the gate reads
+    them; a required flag the request lacks is made optional on both sides.
+    Reported when the narrow refuses what the original took and the longer rule serves it
+    (#159, #170). Exec rules only: a file or a tree rule needs this machine's roots and
+    trees to answer.
     """
     flags = _gate_flags(profile)
     found = []
-    narrowed = [
-        r
-        for r in profile.rules
-        if r.kind == "exec" and (r.positional_also or any(v.also for v in r.value_flags))
-    ]
-    for rule in narrowed:
+    for rule in profile.rules:
+        if rule.kind != "exec" or rule.match not in unnarrowed:
+            continue
+        try:
+            original = Rule.from_dict(unnarrowed[rule.match])
+        except Exception:  # noqa: BLE001, S112 - a form it cannot read: nothing to compare with
+            continue
         n = len(rule.match)
-        alone = replace(profile, rules=(rule,), warnings=())
-        before = replace(profile, rules=(_unnarrowed(rule),), warnings=())
+        around: list[tuple[str, Rule, str]] = []  # (request, longer rule, why refused)
         for longer in profile.rules:
-            if len(longer.match) <= n or longer.match[:n] != rule.match:
+            if (
+                longer.kind != "exec"
+                or len(longer.match) <= n
+                or longer.match[:n] != rule.match
+            ):
                 continue
             for form in _forms(longer):
                 request = shlex.join(form)
                 served = decide(request, profile, flags_present=flags)
-                if not (served.allowed and served.rule is not None):
+                if (
+                    not served.allowed
+                    or served.rule is None
+                    or served.rule.match != longer.match
+                ):
                     continue
-                if served.rule.match != longer.match:
-                    continue
+                alone = replace(
+                    profile, rules=(_lacking_made_optional(rule, form),), warnings=()
+                )
+                before = replace(
+                    profile, rules=(_lacking_made_optional(original, form),), warnings=()
+                )
                 now = decide(request, alone, flags_present=flags)
                 if now.allowed or not decide(request, before, flags_present=flags).allowed:
                     continue  # the narrow lets it through, or the rule never took it
-                found.append(
-                    Finding(
-                        profile_name,
-                        " ".join(rule.match),
-                        "narrow-still-allowed",
-                        f"the narrowed rule would refuse {request!r} ({now.reason}), which it "
-                        f"took before the [[narrow]], but the longer rule "
-                        f"{' '.join(longer.match)!r} (class {longer.klass!r}) serves it: a "
-                        "narrow narrows one rule, not a request; narrow or drop that rule too",
-                    )
-                )
+                around.append((request, longer, now.reason))
                 break
+        if not around:
+            continue
+        request, longer, why = around[0]
+        others = [" ".join(r.match) for _, r, _ in around[1:_LONGER_NAMED_AT_MOST]]
+        more = len(around) - _LONGER_NAMED_AT_MOST
+        found.append(
+            Finding(
+                profile_name,
+                " ".join(rule.match),
+                "narrow-still-allowed",
+                f"the narrowed rule would refuse {request!r} ({why}), which it took before "
+                f"the [[narrow]], but the longer rule {' '.join(longer.match)!r} (class "
+                f"{longer.klass!r}) serves it"
+                + (f"; so do {', '.join(map(repr, others))}" if others else "")
+                + (f" and {more} more" if more > 0 else "")
+                + ": a narrow narrows one rule, not a request; narrow or drop "
+                + ("those rules too" if len(around) > 1 else "that rule too"),
+            )
+        )
     return found
 
 
