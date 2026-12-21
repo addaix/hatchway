@@ -633,6 +633,9 @@ def _installed_forward(
 def _ssh_on_path(which: Callable = shutil.which) -> str:
     """The ssh on ``PATH`` when ``PATH`` gives an absolute one, else ``/usr/bin/ssh``: a
     relative folder on ``PATH`` (``.``) names a file that depends on where the job starts.
+    The path is normalized; a folder with a ``..`` in it is resolved, links and all (the
+    kernel reads ``..`` after a link), any other keeps its links as written (a link to
+    ssh in a Nix profile stays a link).
 
     >>> _ssh_on_path(lambda name: "bin/ssh"), _ssh_on_path(lambda name: "/opt/bin/ssh")
     ('/usr/bin/ssh', '/opt/bin/ssh')
