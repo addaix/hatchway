@@ -110,15 +110,69 @@ def from_warning(from_: str | None) -> str:
     return ""
 
 
-def hatchway_bin() -> str:
-    """The absolute path of this install's ``hatchway`` script, for the forced command."""
+def hatchway_bin(*, euid: Callable[[], int] | None = None) -> str:
+    """The absolute path of this install's ``hatchway`` script, for the forced command.
+
+    As root, the forced command, the schedule and the connector's service run it as root, so
+    only a script no one else can change is given (#154): the script itself root's alone, in
+    a folder :func:`only_root_writes`, and so is the interpreter its first line names; its
+    resolved path, so a link re-pointed later changes nothing. Else a ``ValueError`` says why.
+    """
+    as_root = (euid or jobs.effective_uid)() == 0
     beside = Path(sys.executable).parent / "hatchway"
-    if beside.exists():
-        return str(beside)
     found = shutil.which("hatchway")
-    if not found:
+    candidates = [p for p in (beside if beside.exists() else None, found) if p]
+    if not candidates:
         raise FileNotFoundError("cannot find the hatchway script; is the package installed?")
-    return str(Path(found).resolve())
+    if not as_root:
+        return str(beside) if beside.exists() else str(Path(found).resolve())
+    for script in candidates:
+        if mine := _roots_own_script(Path(script)):
+            return str(mine)
+    raise ValueError(
+        f"as root, hatchway runs only a script no other user can change, and "
+        f"{', '.join(map(str, candidates))} can be (it, its folder, a folder above or its "
+        "interpreter's is another user's, or writable by others): install hatchway where only "
+        "root writes, or run this as that user"
+    )
+
+
+def _roots_own_script(script: Path) -> Path | None:
+    """``script`` resolved, when it, its folder and the interpreter its ``#!`` names (as
+    written and resolved) are root's alone (:func:`only_root_writes`), else ``None``.
+
+    A ``#!/usr/bin/env python`` finds ``python`` on ``PATH``: as root, the CLI has made that
+    root's own (:func:`root_environment`) before it writes anything."""
+    try:
+        real = script.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return None
+    if only_root_writes(real.parent) is None or not _roots_alone(real, stat_of=os.stat):
+        return None
+    try:
+        with open(real, "rb") as f:
+            first = f.readline(4096)
+    except OSError:
+        return None
+    if first.startswith(b"#!"):
+        words = first[2:].split()
+        if not words:
+            return None
+        interpreter = Path(os.fsdecode(words[0]))
+        if not interpreter.is_absolute():
+            return None
+        try:
+            real_interpreter = interpreter.resolve(strict=True)
+        except (OSError, RuntimeError):
+            return None
+        # as written too: a link to root's python in a folder others write can be re-pointed
+        if (
+            not root_only_folder(interpreter.parent)
+            or only_root_writes(real_interpreter.parent) is None
+            or not _roots_alone(real_interpreter, stat_of=os.stat)
+        ):
+            return None
+    return real
 
 
 def backup(path: Path, *, settings: Settings) -> Path | None:
@@ -349,8 +403,10 @@ def refuse_whenthen_as_root() -> None:
         )
 
 
-#: the folders on ``PATH`` for whenthen run as root, after root's own ``~/.local/bin``: none
-#: a user other than root can write, so the job whenthen saves never runs a planted command
+#: the folders on ``PATH`` for whenthen run as root, after root's own ``~/.local/bin``, each
+#: kept only when no user other than root can write it (:func:`root_only_folder`; Homebrew's
+#: ``/usr/local/bin`` on an Intel Mac is its admin user's), so the job whenthen saves never
+#: runs a planted command
 ROOT_PATH = ("/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin")
 #: the interpreter's variables that move no folder and import nothing: as root every other
 #: ``PYTHON*`` one is refused (``PYTHONPYCACHEPREFIX`` serves a planted ``.pyc``,
@@ -358,12 +414,28 @@ ROOT_PATH = ("/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbi
 ROOT_HARMLESS_PYTHON = (
     "PYTHONUNBUFFERED", "PYTHONIOENCODING", "PYTHONDONTWRITEBYTECODE", "PYTHONUTF8",
     "PYTHONHASHSEED", "PYTHONSAFEPATH", "PYTHONNOUSERSITE",
+    # #154: output, limits and diagnostics only: tracebacks' colour, the GIL of a
+    # free-threaded build, the CPU count reported, a crash's traceback to stderr, smaller
+    # code objects, the digits int() converts, a warning for open() without an encoding,
+    # the C locale's coercion, the plain REPL
+    "PYTHON_COLORS", "PYTHON_GIL", "PYTHON_CPU_COUNT", "PYTHONFAULTHANDLER",
+    "PYTHONNODEBUGRANGES", "PYTHONINTMAXSTRDIGITS", "PYTHONWARNDEFAULTENCODING",
+    "PYTHONCOERCECLOCALE", "PYTHON_BASIC_REPL",
 )  # fmt: skip
+# still refused: PYTHONOPTIMIZE (drops every assert), PYTHONINSPECT (a root prompt when the
+# script ends), PYTHONPERFSUPPORT and PYTHON_PERF_JIT_SUPPORT (write perf maps into /tmp),
+# PYTHON_KEYRING_BACKEND (keyring imports the backend it names), PYTHONSTARTUP and
+# PYTHON_HISTORY (a file to run or write)
 #: as root, a variable that moves a folder hatchway or whenthen reads or writes, or that
 #: shapes this interpreter (its import path, what it imports), is refused
 ROOT_REFUSED = re.compile(
     r"(HATCHWAY|WHENTHEN)_\w*(DIR|HOME|PATH|FILE)"
     rf"|(?!(?:{'|'.join(ROOT_HARMLESS_PYTHON)})$)PYTHON\w+"
+    # #154: a macOS framework build takes its program name, so sys.executable (which the
+    # forced command and the schedule run), from it; recent ones also unset it once read,
+    # so this catches it only where it is left, as PYTHONHOME: the defence is still an
+    # environment reset before Python starts, and hatchway_bin's check of what it runs
+    r"|__PYVENV_LAUNCHER__"
 )
 #: as root, these are kept when the rest of the caller's environment is dropped: they move
 #: no folder (whenthen's task variables, the reader's time zone, the connector's OAuth app,
@@ -414,6 +486,24 @@ def only_root_writes(folder: str | os.PathLike[str]) -> Path | None:
     return real
 
 
+def root_only_folder(folder: str | os.PathLike[str]) -> bool:
+    """Whether only root can change what ``folder``, as written, names: when it is there,
+    :func:`only_root_writes` passes for it, and for the folder each link on the way sits in
+    (whoever can write that folder could re-point the link); when it is not, only root can
+    make it (its nearest folder that is there passes). A folder kept on root's ``PATH``.
+    """
+    p = Path(folder)
+    if not p.is_absolute():  # read against whatever folder the command runs in
+        return False
+    if not os.path.lexists(p):
+        return root_only_folder(next(q for q in p.parents if os.path.lexists(q)))
+    if only_root_writes(p) is None:
+        return False
+    return all(
+        only_root_writes(q.parent) is not None for q in (p, *p.parents) if q.is_symlink()
+    )
+
+
 def roots_own_agent(sock: str) -> str | None:
     """The path of the ssh agent at ``sock``, resolved, when it is root's own, else ``None``:
     an absolute path whose folder only root can change (:func:`only_root_writes`, every
@@ -452,7 +542,9 @@ def root_env(*, with_python: bool = False, keep: Iterable[str] = ()) -> dict[str
     locale, and each variable named in ``keep`` that is set (``SSH_AUTH_SOCK`` only when
     it is root's own agent)."""
     home = _root_home()
-    folders = [str(Path(home) / ".local" / "bin"), *ROOT_PATH]
+    folders = [
+        f for f in (str(Path(home) / ".local" / "bin"), *ROOT_PATH) if root_only_folder(f)
+    ]
     if with_python and (mine := only_root_writes(Path(sys.executable).parent)):
         folders.insert(0, str(mine))
     env = {
