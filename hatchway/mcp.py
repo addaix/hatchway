@@ -308,7 +308,7 @@ def local_runner(
 
     def run(request: str) -> Result:
         try:  # again at each call: this server lives on, and what it imports can change
-            refuse_foreign_python()
+            refuse_foreign_python(modules=())  # the gate imports none of this server's
         except ValueError as e:  # RootRefusal
             return Result(126, "", f"hatchway: refused: {e}")
         env = {

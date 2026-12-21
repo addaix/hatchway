@@ -20,6 +20,7 @@ import tempfile
 from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from hatchway import jobs
 from hatchway._bundled import claude_homes, install_bundled
@@ -118,9 +119,9 @@ def hatchway_bin(*, euid: Callable[[], int] | None = None) -> str:
     As root, the forced command, the schedule and the connector's service run it as root, so
     only a script no one else can change is given (#154, :func:`_roots_own_script`), by its
     resolved path, so a link re-pointed later changes nothing. Else a :class:`RootRefusal`.
-    What that script's Python imports is checked too: this process's own when it runs this
-    venv's interpreter (:func:`refuse_foreign_python`), else that venv's, read from its files
-    (:func:`foreign_venv_code`).
+    It must run this process's own venv's Python, whose imports are checked too
+    (:func:`refuse_foreign_python`): another venv's imports cannot be told from its files
+    without running it (#166 review), so a script run by another Python is passed over.
     """
     as_root = (euid or jobs.effective_uid)() == 0
     beside = Path(sys.executable).parent / "hatchway"
@@ -132,18 +133,17 @@ def hatchway_bin(*, euid: Callable[[], int] | None = None) -> str:
     if not as_root:
         return str(beside) if beside.exists() else str(Path(found).resolve())
     for script in candidates:
-        if mine := _roots_own_script(Path(script)):
-            python = _script_python(mine)
-            if python and _same_venv(python, Path(sys.executable)):
-                refuse_foreign_python(euid=lambda: 0)  # it imports what this process does
-            elif python:
-                _refuse_theirs(foreign_venv_code(python))
+        mine = _roots_own_script(Path(script))
+        python = _script_python(mine) if mine else None
+        if python and _same_venv(python, Path(sys.executable)):
+            refuse_foreign_python(euid=lambda: 0)  # it imports what this process does
             return str(mine)
     raise RootRefusal(
-        "as root, hatchway runs only a script no other user can change, and "
-        f"{', '.join(candidates)} can be (it, a folder or a link on its way, or its "
-        "interpreter is another user's or writable by others, or its interpreter is found "
-        "on PATH): install hatchway where only root writes, or run this as that user"
+        "as root, hatchway runs only a script no other user can change, run by this very "
+        f"Python, and {', '.join(candidates)} can be changed (it, a folder or a link on its "
+        "way, or its interpreter is another user's or writable by others, or found on PATH) "
+        "or runs another Python: install hatchway where only root writes and run its own "
+        "`hatchway install`, or run this as that user"
     )
 
 
@@ -268,44 +268,92 @@ def _roots_own_script(script: Path) -> Path | None:
 
 #: how many of the things another user could change a refusal names (the rest are counted)
 _NAMED_AT_MOST = 3
-#: an editable install's finder module, and the packages it maps to a checkout
-_EDITABLE_FINDER = "__editable__*finder.py"
-_FINDER_MAPPING = re.compile(
-    r"^MAPPING\s*(?::[^=]*)?=\s*(\{.*?\})\s*$", re.MULTILINE | re.DOTALL
-)
 
 
-def _foreign_below(folder: Path, *, deep: bool) -> list[Path]:
-    """What in ``folder`` is not root's alone (:func:`_roots_alone`, by the entry itself, so a
-    link is judged as a link and then by what it names): its entries, or with ``deep`` every
-    file and folder below it (``__pycache__`` too: a ``.pyc`` is what runs)."""
-    found: list[Path] = []
-    try:
-        entries = list(os.scandir(folder))
-    except OSError:
-        return [folder]
-    for entry in entries:
-        here = Path(entry.path)
-        if not _roots_alone(here):
-            found.append(here)
-            continue
-        if entry.is_symlink():
-            if not (root_only_folder(here) if os.path.isdir(here) else _roots_own_file(here)):
+class _Verdicts:
+    """Whether only root can change a place, each asked once per check (a check reads the
+    same folders for hundreds of modules)."""
+
+    def __init__(self) -> None:
+        self._folders: dict[Path, bool] = {}
+
+    def folder(self, place: Path) -> bool:
+        if place not in self._folders:
+            self._folders[place] = root_only_folder(place)
+        return self._folders[place]
+
+    def place(self, place: Path) -> bool:
+        """Whether only root can change what ``place`` names, there or not yet (a folder or
+        file not there yet may be made later: only root may be able to make it)."""
+        if os.path.isdir(place) or not os.path.lexists(place):
+            return self.folder(place)  # a missing one: its nearest folder that is there
+        if os.path.islink(place):  # judged by the link, then by what it names
+            return _roots_own_file(place) is not None
+        return self.folder(place.parent) and _roots_alone(place)
+
+    def below(self, folder: Path, *, deep: bool) -> list[Path]:
+        """What in ``folder`` is not root's alone: its entries, or with ``deep`` every file and
+        folder below it (``__pycache__`` too: a ``.pyc`` is what runs)."""
+        found: list[Path] = []
+        try:
+            entries = list(os.scandir(folder))
+        except OSError:
+            return [folder]
+        for entry in entries:
+            here = Path(entry.path)
+            if (
+                entry.is_symlink()
+            ):  # a link's own mode means nothing: its owner, then its target
+                try:
+                    theirs = os.lstat(here).st_uid not in ROOT_OWNERS
+                except OSError:
+                    theirs = True
+                to_a_file = os.path.exists(here) and not os.path.isdir(here)
+                if theirs or not (self.place(here) if to_a_file else self.folder(here)):
+                    found.append(here)
+            elif not _roots_alone(here):
                 found.append(here)
-            continue
-        if deep and entry.is_dir(follow_symlinks=False):
-            found += _foreign_below(here, deep=True)
+            elif deep and entry.is_dir(follow_symlinks=False):
+                found += self.below(here, deep=True)
+        return found
+
+
+def _standard_folders() -> set[Path]:
+    """The folders of this interpreter's own library and site-packages, where an installer
+    writes as root: checked one level deep. Any other ``sys.path`` entry (a checkout an
+    editable install or a ``.pth`` line adds) is checked all the way down."""
+    import site
+    import sysconfig
+
+    names = ("stdlib", "platstdlib", "purelib", "platlib")
+    folders = {sysconfig.get_paths().get(n) for n in names}
+    try:
+        folders |= set(site.getsitepackages())
+    except AttributeError:  # an old virtualenv's site module
+        pass
+    folders.add(os.path.join(sysconfig.get_paths().get("platstdlib") or "", "lib-dynload"))
+    return {Path(f).resolve() for f in folders if f}
+
+
+def _editable_targets(modules: Iterable[object]) -> list[str]:
+    """Where editable installs send imports without putting a folder on ``sys.path``: the
+    ``MAPPING`` and ``NAMESPACES`` of each setuptools finder (``__editable__..._finder``),
+    and the redirections of the ``editables`` package (hatchling, pdm)."""
+    found: list[str] = []
+    for m in modules:
+        name = getattr(m, "__name__", "") or ""
+        if name.startswith("__editable__") and name.endswith("_finder"):
+            for value in (getattr(m, "MAPPING", None) or {}).values():
+                found += [value] if isinstance(value, str) else []
+            for value in (getattr(m, "NAMESPACES", None) or {}).values():
+                found += (
+                    [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
+                )
+        if name == "editables.redirector":
+            finder = getattr(m, "RedirectingFinder", None)
+            for value in (getattr(finder, "_redirections", None) or {}).values():
+                found += [value] if isinstance(value, str) else []
     return found
-
-
-def _place_is_roots(place: Path) -> bool:
-    """Whether only root can change what ``place`` names, there or not yet (a folder or file
-    not there yet may be made later: only root may be able to make it)."""
-    if os.path.isdir(place):
-        return root_only_folder(place)
-    if os.path.lexists(place):
-        return _roots_own_file(place) is not None
-    return root_only_folder(place)  # its nearest folder that is there
 
 
 def foreign_python_code(
@@ -317,120 +365,78 @@ def foreign_python_code(
     packages: Iterable[str] = ("hatchway",),
     trees: Iterable[str] = (),
     user_site: str | None = None,
+    standard: Iterable[str | os.PathLike[str]] | None = None,
 ) -> list[str]:
     """What another user could change of the Python this process is, and so of what root
     runs when it runs ``sys.executable`` (#162):
 
     - the interpreter (a script is refused, as :func:`_roots_own_script` refuses one) and its
       venv's ``pyvenv.cfg`` (its ``home`` and ``include-system-site-packages``);
-    - every entry of ``sys.path``: a folder only root changes, with no entry in it another
-      user owns (``.pth`` files and ``--system-site-packages`` add theirs there); an entry
-      not there yet only root may make;
-    - the user site (``~/.local/lib/pythonX.Y/site-packages``), there or not, while it is on;
+    - every entry of ``sys.path``, there or not yet (only root may be able to make one): the
+      interpreter's own library and site-packages folders one level deep (an installer
+      writes their files as root), any other entry (a checkout a ``.pth`` line adds) every
+      file and folder below;
+    - the user site (``~/.local/lib/pythonX.Y/site-packages``), there or not, on or off here
+      (a child started without ``-s`` reads it);
     - every module already imported: its file, and its ``.pyc`` or the ``__pycache__`` it
       would go in;
-    - where ``packages`` are imported from (an editable install's finder maps a package to a
-      checkout without putting it on ``sys.path``), every file and folder below, as ``trees``.
+    - every place an editable install sends imports (:func:`_editable_targets`), and where
+      ``packages`` are imported from, every file and folder below, as ``trees``.
 
-    Not covered: below an entry of a ``sys.path`` folder that root owns (a dependency's own
-    files), for a module neither imported yet nor in ``packages``. Each argument left out is
-    this process's own; ``user_site=""`` leaves the user site out.
+    Not covered: below an entry of the interpreter's own site-packages (a dependency's own
+    files, which an installer run as root writes as root's), for a module neither imported
+    yet nor in ``packages``. Each argument left out is this process's own;
+    ``user_site=""`` leaves the user site out, ``modules=()`` the imported modules.
 
     >>> foreign_python_code(executable="relative/python", path=[], modules=[], packages=[],
-    ...                     user_site="")
+    ...                     user_site="", standard=[])
     ['the interpreter relative/python']
     """
     import site
 
+    seen = _Verdicts()
     found: list[str] = []
     interpreter = executable or sys.executable
     mine = _roots_own_file(Path(interpreter)) if os.path.isabs(interpreter) else None
     if mine is None or _is_a_script(mine):
         found.append(f"the interpreter {interpreter}")
     cfg = Path(prefix or sys.prefix) / "pyvenv.cfg"
-    if os.path.lexists(cfg) and _roots_own_file(cfg) is None:
+    if os.path.lexists(cfg) and not seen.place(cfg):
         found.append(str(cfg))
+    usual = _standard_folders() if standard is None else {Path(s) for s in standard}
     entries = [Path(e or os.getcwd()) for e in (sys.path if path is None else path)]
     if user_site is None:
-        user_site = site.getusersitepackages() if site.ENABLE_USER_SITE else ""
+        user_site = site.getusersitepackages()
     for where in [*entries, *([Path(user_site)] if user_site else [])]:
         where = where if where.is_absolute() else Path.cwd() / where
-        if not _place_is_roots(where):
+        if not seen.place(where):
             found.append(f"{where} on sys.path")
         elif os.path.isdir(where):
-            found += [
-                f"{p} (in {where}, on sys.path)" for p in _foreign_below(where, deep=False)
-            ]
-    for m in sys.modules.values() if modules is None else modules:
-        file, cached = getattr(m, "__file__", None), getattr(m, "__cached__", None)
-        for place in (file, cached):
-            if (
-                isinstance(place, str)
-                and os.path.isabs(place)
-                and not _place_is_roots(Path(place))
-            ):
+            deep = where.resolve() not in usual
+            found += [f"{p} (in {where}, on sys.path)" for p in seen.below(where, deep=deep)]
+    imported = list(sys.modules.values()) if modules is None else list(modules)
+    for m in imported:
+        for place in (getattr(m, "__file__", None), getattr(m, "__cached__", None)):
+            if isinstance(place, str) and os.path.isabs(place) and not seen.place(Path(place)):
                 found.append(f"{place} (imported)")
-    places = [Path(t) for t in trees]
+    places = [Path(t) for t in [*trees, *_editable_targets(imported)] if os.path.isabs(t)]
     for name in packages:
         try:
             spec = importlib.util.find_spec(name)
         except (ImportError, ValueError):
             spec = None
-        if spec is None:
-            continue
-        for place in [*(spec.submodule_search_locations or ()), spec.origin]:
-            if place and os.path.isabs(place):
-                places.append(Path(place))
-                if not _place_is_roots(Path(place)):
-                    found.append(f"{place} ({name} is imported from it)")
-    for place in places:
-        if os.path.isdir(place) and _place_is_roots(place):
-            found += [f"{p} (imported from {place})" for p in _foreign_below(place, deep=True)]
-        elif not _place_is_roots(place) and not any(str(place) in f for f in found):
+        if spec is not None:
+            places += [
+                Path(p)
+                for p in [*(spec.submodule_search_locations or ()), spec.origin]
+                if p and os.path.isabs(p)
+            ]
+    for place in dict.fromkeys(places):
+        if not seen.place(place):
             found.append(f"{place} (imported from it)")
+        elif os.path.isdir(place):
+            found += [f"{p} (imported from {place})" for p in seen.below(place, deep=True)]
     return list(dict.fromkeys(found))
-
-
-def foreign_venv_code(
-    interpreter: str | os.PathLike[str], *, packages: Iterable[str] = ("hatchway",)
-) -> list[str]:
-    """:func:`foreign_python_code` for the venv of another ``interpreter``, read from its files
-    rather than by running it (running it would run its imports): its ``site-packages``, the
-    folders its ``.pth`` files add, the checkouts its editable finders map packages to, and
-    ``packages`` in it, every file below. An interpreter that is no venv's (no
-    ``pyvenv.cfg`` above its folder) has the interpreter checked, not its site."""
-    named = Path(interpreter)
-    prefix = Path(os.path.realpath(named.parent)).parent
-    if not os.path.lexists(prefix / "pyvenv.cfg"):
-        return foreign_python_code(
-            executable=str(named), prefix=str(prefix), path=[], modules=[], packages=[],
-            user_site="",
-        )  # fmt: skip
-    import ast
-
-    sites = sorted(prefix.glob("lib*/python*/site-packages"))
-    path, trees = [str(s) for s in sites], []
-    for sp in sites:
-        trees += [str(sp / n) for n in packages if (sp / n).exists()]
-        for pth in sorted(sp.glob("*.pth")):
-            try:
-                lines = pth.read_text("utf-8", errors="replace").splitlines()
-            except OSError:
-                continue
-            for line in lines:
-                if line.strip() and not line.startswith(("#", "import ", "import\t")):
-                    path.append(str(sp / line.strip()))
-        for finder in sorted(sp.glob(_EDITABLE_FINDER)):
-            try:
-                m = _FINDER_MAPPING.search(finder.read_text("utf-8", errors="replace"))
-                mapping = ast.literal_eval(m[1]) if m else {}
-            except (OSError, ValueError, SyntaxError):
-                mapping = {}
-            trees += [str(v) for v in mapping.values() if isinstance(v, str)]
-    return foreign_python_code(
-        executable=str(named), prefix=str(prefix), path=path, modules=[], packages=[],
-        trees=trees, user_site="",
-    )  # fmt: skip
 
 
 def refuse_foreign_python(
@@ -438,15 +444,13 @@ def refuse_foreign_python(
     euid: Callable[[], int] | None = None,
     packages: Iterable[str] = ("hatchway",),
     found: Callable[..., list[str]] | None = None,
+    **seen: Any,
 ) -> None:
     """As root, a :class:`RootRefusal` when another user could change the Python that root
-    runs (:func:`foreign_python_code`); nothing as anyone else."""
+    runs (:func:`foreign_python_code`, given ``seen``); nothing as anyone else."""
     if (euid or jobs.effective_uid)() != 0:
         return
-    _refuse_theirs((found or foreign_python_code)(packages=packages))
-
-
-def _refuse_theirs(theirs: list[str]) -> None:
+    theirs = (found or foreign_python_code)(packages=packages, **seen)
     if not theirs:
         return
     more = len(theirs) - _NAMED_AT_MOST
