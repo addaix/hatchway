@@ -106,7 +106,7 @@ def installed_server(path: str | Path) -> str | None:
             re.MULTILINE,
         )
         return m.group(1) if m else None
-    except (OSError, ValueError, KeyError, IndexError, TypeError, ExpatError):
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, ExpatError):
         return None
 
 
@@ -284,7 +284,7 @@ def _may_set_exec_start(folder: Path) -> bool:
         return True
     for name in confs:
         try:
-            text = _read_job_file(folder / name).decode()
+            text = _read_job_file(folder / name).decode().removeprefix("\ufeff")
         except (OSError, ValueError):
             return True
         if "\0" in text:  # systemd ends a line there too
@@ -640,7 +640,10 @@ def _ssh_on_path(which: Callable = shutil.which) -> str:
     found = which("ssh")
     if not found or not os.path.isabs(found):
         return "/usr/bin/ssh"
-    found = os.path.normpath(found)  # a `/usr/./bin` folder on PATH
+    folder, name = os.path.split(found)
+    if ".." in folder.split("/"):  # `..` after a link is not the parent of its text
+        folder = os.path.realpath(folder)
+    found = os.path.normpath(os.path.join(folder, name))  # a `/usr/./bin` folder on PATH
     return "/" + found.lstrip("/")  # normpath keeps a leading `//`
 
 

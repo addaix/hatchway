@@ -1200,6 +1200,7 @@ def test_any_drop_in_folder_beside_the_unit_names_no_ssh(tmp_path, drop_in):
         ("[Service]\nBindReadOnlyPaths=/bin/other:/usr/bin/ssh\n", False),
         ("[Service]\nRootDirectory=/srv/other\n", False),
         ("[Service]\nEnvironment=LD_PRELOAD=/tmp/x.so\n", False),
+        ("\ufeff[Service]\nTimeoutStopSec=10\n", True),  # a byte order mark
         ("[Service]\nExecStart=\nExecStart=/bin/other\n", False),
         ("[Service]\n  ExecStart = /bin/other\n", False),
         ("[Service]\nEnvironment=A=1 \\\nExecStart=/bin/other\n", False),  # continued
@@ -1316,10 +1317,26 @@ def test_on_macos_a_path_that_is_not_one_file_is_still_refused(tmp_path, ssh):
         tunnel.tunnel_units("h", 2222, home=tmp_path, platform="darwin", ssh=ssh)
 
 
-def test_a_plist_that_is_not_well_formed_names_no_ssh_and_no_server(tmp_path):
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<?xml version='1.0'?><plist><dict><key>a</key><string>\ufffe</string>",
+        "<?xml version='1.0'?><plist><array><date>xx</date></array></plist>",
+    ],
+)
+def test_a_plist_that_is_not_well_formed_names_no_ssh_and_no_server(tmp_path, text):
     f = tmp_path / "x.plist"
-    f.write_text("<?xml version='1.0'?><plist><dict><key>a</key><string>\ufffe</string>")
+    f.write_text(text)
     assert tunnel.installed_ssh(f) is None and tunnel.installed_server(f) is None
+
+
+def test_a_dot_dot_after_a_link_on_path_is_resolved_not_cut(tmp_path):
+    (tmp_path / "real/deep/tool").mkdir(parents=True)
+    (tmp_path / "real/deep/bin").mkdir()
+    (tmp_path / "opt").mkdir()
+    (tmp_path / "opt/tool").symlink_to(tmp_path / "real/deep/tool")
+    found = f"{tmp_path}/opt/tool/../bin/ssh"
+    assert tunnel._ssh_on_path(lambda n: found) == f"{tmp_path.resolve()}/real/deep/bin/ssh"
 
 
 @pytest.mark.parametrize(
