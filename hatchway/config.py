@@ -686,7 +686,11 @@ def _resolved(name_or_path: str, *, settings, seen: tuple = ()) -> tuple[dict, C
             # as profile_path reads it: a .toml file by its stem, else a name (<name>.toml),
             # without its search of the profile folders again on the gate's path
             given = Path(base_name).expanduser()
-            stem = given.stem if given.suffix == ".toml" and given.is_file() else base_name
+            stem = (
+                given
+                if given.suffix == ".toml" and given.is_file()
+                else Path(f"{base_name}.toml")
+            ).stem
         except ProfileError:
             raise
         except (OSError, ValueError) as e:  # the base is missing, or two packages give it

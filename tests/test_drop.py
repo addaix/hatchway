@@ -291,6 +291,12 @@ def test_a_base_given_by_a_dotted_name_is_named_by_it(tmp_path, monkeypatch):
     settings = Settings(config_dir=tmp_path / "cfg", data_dir=tmp_path / "data")
     with pytest.raises(ProfileError, match="profile 'mid' drops it, and profile 'my.base',"):
         load_profile("c", settings=settings)
+    # a name with a folder in it is the file sub/other.toml, named by its stem as 'mid' is
+    (folder / "sub").mkdir()
+    (folder / "sub" / "other.toml").write_text('extends = "base"\nname = "decoy"\n')
+    (folder / "d.toml").write_text('extends = ["mid", "sub/other"]\nname = "d"\n')
+    with pytest.raises(ProfileError, match="profile 'mid' drops it, and profile 'other',"):
+        load_profile("d", settings=settings)
 
 
 def _mid2(tmp_path, rule):
