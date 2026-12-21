@@ -23,10 +23,11 @@ can only narrow.
 
 ### Module Attributes
 
-| [`PATTERN_FIELDS`](#hatchway.check.PATTERN_FIELDS)   | listed apart, since a restated pattern may narrow the bundled rule (what a private profile is for) or widen it, which this check cannot tell.   |
-|-------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|
-| [`INFORMATIONAL`](#hatchway.check.INFORMATIONAL)    | Finding kinds that report what a profile does without calling it a problem.                                                                     |
-| [`REFUSED_AT_LOAD`](#hatchway.check.REFUSED_AT_LOAD)  | the gate would refuse every request.                                                                                                            |
+| [`PATTERN_FIELDS`](#hatchway.check.PATTERN_FIELDS)   | listed apart, since a restated pattern may narrow the bundled rule (what a private profile is for) or widen it, which this check cannot tell.                                 |
+|-------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`PLACEHOLDERS`](#hatchway.check.PLACEHOLDERS)     | values tried for a positional or a flag's value when a check needs one the rule accepts: the first that fits the pattern is used (no general way to make a value fit a regex) |
+| [`INFORMATIONAL`](#hatchway.check.INFORMATIONAL)    | Finding kinds that report what a profile does without calling it a problem.                                                                                                   |
+| [`REFUSED_AT_LOAD`](#hatchway.check.REFUSED_AT_LOAD)  | the gate would refuse every request.                                                                                                                                          |
 
 ### Functions
 
@@ -50,8 +51,8 @@ Said for the reader’s benefit; neither `--strict` nor a load warning counts it
 
 #### kind *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)*
 
-“shadows”, “drops-class”, “drop-still-allowed”, “duplicate-name”, “duplicate-match”,
-“invalid”, or “narrows” (informational)
+“shadows”, “drops-class”, “drop-still-allowed”, “narrow-still-allowed”,
+“duplicate-name”, “duplicate-match”, “invalid”, or “narrows” (informational)
 
 #### *property* refused_at_load *: [bool](https://docs.python.org/3/builtins/functions.html#bool)*
 
@@ -68,6 +69,11 @@ bundled rule (what a private profile is for) or widen it, which this check canno
 
 * **Type:**
   `rule` fields that hold patterns
+
+### hatchway.check.PLACEHOLDERS *= ('x', 'a', '1', 'main', 'file.txt', 'x/y', 'x-1', 'A')*
+
+values tried for a positional or a flag’s value when a check needs one the rule accepts:
+the first that fits the pattern is used (no general way to make a value fit a regex)
 
 ### hatchway.check.REFUSED_AT_LOAD *= frozenset({'duplicate-match', 'duplicate-name', 'invalid'})*
 

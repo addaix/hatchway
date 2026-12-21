@@ -22,6 +22,7 @@ hatchway.config
       contributed_profile_dirs
       data_dir
       dropped_matches
+      dropped_rules
       load_profile
       load_settings
       profile_candidates

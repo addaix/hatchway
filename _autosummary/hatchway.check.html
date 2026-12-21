@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=f82423d7"></script>
+    <script src="../_static/documentation_options.js?v=cfdca9bd"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.105" />
+  <meta name="docsearch:version" content="0.0.106" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -422,10 +422,13 @@ can only narrow.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.check.PATTERN_FIELDS" title="hatchway.check.PATTERN_FIELDS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PATTERN_FIELDS</span></code></a></p></td>
 <td><p>listed apart, since a restated pattern may narrow the bundled rule (what a private profile is for) or widen it, which this check cannot tell.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.check.INFORMATIONAL" title="hatchway.check.INFORMATIONAL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">INFORMATIONAL</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.check.PLACEHOLDERS" title="hatchway.check.PLACEHOLDERS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PLACEHOLDERS</span></code></a></p></td>
+<td><p>values tried for a positional or a flag's value when a check needs one the rule accepts: the first that fits the pattern is used (no general way to make a value fit a regex)</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.check.INFORMATIONAL" title="hatchway.check.INFORMATIONAL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">INFORMATIONAL</span></code></a></p></td>
 <td><p>Finding kinds that report what a profile does without calling it a problem.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.check.REFUSED_AT_LOAD" title="hatchway.check.REFUSED_AT_LOAD"><code class="xref py py-obj docutils literal notranslate"><span class="pre">REFUSED_AT_LOAD</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.check.REFUSED_AT_LOAD" title="hatchway.check.REFUSED_AT_LOAD"><code class="xref py py-obj docutils literal notranslate"><span class="pre">REFUSED_AT_LOAD</span></code></a></p></td>
 <td><p>the gate would refuse every request.</p></td>
 </tr>
 </tbody>
@@ -465,8 +468,8 @@ can only narrow.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="hatchway.check.Finding.kind">
 <span class="sig-name descname"><span class="pre">kind</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#hatchway.check.Finding.kind" title="Link to this definition">#</a></dt>
-<dd><p>“shadows”, “drops-class”, “drop-still-allowed”, “duplicate-name”, “duplicate-match”,
-“invalid”, or “narrows” (informational)</p>
+<dd><p>“shadows”, “drops-class”, “drop-still-allowed”, “narrow-still-allowed”,
+“duplicate-name”, “duplicate-match”, “invalid”, or “narrows” (informational)</p>
 </dd></dl>
 
 <dl class="py property">
@@ -493,6 +496,13 @@ bundled rule (what a private profile is for) or widen it, which this check canno
 <dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">rule</span></code> fields that hold patterns</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.check.PLACEHOLDERS">
+<span class="sig-prename descclassname"><span class="pre">hatchway.check.</span></span><span class="sig-name descname"><span class="pre">PLACEHOLDERS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('x',</span> <span class="pre">'a',</span> <span class="pre">'1',</span> <span class="pre">'main',</span> <span class="pre">'file.txt',</span> <span class="pre">'x/y',</span> <span class="pre">'x-1',</span> <span class="pre">'A')</span></span><a class="headerlink" href="#hatchway.check.PLACEHOLDERS" title="Link to this definition">#</a></dt>
+<dd><p>values tried for a positional or a flag’s value when a check needs one the rule accepts:
+the first that fits the pattern is used (no general way to make a value fit a regex)</p>
 </dd></dl>
 
 <dl class="py data">
@@ -577,6 +587,7 @@ checked for what would refuse it (and so every profile that extends it).</p>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.check.INFORMATIONAL"><code class="docutils literal notranslate"><span class="pre">INFORMATIONAL</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.check.PATTERN_FIELDS"><code class="docutils literal notranslate"><span class="pre">PATTERN_FIELDS</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.check.PLACEHOLDERS"><code class="docutils literal notranslate"><span class="pre">PLACEHOLDERS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.check.REFUSED_AT_LOAD"><code class="docutils literal notranslate"><span class="pre">REFUSED_AT_LOAD</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.check.check_profile"><code class="docutils literal notranslate"><span class="pre">check_profile()</span></code></a></li>
 </ul>

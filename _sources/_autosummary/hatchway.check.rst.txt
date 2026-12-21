@@ -9,6 +9,7 @@ hatchway.check
    .. autosummary::
    
       PATTERN_FIELDS
+      PLACEHOLDERS
       INFORMATIONAL
       REFUSED_AT_LOAD
    

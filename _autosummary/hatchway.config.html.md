@@ -46,6 +46,7 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 | [`contributed_profile_dirs`](#hatchway.config.contributed_profile_dirs)([group])             | The profile folders installed packages contribute, in entry-point name order.                                                                                                                                                                                           |
 | `data_dir`()                                                                                   |                                                                                                                                                                                                                                                                         |
 | [`dropped_matches`](#hatchway.config.dropped_matches)([name_or_path, settings])     | The `match` of every rule a `drop` took away from this profile, here or in a base, each with the name (file stem) of the profile that last changed it: the one whose `drop` it was, or one that kept another base's form of it (none for a profile that drops nothing). |
+| [`dropped_rules`](#hatchway.config.dropped_rules)([name_or_path, settings])       | [`dropped_matches()`](#hatchway.config.dropped_matches), each with the rule itself as the profile it was dropped from served it (its flags, value flags and positionals): `hatchway check-profile` tries each form of it, not only its bare words (#159).    |
 | [`load_profile`](#hatchway.config.load_profile)([name_or_path, settings, check]) | The profile, with `extends` resolved.                                                                                                                                                                                                                                   |
 | [`load_settings`](#hatchway.config.load_settings)(\*[, config_file])              | Read `config.toml` (absent is fine) into [`Settings`](#hatchway.config.Settings).                                                                                                                                                                     |
 | [`profile_candidates`](#hatchway.config.profile_candidates)(name, \*[, settings])      | Every file named `<name>.toml` in [`profile_dirs()`](#hatchway.config.profile_dirs), in lookup order.                                                                                                                                                     |
@@ -169,6 +170,15 @@ A rule the profile serves again (restated by `[[rule]]`) is not listed.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)], [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### hatchway.config.dropped_rules(name_or_path='claude-fleet', `*`, settings=None)
+
+[`dropped_matches()`](#hatchway.config.dropped_matches), each with the rule itself as the profile it was dropped from
+served it (its flags, value flags and positionals): `hatchway check-profile` tries
+each form of it, not only its bare words (#159).
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)], [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]]
 
 ### hatchway.config.load_profile(name_or_path='claude-fleet', `*`, settings=None, check=False)
 

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=f82423d7"></script>
+    <script src="../../_static/documentation_options.js?v=cfdca9bd"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.105" />
+  <meta name="docsearch:version" content="0.0.106" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -736,7 +736,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">shlex</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">tomllib</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">replace</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.config</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -744,15 +744,17 @@ window.runMermaid = runMermaid;</script>
     <span class="n">DFLT_PROFILE</span><span class="p">,</span>
     <span class="n">Settings</span><span class="p">,</span>
     <span class="n">contributed_profile_dirs</span><span class="p">,</span>
-    <span class="n">dropped_matches</span><span class="p">,</span>
+    <span class="n">dropped_rules</span><span class="p">,</span>
     <span class="n">load_profile</span><span class="p">,</span>
     <span class="n">profile_path</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">_LITERALS</span><span class="p">,</span>
     <span class="n">DuplicateFlagName</span><span class="p">,</span>
     <span class="n">Profile</span><span class="p">,</span>
     <span class="n">Rule</span><span class="p">,</span>
     <span class="n">decide</span><span class="p">,</span>
+    <span class="n">fullmatches</span><span class="p">,</span>
     <span class="n">is_match</span><span class="p">,</span>
     <span class="n">repeated_matches</span><span class="p">,</span>
 <span class="p">)</span>
@@ -760,6 +762,10 @@ window.runMermaid = runMermaid;</script>
 <span class="c1">#: ``rule`` fields that hold patterns: listed apart, since a restated pattern may narrow the</span>
 <span class="c1">#: bundled rule (what a private profile is for) or widen it, which this check cannot tell.</span>
 <span class="n">PATTERN_FIELDS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"positional_pattern"</span><span class="p">,</span> <span class="s2">"positional_also"</span><span class="p">})</span>
+
+<span class="c1">#: values tried for a positional or a flag's value when a check needs one the rule accepts:</span>
+<span class="c1">#: the first that fits the pattern is used (no general way to make a value fit a regex)</span>
+<span class="n">PLACEHOLDERS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"x"</span><span class="p">,</span> <span class="s2">"a"</span><span class="p">,</span> <span class="s2">"1"</span><span class="p">,</span> <span class="s2">"main"</span><span class="p">,</span> <span class="s2">"file.txt"</span><span class="p">,</span> <span class="s2">"x/y"</span><span class="p">,</span> <span class="s2">"x-1"</span><span class="p">,</span> <span class="s2">"A"</span><span class="p">)</span>
 
 
 <span class="c1">#: Finding kinds that report what a profile does without calling it a problem.</span>
@@ -776,8 +782,8 @@ window.runMermaid = runMermaid;</script>
 
     <span class="n">profile</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">rule</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="c1">#: "shadows", "drops-class", "drop-still-allowed", "duplicate-name", "duplicate-match",</span>
-    <span class="c1">#: "invalid", or "narrows" (informational)</span>
+    <span class="c1">#: "shadows", "drops-class", "drop-still-allowed", "narrow-still-allowed",</span>
+    <span class="c1">#: "duplicate-name", "duplicate-match", "invalid", or "narrows" (informational)</span>
     <span class="n">kind</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">message</span><span class="p">:</span> <span class="nb">str</span>
 
@@ -990,39 +996,191 @@ window.runMermaid = runMermaid;</script>
             <span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">found</span> <span class="o">+=</span> <span class="n">_drop_still_allowed</span><span class="p">(</span>
-                <span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">dropped_matches</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
+                <span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">dropped_rules</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
             <span class="p">)</span>
+            <span class="n">found</span> <span class="o">+=</span> <span class="n">_narrow_still_allowed</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="n">profile</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">found</span></div>
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_drop_still_allowed</span><span class="p">(</span>
-    <span class="n">profile_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">dropped</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="nb">str</span><span class="p">]</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""One finding per dropped rule whose bare request another rule still allows.</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_alternatives</span><span class="p">(</span><span class="n">pattern</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The words of a pattern that is a plain choice (``open|closed``, ``(?:a|b)``, ``(a|b)``,</span>
+<span class="sd">    anchored or not), which no placeholder fits: values a check can try. Read as the gate's</span>
+<span class="sd">    "did you mean" reads them (``policy._LITERALS``); every value is still checked against</span>
+<span class="sd">    the pattern before use.</span>
 
-<span class="sd">    A ``drop`` removes a rule, not a request: a wider rule (``match = ["echo"]`` with a</span>
-<span class="sd">    positional) still serves what the dropped ``echo a`` did. Asked with every gate's flag</span>
-<span class="sd">    present, so a gated rule that allows it counts too.</span>
+<span class="sd">    &gt;&gt;&gt; _alternatives("(open|closed)"), _alternatives("^(?:a|b)$"), _alternatives("[a-z]+")</span>
+<span class="sd">    (('open', 'closed'), ('a', 'b'), ())</span>
 <span class="sd">    """</span>
-    <span class="n">flags</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span>
+    <span class="n">inner</span> <span class="o">=</span> <span class="n">pattern</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s2">"^"</span><span class="p">)</span><span class="o">.</span><span class="n">removesuffix</span><span class="p">(</span><span class="s2">"$"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">inner</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"("</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">inner</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"(?"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">inner</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">")"</span><span class="p">):</span>
+        <span class="n">inner</span> <span class="o">=</span> <span class="n">inner</span><span class="p">[</span><span class="mi">1</span><span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+    <span class="n">m</span> <span class="o">=</span> <span class="n">_LITERALS</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">inner</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">w</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="ow">or</span> <span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"|"</span><span class="p">)</span> <span class="k">if</span> <span class="n">w</span><span class="p">)</span> <span class="k">if</span> <span class="n">m</span> <span class="k">else</span> <span class="p">()</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_fitting</span><span class="p">(</span><span class="n">pattern</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">also</span><span class="o">=</span><span class="p">(),</span> <span class="o">*</span><span class="p">,</span> <span class="n">among</span><span class="o">=</span><span class="n">PLACEHOLDERS</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The first of ``among`` (then of the pattern's own alternatives) that fullmatches</span>
+<span class="sd">    ``pattern`` and every ``also``, if any.</span>
+
+<span class="sd">    &gt;&gt;&gt; _fitting("[0-9]+"), _fitting("[0-9]+", ("2",)), _fitting("[q-z]{9}"), _fitting("open|closed")</span>
+<span class="sd">    ('1', None, None, 'open')</span>
+<span class="sd">    """</span>
+    <span class="n">candidates</span> <span class="o">=</span> <span class="p">(</span><span class="o">*</span><span class="n">among</span><span class="p">,</span> <span class="o">*</span><span class="n">_alternatives</span><span class="p">(</span><span class="n">pattern</span><span class="p">))</span>
+    <span class="k">return</span> <span class="nb">next</span><span class="p">((</span><span class="n">v</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">candidates</span> <span class="k">if</span> <span class="n">fullmatches</span><span class="p">(</span><span class="n">pattern</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">also</span><span class="p">)),</span> <span class="kc">None</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_value</span><span class="p">(</span><span class="n">flag</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A value ``flag`` (a :class:`~hatchway.policy.ValueFlag`) takes, if one can be made: none</span>
+<span class="sd">    for a path that must be under a root, or a pattern no placeholder fits."""</span>
+    <span class="k">if</span> <span class="n">flag</span><span class="o">.</span><span class="n">path_under_roots</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="s2">"x"</span> <span class="k">if</span> <span class="n">flag</span><span class="o">.</span><span class="n">free</span> <span class="k">else</span> <span class="n">_fitting</span><span class="p">(</span><span class="n">flag</span><span class="o">.</span><span class="n">pattern</span><span class="p">,</span> <span class="n">flag</span><span class="o">.</span><span class="n">also</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_required</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The words every request of ``rule`` carries after its match: its required value</span>
+<span class="sd">    flags, then its fewest positionals; ``None`` when no value for one can be made."""</span>
+    <span class="n">words</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="p">(</span><span class="n">v</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">rule</span><span class="o">.</span><span class="n">value_flags</span> <span class="k">if</span> <span class="n">v</span><span class="o">.</span><span class="n">required</span><span class="p">):</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">value</span> <span class="o">:=</span> <span class="n">_value</span><span class="p">(</span><span class="n">v</span><span class="p">))</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="n">words</span> <span class="o">+=</span> <span class="p">[</span><span class="n">v</span><span class="o">.</span><span class="n">names</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">value</span><span class="p">]</span>
+    <span class="n">positional</span> <span class="o">=</span> <span class="n">_fitting</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">positional_pattern</span><span class="p">,</span> <span class="n">rule</span><span class="o">.</span><span class="n">positional_also</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">min_positional</span> <span class="ow">and</span> <span class="n">positional</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">words</span> <span class="o">+</span> <span class="p">[</span><span class="n">positional</span><span class="p">]</span> <span class="o">*</span> <span class="n">rule</span><span class="o">.</span><span class="n">min_positional</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_forms</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""Requests ``rule`` allows: its bare words, the same with what it requires, then once</span>
+<span class="sd">    with each boolean flag, each optional value flag given a value its pattern takes, and</span>
+<span class="sd">    one more positional. What no value can be made for is left out (#159)."""</span>
+    <span class="n">required</span> <span class="o">=</span> <span class="n">_required</span><span class="p">(</span><span class="n">rule</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">required</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">]</span>  <span class="c1"># no form of it can be built: its bare words only</span>
+    <span class="n">base</span> <span class="o">=</span> <span class="p">[</span><span class="o">*</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">,</span> <span class="o">*</span><span class="n">required</span><span class="p">]</span>
+    <span class="n">extras</span> <span class="o">=</span> <span class="p">[[</span><span class="n">f</span><span class="p">]</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">flags</span><span class="p">)]</span>
+    <span class="n">extras</span> <span class="o">+=</span> <span class="p">[</span>
+        <span class="p">[</span><span class="n">v</span><span class="o">.</span><span class="n">names</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">value</span><span class="p">]</span>
+        <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">rule</span><span class="o">.</span><span class="n">value_flags</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">v</span><span class="o">.</span><span class="n">required</span> <span class="ow">and</span> <span class="p">(</span><span class="n">value</span> <span class="o">:=</span> <span class="n">_value</span><span class="p">(</span><span class="n">v</span><span class="p">))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+    <span class="p">]</span>
+    <span class="n">positional</span> <span class="o">=</span> <span class="n">_fitting</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">positional_pattern</span><span class="p">,</span> <span class="n">rule</span><span class="o">.</span><span class="n">positional_also</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">max_positional</span> <span class="o">&gt;</span> <span class="n">rule</span><span class="o">.</span><span class="n">min_positional</span> <span class="ow">and</span> <span class="n">positional</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">extras</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">positional</span><span class="p">])</span>
+    <span class="n">forms</span> <span class="o">=</span> <span class="p">[</span><span class="nb">tuple</span><span class="p">(</span><span class="n">base</span><span class="p">),</span> <span class="o">*</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="n">base</span> <span class="o">+</span> <span class="n">extra</span><span class="p">)</span> <span class="k">for</span> <span class="n">extra</span> <span class="ow">in</span> <span class="n">extras</span><span class="p">)]</span>
+    <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">([</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">,</span> <span class="o">*</span><span class="n">forms</span><span class="p">]))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_gate_flags</span><span class="p">(</span><span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Every gate's flag: a request is asked with all present, so a gated rule counts too."""</span>
+    <span class="k">return</span> <span class="nb">frozenset</span><span class="p">(</span>
         <span class="nb">str</span><span class="p">(</span><span class="n">c</span><span class="p">[</span><span class="s2">"requires_flag"</span><span class="p">])</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">profile</span><span class="o">.</span><span class="n">classes</span><span class="o">.</span><span class="n">values</span><span class="p">()</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"requires_flag"</span><span class="p">)</span>
     <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_drop_still_allowed</span><span class="p">(</span>
+    <span class="n">profile_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">dropped</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]]</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""One finding per dropped rule that another rule still serves in one of its forms.</span>
+
+<span class="sd">    A ``drop`` removes a rule, not a request: a wider rule (``match = ["echo"]`` with a</span>
+<span class="sd">    positional) still serves what the dropped ``echo a`` did. Each form the dropped rule</span>
+<span class="sd">    took is asked (:func:`_forms`: its bare words, then each flag, value flag and</span>
+<span class="sd">    positional), with every gate's flag present, so a gated rule that allows it counts too.</span>
+<span class="sd">    """</span>
+    <span class="n">flags</span> <span class="o">=</span> <span class="n">_gate_flags</span><span class="p">(</span><span class="n">profile</span><span class="p">)</span>
     <span class="n">found</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="k">for</span> <span class="n">match</span><span class="p">,</span> <span class="n">by</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">dropped</span><span class="o">.</span><span class="n">items</span><span class="p">()):</span>
-        <span class="n">request</span> <span class="o">=</span> <span class="n">shlex</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">match</span><span class="p">)</span>
-        <span class="n">d</span> <span class="o">=</span> <span class="n">decide</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="n">flags</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">d</span><span class="o">.</span><span class="n">allowed</span><span class="p">:</span>
+    <span class="k">for</span> <span class="n">match</span><span class="p">,</span> <span class="p">(</span><span class="n">by</span><span class="p">,</span> <span class="n">rule_d</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">dropped</span><span class="o">.</span><span class="n">items</span><span class="p">()):</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">rule</span> <span class="o">=</span> <span class="n">Rule</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">rule_d</span><span class="p">)</span>
+            <span class="n">alone</span> <span class="o">=</span> <span class="n">replace</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">rules</span><span class="o">=</span><span class="p">(</span><span class="n">rule</span><span class="p">,),</span> <span class="n">warnings</span><span class="o">=</span><span class="p">())</span>
+            <span class="c1"># its bare words, then only the forms the dropped rule itself allowed: asked of</span>
+            <span class="c1"># it alone, which an exec rule can answer (a file or a tree rule needs this</span>
+            <span class="c1"># machine's roots and trees, so only its bare words are tried)</span>
+            <span class="n">forms</span> <span class="o">=</span> <span class="p">[</span><span class="n">match</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span>
+                <span class="n">f</span>
+                <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="n">_forms</span><span class="p">(</span><span class="n">rule</span><span class="p">)[</span><span class="mi">1</span><span class="p">:]</span> <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"exec"</span> <span class="k">else</span> <span class="p">[])</span>
+                <span class="k">if</span> <span class="n">decide</span><span class="p">(</span><span class="n">shlex</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">f</span><span class="p">),</span> <span class="n">alone</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="n">flags</span><span class="p">)</span><span class="o">.</span><span class="n">allowed</span>
+            <span class="p">]</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - a base's rule it cannot read: its bare words still</span>
+            <span class="n">forms</span> <span class="o">=</span> <span class="p">[</span><span class="n">match</span><span class="p">]</span>
+        <span class="k">for</span> <span class="n">form</span> <span class="ow">in</span> <span class="n">forms</span><span class="p">:</span>
+            <span class="n">request</span> <span class="o">=</span> <span class="n">shlex</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">form</span><span class="p">)</span>
+            <span class="n">d</span> <span class="o">=</span> <span class="n">decide</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="n">flags</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">d</span><span class="o">.</span><span class="n">allowed</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">bare</span> <span class="o">=</span> <span class="n">form</span> <span class="o">==</span> <span class="n">match</span>
             <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
                 <span class="n">Finding</span><span class="p">(</span>
                     <span class="n">profile_name</span><span class="p">,</span>
-                    <span class="n">request</span><span class="p">,</span>
+                    <span class="n">shlex</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">match</span><span class="p">),</span>
                     <span class="s2">"drop-still-allowed"</span><span class="p">,</span>
                     <span class="sa">f</span><span class="s2">"profile </span><span class="si">{</span><span class="n">by</span><span class="si">!r}</span><span class="s2"> drops this rule, but the rule </span><span class="si">{</span><span class="s1">' '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> "</span>
-                    <span class="sa">f</span><span class="s2">"(class </span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="si">!r}</span><span class="s2">) still allows its bare words: a drop removes a "</span>
-                    <span class="s2">"rule, not a request; narrow or drop that rule too"</span><span class="p">,</span>
+                    <span class="sa">f</span><span class="s2">"(class </span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="si">!r}</span><span class="s2">) still allows "</span>
+                    <span class="o">+</span> <span class="p">(</span><span class="s2">"its bare words"</span> <span class="k">if</span> <span class="n">bare</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">request</span><span class="si">!r}</span><span class="s2">, a form it took"</span><span class="p">)</span>
+                    <span class="o">+</span> <span class="s2">": a drop removes a rule, not a request; narrow or drop that rule too"</span><span class="p">,</span>
                 <span class="p">)</span>
             <span class="p">)</span>
+            <span class="k">break</span>  <span class="c1"># one form is enough to say so</span>
+    <span class="k">return</span> <span class="n">found</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_unnarrowed</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Rule</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``rule`` as it was before every ``[[narrow]]``: without its narrowing patterns."""</span>
+    <span class="n">flags</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">replace</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">also</span><span class="o">=</span><span class="p">())</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">rule</span><span class="o">.</span><span class="n">value_flags</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">replace</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">positional_also</span><span class="o">=</span><span class="p">(),</span> <span class="n">value_flags</span><span class="o">=</span><span class="n">flags</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_narrow_still_allowed</span><span class="p">(</span><span class="n">profile_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""One finding per narrowed rule that a longer rule gets around.</span>
+
+<span class="sd">    A ``[[narrow]]`` narrows one rule, not a request. The longest match decides, so only a</span>
+<span class="sd">    rule whose ``match`` extends the narrowed rule's can serve a request that starts with</span>
+<span class="sd">    it: ``git checkout release``, its own rule, with ``git checkout`` narrowed to ``main``.</span>
+<span class="sd">    Each request the longer rule allows (:func:`_forms`) is put to the narrowed rule alone</span>
+<span class="sd">    and to its form before the narrow alone, through :func:`decide` itself, so flags,</span>
+<span class="sd">    ``--x=v`` and positionals are read as the gate reads them. Reported when the narrow</span>
+<span class="sd">    refuses what the original allowed and the longer rule serves it (#159). Exec rules only:</span>
+<span class="sd">    a file or a tree rule needs this machine's roots and trees to answer.</span>
+<span class="sd">    """</span>
+    <span class="n">flags</span> <span class="o">=</span> <span class="n">_gate_flags</span><span class="p">(</span><span class="n">profile</span><span class="p">)</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">narrowed</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">r</span>
+        <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">profile</span><span class="o">.</span><span class="n">rules</span>
+        <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"exec"</span> <span class="ow">and</span> <span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">positional_also</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="n">v</span><span class="o">.</span><span class="n">also</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">r</span><span class="o">.</span><span class="n">value_flags</span><span class="p">))</span>
+    <span class="p">]</span>
+    <span class="k">for</span> <span class="n">rule</span> <span class="ow">in</span> <span class="n">narrowed</span><span class="p">:</span>
+        <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">)</span>
+        <span class="n">alone</span> <span class="o">=</span> <span class="n">replace</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">rules</span><span class="o">=</span><span class="p">(</span><span class="n">rule</span><span class="p">,),</span> <span class="n">warnings</span><span class="o">=</span><span class="p">())</span>
+        <span class="n">before</span> <span class="o">=</span> <span class="n">replace</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">rules</span><span class="o">=</span><span class="p">(</span><span class="n">_unnarrowed</span><span class="p">(</span><span class="n">rule</span><span class="p">),),</span> <span class="n">warnings</span><span class="o">=</span><span class="p">())</span>
+        <span class="k">for</span> <span class="n">longer</span> <span class="ow">in</span> <span class="n">profile</span><span class="o">.</span><span class="n">rules</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">longer</span><span class="o">.</span><span class="n">match</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">n</span> <span class="ow">or</span> <span class="n">longer</span><span class="o">.</span><span class="n">match</span><span class="p">[:</span><span class="n">n</span><span class="p">]</span> <span class="o">!=</span> <span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="k">for</span> <span class="n">form</span> <span class="ow">in</span> <span class="n">_forms</span><span class="p">(</span><span class="n">longer</span><span class="p">):</span>
+                <span class="n">request</span> <span class="o">=</span> <span class="n">shlex</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">form</span><span class="p">)</span>
+                <span class="n">served</span> <span class="o">=</span> <span class="n">decide</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="n">flags</span><span class="p">)</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">served</span><span class="o">.</span><span class="n">allowed</span> <span class="ow">and</span> <span class="n">served</span><span class="o">.</span><span class="n">rule</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">):</span>
+                    <span class="k">continue</span>
+                <span class="k">if</span> <span class="n">served</span><span class="o">.</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span> <span class="o">!=</span> <span class="n">longer</span><span class="o">.</span><span class="n">match</span><span class="p">:</span>
+                    <span class="k">continue</span>
+                <span class="n">now</span> <span class="o">=</span> <span class="n">decide</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">alone</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="n">flags</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">now</span><span class="o">.</span><span class="n">allowed</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">decide</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">before</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="n">flags</span><span class="p">)</span><span class="o">.</span><span class="n">allowed</span><span class="p">:</span>
+                    <span class="k">continue</span>  <span class="c1"># the narrow lets it through, or the rule never took it</span>
+                <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                    <span class="n">Finding</span><span class="p">(</span>
+                        <span class="n">profile_name</span><span class="p">,</span>
+                        <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">),</span>
+                        <span class="s2">"narrow-still-allowed"</span><span class="p">,</span>
+                        <span class="sa">f</span><span class="s2">"the narrowed rule would refuse </span><span class="si">{</span><span class="n">request</span><span class="si">!r}</span><span class="s2"> (</span><span class="si">{</span><span class="n">now</span><span class="o">.</span><span class="n">reason</span><span class="si">}</span><span class="s2">), which it "</span>
+                        <span class="sa">f</span><span class="s2">"took before the [[narrow]], but the longer rule "</span>
+                        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">' '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">longer</span><span class="o">.</span><span class="n">match</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> (class </span><span class="si">{</span><span class="n">longer</span><span class="o">.</span><span class="n">klass</span><span class="si">!r}</span><span class="s2">) serves it: a "</span>
+                        <span class="s2">"narrow narrows one rule, not a request; narrow or drop that rule too"</span><span class="p">,</span>
+                    <span class="p">)</span>
+                <span class="p">)</span>
+                <span class="k">break</span>
     <span class="k">return</span> <span class="n">found</span>
 
 
