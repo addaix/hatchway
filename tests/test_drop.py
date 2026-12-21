@@ -261,6 +261,44 @@ def test_a_drop_is_carried_through_a_profile_that_extends_the_dropping_one(tmp_p
         load_profile(str(tmp_path / "top.toml"))
 
 
+def test_the_refusal_names_each_base_by_its_file_not_its_toml_name(tmp_path):
+    """#140: a base ``x.toml`` with ``name = "decoy"`` is named ``x``, as the dropping one is."""
+    (tmp_path / "base.toml").write_text(BASE)
+    (tmp_path / "x.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "decoy"\n'
+    )
+    (tmp_path / "mid.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "also-decoy"\ndrop = ["remove_all"]\n'
+    )
+    bases = f'["{tmp_path / "mid.toml"}", "{tmp_path / "x.toml"}"]'
+    (tmp_path / "c.toml").write_text(f'extends = {bases}\nname = "c"\n')
+    with pytest.raises(ProfileError) as e:
+        load_profile(str(tmp_path / "c.toml"))
+    assert "profile 'mid' drops it, and profile 'x'," in str(e.value)
+    assert "decoy" not in str(e.value)
+
+
+def test_a_base_given_by_a_dotted_name_is_named_by_it(tmp_path, monkeypatch):
+    """#140: a name is not a path: ``my.base`` is the file my.base.toml, named ``my.base``."""
+    from hatchway.config import Settings
+
+    folder = tmp_path / "cfg" / "profiles"
+    folder.mkdir(parents=True)
+    (folder / "base.toml").write_text(BASE)
+    (folder / "my.base.toml").write_text('extends = "base"\nname = "decoy"\n')
+    (folder / "mid.toml").write_text('extends = "base"\nname = "mid"\ndrop = ["remove_all"]\n')
+    (folder / "c.toml").write_text('extends = ["mid", "my.base"]\nname = "c"\n')
+    settings = Settings(config_dir=tmp_path / "cfg", data_dir=tmp_path / "data")
+    with pytest.raises(ProfileError, match="profile 'mid' drops it, and profile 'my.base',"):
+        load_profile("c", settings=settings)
+    # a name with a folder in it is the file sub/other.toml, named by its stem as 'mid' is
+    (folder / "sub").mkdir()
+    (folder / "sub" / "other.toml").write_text('extends = "base"\nname = "decoy"\n')
+    (folder / "d.toml").write_text('extends = ["mid", "sub/other"]\nname = "d"\n')
+    with pytest.raises(ProfileError, match="profile 'mid' drops it, and profile 'other',"):
+        load_profile("d", settings=settings)
+
+
 def _mid2(tmp_path, rule):
     """``mid2`` extends ``mid`` (which drops ``remove_all``) and serves its match again as ``rule``."""
     _three(tmp_path, ("mid",))

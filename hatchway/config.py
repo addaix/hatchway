@@ -573,7 +573,8 @@ def dropped_matches(
     name_or_path: str = DFLT_PROFILE, *, settings: Settings | None = None
 ) -> Changed:
     """The ``match`` of every rule a ``drop`` took away from this profile, here or in a base,
-    each with the name of the profile whose ``drop`` it was (none for a profile that drops nothing).
+    each with the name (file stem) of the profile that last changed it: the one whose ``drop``
+    it was, or one that kept another base's form of it (none for a profile that drops nothing).
 
     A rule the profile serves again (restated by ``[[rule]]``) is not listed.
     ``hatchway check-profile`` asks of each whether another rule still allows its request.
@@ -588,7 +589,7 @@ def _by_match(profile: dict) -> dict[tuple[str, ...], dict]:
 
 
 def _refuse_a_change_undone(
-    bases: list[tuple[dict, Changed]], merged: dict, *, restated: set, drop: set
+    bases: list[tuple[str, dict, Changed]], merged: dict, *, restated: set, drop: set
 ) -> None:
     """Refuse a list of bases in which one undoes what another changed.
 
@@ -602,10 +603,12 @@ def _refuse_a_change_undone(
     (``drop``, by served name). A ``[[narrow]]`` of this profile is not enough: it narrows
     whichever form won. Rules are compared as written (an added default is a difference).
     Bases that merely override each other, where neither changed the rule, merge in order as
-    before.
+    before. A form that won is refused even when it is narrower than the changing base's:
+    "another form" is any difference (fail closed). Each base in ``bases`` comes with its file
+    stem, the name both profiles are given by (a TOML ``name`` may say anything).
     """
     after = _by_match(merged)
-    for one, changed in bases:
+    for _, one, changed in bases:
         left = _by_match(one)
         for m, by in changed.items():
             got = after.get(m)
@@ -614,8 +617,8 @@ def _refuse_a_change_undone(
             how = "drops it" if m not in left else "changes it"
             name = _served_as(got or left[m])
             won = next(
-                (o.get("name", "?") for o, _ in reversed(bases) if _by_match(o).get(m) == got),
-                "another",
+                (stem for stem, o, _ in reversed(bases) if _by_match(o).get(m) == got),
+                "another",  # never: the form that won came from one of the bases
             )
             raise ValueError(
                 f"{name!r} {list(m)!r}: profile {by!r} {how}, and profile {won!r}, which this "
@@ -672,7 +675,7 @@ def _resolved(name_or_path: str, *, settings, seen: tuple = ()) -> tuple[dict, C
     if isinstance(base_names, str):
         base_names = [base_names]
     base: dict = {}
-    bases: list[tuple[dict, Changed]] = []
+    bases: list[tuple[str, dict, Changed]] = []
     for base_name in base_names:
         try:
             if base_name == path.stem:  # a local copy extends the one it shadows
@@ -680,13 +683,21 @@ def _resolved(name_or_path: str, *, settings, seen: tuple = ()) -> tuple[dict, C
                 if below is not None:
                     base_name = str(below)
             one, one_changed = _resolved(base_name, settings=settings, seen=(*seen, path))
+            # as profile_path reads it: a .toml file by its stem, else a name (<name>.toml),
+            # without its search of the profile folders again on the gate's path
+            given = Path(base_name).expanduser()
+            stem = (
+                given
+                if given.suffix == ".toml" and given.is_file()
+                else Path(f"{base_name}.toml")
+            ).stem
         except ProfileError:
             raise
         except (OSError, ValueError) as e:  # the base is missing, or two packages give it
             raise ProfileError(f"{path}: extends {base_name!r}: {e}") from None
         with _naming(path):
             base = _merge_profiles(base, one)
-        bases.append((one, one_changed))
+        bases.append((stem, one, one_changed))
     drop = set(d.pop("drop", ()))  # tools this profile takes away from what it extends
     restated = {
         tuple(r["match"])
@@ -698,7 +709,7 @@ def _resolved(name_or_path: str, *, settings, seen: tuple = ()) -> tuple[dict, C
         merged = _merge_profiles(base, d, drop)
     changed: Changed = {}
     before, after = _by_match(base), _by_match(merged)
-    for one, one_changed in bases:
+    for _, one, one_changed in bases:
         left = _by_match(one)
         for m, by in one_changed.items():
             # a base's change this profile does not keep (it restated the rule otherwise) is
