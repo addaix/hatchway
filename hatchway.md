@@ -1,4 +1,4 @@
-> built 2026-12-20 14:59 UTC from 0efdedc (main) · hatchway 0.0.96. Details: build_info.json
+> built 2026-12-21 13:06 UTC from 8a95fbd (main) · hatchway 0.0.98. Details: build_info.json
 
 # index.html.md
 
@@ -2145,6 +2145,10 @@ a machine it could not reach, so it is refused when this is built
 (a wrapper must keep the mark: [`COMPOSITE_ATTR`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.COMPOSITE_ATTR)). Build the probe from the same
 words the request names, or check the yes with `confirms`.
 
+The probe and the checks (`confirms`, `is_none`, `is_down`, `is_refusal`, and
+`flags_present`) are the operator’s: one that raises answers with a refusal naming only
+the exception’s type, never its message, which goes to no log either.
+
 Sent only when exactly one machine said yes and every other one was checked (it said
 `none_status`): a machine that could not be checked (down, late, refused, failed, or a
 yes `confirms(request, answer)` rejects) may be the one, so a single yes beside it is
@@ -3063,20 +3067,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-20 14:59 UTC** from commit 0efdedc on branch main, for **hatchway 0.0.96** (from pyproject.toml).
+This documentation was built on **2026-12-21 13:06 UTC** from commit 8a95fbd on branch main, for **hatchway 0.0.98** (from pyproject.toml).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.96) is behind the latest release on PyPI (0.0.97): `pip install hatchway` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 0efdedc6b2f4f08454b1c2dcdc840446b487d355 |
+| Commit              | 8a95fbdc1d5e009a42e367f71a99f8398311bb2f |
 | Branch              | main                                     |
-| Tags at this commit | none                                     |
+| Tags at this commit | 0.0.98                                   |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/hatchway       |
 
@@ -3085,9 +3087,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 50640467315                                                                   |
+| Run          | 50806699062                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 0efdedc6b2f4f08454b1c2dcdc840446b487d355 (in the history of the built commit) |
+| Event commit | 2a169c8c6e2a4d8eddc2f5d2d629c46ae5c7a2bb (in the history of the built commit) |
 
 ## Tools
 
@@ -3112,13 +3114,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.97, newer than the documented version (0.0.96).
+Latest release: 0.0.98, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 0efdedc6b2f4f08454b1c2dcdc840446b487d355
+git checkout 8a95fbdc1d5e009a42e367f71a99f8398311bb2f
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

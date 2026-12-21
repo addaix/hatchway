@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=5751785c"></script>
+    <script src="../../_static/documentation_options.js?v=1b335f87"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.96" />
+  <meta name="docsearch:version" content="0.0.98" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1546,6 +1546,44 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="n">rule</span>
 
 
+<span class="k">class</span><span class="w"> </span><span class="nc">_OperatorFailed</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""An operator's callable raised: :attr:`result` is the refusal to answer with."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">result</span><span class="p">:</span> <span class="n">Result</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">err</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">result</span> <span class="o">=</span> <span class="n">result</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_guarded</span><span class="p">(</span><span class="n">what</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">fn</span><span class="p">:</span> <span class="n">Callable</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``fn``, a check of the operator's, called through :func:`_operators_call` (its truth)."""</span>
+    <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">fn</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="k">lambda</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">_operators_call</span><span class="p">(</span><span class="n">what</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="n">test</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_operators_call</span><span class="p">(</span><span class="n">what</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">fn</span><span class="p">:</span> <span class="n">Callable</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="n">test</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""``fn(*args)`` (its truth when ``test``), where ``fn`` is a probe or a check the operator</span>
+<span class="sd">    may supply (hatchway's default ``is_down`` and ``is_refusal`` go through it too, under the</span>
+<span class="sd">    same name): a raise is :class:`_OperatorFailed` carrying a refusal, never the raise itself.</span>
+
+<span class="sd">    Where it failed goes to the server's log, never its message (it may quote a withheld</span>
+<span class="sd">    argument), and nothing goes to the caller but the exception's type's name. The callable's</span>
+<span class="sd">    own code may log what it likes, and its file and type names are its own.</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">got</span> <span class="o">=</span> <span class="n">fn</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">)</span>
+        <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">got</span><span class="p">)</span> <span class="k">if</span> <span class="n">test</span> <span class="k">else</span> <span class="n">got</span>
+    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - the operator's: a refusal, never a raise</span>
+        <span class="n">_log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+            <span class="s2">"probe_then_send: </span><span class="si">%s</span><span class="s2"> raised </span><span class="si">%s</span><span class="se">\n</span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span>
+            <span class="n">what</span><span class="p">,</span>
+            <span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span>
+            <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">traceback</span><span class="o">.</span><span class="n">format_tb</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">__traceback__</span><span class="p">)),</span>
+        <span class="p">)</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">Result</span><span class="p">(</span>
+            <span class="n">REFUSED</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"hatchway: refused: </span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2"> failed (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">)</span><span class="se">\n</span><span class="s2">"</span>
+        <span class="p">)</span>
+        <span class="k">raise</span> <span class="n">_OperatorFailed</span><span class="p">(</span><span class="n">result</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+
+
 <div class="viewcode-block" id="probe_then_send">
 <a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.probe_then_send">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">probe_then_send</span><span class="p">(</span>
@@ -1590,6 +1628,10 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    a machine it could not reach, so it is refused when this is built</span>
 <span class="sd">    (a wrapper must keep the mark: :data:`COMPOSITE_ATTR`). Build the probe from the same</span>
 <span class="sd">    words the request names, or check the yes with ``confirms``.</span>
+
+<span class="sd">    The probe and the checks (``confirms``, ``is_none``, ``is_down``, ``is_refusal``, and</span>
+<span class="sd">    ``flags_present``) are the operator's: one that raises answers with a refusal naming only</span>
+<span class="sd">    the exception's type, never its message, which goes to no log either.</span>
 
 <span class="sd">    Sent only when exactly one machine said yes and every other one was checked (it said</span>
 <span class="sd">    ``none_status``): a machine that could not be checked (down, late, refused, failed, or a</span>
@@ -1637,6 +1679,14 @@ window.runMermaid = runMermaid;</script>
             <span class="sa">f</span><span class="s2">"the probe's class </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="si">!r}</span><span class="s2"> is not one this server offers "</span>
             <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">offered</span><span class="p">)</span><span class="si">}</span><span class="s2">): pass classes= as to mk_tools"</span>
         <span class="p">)</span>
+    <span class="k">if</span> <span class="n">flags_present</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># the operator's: guarded like the checks below</span>
+        <span class="n">operators_flags</span> <span class="o">=</span> <span class="n">flags_present</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">flags_present</span><span class="p">():</span>
+            <span class="k">return</span> <span class="n">_operators_call</span><span class="p">(</span>
+                <span class="s2">"the flags_present check"</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">operators_flags</span><span class="p">())</span>
+            <span class="p">)</span>
+
     <span class="n">default_mode</span><span class="p">,</span> <span class="n">refuse</span> <span class="o">=</span> <span class="n">_mcp_checks</span><span class="p">(</span>
         <span class="n">profile</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="n">flags_present</span><span class="p">,</span> <span class="n">default_mode</span><span class="o">=</span><span class="n">default_mode</span>
     <span class="p">)</span>
@@ -1647,23 +1697,23 @@ window.runMermaid = runMermaid;</script>
             <span class="s2">"cannot be put to a person, and an 'off' class is never served"</span>
         <span class="p">)</span>
 
+    <span class="c1"># the operator's checks: a raise is a refusal, never a raise out of the tool</span>
+    <span class="n">confirms</span> <span class="o">=</span> <span class="n">_guarded</span><span class="p">(</span><span class="s2">"the confirms check"</span><span class="p">,</span> <span class="n">confirms</span><span class="p">)</span>
+    <span class="n">is_none</span> <span class="o">=</span> <span class="n">_guarded</span><span class="p">(</span><span class="s2">"the is_none check"</span><span class="p">,</span> <span class="n">is_none</span><span class="p">)</span>
+    <span class="n">is_down</span> <span class="o">=</span> <span class="n">_guarded</span><span class="p">(</span><span class="s2">"the is_down check"</span><span class="p">,</span> <span class="n">is_down</span><span class="p">)</span>
+    <span class="n">is_refusal</span> <span class="o">=</span> <span class="n">_guarded</span><span class="p">(</span><span class="s2">"the is_refusal check"</span><span class="p">,</span> <span class="n">is_refusal</span><span class="p">)</span>
+
     <span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Result</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">_run</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">_OperatorFailed</span> <span class="k">as</span> <span class="n">failed</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">failed</span><span class="o">.</span><span class="n">result</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_run</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Result</span><span class="p">:</span>
         <span class="c1"># checked here as a tool's own call is (mk_tool), before any machine is asked: the</span>
         <span class="c1"># words must be the probe rule's (not a longer rule), and its class served over MCP;</span>
         <span class="c1"># a runner without a marker carries neither to the machine</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">asked</span> <span class="o">=</span> <span class="n">probe</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
-        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - the operator's probe: a refusal, never a raise</span>
-            <span class="c1"># where it failed to the server's log, never its message (it may quote a withheld</span>
-            <span class="c1"># argument), and nothing to the caller but the exception's type</span>
-            <span class="n">_log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
-                <span class="s2">"probe_then_send: the probe raised </span><span class="si">%s</span><span class="se">\n</span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span>
-                <span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span>
-                <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">traceback</span><span class="o">.</span><span class="n">format_tb</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">__traceback__</span><span class="p">)),</span>
-            <span class="p">)</span>
-            <span class="k">return</span> <span class="n">Result</span><span class="p">(</span>
-                <span class="n">REFUSED</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"hatchway: refused: the probe failed (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">)</span><span class="se">\n</span><span class="s2">"</span>
-            <span class="p">)</span>
+        <span class="n">asked</span> <span class="o">=</span> <span class="n">_operators_call</span><span class="p">(</span><span class="s2">"the probe"</span><span class="p">,</span> <span class="n">probe</span><span class="p">,</span> <span class="n">request</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">asked</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">Result</span><span class="p">(</span>
                 <span class="n">REFUSED</span><span class="p">,</span>

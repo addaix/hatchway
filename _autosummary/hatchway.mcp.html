@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=5751785c"></script>
+    <script src="../_static/documentation_options.js?v=1b335f87"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.96" />
+  <meta name="docsearch:version" content="0.0.98" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -1005,6 +1005,9 @@ one machine: a <a class="reference internal" href="#hatchway.mcp.fan_out" title=
 a machine it could not reach, so it is refused when this is built
 (a wrapper must keep the mark: <a class="reference internal" href="#hatchway.mcp.COMPOSITE_ATTR" title="hatchway.mcp.COMPOSITE_ATTR"><code class="xref py py-data docutils literal notranslate"><span class="pre">COMPOSITE_ATTR</span></code></a>). Build the probe from the same
 words the request names, or check the yes with <code class="docutils literal notranslate"><span class="pre">confirms</span></code>.</p>
+<p>The probe and the checks (<code class="docutils literal notranslate"><span class="pre">confirms</span></code>, <code class="docutils literal notranslate"><span class="pre">is_none</span></code>, <code class="docutils literal notranslate"><span class="pre">is_down</span></code>, <code class="docutils literal notranslate"><span class="pre">is_refusal</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">flags_present</span></code>) are the operator’s: one that raises answers with a refusal naming only
+the exception’s type, never its message, which goes to no log either.</p>
 <p>Sent only when exactly one machine said yes and every other one was checked (it said
 <code class="docutils literal notranslate"><span class="pre">none_status</span></code>): a machine that could not be checked (down, late, refused, failed, or a
 yes <code class="docutils literal notranslate"><span class="pre">confirms(request,</span> <span class="pre">answer)</span></code> rejects) may be the one, so a single yes beside it is

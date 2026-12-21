@@ -465,6 +465,10 @@ a machine it could not reach, so it is refused when this is built
 (a wrapper must keep the mark: [`COMPOSITE_ATTR`](#hatchway.mcp.COMPOSITE_ATTR)). Build the probe from the same
 words the request names, or check the yes with `confirms`.
 
+The probe and the checks (`confirms`, `is_none`, `is_down`, `is_refusal`, and
+`flags_present`) are the operator’s: one that raises answers with a refusal naming only
+the exception’s type, never its message, which goes to no log either.
+
 Sent only when exactly one machine said yes and every other one was checked (it said
 `none_status`): a machine that could not be checked (down, late, refused, failed, or a
 yes `confirms(request, answer)` rejects) may be the one, so a single yes beside it is
