@@ -534,6 +534,13 @@ class ProfileError(ValueError):
     """
 
 
+class RootRefusal(ValueError):
+    """As root, a refusal to run or point root at something another user can change
+    (:func:`hatchway.install.hatchway_bin`): the CLI prints it as one line, as it does a
+    :class:`ProfileError`. Here, beside it, so the CLI catches it without importing the
+    installer on the gate's path."""
+
+
 @contextlib.contextmanager
 def _naming(path: Path):
     """Turn a load refusal raised inside into a :class:`ProfileError` naming ``path``

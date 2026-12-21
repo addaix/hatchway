@@ -27,7 +27,7 @@ import os
 import subprocess
 import sys
 
-from hatchway.config import ProfileError, load_profile, load_settings
+from hatchway.config import ProfileError, RootRefusal, load_profile, load_settings
 
 _FROM_REQUIRED = (
     "hatchway: say where the agent connects from: --from <its address> "
@@ -387,8 +387,8 @@ def main(argv: list[str] | None = None) -> int:
     settings = load_settings()
     try:
         return _command(args, ap, settings)
-    except ProfileError as e:  # refused at load: one line naming the file, not a traceback
-        print(f"hatchway: {e}", file=sys.stderr)
+    except (ProfileError, RootRefusal) as e:  # one line, not a traceback: refused at load,
+        print(f"hatchway: {e}", file=sys.stderr)  # or as root (authorize, setup, connector)
         return 2
 
 

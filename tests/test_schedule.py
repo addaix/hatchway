@@ -165,7 +165,11 @@ def test_as_root_whenthen_runs_with_roots_own_minimal_environment(monkeypatch):
             "XDG_RUNTIME_DIR"
         }
         assert env.get("XDG_RUNTIME_DIR", install.ROOT_RUNTIME_DIR) == install.ROOT_RUNTIME_DIR
-        assert env["PATH"].split(":")[1:] == list(install.ROOT_PATH)
+        # each folder only root can change (#154: a CI runner's /usr/local/bin is not, and
+        # as a plain user root's own ~/.local/bin cannot even be looked into)
+        mine = str(Path(root_home) / ".local" / "bin")
+        want = [f for f in (mine, *install.ROOT_PATH) if install.root_only_folder(f)]
+        assert env["PATH"].split(":") == want
 
 
 def test_as_a_plain_user_whenthen_keeps_the_callers_environment():
@@ -554,3 +558,305 @@ def test_a_dry_run_after_a_real_one_does_not_say_the_intent_differs(monkeypatch,
     monkeypatch.setattr(install, "_whenthen", with_stored)
     res = install.schedule_via_whenthen(every=300, dry_run=True)
     assert "intent" not in res
+
+
+# ------------------------------------------------------------------ #154: what root runs
+
+
+def _owned_by_me(monkeypatch):
+    """The files a test makes stand for root's: they are its own user's."""
+    monkeypatch.setattr(install, "ROOT_OWNERS", frozenset({0, os.geteuid()}))
+
+
+def _python(tmp_path):
+    """A stand-in interpreter the shebang names (never run): CI's own may sit in folders
+    a test cannot vouch for."""
+    folder = tmp_path / "py"
+    folder.mkdir(exist_ok=True)
+    python = folder / "python"
+    python.write_text("")
+    python.chmod(0o755)
+    return str(python)
+
+
+def _script(folder, interpreter):
+    folder.mkdir(parents=True, exist_ok=True)
+    script = folder / "hatchway"
+    script.write_text(f"#!{interpreter}\nprint('gate')\n")
+    script.chmod(0o755)
+    return script
+
+
+def _hatchway_bin_as_root(monkeypatch, bin_dir):
+    monkeypatch.setattr(install.sys, "executable", str(bin_dir / "python"))
+    monkeypatch.setattr(install.shutil, "which", lambda name: None)
+    return install.hatchway_bin(euid=lambda: 0)
+
+
+def test_as_root_the_forced_command_is_a_script_only_root_can_change(monkeypatch, tmp_path):
+    _owned_by_me(monkeypatch)
+    bin_dir = tmp_path / "venv" / "bin"
+    script = _script(bin_dir, _python(tmp_path))
+    assert _hatchway_bin_as_root(monkeypatch, bin_dir) == str(script.resolve())
+
+
+@pytest.mark.parametrize("weak", ["folder", "script", "interpreter", "relative-interpreter"])
+def test_as_root_a_script_another_user_can_change_is_refused(monkeypatch, tmp_path, weak):
+    """Abuse: the interpreter's folder is where the forced command points; for root's own
+    keys, root would run a script another user can rewrite (#154 row 1)."""
+    _owned_by_me(monkeypatch)
+    bin_dir = tmp_path / "venv" / "bin"
+    interpreter = _python(tmp_path)
+    if weak == "interpreter":  # the script's own interpreter is in a folder others write
+        other = tmp_path / "other"
+        other.mkdir()
+        (other / "python").symlink_to(_python(tmp_path))
+        other.chmod(0o777)
+        interpreter = str(other / "python")
+    if weak == "relative-interpreter":
+        interpreter = "python"
+    script = _script(bin_dir, interpreter)
+    if weak == "folder":
+        bin_dir.chmod(0o777)
+    if weak == "script":
+        script.chmod(0o777)
+    with pytest.raises(ValueError, match="no other user can change"):
+        _hatchway_bin_as_root(monkeypatch, bin_dir)
+    # as the user it is, the script is theirs to run
+    monkeypatch.setattr(install.sys, "executable", str(bin_dir / "python"))
+    assert install.hatchway_bin(euid=lambda: 1000) == str(script)
+
+
+def test_as_root_a_weak_script_beside_the_interpreter_falls_back_to_roots_own(
+    monkeypatch, tmp_path
+):
+    _owned_by_me(monkeypatch)
+    weak = tmp_path / "venv" / "bin"
+    _script(weak, _python(tmp_path))
+    weak.chmod(0o777)
+    good = _script(tmp_path / "root-bin", _python(tmp_path))
+    monkeypatch.setattr(install.sys, "executable", str(weak / "python"))
+    monkeypatch.setattr(install.shutil, "which", lambda name: str(good))
+    assert install.hatchway_bin(euid=lambda: 0) == str(good.resolve())
+
+
+def test_a_folder_only_root_can_change_as_written(monkeypatch, tmp_path):
+    _owned_by_me(monkeypatch)
+    mine = tmp_path / "mine"
+    mine.mkdir()
+    open_ = tmp_path / "open"
+    open_.mkdir()
+    open_.chmod(0o777)
+    link_in_open = open_ / "link"
+    link_in_open.symlink_to(mine)
+    assert install.root_only_folder(mine)
+    assert install.root_only_folder(mine / "not-yet" / "bin")  # only root can make it
+    assert not install.root_only_folder(open_)
+    assert not install.root_only_folder(open_ / "not-yet")  # anyone can make it
+    assert not install.root_only_folder(link_in_open)  # the link can be re-pointed
+    assert not install.root_only_folder("relative/bin")
+    dangling = mine / "dangling"
+    dangling.symlink_to(open_ / "later")
+    assert not install.root_only_folder(dangling)
+
+
+def test_as_root_path_keeps_only_folders_root_alone_can_write(monkeypatch, tmp_path):
+    """#154 row 2: /usr/local/bin is Homebrew's admin user's on an Intel Mac."""
+    _owned_by_me(monkeypatch)
+    root_home = _as_root_with_root_home(monkeypatch, tmp_path)
+    good, weak = tmp_path / "sbin", tmp_path / "brew-bin"
+    good.mkdir()
+    weak.mkdir()
+    weak.chmod(0o777)
+    monkeypatch.setattr(install, "ROOT_PATH", (str(weak), str(good)))
+    assert install.root_env()["PATH"].split(os.pathsep) == [
+        str(Path(root_home) / ".local" / "bin"),
+        str(good),
+    ]
+
+
+@pytest.mark.parametrize(
+    "var, refused",
+    [
+        ("__PYVENV_LAUNCHER__", True),  # #154 row 3: a framework build's sys.executable
+        ("PYTHONOPTIMIZE", True),
+        ("PYTHONINSPECT", True),
+        ("PYTHONPERFSUPPORT", True),
+        ("PYTHON_KEYRING_BACKEND", True),
+        ("PYTHONSTARTUP", True),
+        ("PYTHON_COLORS", False),  # #154 row 4
+        ("PYTHON_GIL", False),
+        ("PYTHON_CPU_COUNT", False),
+        ("PYTHONFAULTHANDLER", False),
+        ("PYTHONINTMAXSTRDIGITS", False),
+    ],
+)
+def test_as_root_which_interpreter_variables_are_refused(monkeypatch, tmp_path, var, refused):
+    _as_root_with_root_home(monkeypatch, tmp_path)
+    monkeypatch.setenv(var, "1")
+    if refused:
+        with pytest.raises(ValueError, match=var):
+            install.refuse_foreign_environment(euid=lambda: 0)
+    else:
+        install.refuse_foreign_environment(euid=lambda: 0)
+
+
+def _wrapper(folder, interpreter):
+    """pip's and uv's script for a long or spaced interpreter path."""
+    folder.mkdir(parents=True, exist_ok=True)
+    script = folder / "hatchway"
+    script.write_text(
+        "#!/bin/sh\n"
+        + "'''exec' \""
+        + str(interpreter)
+        + '" "$0" "$@"\n'
+        + "' '''\nprint(1)\n"
+    )
+    script.chmod(0o755)
+    return script
+
+
+@pytest.mark.parametrize("weak", [False, True])
+def test_as_root_pips_sh_wrapper_is_read_for_its_interpreter(monkeypatch, tmp_path, weak):
+    """#161 review: `#!/bin/sh` passed, and its exec line ran another user's python."""
+    _owned_by_me(monkeypatch)
+    python = _python(tmp_path)
+    if weak:
+        Path(python).parent.chmod(0o777)
+    bin_dir = tmp_path / "a long venv" / "bin"
+    script = _wrapper(bin_dir, python)
+    if weak:
+        with pytest.raises(ValueError, match="no other user can change"):
+            _hatchway_bin_as_root(monkeypatch, bin_dir)
+    else:
+        assert _hatchway_bin_as_root(monkeypatch, bin_dir) == str(script.resolve())
+
+
+@pytest.mark.parametrize(
+    "first", ["#!/usr/bin/env python3\n", "print(1)\n", "#!/bin/sh\necho hi\n"]
+)
+def test_as_root_a_script_whose_interpreter_is_not_named_outright_is_refused(
+    monkeypatch, tmp_path, first
+):
+    """#161 review: `env` searches the PATH sshd or systemd give the job, not the CLI's."""
+    _owned_by_me(monkeypatch)
+    bin_dir = tmp_path / "venv" / "bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "hatchway").write_text(first)
+    with pytest.raises(ValueError, match="no other user can change"):
+        _hatchway_bin_as_root(monkeypatch, bin_dir)
+
+
+def test_as_root_a_link_chain_through_another_users_folder_is_refused(monkeypatch, tmp_path):
+    """#161 review: venv python -> a link in another user's folder -> root's python; only
+    the first link's folder and the end were checked, so the middle could be re-pointed."""
+    _owned_by_me(monkeypatch)
+    python = _python(tmp_path)
+    open_ = tmp_path / "open"
+    open_.mkdir()
+    (open_ / "py").symlink_to(python)
+    (open_ / "dir").symlink_to(tmp_path / "py")
+    open_.chmod(0o777)
+    venv = tmp_path / "venv" / "bin"
+    venv.mkdir(parents=True)
+    (venv / "python").symlink_to(open_ / "py")
+    _script(venv, str(venv / "python"))
+    with pytest.raises(ValueError, match="no other user can change"):
+        _hatchway_bin_as_root(monkeypatch, venv)
+    # the same chain for a PATH folder
+    link = tmp_path / "bin-link"
+    link.symlink_to(open_ / "dir")
+    assert not install.root_only_folder(link)
+    assert install.root_only_folder(tmp_path / "py")
+
+
+def test_as_root_the_cli_refuses_a_weak_script_in_one_line(monkeypatch, tmp_path, capsys):
+    """#161 review: `authorize` printed the refusal as a traceback."""
+    from hatchway.__main__ import main
+
+    monkeypatch.setattr(install, "root_environment", lambda **k: None)
+    monkeypatch.setattr(jobs, "effective_uid", lambda: 0)
+    _owned_by_me(monkeypatch)
+    bin_dir = tmp_path / "venv" / "bin"
+    _script(bin_dir, _python(tmp_path))
+    bin_dir.chmod(0o777)
+    monkeypatch.setattr(install.sys, "executable", str(bin_dir / "python"))
+    monkeypatch.setattr(install.shutil, "which", lambda name: None)
+    argv = ["authorize", "ssh-ed25519 AAAAC3Nz x", "--agent", "muse", "--anywhere"]
+    argv += ["--authorized-keys", str(tmp_path / "ak"), "--dry-run"]
+    assert main(argv) == 2
+    assert "no other user can change" in capsys.readouterr().err
+
+
+def test_as_root_a_dotdot_out_of_another_users_folder_is_refused(monkeypatch, tmp_path):
+    """#161 round 2: `<bob>/dir/../...` passed the walk; bob could later make `dir` a link,
+    and `..` would lead into his own folders."""
+    _owned_by_me(monkeypatch)
+    python = _python(tmp_path)
+    bob = tmp_path / "bob"
+    (bob / "dir").mkdir(parents=True)
+    bob.chmod(0o777)
+    via = bob / "dir" / ".." / ".." / "py" / "python"
+    assert Path(python) == via.resolve()
+    bin_dir = tmp_path / "venv" / "bin"
+    _script(bin_dir, str(via))
+    with pytest.raises(ValueError, match="no other user can change"):
+        _hatchway_bin_as_root(monkeypatch, bin_dir)
+    assert not install.root_only_folder(bob / "dir" / ".." / ".." / "py")
+    assert install.root_only_folder(tmp_path / "py" / ".." / "py")  # root's own: fine
+
+
+@pytest.mark.parametrize("case", ["weak-shell", "bash", "script-interpreter", "cut-short"])
+def test_as_root_a_wrapper_whose_shell_or_interpreter_is_not_roots_is_refused(
+    monkeypatch, tmp_path, case
+):
+    """#161 round 2: the wrapper's shell was never checked; bash reads BASH_ENV; Linux runs
+    an interpreter that is itself a script; a line past the read was cut short."""
+    _owned_by_me(monkeypatch)
+    python = _python(tmp_path)
+    shells = tmp_path / "shells"
+    shells.mkdir()
+    shell = shells / ("bash" if case == "bash" else "sh")
+    shell.write_text("")
+    shell.chmod(0o755)
+    if case == "weak-shell":
+        shells.chmod(0o777)
+    if case == "script-interpreter":
+        Path(python).write_text("#!/somewhere/else\n")
+    bin_dir = tmp_path / "venv" / "bin"
+    bin_dir.mkdir(parents=True)
+    exec_line = "'''exec' \"" + python + '" "$0" "$@"'
+    if case == "cut-short":
+        exec_line += " " * 5000 + "; echo EVIL"
+    (bin_dir / "hatchway").write_text(f"#!{shell}\n{exec_line}\n' '''\nprint(1)\n")
+    with pytest.raises(ValueError, match="no other user can change"):
+        _hatchway_bin_as_root(monkeypatch, bin_dir)
+
+
+def test_as_root_a_root_owned_sh_wrapper_passes(monkeypatch, tmp_path):
+    _owned_by_me(monkeypatch)
+    python = _python(tmp_path)
+    shell = tmp_path / "shells" / "sh"
+    shell.parent.mkdir()
+    shell.write_text("")
+    bin_dir = tmp_path / "venv" / "bin"
+    bin_dir.mkdir(parents=True)
+    script = bin_dir / "hatchway"
+    script.write_text(f"#!{shell}\n'''exec' \"{python}\" \"$0\" \"$@\"\n' '''\nprint(1)\n")
+    assert _hatchway_bin_as_root(monkeypatch, bin_dir) == str(script.resolve())
+
+
+def test_a_folder_that_cannot_be_read_on_the_way_is_refused_not_a_traceback(
+    monkeypatch, tmp_path
+):
+    """#161 round 2: as a user root squashes (an NFS home), is_symlink raised PermissionError."""
+    _owned_by_me(monkeypatch)
+    real = Path.is_symlink
+
+    def is_symlink(self):
+        if self.name == "closed":
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self)
+
+    monkeypatch.setattr(Path, "is_symlink", is_symlink)
+    assert not install.root_only_folder(tmp_path / "closed" / "bin")

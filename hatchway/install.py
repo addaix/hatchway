@@ -21,7 +21,7 @@ from pathlib import Path
 
 from hatchway import jobs
 from hatchway._bundled import claude_homes, install_bundled
-from hatchway.config import Settings, load_profile, load_settings
+from hatchway.config import RootRefusal, Settings, load_profile, load_settings
 from hatchway.jobs import load_user_job, refuse_foreign_home, refuse_steerable_units
 
 # Tailscale's address ranges (CGNAT IPv4 and its ULA IPv6): with `from=` set to these,
@@ -110,15 +110,157 @@ def from_warning(from_: str | None) -> str:
     return ""
 
 
-def hatchway_bin() -> str:
-    """The absolute path of this install's ``hatchway`` script, for the forced command."""
+def hatchway_bin(*, euid: Callable[[], int] | None = None) -> str:
+    """The absolute path of this install's ``hatchway`` script, for the forced command.
+
+    As root, the forced command, the schedule and the connector's service run it as root, so
+    only a script no one else can change is given (#154, :func:`_roots_own_script`), by its
+    resolved path, so a link re-pointed later changes nothing. Else a :class:`RootRefusal`.
+    What that interpreter goes on to import is not checked here.
+    """
+    as_root = (euid or jobs.effective_uid)() == 0
     beside = Path(sys.executable).parent / "hatchway"
-    if beside.exists():
-        return str(beside)
     found = shutil.which("hatchway")
-    if not found:
+    named = (str(beside) if beside.exists() else None, found)
+    candidates = list(dict.fromkeys(p for p in named if p))
+    if not candidates:
         raise FileNotFoundError("cannot find the hatchway script; is the package installed?")
-    return str(Path(found).resolve())
+    if not as_root:
+        return str(beside) if beside.exists() else str(Path(found).resolve())
+    for script in candidates:
+        if mine := _roots_own_script(Path(script)):
+            return str(mine)
+    raise RootRefusal(
+        "as root, hatchway runs only a script no other user can change, and "
+        f"{', '.join(candidates)} can be (it, a folder or a link on its way, or its "
+        "interpreter is another user's or writable by others, or its interpreter is found "
+        "on PATH): install hatchway where only root writes, or run this as that user"
+    )
+
+
+#: a script whose first line names a shell runs what the shell is told: only pip's and
+#: uv's own wrapper for a long or spaced interpreter path is read (its second line execs it)
+_SHELLS = frozenset({"sh", "bash", "dash", "zsh", "ksh", "mksh", "csh", "tcsh", "fish"})
+#: of them, the one pip and uv write their wrapper for (bash reads BASH_ENV)
+_WRAPPER_SHELL = "sh"
+_EXEC_LINE = re.compile(rb"'''exec' (\"[^\"]+\"|\S+) \"\$0\" \"\$@\"\s*")
+
+
+def _script_interpreter(first: bytes, second: bytes) -> list[Path] | None:
+    r"""What a script's first two lines run it with, when it is named outright: the
+    interpreter of ``#!/path/python``, or ``/bin/sh`` and the interpreter of pip's and uv's
+    wrapper (``'''exec' /path/python "$0" "$@"``), each to be checked; ``None`` for ``env``
+    (it searches whatever ``PATH`` sshd or systemd give the job when it runs), another
+    shell or script, a relative path, or a line cut short.
+
+    >>> _script_interpreter(b"#!/opt/v/bin/python\n", b"")
+    [PosixPath('/opt/v/bin/python')]
+    >>> _script_interpreter(b"#!/bin/sh\n", b"'''exec' \"/opt/a b/python\" \"$0\" \"$@\"\n")
+    [PosixPath('/bin/sh'), PosixPath('/opt/a b/python')]
+    >>> [_script_interpreter(f, b"") for f in (b"#!/usr/bin/env python3\n", b"#!python\n", b"#!/bin/sh\n")]
+    [None, None, None]
+    """
+    if not first.startswith(b"#!") or not first.endswith(b"\n"):
+        return None
+    words = first[2:].split()
+    if not words:
+        return None
+    named = Path(os.fsdecode(words[0]))
+    if not named.is_absolute() or named.name == "env":
+        return None
+    if named.name not in _SHELLS:
+        return [named]
+    if named.name != _WRAPPER_SHELL:
+        return None
+    m = _EXEC_LINE.fullmatch(second) if second.endswith(b"\n") else None
+    if not m:
+        return None
+    inner = Path(os.fsdecode(m[1].strip(b'"')))
+    return [named, inner] if inner.is_absolute() else None
+
+
+def _roots_own_file(path: Path) -> Path | None:
+    """``path`` resolved, when only root can change it: every link met on the way sits in a
+    folder only root changes (:func:`_links_only_root_changes`), and the file is root's
+    alone in a folder :func:`only_root_writes` passes; else ``None``."""
+    if not _links_only_root_changes(path):
+        return None
+    try:
+        real = path.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return None
+    if only_root_writes(real.parent) is None or not _roots_alone(real, stat_of=os.stat):
+        return None
+    return real
+
+
+def _roots_own_script(script: Path) -> Path | None:
+    """``script`` resolved, when it and the interpreter it runs with
+    (:func:`_script_interpreter`) are root's alone (:func:`_roots_own_file`), else ``None``.
+    A script with no ``#!`` line is run by whatever shell starts it: it is refused."""
+    real = _roots_own_file(script)
+    if real is None:
+        return None
+    try:
+        with open(real, "rb") as f:
+            first, second = f.readline(4096), f.readline(4096)
+    except OSError:
+        return None
+    interpreters = _script_interpreter(first, second)
+    if interpreters is None:
+        return None
+    for interpreter in interpreters:  # the wrapper's shell too: it is what the kernel runs
+        mine = _roots_own_file(interpreter)
+        if mine is None or _is_a_script(mine):  # Linux runs a script's script: unchecked
+            return None
+    return real
+
+
+def _is_a_script(path: Path) -> bool:
+    """Whether ``path`` starts with ``#!`` (an unreadable one counts as one: refused)."""
+    try:
+        with open(path, "rb") as f:
+            return f.read(2) == b"#!"
+    except OSError:
+        return True
+
+
+def _links_only_root_changes(path: str | os.PathLike[str], *, hops: int = 40) -> bool:
+    """Whether every link met resolving ``path``, one step at a time (a link's target read
+    with ``os.readlink``, and the links in it followed in turn), sits in a folder
+    :func:`only_root_writes` passes: whoever can write that folder could re-point it. A
+    folder left by ``..`` must pass too (its owner could make it a link later, and ``..``
+    would then lead into their folders). A path that is not absolute, with more than
+    ``hops`` links, or that cannot be read on the way, is refused.
+    """
+    p = Path(path)
+    if not p.is_absolute():
+        return False
+    here, rest = Path(p.anchor), list(p.parts[1:])
+    while rest:
+        name = rest.pop(0)
+        if name in ("", "."):
+            continue
+        if name == "..":
+            if only_root_writes(here) is None:
+                return False
+            here = here.parent
+            continue
+        step = here / name
+        try:
+            target = Path(os.readlink(step)) if step.is_symlink() else None
+        except OSError:  # a folder this user cannot read (root squashed on NFS, say)
+            return False
+        if target is not None:
+            hops -= 1
+            if hops < 0 or only_root_writes(here) is None:
+                return False
+            if target.is_absolute():
+                here = Path(target.anchor)
+            rest = list(target.parts[1 if target.is_absolute() else 0 :]) + rest
+            continue
+        here = step
+    return True
 
 
 def backup(path: Path, *, settings: Settings) -> Path | None:
@@ -349,8 +491,10 @@ def refuse_whenthen_as_root() -> None:
         )
 
 
-#: the folders on ``PATH`` for whenthen run as root, after root's own ``~/.local/bin``: none
-#: a user other than root can write, so the job whenthen saves never runs a planted command
+#: the folders on ``PATH`` for whenthen run as root, after root's own ``~/.local/bin``, each
+#: kept only when no user other than root can write it (:func:`root_only_folder`; Homebrew's
+#: ``/usr/local/bin`` on an Intel Mac is its admin user's), so the job whenthen saves never
+#: runs a planted command
 ROOT_PATH = ("/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin")
 #: the interpreter's variables that move no folder and import nothing: as root every other
 #: ``PYTHON*`` one is refused (``PYTHONPYCACHEPREFIX`` serves a planted ``.pyc``,
@@ -358,12 +502,28 @@ ROOT_PATH = ("/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbi
 ROOT_HARMLESS_PYTHON = (
     "PYTHONUNBUFFERED", "PYTHONIOENCODING", "PYTHONDONTWRITEBYTECODE", "PYTHONUTF8",
     "PYTHONHASHSEED", "PYTHONSAFEPATH", "PYTHONNOUSERSITE",
+    # #154: output, limits and diagnostics only: tracebacks' colour, the GIL of a
+    # free-threaded build, the CPU count reported, a crash's traceback to stderr, smaller
+    # code objects, the digits int() converts, a warning for open() without an encoding,
+    # the C locale's coercion, the plain REPL
+    "PYTHON_COLORS", "PYTHON_GIL", "PYTHON_CPU_COUNT", "PYTHONFAULTHANDLER",
+    "PYTHONNODEBUGRANGES", "PYTHONINTMAXSTRDIGITS", "PYTHONWARNDEFAULTENCODING",
+    "PYTHONCOERCECLOCALE", "PYTHON_BASIC_REPL",
 )  # fmt: skip
+# still refused: PYTHONOPTIMIZE (drops every assert), PYTHONINSPECT (a root prompt when the
+# script ends), PYTHONPERFSUPPORT and PYTHON_PERF_JIT_SUPPORT (write perf maps into /tmp),
+# PYTHON_KEYRING_BACKEND (keyring imports the backend it names), PYTHONSTARTUP and
+# PYTHON_HISTORY (a file to run or write)
 #: as root, a variable that moves a folder hatchway or whenthen reads or writes, or that
 #: shapes this interpreter (its import path, what it imports), is refused
 ROOT_REFUSED = re.compile(
     r"(HATCHWAY|WHENTHEN)_\w*(DIR|HOME|PATH|FILE)"
     rf"|(?!(?:{'|'.join(ROOT_HARMLESS_PYTHON)})$)PYTHON\w+"
+    # #154: a macOS framework build takes its program name, so sys.executable (which the
+    # forced command and the schedule run), from it; recent ones also unset it once read,
+    # so this catches it only where it is left, as PYTHONHOME: the defence is still an
+    # environment reset before Python starts, and hatchway_bin's check of what it runs
+    r"|__PYVENV_LAUNCHER__"
 )
 #: as root, these are kept when the rest of the caller's environment is dropped: they move
 #: no folder (whenthen's task variables, the reader's time zone, the connector's OAuth app,
@@ -414,6 +574,21 @@ def only_root_writes(folder: str | os.PathLike[str]) -> Path | None:
     return real
 
 
+def root_only_folder(folder: str | os.PathLike[str]) -> bool:
+    """Whether only root can change what ``folder``, as written, names: every link met on
+    the way sits in a folder only root changes (:func:`_links_only_root_changes`), and when
+    it is there :func:`only_root_writes` passes for it; when it is not (a dangling link is
+    refused), only root can make it (its nearest folder that is there passes). A folder kept
+    on root's ``PATH``.
+    """
+    p = Path(folder)
+    if not p.is_absolute() or not _links_only_root_changes(p):
+        return False
+    if not os.path.lexists(p):
+        return root_only_folder(next(q for q in p.parents if os.path.lexists(q)))
+    return only_root_writes(p) is not None
+
+
 def roots_own_agent(sock: str) -> str | None:
     """The path of the ssh agent at ``sock``, resolved, when it is root's own, else ``None``:
     an absolute path whose folder only root can change (:func:`only_root_writes`, every
@@ -452,7 +627,9 @@ def root_env(*, with_python: bool = False, keep: Iterable[str] = ()) -> dict[str
     locale, and each variable named in ``keep`` that is set (``SSH_AUTH_SOCK`` only when
     it is root's own agent)."""
     home = _root_home()
-    folders = [str(Path(home) / ".local" / "bin"), *ROOT_PATH]
+    folders = [
+        f for f in (str(Path(home) / ".local" / "bin"), *ROOT_PATH) if root_only_folder(f)
+    ]
     if with_python and (mine := only_root_writes(Path(sys.executable).parent)):
         folders.insert(0, str(mine))
     env = {
