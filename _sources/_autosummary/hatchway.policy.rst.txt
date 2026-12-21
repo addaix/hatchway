@@ -21,6 +21,7 @@ hatchway.policy
       describe
       duplicate_flag_names
       effective_mcp_mode
+      flag_names
       fullmatches
       is_match
       profile_parts

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=33adb31a"></script>
+    <script src="../../_static/documentation_options.js?v=97d53703"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.102" />
+  <meta name="docsearch:version" content="0.0.103" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1346,6 +1346,27 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<div class="viewcode-block" id="flag_names">
+<a class="viewcode-back" href="../../_autosummary/hatchway.policy.html#hatchway.flag_names">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">flag_names</span><span class="p">(</span><span class="n">flags</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The flag file names in ``flags``, as one set: the one reading every check of a flag uses.</span>
+
+<span class="sd">    A string is refused rather than read as its letters (or tested by substring, where</span>
+<span class="sd">    ``"allow-mcp-w" in "allow-mcp-write"`` would be true).</span>
+
+<span class="sd">    &gt;&gt;&gt; sorted(flag_names(["allow-mcp-w", "allow-mcp-w"]))</span>
+<span class="sd">    ['allow-mcp-w']</span>
+<span class="sd">    &gt;&gt;&gt; flag_names("allow-mcp-w")</span>
+<span class="sd">    Traceback (most recent call last):</span>
+<span class="sd">    ...</span>
+<span class="sd">    TypeError: flags are a set of flag file names, not a string</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">flags</span><span class="p">,</span> <span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">)):</span>
+        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"flags are a set of flag file names, not a string"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">flags</span><span class="p">)</span></div>
+
+
+
 <div class="viewcode-block" id="effective_mcp_mode">
 <a class="viewcode-back" href="../../_autosummary/hatchway.policy.html#hatchway.effective_mcp_mode">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">effective_mcp_mode</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">default</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"on"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -1415,7 +1436,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
-    <span class="n">flags_present</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(),</span>
+    <span class="n">flags_present</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(),</span>
     <span class="n">dispatch_roots</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
     <span class="n">roots</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">trees</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tree</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -1458,6 +1479,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    &gt;&gt;&gt; decide("snapshot ../../.ssh/id_ed25519", p, roots={"out": "/tmp/o"}).allowed</span>
 <span class="sd">    False</span>
 <span class="sd">    """</span>
+    <span class="n">flags_present</span> <span class="o">=</span> <span class="n">flag_names</span><span class="p">(</span><span class="n">flags_present</span><span class="p">)</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">expect</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>  <span class="c1"># a string would be read as its characters</span>
         <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"expect is a rule's match: a sequence of words, not a string"</span><span class="p">)</span>
     <span class="n">expect</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">expect</span><span class="p">)</span>  <span class="c1"># once: a generator is not used up by the check and the reason</span>

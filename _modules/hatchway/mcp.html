@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=33adb31a"></script>
+    <script src="../../_static/documentation_options.js?v=97d53703"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.102" />
+  <meta name="docsearch:version" content="0.0.103" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -759,7 +759,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">DFLT_BUSY_WAIT</span><span class="p">,</span> <span class="n">DFLT_TIMEOUT</span><span class="p">,</span> <span class="n">Settings</span><span class="p">,</span> <span class="n">load_profile</span><span class="p">,</span> <span class="n">load_settings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.gate</span><span class="w"> </span><span class="kn">import</span> <span class="n">CLASS_ENV</span><span class="p">,</span> <span class="n">EXPECT_ENV</span><span class="p">,</span> <span class="n">MODE_ENV</span><span class="p">,</span> <span class="n">mark_request</span><span class="p">,</span> <span class="n">printable</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">effective_mcp_mode</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">effective_mcp_mode</span><span class="p">,</span> <span class="n">flag_names</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">tool_name</span> <span class="k">as</span> <span class="n">policy_tool_name</span>
 
 <span class="c1">#: how many characters of a command's output one tool call returns; the rest is paged</span>
@@ -946,7 +946,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    ``allow-mcp-NAME`` exists in the config folder, ``on`` always, ``off`` never. This is</span>
 <span class="sd">    on top of the gate's own ``requires_flag``, and it is read at each call, so removing</span>
 <span class="sd">    the file switches the class off without restarting the server. A flag file is a</span>
-<span class="sd">    standing switch an operator sets, not a confirmation of each call.</span>
+<span class="sd">    standing switch an operator sets, not a confirmation of each call. ``flags_present``</span>
+<span class="sd">    is a set of flag file names, read only under ``flag`` (a string raises ``TypeError``,</span>
+<span class="sd">    :func:`~hatchway.policy.flag_names`).</span>
 
 <span class="sd">    &gt;&gt;&gt; from hatchway.policy import Profile</span>
 <span class="sd">    &gt;&gt;&gt; p = Profile.from_dict({"rule": [{"match": ["x"], "argv": ["x"], "class": "w"}], "classes": {"w": {}}})</span>
@@ -957,7 +959,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    """</span>
     <span class="n">mode</span> <span class="o">=</span> <span class="n">mcp_mode</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="n">default</span><span class="p">)</span>
     <span class="n">flag</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"allow-mcp-</span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="si">}</span><span class="s2">"</span>
-    <span class="k">if</span> <span class="n">mode</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"on"</span><span class="p">,</span> <span class="s2">"confirm"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span><span class="n">mode</span> <span class="o">==</span> <span class="s2">"flag"</span> <span class="ow">and</span> <span class="n">flag</span> <span class="ow">in</span> <span class="n">flags_present</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">mode</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"on"</span><span class="p">,</span> <span class="s2">"confirm"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span><span class="n">mode</span> <span class="o">==</span> <span class="s2">"flag"</span> <span class="ow">and</span> <span class="n">flag</span> <span class="ow">in</span> <span class="n">flag_names</span><span class="p">(</span><span class="n">flags_present</span><span class="p">)):</span>
         <span class="k">return</span> <span class="kc">None</span>  <span class="c1"># ``confirm`` is asked per call, by :func:`confirmation_refusal`</span>
     <span class="n">how</span> <span class="o">=</span> <span class="p">(</span>
         <span class="s2">"its profile says never (mcp = off)"</span>
@@ -1512,10 +1514,12 @@ window.runMermaid = runMermaid;</script>
         <span class="n">default_mode</span> <span class="o">=</span> <span class="n">default_mode</span> <span class="ow">or</span> <span class="n">settings</span><span class="o">.</span><span class="n">mcp_default</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">refuse</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="c1"># read as a set, as probe_then_send reads it: a string would otherwise be checked by</span>
-        <span class="c1"># substring ("allow-mcp-w" in "allow-mcp-write"), and the tools would serve a call the</span>
-        <span class="c1"># probe refuses (#150); as a set of characters it names no flag, so both refuse</span>
-        <span class="n">names</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">flags_present</span><span class="p">())</span>
+        <span class="c1"># the flags are read only for a class served under ``flag``: a ``read`` or ``on``</span>
+        <span class="c1"># tool never depends on them; read, they are a set (a string raises, never a</span>
+        <span class="c1"># substring match that would serve a call the probe refuses, #150)</span>
+        <span class="k">if</span> <span class="n">mcp_mode</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="n">default_mode</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"flag"</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">mcp_refusal</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="p">(),</span> <span class="n">default</span><span class="o">=</span><span class="n">default_mode</span><span class="p">)</span>
+        <span class="n">names</span> <span class="o">=</span> <span class="n">flag_names</span><span class="p">(</span><span class="n">flags_present</span><span class="p">())</span>
         <span class="k">return</span> <span class="n">mcp_refusal</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="n">names</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="n">default_mode</span><span class="p">)</span>
 
     <span class="k">return</span> <span class="n">default_mode</span><span class="p">,</span> <span class="n">refuse</span>
@@ -1688,7 +1692,7 @@ window.runMermaid = runMermaid;</script>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">flags_present</span><span class="p">():</span>
             <span class="k">return</span> <span class="n">_operators_call</span><span class="p">(</span>
-                <span class="s2">"the flags_present check"</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">operators_flags</span><span class="p">())</span>
+                <span class="s2">"the flags_present check"</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">flag_names</span><span class="p">(</span><span class="n">operators_flags</span><span class="p">())</span>
             <span class="p">)</span>
 
     <span class="n">default_mode</span><span class="p">,</span> <span class="n">refuse</span> <span class="o">=</span> <span class="n">_mcp_checks</span><span class="p">(</span>
@@ -2087,7 +2091,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">classes</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">max_chars</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_MAX_CHARS</span><span class="p">,</span>
     <span class="n">tz</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">flags_present</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">flags_present</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">default_mode</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">confirmer</span><span class="p">:</span> <span class="n">Confirmer</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Callable</span><span class="p">]:</span>

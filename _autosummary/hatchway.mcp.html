@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=33adb31a"></script>
+    <script src="../_static/documentation_options.js?v=97d53703"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.102" />
+  <meta name="docsearch:version" content="0.0.103" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -866,7 +866,9 @@ says nothing; <code class="docutils literal notranslate"><span class="pre">on</s
 <code class="docutils literal notranslate"><span class="pre">allow-mcp-NAME</span></code> exists in the config folder, <code class="docutils literal notranslate"><span class="pre">on</span></code> always, <code class="docutils literal notranslate"><span class="pre">off</span></code> never. This is
 on top of the gate’s own <code class="docutils literal notranslate"><span class="pre">requires_flag</span></code>, and it is read at each call, so removing
 the file switches the class off without restarting the server. A flag file is a
-standing switch an operator sets, not a confirmation of each call.</p>
+standing switch an operator sets, not a confirmation of each call. <code class="docutils literal notranslate"><span class="pre">flags_present</span></code>
+is a set of flag file names, read only under <code class="docutils literal notranslate"><span class="pre">flag</span></code> (a string raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>,
+<a class="reference internal" href="hatchway.policy.html#hatchway.policy.flag_names" title="hatchway.policy.flag_names"><code class="xref py py-func docutils literal notranslate"><span class="pre">flag_names()</span></code></a>).</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">Profile</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">p</span> <span class="o">=</span> <span class="n">Profile</span><span class="o">.</span><span class="n">from_dict</span><span class="p">({</span><span class="s2">"rule"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"match"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"x"</span><span class="p">],</span> <span class="s2">"argv"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"x"</span><span class="p">],</span> <span class="s2">"class"</span><span class="p">:</span> <span class="s2">"w"</span><span class="p">}],</span> <span class="s2">"classes"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"w"</span><span class="p">:</span> <span class="p">{}}})</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">mcp_refusal</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">rules</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">p</span><span class="p">,</span> <span class="n">flags_present</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">())</span>

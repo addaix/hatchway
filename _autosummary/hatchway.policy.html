@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=33adb31a"></script>
+    <script src="../_static/documentation_options.js?v=97d53703"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.102" />
+  <meta name="docsearch:version" content="0.0.103" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -450,28 +450,31 @@ files exist, which directories dispatch may use), so it is tested without a shel
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.policy.effective_mcp_mode" title="hatchway.policy.effective_mcp_mode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">effective_mcp_mode</span></code></a>(rule, profile, *[, default])</p></td>
 <td><p>How <code class="docutils literal notranslate"><span class="pre">rule</span></code> may be reached over MCP: <code class="docutils literal notranslate"><span class="pre">on</span></code> (a <code class="docutils literal notranslate"><span class="pre">read</span></code> rule always), <code class="docutils literal notranslate"><span class="pre">confirm</span></code>, <code class="docutils literal notranslate"><span class="pre">flag</span></code> or <code class="docutils literal notranslate"><span class="pre">off</span></code>; <code class="docutils literal notranslate"><span class="pre">default</span></code> (the machine's <code class="docutils literal notranslate"><span class="pre">[mcp]</span> <span class="pre">default</span></code>) when its class says nothing.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.fullmatches" title="hatchway.policy.fullmatches"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fullmatches</span></code></a>(pattern, value[, also])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.flag_names" title="hatchway.policy.flag_names"><code class="xref py py-obj docutils literal notranslate"><span class="pre">flag_names</span></code></a>(flags)</p></td>
+<td><p>The flag file names in <code class="docutils literal notranslate"><span class="pre">flags</span></code>, as one set: the one reading every check of a flag uses.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.policy.fullmatches" title="hatchway.policy.fullmatches"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fullmatches</span></code></a>(pattern, value[, also])</p></td>
 <td><p>Whether <code class="docutils literal notranslate"><span class="pre">value</span></code> fullmatches <code class="docutils literal notranslate"><span class="pre">pattern</span></code> and every pattern of <code class="docutils literal notranslate"><span class="pre">also</span></code> (the narrowings).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.policy.is_match" title="hatchway.policy.is_match"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_match</span></code></a>(match)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.is_match" title="hatchway.policy.is_match"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_match</span></code></a>(match)</p></td>
 <td><p>Whether <code class="docutils literal notranslate"><span class="pre">match</span></code> is what a rule's <code class="docutils literal notranslate"><span class="pre">match</span></code> must be: a non-empty list of non-empty strings.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.profile_parts" title="hatchway.policy.profile_parts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">profile_parts</span></code></a>(d, *[, name])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.policy.profile_parts" title="hatchway.policy.profile_parts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">profile_parts</span></code></a>(d, *[, name])</p></td>
 <td><p>The fields of a <a class="reference internal" href="#hatchway.policy.Profile" title="hatchway.policy.Profile"><code class="xref py py-class docutils literal notranslate"><span class="pre">Profile</span></code></a> read from one table, each checked for its keys and type.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.policy.refuse_unknown_keys" title="hatchway.policy.refuse_unknown_keys"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_unknown_keys</span></code></a>(d, known, where)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.refuse_unknown_keys" title="hatchway.policy.refuse_unknown_keys"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_unknown_keys</span></code></a>(d, known, where)</p></td>
 <td><p>A <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> naming <code class="docutils literal notranslate"><span class="pre">where</span></code> and the first key of <code class="docutils literal notranslate"><span class="pre">d</span></code> that <code class="docutils literal notranslate"><span class="pre">known</span></code> lacks, if any.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.repeated_matches" title="hatchway.policy.repeated_matches"><code class="xref py py-obj docutils literal notranslate"><span class="pre">repeated_matches</span></code></a>(matches)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.policy.repeated_matches" title="hatchway.policy.repeated_matches"><code class="xref py py-obj docutils literal notranslate"><span class="pre">repeated_matches</span></code></a>(matches)</p></td>
 <td><p>Each <code class="docutils literal notranslate"><span class="pre">match</span></code> that appears more than once, in the order of its second appearance.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.policy.str_list" title="hatchway.policy.str_list"><code class="xref py py-obj docutils literal notranslate"><span class="pre">str_list</span></code></a>(value, where[, what])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.str_list" title="hatchway.policy.str_list"><code class="xref py py-obj docutils literal notranslate"><span class="pre">str_list</span></code></a>(value, where[, what])</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">value</span></code> as a tuple when it is a list of strings, else a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> naming <code class="docutils literal notranslate"><span class="pre">where</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.tables" title="hatchway.policy.tables"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tables</span></code></a>(d, key, where)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.policy.tables" title="hatchway.policy.tables"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tables</span></code></a>(d, key, where)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">d[key]</span></code> when it is a list of tables (a bare table or string is refused).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.policy.tool_name" title="hatchway.policy.tool_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tool_name</span></code></a>(tool, match)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.tool_name" title="hatchway.policy.tool_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tool_name</span></code></a>(tool, match)</p></td>
 <td><p>The name a rule is served under: its <code class="docutils literal notranslate"><span class="pre">tool</span></code> key, else its words joined by underscores.</p></td>
 </tr>
 </tbody>
@@ -789,6 +792,27 @@ both boolean and value lets <code class="docutils literal notranslate"><span cla
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="hatchway.policy.flag_names">
+<span class="sig-prename descclassname"><span class="pre">hatchway.policy.</span></span><span class="sig-name descname"><span class="pre">flag_names</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">flags</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/policy.html#flag_names"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.policy.flag_names" title="Link to this definition">#</a></dt>
+<dd><p>The flag file names in <code class="docutils literal notranslate"><span class="pre">flags</span></code>, as one set: the one reading every check of a flag uses.</p>
+<p>A string is refused rather than read as its letters (or tested by substring, where
+<code class="docutils literal notranslate"><span class="pre">&quot;allow-mcp-w&quot;</span> <span class="pre">in</span> <span class="pre">&quot;allow-mcp-write&quot;</span></code> would be true).</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="nb">sorted</span><span class="p">(</span><span class="n">flag_names</span><span class="p">([</span><span class="s2">"allow-mcp-w"</span><span class="p">,</span> <span class="s2">"allow-mcp-w"</span><span class="p">]))</span>
+<span class="go">['allow-mcp-w']</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">flag_names</span><span class="p">(</span><span class="s2">"allow-mcp-w"</span><span class="p">)</span>
+<span class="gt">Traceback (most recent call last):</span>
+<span class="c">...</span>
+<span class="gr">TypeError</span>: <span class="n">flags are a set of flag file names, not a string</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozenset" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozenset</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="hatchway.policy.fullmatches">
 <span class="sig-prename descclassname"><span class="pre">hatchway.policy.</span></span><span class="sig-name descname"><span class="pre">fullmatches</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pattern</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">also</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/policy.html#fullmatches"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.policy.fullmatches" title="Link to this definition">#</a></dt>
 <dd><p>Whether <code class="docutils literal notranslate"><span class="pre">value</span></code> fullmatches <code class="docutils literal notranslate"><span class="pre">pattern</span></code> and every pattern of <code class="docutils literal notranslate"><span class="pre">also</span></code> (the narrowings).</p>
@@ -988,6 +1012,7 @@ name the operator reads in one place finds the same rule in another.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.describe"><code class="docutils literal notranslate"><span class="pre">describe()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.duplicate_flag_names"><code class="docutils literal notranslate"><span class="pre">duplicate_flag_names()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.effective_mcp_mode"><code class="docutils literal notranslate"><span class="pre">effective_mcp_mode()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.flag_names"><code class="docutils literal notranslate"><span class="pre">flag_names()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.fullmatches"><code class="docutils literal notranslate"><span class="pre">fullmatches()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.is_match"><code class="docutils literal notranslate"><span class="pre">is_match()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.profile_parts"><code class="docutils literal notranslate"><span class="pre">profile_parts()</span></code></a></li>

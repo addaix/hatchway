@@ -333,7 +333,9 @@ says nothing; `on` until an operator sets `flag`): `flag` while the file
 `allow-mcp-NAME` exists in the config folder, `on` always, `off` never. This is
 on top of the gate’s own `requires_flag`, and it is read at each call, so removing
 the file switches the class off without restarting the server. A flag file is a
-standing switch an operator sets, not a confirmation of each call.
+standing switch an operator sets, not a confirmation of each call. `flags_present`
+is a set of flag file names, read only under `flag` (a string raises `TypeError`,
+[`flag_names()`](hatchway.policy.html.md#hatchway.policy.flag_names)).
 
 ```pycon
 >>> from hatchway.policy import Profile

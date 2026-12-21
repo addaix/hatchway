@@ -1,4 +1,4 @@
-> built 2026-12-21 18:22 UTC from 6511f41 (main) · hatchway 0.0.102. Details: build_info.json
+> built 2026-12-21 20:05 UTC from 396d851 (main) · hatchway 0.0.103. Details: build_info.json
 
 # index.html.md
 
@@ -2065,7 +2065,9 @@ says nothing; `on` until an operator sets `flag`): `flag` while the file
 `allow-mcp-NAME` exists in the config folder, `on` always, `off` never. This is
 on top of the gate’s own `requires_flag`, and it is read at each call, so removing
 the file switches the class off without restarting the server. A flag file is a
-standing switch an operator sets, not a confirmation of each call.
+standing switch an operator sets, not a confirmation of each call. `flags_present`
+is a set of flag file names, read only under `flag` (a string raises `TypeError`,
+[`flag_names()`](_autosummary/hatchway.policy.html.md#hatchway.policy.flag_names)).
 
 ```pycon
 >>> from hatchway.policy import Profile
@@ -2379,6 +2381,7 @@ False
 | [`describe`](_autosummary/hatchway.policy.html.md#hatchway.policy.describe)(profile)                                    | One line per rule, for the `help` answer an agent gets.                                                                                                             |
 | [`duplicate_flag_names`](_autosummary/hatchway.policy.html.md#hatchway.policy.duplicate_flag_names)(flags, value_flags)             | The first name that appears twice among a rule's `flags` and its value flags' names, else ''.                                                                       |
 | [`effective_mcp_mode`](_autosummary/hatchway.policy.html.md#hatchway.policy.effective_mcp_mode)(rule, profile, \*[, default])     | How `rule` may be reached over MCP: `on` (a `read` rule always), `confirm`, `flag` or `off`; `default` (the machine's `[mcp] default`) when its class says nothing. |
+| [`flag_names`](_autosummary/hatchway.policy.html.md#hatchway.policy.flag_names)(flags)                                    | The flag file names in `flags`, as one set: the one reading every check of a flag uses.                                                                             |
 | [`fullmatches`](_autosummary/hatchway.policy.html.md#hatchway.policy.fullmatches)(pattern, value[, also])                  | Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowings).                                                                                 |
 | [`is_match`](_autosummary/hatchway.policy.html.md#hatchway.policy.is_match)(match)                                      | Whether `match` is what a rule's `match` must be: a non-empty list of non-empty strings.                                                                            |
 | [`profile_parts`](_autosummary/hatchway.policy.html.md#hatchway.policy.profile_parts)(d, \*[, name])                         | The fields of a [`Profile`](_autosummary/hatchway.policy.html.md#hatchway.policy.Profile) read from one table, each checked for its keys and type.                                   |
@@ -2627,6 +2630,25 @@ How `rule` may be reached over MCP: `on` (a `read` rule always), `confirm`,
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### hatchway.policy.flag_names(flags)
+
+The flag file names in `flags`, as one set: the one reading every check of a flag uses.
+
+A string is refused rather than read as its letters (or tested by substring, where
+`"allow-mcp-w" in "allow-mcp-write"` would be true).
+
+```pycon
+>>> sorted(flag_names(["allow-mcp-w", "allow-mcp-w"]))
+['allow-mcp-w']
+>>> flag_names("allow-mcp-w")
+Traceback (most recent call last):
+...
+TypeError: flags are a set of flag file names, not a string
+```
+
+* **Return type:**
+  [`frozenset`](https://docs.python.org/3/builtins/stdtypes.html#frozenset)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
 ### hatchway.policy.fullmatches(pattern, value, also=())
 
@@ -3124,7 +3146,7 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-21 18:22 UTC** from commit 6511f41 on branch main, for **hatchway 0.0.102** (from pyproject.toml).
+This documentation was built on **2026-12-21 20:05 UTC** from commit 396d851 on branch main, for **hatchway 0.0.103** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -3133,9 +3155,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 6511f41f9cbec3e7a3a0a01675be54e98827d4e2 |
+| Commit              | 396d851923af8a34fd928a6c01e28cbd568ae8d1 |
 | Branch              | main                                     |
-| Tags at this commit | 0.0.102                                  |
+| Tags at this commit | none                                     |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/hatchway       |
 
@@ -3144,9 +3166,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 50867893426                                                                   |
+| Run          | 50887054993                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 651f6f0a8f6287f918c738f6d24d0488ff0291da (in the history of the built commit) |
+| Event commit | 86d54af96d7f4aeb9811ec2ee91967d5b3deedcc (in the history of the built commit) |
 
 ## Tools
 
@@ -3171,13 +3193,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.102, the same as the documented version.
+Latest release: 0.0.103, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 6511f41f9cbec3e7a3a0a01675be54e98827d4e2
+git checkout 396d851923af8a34fd928a6c01e28cbd568ae8d1
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

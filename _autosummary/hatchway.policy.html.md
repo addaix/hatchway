@@ -36,6 +36,7 @@ False
 | [`describe`](#hatchway.policy.describe)(profile)                                    | One line per rule, for the `help` answer an agent gets.                                                                                                             |
 | [`duplicate_flag_names`](#hatchway.policy.duplicate_flag_names)(flags, value_flags)             | The first name that appears twice among a rule's `flags` and its value flags' names, else ''.                                                                       |
 | [`effective_mcp_mode`](#hatchway.policy.effective_mcp_mode)(rule, profile, \*[, default])     | How `rule` may be reached over MCP: `on` (a `read` rule always), `confirm`, `flag` or `off`; `default` (the machine's `[mcp] default`) when its class says nothing. |
+| [`flag_names`](#hatchway.policy.flag_names)(flags)                                    | The flag file names in `flags`, as one set: the one reading every check of a flag uses.                                                                             |
 | [`fullmatches`](#hatchway.policy.fullmatches)(pattern, value[, also])                  | Whether `value` fullmatches `pattern` and every pattern of `also` (the narrowings).                                                                                 |
 | [`is_match`](#hatchway.policy.is_match)(match)                                      | Whether `match` is what a rule's `match` must be: a non-empty list of non-empty strings.                                                                            |
 | [`profile_parts`](#hatchway.policy.profile_parts)(d, \*[, name])                         | The fields of a [`Profile`](#hatchway.policy.Profile) read from one table, each checked for its keys and type.                                   |
@@ -284,6 +285,25 @@ How `rule` may be reached over MCP: `on` (a `read` rule always), `confirm`,
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### hatchway.policy.flag_names(flags)
+
+The flag file names in `flags`, as one set: the one reading every check of a flag uses.
+
+A string is refused rather than read as its letters (or tested by substring, where
+`"allow-mcp-w" in "allow-mcp-write"` would be true).
+
+```pycon
+>>> sorted(flag_names(["allow-mcp-w", "allow-mcp-w"]))
+['allow-mcp-w']
+>>> flag_names("allow-mcp-w")
+Traceback (most recent call last):
+...
+TypeError: flags are a set of flag file names, not a string
+```
+
+* **Return type:**
+  [`frozenset`](https://docs.python.org/3/builtins/stdtypes.html#frozenset)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
 ### hatchway.policy.fullmatches(pattern, value, also=())
 
