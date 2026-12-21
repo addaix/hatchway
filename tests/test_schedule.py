@@ -165,9 +165,11 @@ def test_as_root_whenthen_runs_with_roots_own_minimal_environment(monkeypatch):
             "XDG_RUNTIME_DIR"
         }
         assert env.get("XDG_RUNTIME_DIR", install.ROOT_RUNTIME_DIR) == install.ROOT_RUNTIME_DIR
-        # each of ROOT_PATH only root can change (#154: a CI runner's /usr/local/bin is not)
-        want = [f for f in install.ROOT_PATH if install.root_only_folder(f)]
-        assert env["PATH"].split(":")[1:] == want
+        # each folder only root can change (#154: a CI runner's /usr/local/bin is not, and
+        # as a plain user root's own ~/.local/bin cannot even be looked into)
+        mine = str(Path(root_home) / ".local" / "bin")
+        want = [f for f in (mine, *install.ROOT_PATH) if install.root_only_folder(f)]
+        assert env["PATH"].split(":") == want
 
 
 def test_as_a_plain_user_whenthen_keeps_the_callers_environment():
