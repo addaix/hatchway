@@ -805,8 +805,8 @@ def _operators_call(what: str, fn: Callable, *args, test: bool = False):
     check): a raise is :class:`_OperatorFailed` carrying a refusal, never the raise itself.
 
     Where it failed goes to the server's log, never its message (it may quote a withheld
-    argument), and nothing goes to the caller but the exception's type. The callable's own
-    code may log what it likes: a frame's file name is its own.
+    argument), and nothing goes to the caller but the exception's type's name. The callable's
+    own code may log what it likes, and its file and type names are its own.
     """
     try:
         got = fn(*args)
@@ -867,6 +867,10 @@ def probe_then_send(
     (a wrapper must keep the mark: :data:`COMPOSITE_ATTR`). Build the probe from the same
     words the request names, or check the yes with ``confirms``.
 
+    The probe and the checks (``confirms``, ``is_none``, ``is_down``, ``is_refusal``, and
+    ``flags_present``) are the operator's: one that raises answers with a refusal naming only
+    the exception's type, never its message, which goes to no log either.
+
     Sent only when exactly one machine said yes and every other one was checked (it said
     ``none_status``): a machine that could not be checked (down, late, refused, failed, or a
     yes ``confirms(request, answer)`` rejects) may be the one, so a single yes beside it is
@@ -924,14 +928,10 @@ def probe_then_send(
         )
 
     # the operator's checks: a raise is a refusal, never a raise out of the tool
-    confirms, is_none = (
-        _guarded("the confirms check", confirms),
-        _guarded("the is_none check", is_none),
-    )
-    is_down, is_refusal = (
-        _guarded("the is_down check", is_down),
-        _guarded("the is_refusal check", is_refusal),
-    )
+    confirms = _guarded("the confirms check", confirms)
+    is_none = _guarded("the is_none check", is_none)
+    is_down = _guarded("the is_down check", is_down)
+    is_refusal = _guarded("the is_refusal check", is_refusal)
 
     def run(request: str) -> Result:
         try:
@@ -960,7 +960,7 @@ def probe_then_send(
                 "",
                 f"hatchway: refused: the probe {asked[:80]!r} is not {list(rule.match)}\n",
             )
-        if why := refuse(rule):
+        if why := _operators_call("the flags check", refuse, rule):  # reads flags_present
             return Result(REFUSED, "", f"hatchway: refused: the probe: {why}\n")
         # _gather copies these into each probe part: the probe's own rule, class and mode,
         # not the request's

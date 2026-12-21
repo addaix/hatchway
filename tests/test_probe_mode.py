@@ -347,8 +347,8 @@ def _machines():
 
     def machine(name, here):
         def run(request):
-            if request.startswith("has "):
-                return Result(0 if here else 3, "", "" if here else "not here")
+            if request.startswith("has "):  # "not here" quotes the request, as a command may
+                return Result(0 if here else 3, "", "" if here else f"not here: {request}")
             sent.append(name)
             return Result(0, f"done on {name}", "")
 
@@ -361,15 +361,20 @@ def _machines():
     ("check", "fn"),
     [
         ("confirms", lambda r, a: {}[r]),
-        ("is_none", lambda a: {}[a.err]),
-        ("is_down", lambda a: 1 / 0),
-        ("is_refusal", lambda a: int("not a number")),
-        ("confirms", lambda r, a: _Untruthy()),
+        ("is_none", lambda a: {}[a.err]),  # each raises with the request in its message
+        ("is_down", lambda a: {}[a.err]),
+        ("is_refusal", lambda a: {}[a.err]),
+        ("confirms", lambda r, a: _Untruthy(r)),
+        ("flags", None),
     ],
 )
 def test_a_check_that_raises_is_a_refusal_naming_only_its_type(check, fn, caplog):
     machines, sent = _machines()
-    send = _send(machines, profile=_profile("on"), **{check: fn})
+    if check == "flags":  # flags_present, read before any machine is asked
+        withheld = "tell " + "SEC" + "RET"  # built, so no source line the log shows quotes it
+        send = _send(machines, profile=_profile("flag"), flags_present=lambda: {}[withheld])
+    else:
+        send = _send(machines, profile=_profile("on"), **{check: fn})
     result = send("tell SECRET")
     assert result.status == 126 and sent == []
     assert result.err.startswith(f"hatchway: refused: the {check} check failed (")
@@ -381,7 +386,7 @@ def test_a_check_that_raises_is_a_refusal_naming_only_its_type(check, fn, caplog
     ("check", "fn", "said"),
     [
         ("confirms", lambda r, a: a.status == 0, "done on b"),
-        ("is_none", lambda a: "not here" in a.err, "done on b"),
+        ("is_none", lambda a: a.err.startswith("not here"), "done on b"),
     ],
 )
 def test_a_check_that_answers_is_used(check, fn, said):
@@ -404,5 +409,8 @@ def test_a_chained_raise_logs_neither_message(caplog):
 
 
 class _Untruthy:
+    def __init__(self, request):
+        self.request = request
+
     def __bool__(self):
-        raise ValueError("no truth")
+        raise ValueError(self.request)
