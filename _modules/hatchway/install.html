@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=1b335f87"></script>
+    <script src="../../_static/documentation_options.js?v=bf4bdb9e"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.98" />
+  <meta name="docsearch:version" content="0.0.99" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1093,14 +1093,23 @@ window.runMermaid = runMermaid;</script>
 <span class="c1">#: the folders on ``PATH`` for whenthen run as root, after root's own ``~/.local/bin``: none</span>
 <span class="c1">#: a user other than root can write, so the job whenthen saves never runs a planted command</span>
 <span class="n">ROOT_PATH</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"/usr/local/sbin"</span><span class="p">,</span> <span class="s2">"/usr/local/bin"</span><span class="p">,</span> <span class="s2">"/usr/sbin"</span><span class="p">,</span> <span class="s2">"/usr/bin"</span><span class="p">,</span> <span class="s2">"/sbin"</span><span class="p">,</span> <span class="s2">"/bin"</span><span class="p">)</span>
+<span class="c1">#: the interpreter's variables that move no folder and import nothing: as root every other</span>
+<span class="c1">#: ``PYTHON*`` one is refused (``PYTHONPYCACHEPREFIX`` serves a planted ``.pyc``,</span>
+<span class="c1">#: ``PYTHONWARNINGS`` and ``PYTHONBREAKPOINT`` import a module they name)</span>
+<span class="n">ROOT_HARMLESS_PYTHON</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"PYTHONUNBUFFERED"</span><span class="p">,</span> <span class="s2">"PYTHONIOENCODING"</span><span class="p">,</span> <span class="s2">"PYTHONDONTWRITEBYTECODE"</span><span class="p">,</span> <span class="s2">"PYTHONUTF8"</span><span class="p">,</span>
+    <span class="s2">"PYTHONHASHSEED"</span><span class="p">,</span> <span class="s2">"PYTHONSAFEPATH"</span><span class="p">,</span> <span class="s2">"PYTHONNOUSERSITE"</span><span class="p">,</span>
+<span class="p">)</span>  <span class="c1"># fmt: skip</span>
 <span class="c1">#: as root, a variable that moves a folder hatchway or whenthen reads or writes, or that</span>
-<span class="c1">#: already shaped this interpreter (its import path), is refused</span>
+<span class="c1">#: shapes this interpreter (its import path, what it imports), is refused</span>
 <span class="n">ROOT_REFUSED</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
-    <span class="sa">r</span><span class="s2">"(HATCHWAY|WHENTHEN)_\w*(DIR|HOME|PATH|FILE)|PYTHON(PATH|HOME|USERBASE|STARTUP)"</span>
+    <span class="sa">r</span><span class="s2">"(HATCHWAY|WHENTHEN)_\w*(DIR|HOME|PATH|FILE)"</span>
+    <span class="sa">rf</span><span class="s2">"|(?!(?:</span><span class="si">{</span><span class="s1">'|'</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ROOT_HARMLESS_PYTHON</span><span class="p">)</span><span class="si">}</span><span class="s2">)$)PYTHON\w+"</span>
 <span class="p">)</span>
 <span class="c1">#: as root, these are kept when the rest of the caller's environment is dropped: they move</span>
 <span class="c1">#: no folder (whenthen's task variables, the reader's time zone, the connector's OAuth app,</span>
-<span class="c1">#: the ssh agent's socket, the terminal, a proxy: TLS is still checked against root's CAs)</span>
+<span class="c1">#: the ssh agent's socket when it is root's own (:func:`root_env`), the terminal, a proxy:</span>
+<span class="c1">#: TLS is still checked against root's CAs)</span>
 <span class="n">ROOT_KEPT</span> <span class="o">=</span> <span class="p">(</span>
     <span class="s2">"WHENTHEN_FIRE"</span><span class="p">,</span> <span class="s2">"WHENTHEN_JOB"</span><span class="p">,</span> <span class="s2">"WHENTHEN_OCCURRENCE"</span><span class="p">,</span>
     <span class="s2">"HATCHWAY_TZ"</span><span class="p">,</span> <span class="s2">"HATCHWAY_OAUTH_CLIENT_ID"</span><span class="p">,</span> <span class="s2">"HATCHWAY_OAUTH_CLIENT_SECRET"</span><span class="p">,</span>
@@ -1109,6 +1118,71 @@ window.runMermaid = runMermaid;</script>
 <span class="p">)</span>  <span class="c1"># fmt: skip</span>
 <span class="c1">#: root's own runtime folder (systemd-logind's, root's alone)</span>
 <span class="n">ROOT_RUNTIME_DIR</span> <span class="o">=</span> <span class="s2">"/run/user/0"</span>
+<span class="c1">#: the owners whose files root may trust: root alone (a test stands in for root with its own)</span>
+<span class="n">ROOT_OWNERS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="mi">0</span><span class="p">})</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_roots_alone</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">stat_of</span><span class="p">:</span> <span class="n">Callable</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">lstat</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether ``path`` belongs to root and no one else can write it."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">st</span> <span class="o">=</span> <span class="n">stat_of</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">return</span> <span class="n">st</span><span class="o">.</span><span class="n">st_uid</span> <span class="ow">in</span> <span class="n">ROOT_OWNERS</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">st</span><span class="o">.</span><span class="n">st_mode</span> <span class="o">&amp;</span> <span class="mo">0o022</span>
+
+
+<div class="viewcode-block" id="only_root_writes">
+<a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.only_root_writes">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">only_root_writes</span><span class="p">(</span><span class="n">folder</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">os</span><span class="o">.</span><span class="n">PathLike</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``folder`` resolved, when only root can change what is in it, else ``None``: it and</span>
+<span class="sd">    every folder above it belong to root, and none is writable by others (a folder above</span>
+<span class="sd">    may be, when it is sticky, as ``/tmp``: no one else can move what root put there)."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">stat</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">real</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">RuntimeError</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">_roots_alone</span><span class="p">(</span><span class="n">real</span><span class="p">,</span> <span class="n">stat_of</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">for</span> <span class="n">above</span> <span class="ow">in</span> <span class="n">real</span><span class="o">.</span><span class="n">parents</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">st</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">(</span><span class="n">above</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">st</span><span class="o">.</span><span class="n">st_uid</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">ROOT_OWNERS</span> <span class="ow">or</span> <span class="p">(</span>
+            <span class="n">st</span><span class="o">.</span><span class="n">st_mode</span> <span class="o">&amp;</span> <span class="mo">0o022</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">st</span><span class="o">.</span><span class="n">st_mode</span> <span class="o">&amp;</span> <span class="n">stat</span><span class="o">.</span><span class="n">S_ISVTX</span>
+        <span class="p">):</span>
+            <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">real</span></div>
+
+
+
+<div class="viewcode-block" id="roots_own_agent">
+<a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.roots_own_agent">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">roots_own_agent</span><span class="p">(</span><span class="n">sock</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The path of the ssh agent at ``sock``, resolved, when it is root's own, else ``None``:</span>
+<span class="sd">    an absolute path whose folder only root can change (:func:`only_root_writes`, every</span>
+<span class="sd">    folder above it and the links on the way resolved), and the socket in it root's (not a</span>
+<span class="sd">    link): a root-owned socket, which this takes for root's agent. Root's ssh adds root's</span>
+<span class="sd">    key to the agent it finds (``AddKeysToAgent``): never to another user's. The resolved</span>
+<span class="sd">    path is what is kept, so a link on the way that is re-pointed later changes nothing</span>
+<span class="sd">    (a resolved path too long for a socket, about 104 bytes, makes the agent unusable)."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">stat</span>
+
+    <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">sock</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">is_absolute</span><span class="p">():</span>  <span class="c1"># read against whatever folder ssh runs in</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">folder</span> <span class="o">=</span> <span class="n">only_root_writes</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">folder</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">real</span> <span class="o">=</span> <span class="n">folder</span> <span class="o">/</span> <span class="n">path</span><span class="o">.</span><span class="n">name</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">st</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">lstat</span><span class="p">(</span><span class="n">real</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">real</span><span class="p">)</span> <span class="k">if</span> <span class="n">stat</span><span class="o">.</span><span class="n">S_ISSOCK</span><span class="p">(</span><span class="n">st</span><span class="o">.</span><span class="n">st_mode</span><span class="p">)</span> <span class="ow">and</span> <span class="n">st</span><span class="o">.</span><span class="n">st_uid</span> <span class="ow">in</span> <span class="n">ROOT_OWNERS</span> <span class="k">else</span> <span class="kc">None</span></div>
+
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_root_home</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -1122,12 +1196,14 @@ window.runMermaid = runMermaid;</script>
 <span class="k">def</span><span class="w"> </span><span class="nf">root_env</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">with_python</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">keep</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">())</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Root's own minimal environment: root's ``HOME`` (from the password database), a</span>
 <span class="sd">    ``PATH`` of root's ``~/.local/bin`` and :data:`ROOT_PATH` (with ``with_python``, the</span>
-<span class="sd">    folder of this interpreter first, so its own scripts are found), root's runtime folder</span>
-<span class="sd">    when there is one, a fixed locale, and each variable named in ``keep`` that is set."""</span>
+<span class="sd">    folder of this interpreter first, so its own scripts are found, when only root can</span>
+<span class="sd">    write it: :func:`only_root_writes`), root's runtime folder when there is one, a fixed</span>
+<span class="sd">    locale, and each variable named in ``keep`` that is set (``SSH_AUTH_SOCK`` only when</span>
+<span class="sd">    it is root's own agent)."""</span>
     <span class="n">home</span> <span class="o">=</span> <span class="n">_root_home</span><span class="p">()</span>
     <span class="n">folders</span> <span class="o">=</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">home</span><span class="p">)</span> <span class="o">/</span> <span class="s2">".local"</span> <span class="o">/</span> <span class="s2">"bin"</span><span class="p">),</span> <span class="o">*</span><span class="n">ROOT_PATH</span><span class="p">]</span>
-    <span class="k">if</span> <span class="n">with_python</span><span class="p">:</span>
-        <span class="n">folders</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">with_python</span> <span class="ow">and</span> <span class="p">(</span><span class="n">mine</span> <span class="o">:=</span> <span class="n">only_root_writes</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span><span class="p">)):</span>
+        <span class="n">folders</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">mine</span><span class="p">))</span>
     <span class="n">env</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"HOME"</span><span class="p">:</span> <span class="n">home</span><span class="p">,</span>
         <span class="s2">"PATH"</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">pathsep</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">folders</span><span class="p">),</span>
@@ -1137,7 +1213,12 @@ window.runMermaid = runMermaid;</script>
     <span class="p">}</span>
     <span class="k">if</span> <span class="n">Path</span><span class="p">(</span><span class="n">ROOT_RUNTIME_DIR</span><span class="p">)</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>  <span class="c1"># `systemctl --user` finds root's bus there</span>
         <span class="n">env</span><span class="p">[</span><span class="s2">"XDG_RUNTIME_DIR"</span><span class="p">]</span> <span class="o">=</span> <span class="n">ROOT_RUNTIME_DIR</span>
-    <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keep</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">},</span> <span class="o">**</span><span class="n">env</span><span class="p">}</span></div>
+    <span class="n">kept</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keep</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">}</span>
+    <span class="k">if</span> <span class="s2">"SSH_AUTH_SOCK"</span> <span class="ow">in</span> <span class="n">kept</span><span class="p">:</span>
+        <span class="n">agent</span> <span class="o">=</span> <span class="n">roots_own_agent</span><span class="p">(</span><span class="n">kept</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"SSH_AUTH_SOCK"</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">agent</span><span class="p">:</span>
+            <span class="n">kept</span><span class="p">[</span><span class="s2">"SSH_AUTH_SOCK"</span><span class="p">]</span> <span class="o">=</span> <span class="n">agent</span>
+    <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">kept</span><span class="p">,</span> <span class="o">**</span><span class="n">env</span><span class="p">}</span></div>
 
 
 
@@ -1164,9 +1245,15 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    ``HOME`` must be root's home exactly as written (``sudo`` without ``-H`` keeps the</span>
 <span class="sd">    invoker's; a link to root's home could be re-pointed after this check), and no variable</span>
 <span class="sd">    :data:`ROOT_REFUSED` matches may be set (a ``HATCHWAY_*`` or ``WHENTHEN_*`` folder, or</span>
-<span class="sd">    ``PYTHONPATH`` and the like, already in this interpreter's import path). Other variables</span>
-<span class="sd">    (``PATH``, ``XDG_*``, ``CLAUDE_CONFIG_DIR``, which ``su`` without ``-`` keeps) are not</span>
-<span class="sd">    refused here: :func:`root_environment` drops them.</span>
+<span class="sd">    a ``PYTHON*`` variable but :data:`ROOT_HARMLESS_PYTHON`). Other variables (``PATH``,</span>
+<span class="sd">    ``XDG_*``, ``CLAUDE_CONFIG_DIR``, which ``su`` without ``-`` keeps) are not refused</span>
+<span class="sd">    here: :func:`root_environment` drops them.</span>
+
+<span class="sd">    What this cannot do: by the time it runs, the interpreter has already started with</span>
+<span class="sd">    ``PYTHONPATH``, ``PYTHONHOME`` and the like, and imported the standard library through</span>
+<span class="sd">    them. The refusal stops what would follow, not what already ran. The defence is an</span>
+<span class="sd">    environment reset before Python starts: ``sudo`` (whose ``env_reset`` drops them,</span>
+<span class="sd">    without ``-E`` or an ``env_keep`` for them) or ``su -``.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="p">(</span><span class="n">euid</span> <span class="ow">or</span> <span class="n">jobs</span><span class="o">.</span><span class="n">effective_uid</span><span class="p">)()</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
         <span class="k">return</span>
@@ -1296,6 +1383,38 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="p">[</span><span class="n">command</span><span class="p">]</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_intent_differs</span><span class="p">(</span><span class="n">listed</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">bundled</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether the intent whenthen lists differs from the bundled file, in what its listing</span>
+<span class="sd">    shows: the command (as words), and each of the phrases, the description, the</span>
+<span class="sd">    parameters' names and the folder it runs in that the listing carries (whenthen's</span>
+<span class="sd">    ``intents`` lists no ``cwd`` yet: until it does, another folder is not seen).</span>
+
+<span class="sd">    &gt;&gt;&gt; same = {"command": "{python} -m x", "phrases": ["a"], "description": "d"}</span>
+<span class="sd">    &gt;&gt;&gt; _intent_differs({**same, "command": "'{python}' -m x", "params": {}}, same)</span>
+<span class="sd">    False</span>
+<span class="sd">    &gt;&gt;&gt; _intent_differs({**same, "params": {"n": "required"}}, same)</span>
+<span class="sd">    True</span>
+<span class="sd">    """</span>
+    <span class="n">command</span> <span class="o">=</span> <span class="n">bundled</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"command"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">bundled</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"argv"</span><span class="p">)</span>
+    <span class="n">fields</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\{(\w+)\??\}"</span><span class="p">,</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_argv</span><span class="p">(</span><span class="n">command</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]))</span>
+    <span class="n">takes</span> <span class="o">=</span> <span class="p">{</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">fields</span> <span class="k">if</span> <span class="n">n</span> <span class="o">!=</span> <span class="s2">"python"</span><span class="p">}</span> <span class="o">|</span> <span class="nb">set</span><span class="p">(</span><span class="n">bundled</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"params"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span>
+    <span class="n">expected</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="s2">"phrases"</span><span class="p">:</span> <span class="p">[</span><span class="n">w</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">bundled</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"phrases"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]</span> <span class="k">if</span> <span class="n">w</span><span class="o">.</span><span class="n">strip</span><span class="p">()],</span>
+        <span class="s2">"description"</span><span class="p">:</span> <span class="p">(</span><span class="n">bundled</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"description"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span>
+        <span class="s2">"params"</span><span class="p">:</span> <span class="n">takes</span><span class="p">,</span>
+        <span class="s2">"cwd"</span><span class="p">:</span> <span class="n">bundled</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cwd"</span><span class="p">),</span>
+    <span class="p">}</span>
+    <span class="n">seen</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="s2">"phrases"</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="n">v</span> <span class="ow">or</span> <span class="p">[]),</span>
+        <span class="s2">"description"</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">:</span> <span class="p">(</span><span class="n">v</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span>
+        <span class="s2">"params"</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">:</span> <span class="nb">set</span><span class="p">(</span><span class="n">v</span> <span class="ow">or</span> <span class="p">{}),</span>
+        <span class="s2">"cwd"</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">:</span> <span class="n">v</span><span class="p">,</span>
+    <span class="p">}</span>
+    <span class="k">return</span> <span class="n">_argv</span><span class="p">(</span><span class="n">listed</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"command"</span><span class="p">))</span> <span class="o">!=</span> <span class="n">_argv</span><span class="p">(</span><span class="n">command</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span>
+        <span class="n">seen</span><span class="p">[</span><span class="n">k</span><span class="p">](</span><span class="n">listed</span><span class="p">[</span><span class="n">k</span><span class="p">])</span> <span class="o">!=</span> <span class="n">expected</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">expected</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">listed</span>
+    <span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_stored_intent</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The intent ``key`` as whenthen's vocabulary holds it, or ``None`` (reading only)."""</span>
     <span class="n">code</span><span class="p">,</span> <span class="n">listed</span> <span class="o">=</span> <span class="n">_whenthen</span><span class="p">(</span><span class="s2">"intents"</span><span class="p">)</span>
@@ -1328,9 +1447,7 @@ window.runMermaid = runMermaid;</script>
             <span class="s2">"dry_run"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
             <span class="s2">"intent"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">WHENTHEN_INTENT</span><span class="si">!r}</span><span class="s2"> is added from </span><span class="si">{</span><span class="n">INTENT_FILE</span><span class="si">}</span><span class="s2"> on a real run"</span><span class="p">,</span>
         <span class="p">}</span>
-    <span class="n">stale</span> <span class="o">=</span> <span class="n">dry_run</span> <span class="ow">and</span> <span class="n">_argv</span><span class="p">(</span><span class="n">stored</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"command"</span><span class="p">))</span> <span class="o">!=</span> <span class="n">_argv</span><span class="p">(</span>
-        <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">INTENT_FILE</span><span class="o">.</span><span class="n">read_text</span><span class="p">())</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"command"</span><span class="p">)</span>
-    <span class="p">)</span>
+    <span class="n">stale</span> <span class="o">=</span> <span class="n">dry_run</span> <span class="ow">and</span> <span class="n">_intent_differs</span><span class="p">(</span><span class="n">stored</span><span class="p">,</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">INTENT_FILE</span><span class="o">.</span><span class="n">read_text</span><span class="p">()))</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">dry_run</span><span class="p">:</span>
         <span class="n">_whenthen</span><span class="p">(</span><span class="s2">"intent-add"</span><span class="p">,</span> <span class="s2">"--from"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">INTENT_FILE</span><span class="p">),</span> <span class="s2">"--replace"</span><span class="p">)</span>
     <span class="n">add</span> <span class="o">=</span> <span class="p">[</span>
@@ -1356,7 +1473,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">stale</span><span class="p">:</span>
             <span class="n">out</span><span class="p">[</span><span class="s2">"intent"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"the stored </span><span class="si">{</span><span class="n">WHENTHEN_INTENT</span><span class="si">!r}</span><span class="s2"> differs from </span><span class="si">{</span><span class="n">INTENT_FILE</span><span class="si">}</span><span class="s2">: a real run "</span>
-                <span class="s2">"replaces it first, so the job may run another command than this echo"</span>
+                <span class="s2">"replaces it first, so the job may differ from this echo"</span>
             <span class="p">)</span>
         <span class="k">return</span> <span class="n">out</span>
     <span class="n">removed</span> <span class="o">=</span> <span class="n">_stop_os_timer</span><span class="p">()</span>
