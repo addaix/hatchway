@@ -529,13 +529,16 @@ def test_dropped_rules_keep_the_rule_as_it_was_served(tmp_path):
     assert (match, by, rule["tool"]) == (("thing", "remove"), "mid", "remove_all")
 
 
-def test_a_dropped_rule_with_a_required_choice_is_tried_with_one_of_its_words(tmp_path):
+@pytest.mark.parametrize("choice", ["open|closed", "(?:open|closed)", "^(open|closed)$"])
+def test_a_dropped_rule_with_a_required_choice_is_tried_with_one_of_its_words(
+    tmp_path, choice
+):
     """#168 review: no placeholder fits ``open|closed``, so only the bare words were asked."""
     from hatchway.check import check_profile
 
     (tmp_path / "base.toml").write_text(
         'name = "base"\n[[rule]]\ntool = "list_all"\nmatch = ["thing", "list"]\n'
-        'argv = ["true"]\nvalue_flags = [{names = ["--state"], pattern = "open|closed", '
+        f'argv = ["true"]\nvalue_flags = [{{names = ["--state"], pattern = "{choice}", '
         "required = true}]\n"
     )
     (tmp_path / "mine.toml").write_text(

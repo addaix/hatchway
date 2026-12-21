@@ -506,8 +506,7 @@ def test_check_profile_says_when_a_longer_rule_gets_around_a_narrow(
     path = _narrowed(tmp_path, sibling, narrowed=narrowed)
     assert decide(f"thing remove {word}", load_profile(path)).allowed
     (finding,) = [f for f in check_profile(path) if f.kind == "narrow-still-allowed"]
-    assert f"refuses {word!r}" in finding.message
-    assert f"'thing remove {word}'" in finding.message
+    assert f"would refuse 'thing remove {word}'" in finding.message
     assert finding.rule == "thing remove" and not finding.informational
 
 
@@ -529,3 +528,36 @@ def test_check_profile_is_quiet_when_nothing_gets_around_a_narrow(tmp_path, sibl
     path = _narrowed(tmp_path, sibling)
     assert not decide("thing remove danger", load_profile(path)).allowed
     assert not [f for f in check_profile(path) if f.kind == "narrow-still-allowed"]
+
+
+def _git_checkout(tmp_path, longer):
+    (tmp_path / "base.toml").write_text(
+        'name = "base"\n[[rule]]\ntool = "co"\nmatch = ["git", "checkout"]\nargv = ["true"]\n'
+        'flags = ["--all", "--force"]\nmax_positional = 2\npositional_pattern = "[-a-z]+"\n'
+        'value_flags = [{names = ["--state"], pattern = "[a-z]+"}]\n'
+    )
+    (tmp_path / "mine.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mine"\n'
+        '[[narrow]]\ntool = "co"\npositional_pattern = "main"\n'
+        'value_flags = [{names = ["--state"], pattern = "open"}]\n'
+        f'[[rule]]\ntool = "that_one"\nmatch = {longer}\nargv = ["true"]\n'
+    )
+    return str(tmp_path / "mine.toml")
+
+
+@pytest.mark.parametrize(
+    ("longer", "found"),
+    [
+        ('["git", "checkout", "--all"]', False),  # a flag the rule takes: no narrow refuses it
+        ('["git", "checkout", "--state", "closed"]', True),
+        ('["git", "checkout", "--state=closed"]', True),
+        ('["git", "checkout", "--force", "release"]', True),
+        ('["git", "checkout", "main", "release"]', True),
+    ],
+)
+def test_a_longer_rule_is_read_as_the_gate_reads_it(tmp_path, longer, found):
+    """#168 review: words were read by hand, so a flag passed for a positional (a false
+    finding) and a narrowed value flag, ``--x=v`` or a later word went unchecked."""
+    path = _git_checkout(tmp_path, longer)
+    kinds = [f.kind for f in check_profile(path)]
+    assert ("narrow-still-allowed" in kinds) is found, (longer, kinds)
