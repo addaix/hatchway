@@ -81,5 +81,10 @@ command ran (a login banner, even one ending in the listening line) can forge th
 
 `{path: text}` of the launchd plist (macOS) or the systemd user unit (elsewhere).
 
+The ssh must be an absolute, normalized path (no `..`, `.` or `//`), with no
+control character or byte that is not UTF-8. For systemd, which reads the path itself,
+also no `$`, backslash, quote or glob character; launchd runs `ProgramArguments`
+with no shell, so on macOS those are written as they are.
+
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
