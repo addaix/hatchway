@@ -20,9 +20,10 @@ can only narrow.
 
 from __future__ import annotations
 
+import re
 import shlex
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from hatchway.config import (
@@ -51,13 +52,6 @@ PATTERN_FIELDS = frozenset({"positional_pattern", "positional_also"})
 #: values tried for a positional or a flag's value when a check needs one the rule accepts:
 #: the first that fits the pattern is used (no general way to make a value fit a regex)
 PLACEHOLDERS = ("x", "a", "1", "main", "file.txt", "x/y", "x-1", "A")
-
-#: values tried against a ``[[narrow]]``: one that fits the rule's own pattern and not the
-#: narrowing one is a request the narrow refuses, which another rule may still allow
-NARROW_PROBES = (
-    "..", "/", ".", "~", "-x", "--x", "*", "x/../y", "/etc", "danger", "a b", "x" * 300,
-    "x", "a", "1", "main", "A", "-", "0",
-)  # fmt: skip
 
 
 #: Finding kinds that report what a profile does without calling it a problem.
@@ -289,13 +283,27 @@ def check_profile(
     return found
 
 
-def _fitting(pattern: str, also=(), *, among=PLACEHOLDERS) -> str | None:
-    """The first of ``among`` that fullmatches ``pattern`` and every ``also``, if any.
+def _alternatives(pattern: str) -> tuple[str, ...]:
+    """The words of a pattern that is a plain alternation (``open|closed``, ``(a|b)``), which
+    no placeholder fits: values a check can try.
 
-    >>> _fitting("[0-9]+"), _fitting("[0-9]+", ("2",)), _fitting("q")
-    ('1', None, None)
+    >>> _alternatives("(open|closed)"), _alternatives("[a-z]+")
+    (('open', 'closed'), ())
     """
-    return next((v for v in among if fullmatches(pattern, v, also)), None)
+    inner = pattern[1:-1] if pattern.startswith("(") and pattern.endswith(")") else pattern
+    words = inner.split("|")
+    return tuple(words) if all(re.fullmatch(r"[\w.-]+", w) for w in words) else ()
+
+
+def _fitting(pattern: str, also=(), *, among=PLACEHOLDERS) -> str | None:
+    """The first of ``among`` (then of the pattern's own alternatives) that fullmatches
+    ``pattern`` and every ``also``, if any.
+
+    >>> _fitting("[0-9]+"), _fitting("[0-9]+", ("2",)), _fitting("[q-z]{9}"), _fitting("open|closed")
+    ('1', None, None, 'open')
+    """
+    candidates = (*among, *_alternatives(pattern))
+    return next((v for v in candidates if fullmatches(pattern, v, also)), None)
 
 
 def _value(flag) -> str | None:
@@ -362,7 +370,14 @@ def _drop_still_allowed(
     found = []
     for match, (by, rule_d) in sorted(dropped.items()):
         try:
-            forms = _forms(Rule.from_dict(rule_d))
+            rule = Rule.from_dict(rule_d)
+            alone = replace(profile, rules=(rule,), warnings=())
+            # its bare words, then only the forms the dropped rule itself allowed
+            forms = [match] + [
+                f
+                for f in _forms(rule)[1:]
+                if decide(shlex.join(f), alone, flags_present=flags).allowed
+            ]
         except Exception:  # noqa: BLE001 - a base's rule it cannot read: its bare words still
             forms = [match]
         for form in forms:
@@ -387,56 +402,50 @@ def _drop_still_allowed(
 
 
 def _narrow_still_allowed(profile_name: str, profile: Profile) -> list[Finding]:
-    """One finding per narrowed rule whose refused request another rule still allows.
+    """One finding per narrowed rule that a longer rule gets around.
 
-    A ``[[narrow]]`` narrows one rule: a wider sibling (``match = ["thing"]`` with a
-    positional) may still serve ``thing remove danger``, which the narrow refuses. A request
-    the narrow refuses is built from :data:`NARROW_PROBES`: a value that fits the rule's own
-    pattern and not the narrowing one. Reported only when such a probe exists and another
-    rule allows it (#159).
+    A ``[[narrow]]`` narrows one rule, not a request. The longest match decides, so only a
+    rule whose ``match`` extends the narrowed rule's can serve a request that starts with
+    it: ``git checkout release``, its own rule, with ``git checkout`` narrowed to ``main``.
+    Reported when the longer rule's next word is a value the narrowed rule's own pattern
+    took and its narrowing refuses (a positional, or a narrowed value flag's value), and the
+    longer rule allows its request (#159).
     """
     flags = _gate_flags(profile)
     found = []
-    for rule in profile.rules:
-        required = _required(rule) or []
-        requests = []
-        if rule.positional_also and rule.max_positional:
-            # in place of the last positional it requires, or one more
-            head = required[:-1] if rule.min_positional else required
-            requests += [
-                (*rule.match, *head, probe)
-                for probe in NARROW_PROBES
-                if fullmatches(rule.positional_pattern, probe)
-                and not fullmatches(rule.positional_pattern, probe, rule.positional_also)
-            ]
-        for v in rule.value_flags:
-            if not v.also or v.free or v.path_under_roots:
+    narrowed = [
+        r for r in profile.rules if r.positional_also or any(v.also for v in r.value_flags)
+    ]
+    for rule in narrowed:
+        n = len(rule.match)
+        by_name = {name: v for v in rule.value_flags if v.also for name in v.names}
+        for longer in profile.rules:
+            if len(longer.match) <= n or longer.match[:n] != rule.match:
                 continue
-            for probe in NARROW_PROBES:
-                if not fullmatches(v.pattern, probe) or fullmatches(v.pattern, probe, v.also):
-                    continue
-                words = list(required)  # in place of its value when it is required
-                if v.names[0] in words:
-                    words[words.index(v.names[0]) + 1] = probe
-                else:
-                    words += [v.names[0], probe]
-                requests.append((*rule.match, *words))
-        for form in requests:
-            request = shlex.join(form)
+            word, after = longer.match[n], longer.match[n + 1 : n + 2]
+            if rule.positional_also and rule.max_positional:
+                pattern, also, value = rule.positional_pattern, rule.positional_also, word
+            elif word in by_name and after:
+                v = by_name[word]
+                pattern, also, value = v.pattern, v.also, after[0]
+            else:
+                continue
+            if not fullmatches(pattern, value) or fullmatches(pattern, value, also):
+                continue  # the rule never took it, or the narrow lets it through anyway
+            request = shlex.join((*longer.match, *(_required(longer) or [])))
             d = decide(request, profile, flags_present=flags)
-            if d.allowed and d.rule is not None and d.rule.match != rule.match:
+            if d.allowed and d.rule is not None and d.rule.match == longer.match:
                 found.append(
                     Finding(
                         profile_name,
                         " ".join(rule.match),
                         "narrow-still-allowed",
-                        f"a [[narrow]] refuses {request!r} on this rule, but the rule "
-                        f"{' '.join(d.rule.match)!r} (class {d.rule.klass!r}) still allows "
-                        "it: a narrow narrows one rule, not a request; narrow or drop that "
-                        "rule too",
+                        f"a [[narrow]] refuses {value!r} here, but the longer rule "
+                        f"{' '.join(longer.match)!r} (class {longer.klass!r}) serves "
+                        f"{request!r}: a narrow narrows one rule, not a request; narrow or "
+                        "drop that rule too",
                     )
                 )
-                break  # one request is enough to say so
     return found
 
 

@@ -477,31 +477,47 @@ def test_a_base_nested_thousands_deep_is_refused_naming_the_base(world):
     assert str(e.value).startswith(str(folder / "deep.toml"))
 
 
-def _narrowed(tmp_path, sibling):
+def _narrowed(tmp_path, sibling, *, narrowed='positional_pattern = "safe"\n'):
     (tmp_path / "base.toml").write_text(
         'name = "base"\n[[rule]]\ntool = "remove"\nmatch = ["thing", "remove"]\n'
         'argv = ["true"]\nmax_positional = 1\npositional_pattern = "[^/]+"\n'
     )
     (tmp_path / "mine.toml").write_text(
         f'extends = "{tmp_path / "base.toml"}"\nname = "mine"\n'
-        '[[narrow]]\ntool = "remove"\npositional_pattern = "safe"\n' + sibling
+        '[[narrow]]\ntool = "remove"\n' + narrowed + sibling
     )
     return str(tmp_path / "mine.toml")
 
 
-def test_check_profile_says_when_another_rule_gets_around_a_narrow(tmp_path):
+@pytest.mark.parametrize(
+    ("narrowed", "longer", "word"),
+    [
+        ('positional_pattern = "safe"\n', '["thing", "remove", "danger"]', "danger"),
+        # #168 review: a word no fixed probe holds
+        ('positional_pattern = "main"\n', '["thing", "remove", "release"]', "release"),
+    ],
+)
+def test_check_profile_says_when_a_longer_rule_gets_around_a_narrow(
+    tmp_path, narrowed, longer, word
+):
     """#159: ``[[narrow]]`` refuses ``thing remove danger``; a rule whose match is that very
-    request (a longer match decides first) still allows it."""
+    request (a longer match decides first) still serves it."""
+    sibling = f'[[rule]]\ntool = "that_one"\nmatch = {longer}\nargv = ["true"]\n'
+    path = _narrowed(tmp_path, sibling, narrowed=narrowed)
+    assert decide(f"thing remove {word}", load_profile(path)).allowed
+    (finding,) = [f for f in check_profile(path) if f.kind == "narrow-still-allowed"]
+    assert f"refuses {word!r}" in finding.message
+    assert f"'thing remove {word}'" in finding.message
+    assert finding.rule == "thing remove" and not finding.informational
+
+
+def test_a_longer_rule_the_narrowed_rule_never_took_is_not_reported(tmp_path):
+    """``a/b`` never fit the rule's own pattern: the narrow is not what refuses it."""
     sibling = (
-        '[[rule]]\ntool = "that_one"\nmatch = ["thing", "remove", "danger"]\nargv = ["true"]\n'
+        '[[rule]]\ntool = "that_one"\nmatch = ["thing", "remove", "a/b"]\nargv = ["true"]\n'
     )
     path = _narrowed(tmp_path, sibling)
-    profile = load_profile(path)
-    (finding,) = [f for f in check_profile(path) if f.kind == "narrow-still-allowed"]
-    request = finding.message.split("refuses ", 1)[1].split(" on this rule")[0].strip("'")
-    decision = decide(request, profile)
-    assert decision.allowed and decision.rule.match == ("thing", "remove", "danger")
-    assert finding.rule == "thing remove" and not finding.informational
+    assert not [f for f in check_profile(path) if f.kind == "narrow-still-allowed"]
 
 
 @pytest.mark.parametrize(

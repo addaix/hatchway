@@ -527,3 +527,37 @@ def test_dropped_rules_keep_the_rule_as_it_was_served(tmp_path):
     path = _three(tmp_path, ("mid",))
     ((match, (by, rule)),) = dropped_rules(path).items()
     assert (match, by, rule["tool"]) == (("thing", "remove"), "mid", "remove_all")
+
+
+def test_a_dropped_rule_with_a_required_choice_is_tried_with_one_of_its_words(tmp_path):
+    """#168 review: no placeholder fits ``open|closed``, so only the bare words were asked."""
+    from hatchway.check import check_profile
+
+    (tmp_path / "base.toml").write_text(
+        'name = "base"\n[[rule]]\ntool = "list_all"\nmatch = ["thing", "list"]\n'
+        'argv = ["true"]\nvalue_flags = [{names = ["--state"], pattern = "open|closed", '
+        "required = true}]\n"
+    )
+    (tmp_path / "mine.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mine"\ndrop = ["list_all"]\n'
+        '[[rule]]\ntool = "wide"\nmatch = ["thing", "list", "--state", "open"]\n'
+        'argv = ["true"]\n'
+    )
+    (finding,) = [
+        f for f in check_profile(str(tmp_path / "mine.toml")) if f.kind == "drop-still-allowed"
+    ]
+    assert "'thing list --state open'" in finding.message
+
+
+def test_a_form_the_dropped_rule_never_allowed_is_not_reported(tmp_path):
+    """#168 review: ``thing remove x`` is not a form of a rule that takes no positional."""
+    from hatchway.check import check_profile
+
+    (tmp_path / "base.toml").write_text(BASE)
+    (tmp_path / "mine.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mine"\ndrop = ["remove_all"]\n'
+        '[[rule]]\ntool = "wide"\nmatch = ["thing", "remove", "x"]\nargv = ["true"]\n'
+    )
+    assert not [
+        f for f in check_profile(str(tmp_path / "mine.toml")) if f.kind == "drop-still-allowed"
+    ]
