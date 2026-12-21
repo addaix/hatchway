@@ -611,7 +611,7 @@ def test_a_narrowed_rule_that_needs_a_flag_is_asked_with_it(tmp_path):
     )
     path = str(tmp_path / "mine.toml")
     (finding,) = [f for f in check_profile(path) if f.kind == "narrow-still-allowed"]
-    assert "'pub danger --text x'" in finding.message  # the words the rule was asked
+    assert "would refuse 'pub danger'" in finding.message
     assert "that rule too" in finding.message
 
 
@@ -641,3 +641,24 @@ def test_many_longer_rules_make_one_finding_per_narrow(tmp_path):
     path = _narrowed(tmp_path, longer)
     (finding,) = [f for f in check_profile(path) if f.kind == "narrow-still-allowed"]
     assert "and 3 more" in finding.message and "so do 'thing remove w1'" in finding.message
+
+
+@pytest.mark.parametrize("repo", ["myorg/app|myorg/lib", "myorg/[a-z]+"])
+def test_a_narrowed_required_flag_no_placeholder_fits_still_lets_the_check_run(tmp_path, repo):
+    """#171 review: with ``--repo`` narrowed to a list, no value could be made for it, the
+    request was skipped, and ``gh pr create danger`` got around the positional narrow
+    unreported."""
+    (tmp_path / "base.toml").write_text(
+        'name = "base"\n[[rule]]\ntool = "create"\nmatch = ["gh", "pr", "create"]\n'
+        'argv = ["true"]\nmax_positional = 1\n'
+        'value_flags = [{names = ["--repo"], pattern = "[a-z]+/[a-z]+", required = true}]\n'
+    )
+    (tmp_path / "mine.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mine"\n'
+        '[[narrow]]\ntool = "create"\npositional_pattern = "safe"\n'
+        f'value_flags = [{{names = ["--repo"], pattern = "{repo}"}}]\n'
+        '[[rule]]\ntool = "danger"\nmatch = ["gh", "pr", "create", "danger"]\nargv = ["true"]\n'
+    )
+    path = str(tmp_path / "mine.toml")
+    (finding,) = [f for f in check_profile(path) if f.kind == "narrow-still-allowed"]
+    assert "would refuse 'gh pr create danger'" in finding.message

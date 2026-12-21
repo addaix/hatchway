@@ -414,21 +414,24 @@ def _drop_still_allowed(
 _LONGER_NAMED_AT_MOST = 3
 
 
-def _with_required_flags(form: tuple[str, ...], rule: Rule) -> tuple[str, ...] | None:
-    """``form`` with each required value flag of the narrowed ``rule`` it lacks, given a
-    value that flag takes after its narrowing (so it passes the original too): the rule is
-    asked about the words the longer rule serves, not refused for a flag the longer rule
-    had no need of, nor for a value made up here (#170, #171 review). ``None`` when no
-    such value can be made."""
+def _lacking_made_optional(rule: Rule, form: tuple[str, ...]) -> Rule:
+    """``rule`` with each required value flag that ``form`` lacks made optional: the rule is
+    asked about the words the longer rule serves, not refused for a flag the longer rule had
+    no need of, and no value is made up for it, which the narrow might refuse in turn or no
+    placeholder might fit (#170, #171 review).
+
+    >>> r = Rule.from_dict({"match": ["p"], "argv": ["true"], "value_flags": [{"names": ["--t"], "free": True, "required": True}]})
+    >>> _lacking_made_optional(r, ("p",)).value_flags[0].required
+    False
+    >>> _lacking_made_optional(r, ("p", "--t=1")).value_flags[0].required
+    True
+    """
     given = {w.partition("=")[0] for w in form if w.startswith("-")}
-    extra: list[str] = []
-    for v in rule.value_flags:
-        if not v.required or given & set(v.names):
-            continue
-        if (value := _value(v)) is None:
-            return None
-        extra += [v.names[0], value]
-    return (*form, *extra)
+    flags = tuple(
+        replace(v, required=False) if v.required and not given & set(v.names) else v
+        for v in rule.value_flags
+    )
+    return replace(rule, value_flags=flags)
 
 
 def _narrow_still_allowed(
@@ -443,7 +446,7 @@ def _narrow_still_allowed(
     alone, and to that rule as it was before any narrow (``unnarrowed``, from
     :func:`~hatchway.config.narrowed_rules`: its own ``also`` patterns kept), through
     :func:`decide` itself, so flags, ``--x=v`` and positionals are read as the gate reads
-    them; the narrowed rule's required flags are added when the request lacks them.
+    them; a required flag the request lacks is made optional on both sides.
     Reported when the narrow refuses what the original took and the longer rule serves it
     (#159, #170). Exec rules only: a file or a tree rule needs this machine's roots and
     trees to answer.
@@ -458,8 +461,6 @@ def _narrow_still_allowed(
         except Exception:  # noqa: BLE001, S112 - a form it cannot read: nothing to compare with
             continue
         n = len(rule.match)
-        alone = replace(profile, rules=(rule,), warnings=())
-        before = replace(profile, rules=(original,), warnings=())
         around: list[tuple[str, Rule, str]] = []  # (request, longer rule, why refused)
         for longer in profile.rules:
             if (
@@ -477,18 +478,20 @@ def _narrow_still_allowed(
                     or served.rule.match != longer.match
                 ):
                     continue
-                with_flags = _with_required_flags(form, rule)
-                if with_flags is None:
-                    continue
-                asked = shlex.join(with_flags)
-                now = decide(asked, alone, flags_present=flags)
-                if now.allowed or not decide(asked, before, flags_present=flags).allowed:
+                alone = replace(
+                    profile, rules=(_lacking_made_optional(rule, form),), warnings=()
+                )
+                before = replace(
+                    profile, rules=(_lacking_made_optional(original, form),), warnings=()
+                )
+                now = decide(request, alone, flags_present=flags)
+                if now.allowed or not decide(request, before, flags_present=flags).allowed:
                     continue  # the narrow lets it through, or the rule never took it
-                around.append((asked, longer, now.reason))
+                around.append((request, longer, now.reason))
                 break
         if not around:
             continue
-        asked, longer, why = around[0]
+        request, longer, why = around[0]
         others = [" ".join(r.match) for _, r, _ in around[1:_LONGER_NAMED_AT_MOST]]
         more = len(around) - _LONGER_NAMED_AT_MOST
         found.append(
@@ -496,7 +499,7 @@ def _narrow_still_allowed(
                 profile_name,
                 " ".join(rule.match),
                 "narrow-still-allowed",
-                f"the narrowed rule would refuse {asked!r} ({why}), which it took before "
+                f"the narrowed rule would refuse {request!r} ({why}), which it took before "
                 f"the [[narrow]], but the longer rule {' '.join(longer.match)!r} (class "
                 f"{longer.klass!r}) serves it"
                 + (f"; so do {', '.join(map(repr, others))}" if others else "")
