@@ -278,6 +278,21 @@ def test_the_refusal_names_each_base_by_its_file_not_its_toml_name(tmp_path):
     assert "decoy" not in str(e.value)
 
 
+def test_a_base_given_by_a_dotted_name_is_named_by_it(tmp_path, monkeypatch):
+    """#140: a name is not a path: ``my.base`` is the file my.base.toml, named ``my.base``."""
+    from hatchway.config import Settings
+
+    folder = tmp_path / "cfg" / "profiles"
+    folder.mkdir(parents=True)
+    (folder / "base.toml").write_text(BASE)
+    (folder / "my.base.toml").write_text('extends = "base"\nname = "decoy"\n')
+    (folder / "mid.toml").write_text('extends = "base"\nname = "mid"\ndrop = ["remove_all"]\n')
+    (folder / "c.toml").write_text('extends = ["mid", "my.base"]\nname = "c"\n')
+    settings = Settings(config_dir=tmp_path / "cfg", data_dir=tmp_path / "data")
+    with pytest.raises(ProfileError, match="profile 'mid' drops it, and profile 'my.base',"):
+        load_profile("c", settings=settings)
+
+
 def _mid2(tmp_path, rule):
     """``mid2`` extends ``mid`` (which drops ``remove_all``) and serves its match again as ``rule``."""
     _three(tmp_path, ("mid",))
