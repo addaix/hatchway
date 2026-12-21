@@ -425,6 +425,10 @@ def _lacking_made_optional(rule: Rule, form: tuple[str, ...]) -> Rule:
     False
     >>> _lacking_made_optional(r, ("p", "--t=1")).value_flags[0].required
     True
+    >>> s = Rule.from_dict({"match": ["p"], "argv": ["true"], "stdin": "--t",
+    ...                     "value_flags": [{"names": ["--t"], "free": True}]})
+    >>> _lacking_made_optional(s, ("p",)).stdin, _lacking_made_optional(s, ("p", "--t", "x")).stdin
+    ('', '--t')
     """
     given = {w.partition("=")[0] for w in form if w.startswith("-")}
     flags = tuple(
@@ -449,7 +453,8 @@ def _narrow_still_allowed(
     alone, and to that rule as it was before any narrow (``unnarrowed``, from
     :func:`~hatchway.config.narrowed_rules`: its own ``also`` patterns kept), through
     :func:`decide` itself, so flags, ``--x=v`` and positionals are read as the gate reads
-    them; a required flag the request lacks is made optional on both sides.
+    them; a required flag, or the flag the rule reads as stdin, is made optional on both
+    sides when the request lacks it (:func:`_lacking_made_optional`).
     Reported when the narrow refuses what the original took and the longer rule serves it
     (#159, #170). Exec rules only: a file or a tree rule needs this machine's roots and
     trees to answer.
