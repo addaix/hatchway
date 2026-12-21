@@ -143,7 +143,12 @@ def hatchway_bin(*, euid: Callable[[], int] | None = None) -> str:
 _SHELLS = frozenset({"sh", "bash", "dash", "zsh", "ksh", "mksh", "csh", "tcsh", "fish"})
 #: of them, the one pip and uv write their wrapper for (bash reads BASH_ENV)
 _WRAPPER_SHELL = "sh"
-_EXEC_LINE = re.compile(rb"'''exec' (\"[^\"]+\"|\S+) \"\$0\" \"\$@\"\s*")
+#: the path in single quotes (uv: nothing in them is special to sh), in double quotes
+#: (pip: refused when it holds what sh expands there, ``$``, a backquote or a backslash), or
+#: bare (only characters sh reads as themselves)
+_EXEC_LINE = re.compile(
+    rb"'''exec' ('[^']+'|\"[^\"$`\\]+\"|[\w./+@%:,=-]+) \"\$0\" \"\$@\"\s*"
+)
 
 
 def _script_interpreter(first: bytes, second: bytes) -> list[Path] | None:
@@ -157,12 +162,22 @@ def _script_interpreter(first: bytes, second: bytes) -> list[Path] | None:
     [PosixPath('/opt/v/bin/python')]
     >>> _script_interpreter(b"#!/bin/sh\n", b"'''exec' \"/opt/a b/python\" \"$0\" \"$@\"\n")
     [PosixPath('/bin/sh'), PosixPath('/opt/a b/python')]
+    >>> _script_interpreter(b"#!/bin/sh\n", b"'''exec' '/opt/a b/python' \"$0\" \"$@\"\n")  # uv's
+    [PosixPath('/bin/sh'), PosixPath('/opt/a b/python')]
+    >>> [_script_interpreter(b"#!/bin/sh\n", line) for line in (
+    ...     b"'''exec' \"/opt/$HOME/python\" \"$0\" \"$@\"\n",   # sh expands $ in double quotes
+    ...     b"'''exec' /opt/~x/python \"$0\" \"$@\"\n",
+    ...     b"'''exec' '/opt/py\x00' \"$0\" \"$@\"\n")]
+    [None, None, None]
     >>> [_script_interpreter(f, b"") for f in (b"#!/usr/bin/env python3\n", b"#!python\n", b"#!/bin/sh\n")]
     [None, None, None]
     """
-    if not first.startswith(b"#!") or not first.endswith(b"\n"):
+    if not first.startswith(b"#!") or not first.endswith(b"\n") or b"\0" in first + second:
         return None
-    words = first[2:].split()
+    # as the kernel reads it: the interpreter ends at a space or a tab (a CR stays in its name)
+    words = re.split(rb"[ \t]+", first[2:-1].strip(b" \t"))
+    if not words[0]:
+        return None
     if not words:
         return None
     named = Path(os.fsdecode(words[0]))
@@ -175,7 +190,7 @@ def _script_interpreter(first: bytes, second: bytes) -> list[Path] | None:
     m = _EXEC_LINE.fullmatch(second) if second.endswith(b"\n") else None
     if not m:
         return None
-    inner = Path(os.fsdecode(m[1].strip(b'"')))
+    inner = Path(os.fsdecode(m[1][1:-1] if m[1][:1] in b"'\"" else m[1]))
     return [named, inner] if inner.is_absolute() else None
 
 
@@ -187,7 +202,7 @@ def _roots_own_file(path: Path) -> Path | None:
         return None
     try:
         real = path.resolve(strict=True)
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError, ValueError):  # ValueError: a NUL in the name
         return None
     if only_root_writes(real.parent) is None or not _roots_alone(real, stat_of=os.stat):
         return None
@@ -213,6 +228,11 @@ def _roots_own_script(script: Path) -> Path | None:
         mine = _roots_own_file(interpreter)
         if mine is None or _is_a_script(mine):  # Linux runs a script's script: unchecked
             return None
+    # the one that runs the script, by the file it is: env (or a shell) under another name
+    # still searches PATH (or runs what it is told), as the name in the line would (#163)
+    last = _roots_own_file(interpreters[-1])
+    if last is None or last.name == "env" or last.name in _SHELLS:
+        return None
     return real
 
 
@@ -558,7 +578,7 @@ def only_root_writes(folder: str | os.PathLike[str]) -> Path | None:
 
     try:
         real = Path(folder).resolve(strict=True)
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError, ValueError):  # ValueError: a NUL in the name
         return None
     if not _roots_alone(real, stat_of=os.stat):
         return None
