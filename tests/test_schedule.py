@@ -860,3 +860,114 @@ def test_a_folder_that_cannot_be_read_on_the_way_is_refused_not_a_traceback(
 
     monkeypatch.setattr(Path, "is_symlink", is_symlink)
     assert not install.root_only_folder(tmp_path / "closed" / "bin")
+
+
+# ------------------------------------------------------------------ #163: the shebang, harder
+
+
+def _sh(tmp_path):
+    shell = tmp_path / "shells" / "sh"
+    shell.parent.mkdir(exist_ok=True)
+    shell.write_text("")
+    return shell
+
+
+def _write_script(bin_dir, text):
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    script = bin_dir / "hatchway"
+    script.write_bytes(text)
+    script.chmod(0o755)
+    return script
+
+
+def test_as_root_uvs_single_quoted_wrapper_is_read(monkeypatch, tmp_path):
+    """#163: uv quotes a long or spaced interpreter path in single quotes; it was refused."""
+    _owned_by_me(monkeypatch)
+    python, shell = _python(tmp_path), _sh(tmp_path)
+    bin_dir = tmp_path / "a long venv" / "bin"
+    script = _write_script(
+        bin_dir, f"#!{shell}\n'''exec' '{python}' \"$0\" \"$@\"\n' '''\nprint(1)\n".encode()
+    )
+    assert _hatchway_bin_as_root(monkeypatch, bin_dir) == str(script.resolve())
+
+
+@pytest.mark.parametrize(
+    "case", ["env-under-another-name", "shell-under-another-name", "nul", "cr", "dollar"]
+)
+def test_as_root_these_shebangs_are_refused_in_one_line(monkeypatch, tmp_path, case):
+    """#163: env reached through a link named otherwise searched PATH; a NUL raised a
+    traceback; a CR was split off (the kernel keeps it in the name); sh expands $ in
+    double quotes."""
+    _owned_by_me(monkeypatch)
+    python, shell = _python(tmp_path), _sh(tmp_path)
+    links = tmp_path / "links"
+    links.mkdir()
+    if case == "env-under-another-name":
+        env = tmp_path / "bin2" / "env"
+        env.parent.mkdir()
+        env.write_text("")
+        (links / "pylink").symlink_to(env)
+        text = f"#!{links / 'pylink'} python3\nprint(1)\n".encode()
+    elif case == "shell-under-another-name":
+        (links / "py").symlink_to(shell)
+        text = f"#!{links / 'py'}\nprint(1)\n".encode()
+    elif case == "nul":
+        text = f"#!{python}\0x\nprint(1)\n".encode()
+    elif case == "cr":
+        text = f"#!{python}\r\nprint(1)\n".encode()
+    else:
+        text = f'#!{shell}\n\'\'\'exec\' "{python}$X" "$0" "$@"\n'.encode()
+    bin_dir = tmp_path / "venv" / "bin"
+    _write_script(bin_dir, text)
+    with pytest.raises(ValueError, match="no other user can change"):
+        _hatchway_bin_as_root(monkeypatch, bin_dir)
+
+
+def test_as_root_pips_bare_long_path_wrapper_is_read(monkeypatch, tmp_path):
+    """#164 review: pip writes a long path bare, and it may hold letters beyond ASCII."""
+    _owned_by_me(monkeypatch)
+    python, shell = _python(tmp_path), _sh(tmp_path)
+    bin_dir = tmp_path / ("été_" + "x" * 130) / "bin"
+    script = _write_script(
+        bin_dir, f"#!{shell}\n'''exec' {python} \"$0\" \"$@\"\n' '''\nprint(1)\n".encode()
+    )
+    assert _hatchway_bin_as_root(monkeypatch, bin_dir) == str(script.resolve())
+
+
+def test_as_root_a_shebang_longer_than_linux_reads_is_refused(monkeypatch, tmp_path):
+    """#164 review: past 256 bytes the kernel may refuse to start it, and a shell then runs
+    the file as a shell script, searching PATH for its first word."""
+    _owned_by_me(monkeypatch)
+    deep = tmp_path / ("p" * 120) / ("q" * 120)
+    deep.mkdir(parents=True)
+    python = deep / "python"
+    python.write_text("")
+    python.chmod(0o755)
+    bin_dir = tmp_path / "venv" / "bin"
+    _write_script(bin_dir, f"#!{python}\nimport sys\n".encode())
+    with pytest.raises(ValueError, match="no other user can change"):
+        _hatchway_bin_as_root(monkeypatch, bin_dir)
+
+
+@pytest.mark.parametrize("extra, read", [(0, True), (1, False)])
+def test_as_root_a_shebang_is_read_up_to_what_every_linux_reads(
+    monkeypatch, tmp_path, extra, read
+):
+    """#164 review: Linux before 5.1 read 128 bytes of the ``#!`` line, 256 since."""
+    _owned_by_me(monkeypatch)
+    base = tmp_path / "i"
+    room = 128 - len(f"#!{base}/\n") + extra  # the interpreter's name fills the line to 128
+    if room < 1:
+        pytest.skip("the test's folder is too long to build a line of 128 bytes")
+    python = base / ("p" * room)
+    base.mkdir()
+    python.write_text("")
+    python.chmod(0o755)
+    assert len(f"#!{python}\n") == 128 + extra
+    bin_dir = tmp_path / "venv" / "bin"
+    script = _write_script(bin_dir, f"#!{python}\nprint(1)\n".encode())
+    if read:
+        assert _hatchway_bin_as_root(monkeypatch, bin_dir) == str(script.resolve())
+    else:
+        with pytest.raises(ValueError, match="no other user can change"):
+            _hatchway_bin_as_root(monkeypatch, bin_dir)
