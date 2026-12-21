@@ -601,9 +601,18 @@ def dropped_rules(
     """:func:`dropped_matches`, each with the rule itself as the profile it was dropped from
     served it (its flags, value flags and positionals): ``hatchway check-profile`` tries
     each form of it, not only its bare words (#159)."""
-    d, changed, gone = _resolved(name_or_path, settings=settings)
+    d, changed, gone, _ = _resolved(name_or_path, settings=settings)
     served = {tuple(r["match"]) for r in d.get("rule", ())}
     return {m: (by, gone[m]) for m, by in changed.items() if m not in served and m in gone}
+
+
+def narrowed_rules(
+    name_or_path: str = DFLT_PROFILE, *, settings: Settings | None = None
+) -> dict[tuple[str, ...], dict]:
+    """Each rule a ``[[narrow]]`` narrowed, here or in a base, as it was before any narrow
+    (its own ``also`` patterns kept): ``hatchway check-profile`` asks what the narrow took
+    away, and only of rules a narrow touched (#170)."""
+    return _resolved(name_or_path, settings=settings)[3]
 
 
 def _by_match(profile: dict) -> dict[tuple[str, ...], dict]:
@@ -668,14 +677,16 @@ def _refuse_a_change_undone(
 
 def _resolved(
     name_or_path: str, *, settings, seen: tuple = ()
-) -> tuple[dict, Changed, dict[tuple[str, ...], dict]]:
+) -> tuple[dict, Changed, dict[tuple[str, ...], dict], dict[tuple[str, ...], dict]]:
     """A profile's TOML as a dict, with ``extends`` resolved, and the rules it changed.
 
     The second item (``Changed``) maps the ``match`` of each rule this profile or a base
     dropped, narrowed or restated to the profile that did, so a list of bases cannot undo
     the change (:func:`_refuse_a_change_undone`; :func:`dropped_matches` reads the drops).
     The third maps the ``match`` of each rule taken away, here or in a base, to the rule as
-    it was served before (:func:`dropped_rules`).
+    it was served before (:func:`dropped_rules`). The fourth maps the ``match`` of each rule
+    still served that a ``[[narrow]]`` narrowed, here or in a base, to the rule as it was
+    before any narrow (:func:`narrowed_rules`).
 
     ``extends = "claude-ai"`` takes that profile's rules, classes, snapshot and
     instructions first; this file's rules come after them and replace a rule with the
@@ -713,11 +724,13 @@ def _resolved(
             raise ProfileError(
                 f"{path}: profile {path.stem!r}: [[narrow]] needs `extends`: there is nothing to narrow"
             )
-        return d, {}, {}
+        return d, {}, {}, {}
     if isinstance(base_names, str):
         base_names = [base_names]
     base: dict = {}
     gone: dict[tuple[str, ...], dict] = {}  # each rule taken away, as it was served
+    # each base with its narrowed rules as they were before any narrow
+    unnarrowed_by_base: list[tuple[dict, dict[tuple[str, ...], dict]]] = []
     bases: list[tuple[str, dict, Changed]] = []
     named: list[str] = []  # each base as extends names it
     for base_name in base_names:
@@ -726,10 +739,11 @@ def _resolved(
                 below = _shadowed_by(base_name, path, settings=settings)
                 if below is not None:
                     base_name = str(below)
-            one, one_changed, one_gone = _resolved(
+            one, one_changed, one_gone, one_unnarrowed = _resolved(
                 base_name, settings=settings, seen=(*seen, path)
             )
             gone.update(one_gone)
+            unnarrowed_by_base.append((one, one_unnarrowed))
             # as profile_path reads it: a .toml file by its stem, else a name (<name>.toml),
             # without its search of the profile folders again on the gate's path
             given = Path(base_name).expanduser()
@@ -755,6 +769,10 @@ def _resolved(
     with _naming(path):
         _refuse_a_change_undone(bases, base, restated=restated, drop=drop, given=named)
         merged = _merge_profiles(base, d, drop)
+        # the same without this profile's own [[narrow]] tables: what they changed
+        plain = _by_match(
+            _merge_profiles(base, {k: v for k, v in d.items() if k != "narrow"}, drop)
+        )
     changed: Changed = {}
     before, after = _by_match(base), _by_match(merged)
     for _, one, one_changed in bases:
@@ -769,7 +787,23 @@ def _resolved(
         {m: path.stem for m in {*before, *changed} if after.get(m) != before.get(m)}
     )
     gone.update({m: r for m, r in before.items() if m not in after})
-    return merged, changed, gone
+    unnarrowed: dict[tuple[str, ...], dict] = {}
+    for one, one_unnarrowed in unnarrowed_by_base:
+        left = _by_match(one)
+        # a base's narrow still holds where this profile kept that base's form of the rule
+        unnarrowed.update(
+            {
+                m: r
+                for m, r in one_unnarrowed.items()
+                if m in after and plain.get(m) == left.get(m)
+            }
+        )
+    for m, rule in after.items():
+        if rule != plain.get(
+            m
+        ):  # narrowed here: before it, the base's original if narrowed there
+            unnarrowed.setdefault(m, plain[m])
+    return merged, changed, gone, unnarrowed
 
 
 def load_profile(

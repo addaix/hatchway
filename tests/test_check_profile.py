@@ -561,3 +561,65 @@ def test_a_longer_rule_is_read_as_the_gate_reads_it(tmp_path, longer, found):
     path = _git_checkout(tmp_path, longer)
     kinds = [f.kind for f in check_profile(path)]
     assert ("narrow-still-allowed" in kinds) is found, (longer, kinds)
+
+
+def _own_also(tmp_path, body):
+    """A rule written with its own ``positional_also``, a longer rule under it, and ``body``."""
+    (tmp_path / "base.toml").write_text(
+        'name = "base"\n[[rule]]\ntool = "co"\nmatch = ["git", "checkout"]\nargv = ["true"]\n'
+        'max_positional = 1\npositional_pattern = "[a-z0-9]+"\npositional_also = ["[a-z]+"]\n'
+        '[[rule]]\ntool = "that_one"\nmatch = ["git", "checkout", "x1"]\nargv = ["true"]\n'
+    )
+    (tmp_path / "mine.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mine"\n{body}'
+    )
+    return str(tmp_path / "mine.toml")
+
+
+@pytest.mark.parametrize(
+    "body", ["", '[[narrow]]\ntool = "co"\npositional_pattern = "[a-z0-9]+"\n']
+)
+def test_a_rules_own_also_patterns_are_not_taken_for_a_narrow(tmp_path, body):
+    """#170: with no [[narrow]], or one that refuses nothing more, the rule's own
+    ``positional_also`` was dropped too, and ``x1`` reported as taken away by a narrow."""
+    path = _own_also(tmp_path, body)
+    assert not [f for f in check_profile(path) if f.kind == "narrow-still-allowed"]
+
+
+def test_a_narrow_on_a_rule_with_its_own_also_is_judged_against_it(tmp_path):
+    """The narrow takes ``abc`` away; the rule's own ``also`` already refused ``x1``."""
+    path = _own_also(
+        tmp_path,
+        '[[narrow]]\ntool = "co"\npositional_pattern = "main"\n'
+        '[[rule]]\ntool = "abc"\nmatch = ["git", "checkout", "abc"]\nargv = ["true"]\n',
+    )
+    (finding,) = [f for f in check_profile(path) if f.kind == "narrow-still-allowed"]
+    assert "'git checkout abc'" in finding.message and "x1" not in finding.message
+
+
+def test_a_narrowed_rule_that_needs_a_flag_is_asked_with_it(tmp_path):
+    """#170: ``pub`` needs ``--text``; ``pub danger`` as its own rule went unreported, since
+    the rule before its narrow refused ``pub danger`` for the missing flag."""
+    (tmp_path / "base.toml").write_text(
+        'name = "base"\n[[rule]]\ntool = "pub"\nmatch = ["pub"]\nargv = ["true"]\n'
+        'max_positional = 1\nvalue_flags = [{names = ["--text"], free = true, required = true}]\n'
+    )
+    (tmp_path / "mine.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mine"\n'
+        '[[narrow]]\ntool = "pub"\npositional_pattern = "safe"\n'
+        '[[rule]]\ntool = "loud"\nmatch = ["pub", "danger"]\nargv = ["true"]\n'
+    )
+    path = str(tmp_path / "mine.toml")
+    (finding,) = [f for f in check_profile(path) if f.kind == "narrow-still-allowed"]
+    assert "'pub danger'" in finding.message
+
+
+def test_many_longer_rules_make_one_finding_per_narrow(tmp_path):
+    """#170: one finding per longer rule (1500 for one narrow); now one, naming three."""
+    longer = "".join(
+        f'[[rule]]\ntool = "r{i}"\nmatch = ["thing", "remove", "w{i}"]\nargv = ["true"]\n'
+        for i in range(6)
+    )
+    path = _narrowed(tmp_path, longer)
+    (finding,) = [f for f in check_profile(path) if f.kind == "narrow-still-allowed"]
+    assert "and 3 more" in finding.message and "so do 'thing remove w1'" in finding.message
