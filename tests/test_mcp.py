@@ -388,7 +388,44 @@ def test_flags_given_as_a_string_are_names_not_a_substring():
         classes=("w",),
         flags_present=lambda: "allow-mcp-write",
     )
-    assert do_it().startswith("refused:") and calls == []
+    # #157: said as what it is, not as a missing flag file that does exist
+    with pytest.raises(TypeError, match="not a string"):
+        do_it()
+    assert calls == []
+
+
+def test_flags_are_read_only_for_a_class_served_under_flag():
+    """#157: a read or ``on`` tool never calls flags_present, so one that fails (here it
+    returns None) leaves them served, as on main; a ``flag`` tool still reads it."""
+    from hatchway.policy import Profile
+
+    calls, run = _calls()
+    read_profile = Profile.from_dict({"rule": [{"match": ["x"], "argv": ["x"]}]})
+    (x,) = mk_tools(read_profile, runner=run, flags_present=lambda: None)
+    (on,) = mk_tools(
+        _write_profile("on"), runner=run, classes=("w",), flags_present=lambda: None
+    )
+    assert x() == "done" and on() == "done"
+    (flagged,) = mk_tools(
+        _write_profile("flag"), runner=run, classes=("w",), flags_present=lambda: None
+    )
+    with pytest.raises(TypeError):
+        flagged()
+    assert calls == ["x", "do it"]
+
+
+@pytest.mark.parametrize("flags", ["allow-mcp-write", b"allow-mcp-write"])
+def test_every_public_check_reads_flags_one_way(flags):
+    """#157: mcp_refusal and decide are public; a string is refused there too, never
+    tested by substring."""
+    from hatchway.mcp import mcp_refusal
+    from hatchway.policy import decide
+
+    profile = _write_profile("flag")
+    with pytest.raises(TypeError, match="not a string"):
+        mcp_refusal(profile.rules[0], profile, flags_present=flags)
+    with pytest.raises(TypeError, match="not a string"):
+        decide("do it", profile, flags_present=flags)
 
 
 def test_mcp_on_serves_without_a_flag_and_off_never():

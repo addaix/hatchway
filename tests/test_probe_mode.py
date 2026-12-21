@@ -146,6 +146,20 @@ def test_a_flag_probe_is_refused_here_before_any_machine_is_asked():
     assert alone("tell y").status == 126 and sent == ["tell x"]
 
 
+def test_flags_given_as_a_string_refuse_the_probe_and_say_why():
+    """#157: the operator's flags_present returning a string is a refusal naming the
+    flags check, not a probe sent, and not a missing flag file that does exist."""
+    sent = []
+    send = _send(
+        {"a": _gate(_profile("flag"), sent=sent)},
+        profile=_profile("flag"),
+        flags_present=lambda: "allow-mcp-p",
+    )
+    result = send("tell x")
+    assert result.status == 126 and sent == []
+    assert "flags_present check failed (TypeError)" in result.err
+
+
 def test_a_probe_served_on_here_and_off_on_the_machine_is_refused_there():
     sent = []
     send = _send({"a": _gate(_profile("off"), sent=sent)}, profile=_profile("on"))

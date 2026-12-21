@@ -581,6 +581,24 @@ class Decision:
         return self.rule.klass if self.rule else ""
 
 
+def flag_names(flags: Iterable[str]) -> frozenset[str]:
+    """The flag file names in ``flags``, as one set: the one reading every check of a flag uses.
+
+    A string is refused rather than read as its letters (or tested by substring, where
+    ``"allow-mcp-w" in "allow-mcp-write"`` would be true).
+
+    >>> sorted(flag_names(["allow-mcp-w", "allow-mcp-w"]))
+    ['allow-mcp-w']
+    >>> flag_names("allow-mcp-w")
+    Traceback (most recent call last):
+    ...
+    TypeError: flags are a set of flag file names, not a string
+    """
+    if isinstance(flags, (str, bytes)):
+        raise TypeError("flags are a set of flag file names, not a string")
+    return frozenset(flags)
+
+
 def effective_mcp_mode(rule: Rule, profile: Profile, *, default: str = "on") -> str:
     """How ``rule`` may be reached over MCP: ``on`` (a ``read`` rule always), ``confirm``,
     ``flag`` or ``off``; ``default`` (the machine's ``[mcp] default``) when its class says nothing.
@@ -645,7 +663,7 @@ def decide(
     request: str,
     profile: Profile,
     *,
-    flags_present: frozenset[str] = frozenset(),
+    flags_present: Iterable[str] = frozenset(),
     dispatch_roots: Sequence[str | Path] = (),
     roots: Mapping[str, str | Path] | None = None,
     trees: Mapping[str, Tree] | None = None,
@@ -688,6 +706,7 @@ def decide(
     >>> decide("snapshot ../../.ssh/id_ed25519", p, roots={"out": "/tmp/o"}).allowed
     False
     """
+    flags_present = flag_names(flags_present)
     if isinstance(expect, str):  # a string would be read as its characters
         raise TypeError("expect is a rule's match: a sequence of words, not a string")
     expect = tuple(expect)  # once: a generator is not used up by the check and the reason
