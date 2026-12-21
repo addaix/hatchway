@@ -162,6 +162,13 @@ _EXEC_LINE = re.compile(
 #: covered.)
 _SWALLOWS_ITS_END = re.compile(rb"[\x80-\xff][\x00-\xff]{0,2}\Z")
 
+#: a control byte anywhere in the path: bash keeps ``\x01`` and ``\x7f`` as its own escape
+#: bytes, and drops ``\x01`` after the start of an unfinished multibyte character (GB18030
+#: ``\x8e7\x01``, EUC-TW ``\x8e\xa1\x01``) mid-path: it runs another folder than the one
+#: checked (#169 review). No installer writes one. Only where ``sh`` is bash (Fedora, RHEL,
+#: Arch); Debian's dash ignores the locale.
+_CONTROL_BYTE = re.compile(rb"[\x00-\x1f\x7f]")
+
 #: the bytes of a script's start Linux reads for its ``#!`` line: 256 since Linux 5.1, 128
 #: before (``BINPRM_BUF_SIZE``). A longer line fails to start (``ENOEXEC``) since 5.0, and a
 #: shell then runs the file as a shell script; before 5.0 it is cut short, so another
@@ -214,7 +221,7 @@ def _script_interpreter(first: bytes, second: bytes) -> list[Path] | None:
     if not m:
         return None
     raw = m[1][1:-1] if m[1][:1] in b"'\"" else m[1]
-    if _SWALLOWS_ITS_END.search(raw):
+    if _SWALLOWS_ITS_END.search(raw) or _CONTROL_BYTE.search(raw):
         return None
     inner = Path(os.fsdecode(raw))
     return [named, inner] if inner.is_absolute() else None

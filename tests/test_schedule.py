@@ -1001,3 +1001,22 @@ def test_a_wrapper_path_above_ascii_away_from_its_end_is_read(quote):
         Path("/bin/sh"),
         Path(os.fsdecode(path)),
     ]
+
+
+@pytest.mark.parametrize("quote", ["", "'", '"'])
+@pytest.mark.parametrize(
+    "middle",
+    [
+        b"\x8e7\x01",  # GB18030: bash drops its escape byte after an unfinished character
+        b"\x8e\xa1\x01",  # EUC-TW
+        b"\x01",
+        b"\x7f",
+        b"\x1f",
+    ],
+)
+def test_a_wrapper_path_with_a_control_byte_anywhere_is_refused(quote, middle):
+    """#169 review: in a double-quoted path, bash ran ``/opt/\\x8e7/bin/python`` where
+    ``/opt/\\x8e7\\x01/bin/python`` was checked."""
+    q = quote.encode()
+    line = b"'''exec' " + q + b"/opt/" + middle + b"/bin/python" + q + b' "$0" "$@"\n'
+    assert install._script_interpreter(b"#!/bin/sh\n", line) is None
