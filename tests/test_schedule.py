@@ -971,3 +971,122 @@ def test_as_root_a_shebang_is_read_up_to_what_every_linux_reads(
     else:
         with pytest.raises(ValueError, match="no other user can change"):
             _hatchway_bin_as_root(monkeypatch, bin_dir)
+
+
+# ------------------------------------------------------------- #162: what root's Python runs
+
+
+def _root_owned_interpreter(tmp_path):
+    """A stand-in interpreter that is no script (an ELF header), in a folder of the test's."""
+    folder = tmp_path / "rootpy"
+    folder.mkdir(exist_ok=True)
+    python = folder / "python"
+    python.write_bytes(b"\x7fELF")
+    python.chmod(0o755)
+    return python
+
+
+def test_as_root_what_another_user_can_change_of_this_python_is_named(monkeypatch, tmp_path):
+    """#162: an interpreter's imports were not checked: a folder on sys.path, a module
+    already imported, an editable package and a pyvenv.cfg another user can change."""
+    _owned_by_me(monkeypatch)
+    python = _root_owned_interpreter(tmp_path)
+    mine = tmp_path / "site"
+    mine.mkdir()
+    (mine / "fine.py").write_text("")
+    open_ = tmp_path / "theirs"
+    open_.mkdir()
+    open_.chmod(0o777)
+    (open_ / "planted.py").write_text("")
+    (open_ / "edpkg_162").mkdir()
+    (open_ / "edpkg_162" / "__init__.py").write_text("")
+    (open_ / "pyvenv.cfg").write_text("home = /usr/bin\n")
+    monkeypatch.syspath_prepend(
+        str(open_)
+    )  # an editable install's finder, as find_spec sees it
+    module = type(sys)("planted")
+    module.__file__ = str(open_ / "planted.py")
+    clean = install.foreign_python_code(
+        executable=str(python), prefix=str(mine), path=[str(mine)],
+        modules=[type(sys)("builtin")], packages=[],
+    )  # fmt: skip
+    assert clean == []
+    found = install.foreign_python_code(
+        executable=str(python), prefix=str(open_), path=[str(mine), str(open_)],
+        modules=[module], packages=["edpkg_162"],
+    )  # fmt: skip
+    assert found == [
+        str(open_ / "pyvenv.cfg"),
+        f"{open_} on sys.path",
+        f"{open_ / 'planted.py'} (imported)",
+        f"{open_ / 'edpkg_162'} (edpkg_162 is imported from it)",
+        f"{open_ / 'edpkg_162' / '__init__.py'} (edpkg_162 is imported from it)",
+    ]
+    script = tmp_path / "script-python"
+    script.write_text("#!/bin/sh\n")
+    assert install.foreign_python_code(
+        executable=str(script), path=[], modules=[], packages=[], prefix=str(mine)
+    ) == [f"the interpreter {script}"]
+
+
+def test_as_root_a_python_another_user_can_change_is_refused(monkeypatch):
+    """#162: the refusal names three and counts the rest; another user is never refused."""
+    theirs = [f"/home/u/{n}" for n in "abcde"]
+    found = lambda **k: theirs
+    with pytest.raises(install.RootRefusal, match=r"/home/u/c; and 2 more: install"):
+        install.refuse_foreign_python(euid=lambda: 0, found=found)
+    install.refuse_foreign_python(euid=lambda: 1000, found=found)
+    install.refuse_foreign_python(euid=lambda: 0, found=lambda **k: [])
+
+
+def test_as_root_the_script_that_runs_this_python_has_its_imports_checked(
+    monkeypatch, tmp_path
+):
+    """#162: the script found beside the interpreter runs it, so what it imports is checked;
+    one run by another interpreter has only that interpreter checked."""
+    _owned_by_me(monkeypatch)
+    python = _root_owned_interpreter(tmp_path)
+    _script(python.parent, str(python))  # beside the interpreter, as in a venv's bin
+    monkeypatch.setattr(install.sys, "executable", str(python))
+    monkeypatch.setattr(install.shutil, "which", lambda name: None)
+    monkeypatch.setattr(
+        install, "foreign_python_code", lambda **k: ["/home/u/site on sys.path"]
+    )
+    with pytest.raises(install.RootRefusal, match="/home/u/site on sys.path"):
+        install.hatchway_bin(euid=lambda: 0)
+    (tmp_path / "other").mkdir()
+    other = _root_owned_interpreter(tmp_path / "other")
+    script = _script(python.parent, str(other))
+    assert install.hatchway_bin(euid=lambda: 0) == str(script.resolve())
+
+
+@pytest.mark.parametrize("call", ["available", "run"])
+def test_as_root_whenthen_is_not_run_from_a_python_another_user_can_change(monkeypatch, call):
+    """#162: whenthen ran ``sys.executable`` as root without the script's check."""
+    monkeypatch.setattr(install, "refuse_whenthen_as_root", lambda: None)
+    monkeypatch.setattr(install.jobs, "effective_uid", lambda: 0)
+    asked = []
+    monkeypatch.setattr(
+        install, "foreign_python_code", lambda **k: asked.append(k) or ["/home/u/whenthen"]
+    )
+    monkeypatch.setattr(install.subprocess, "run", lambda *a, **k: pytest.fail("ran"))
+    with pytest.raises(install.RootRefusal, match="/home/u/whenthen"):
+        install.whenthen_available() if call == "available" else install._whenthen("list")
+    assert asked == [{"packages": ("hatchway", "whenthen")}]
+
+
+def test_as_root_a_file_or_folder_with_a_macos_acl_is_not_roots_alone(monkeypatch, tmp_path):
+    """#162: ``chmod +a`` grants a write the mode bits do not show."""
+    _owned_by_me(monkeypatch)
+    folder = tmp_path / "f"
+    folder.mkdir()
+    (folder / "x").write_text("")
+    assert install.only_root_writes(folder) and install._roots_own_file(folder / "x")
+    assert not install.has_acl(folder)  # this is not macOS, or the folder has none
+    monkeypatch.setattr(install.sys, "platform", "darwin")
+    marked = {str(folder / "x")}
+    monkeypatch.setattr(install, "_darwin_acl", lambda p, *, follow: str(p) in marked)
+    assert install.only_root_writes(folder) and install._roots_own_file(folder / "x") is None
+    marked.clear()
+    marked.add(str(tmp_path))  # a folder above, not sticky
+    assert install.only_root_writes(folder) is None

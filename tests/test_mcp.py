@@ -2034,3 +2034,13 @@ def test_local_runner_starts_the_gate_with_safe_path(monkeypatch):
     )
     m.local_runner()("crowsnest triage")
     assert seen[0][1:5] == ["-P", "-m", "hatchway", "gate"]
+
+
+def test_as_root_the_gate_is_not_run_from_a_python_another_user_can_change(monkeypatch):
+    """#162: the MCP runner starts ``sys.executable -m hatchway gate`` as root, unchecked."""
+    from hatchway import install, mcp
+
+    monkeypatch.setattr(install.jobs, "effective_uid", lambda: 0)
+    monkeypatch.setattr(install, "foreign_python_code", lambda **k: ["/home/u/site"])
+    with pytest.raises(install.RootRefusal, match="/home/u/site"):
+        mcp.local_runner()

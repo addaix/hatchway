@@ -299,6 +299,9 @@ def local_runner(
         loaded = load_settings()
         return loaded.busy_wait + loaded.timeout + GATE_MARGIN_S
 
+    from hatchway.install import refuse_foreign_python
+
+    refuse_foreign_python()  # as root, the gate runs this interpreter as root (#162)
     argv = [sys.executable, "-P", "-m", "hatchway", "gate", "--agent", agent]
     if profile:
         argv += ["--profile", profile]

@@ -6,6 +6,8 @@ Every function here is idempotent, backs a file up before changing it (into
 
 from __future__ import annotations
 
+import errno
+import importlib.util
 import ipaddress
 import json
 import os
@@ -116,7 +118,9 @@ def hatchway_bin(*, euid: Callable[[], int] | None = None) -> str:
     As root, the forced command, the schedule and the connector's service run it as root, so
     only a script no one else can change is given (#154, :func:`_roots_own_script`), by its
     resolved path, so a link re-pointed later changes nothing. Else a :class:`RootRefusal`.
-    What that interpreter goes on to import is not checked here.
+    When that script runs this process's interpreter, what this process imports is checked
+    too (:func:`refuse_foreign_python`). A script run by another interpreter has that
+    interpreter checked, not what it imports: running it to look would run its imports.
     """
     as_root = (euid or jobs.effective_uid)() == 0
     beside = Path(sys.executable).parent / "hatchway"
@@ -129,6 +133,8 @@ def hatchway_bin(*, euid: Callable[[], int] | None = None) -> str:
         return str(beside) if beside.exists() else str(Path(found).resolve())
     for script in candidates:
         if mine := _roots_own_script(Path(script)):
+            if _runs_this_python(mine):  # what it imports is what this process imports
+                refuse_foreign_python(euid=lambda: 0)
             return str(mine)
     raise RootRefusal(
         "as root, hatchway runs only a script no other user can change, and "
@@ -255,6 +261,114 @@ def _roots_own_script(script: Path) -> Path | None:
     if last is None or last.name == "env" or last.name in _SHELLS:
         return None
     return real
+
+
+#: how many of the things another user could change a refusal names (the rest are counted)
+_NAMED_AT_MOST = 3
+
+
+def foreign_python_code(
+    *,
+    executable: str | None = None,
+    prefix: str | None = None,
+    path: Iterable[str] | None = None,
+    modules: Iterable[object] | None = None,
+    packages: Iterable[str] = ("hatchway",),
+) -> list[str]:
+    """What another user could change of the Python this process is, and so of what root
+    runs when it runs ``sys.executable`` (#162): the interpreter (a script is refused, as
+    :func:`_roots_own_script` refuses one), its venv's ``pyvenv.cfg`` (its ``home`` and
+    ``include-system-site-packages``), every folder or archive on ``sys.path`` (``.pth``
+    files and ``--system-site-packages`` add theirs there), the file of every module already
+    imported, and where ``packages`` would be imported from (an editable install's finder
+    maps a package to another user's checkout without putting it on ``sys.path``).
+
+    Not covered: a module imported later, from an editable finder, that is none of
+    ``packages`` and was not imported yet. Each argument left out is this process's own.
+
+    >>> foreign_python_code(executable="relative/python", path=[], modules=[], packages=[])
+    ['the interpreter relative/python']
+    """
+    found: list[str] = []
+    interpreter = executable or sys.executable
+    mine = _roots_own_file(Path(interpreter)) if os.path.isabs(interpreter) else None
+    if mine is None or _is_a_script(mine):
+        found.append(f"the interpreter {interpreter}")
+    cfg = Path(prefix or sys.prefix) / "pyvenv.cfg"
+    if os.path.lexists(cfg) and _roots_own_file(cfg) is None:
+        found.append(str(cfg))
+    for entry in sys.path if path is None else path:
+        where = Path(entry or os.getcwd())  # "" is the folder this runs from
+        if not os.path.lexists(where):
+            continue  # nothing there to import, and only root can make it (it is checked
+            # when it appears: a later run checks again)
+        ok = (
+            root_only_folder(where)
+            if os.path.isdir(where)
+            else _roots_own_file(where) is not None
+        )
+        if not ok:
+            found.append(f"{where} on sys.path")
+    files = {
+        f
+        for m in (list(sys.modules.values()) if modules is None else modules)
+        if isinstance(f := getattr(m, "__file__", None), str) and os.path.isabs(f)
+    }
+    for f in sorted(files):
+        if os.path.lexists(f) and _roots_own_file(Path(f)) is None:
+            found.append(f"{f} (imported)")
+    for name in packages:
+        try:
+            spec = importlib.util.find_spec(name)
+        except (ImportError, ValueError):
+            spec = None
+        if spec is None:
+            continue
+        places = [*(spec.submodule_search_locations or ()), spec.origin]
+        for place in places:
+            if not place or not os.path.isabs(place) or not os.path.lexists(place):
+                continue
+            ok = (
+                root_only_folder(place)
+                if os.path.isdir(place)
+                else _roots_own_file(Path(place)) is not None
+            )
+            if not ok:
+                found.append(f"{place} ({name} is imported from it)")
+    return list(dict.fromkeys(found))
+
+
+def refuse_foreign_python(
+    *,
+    euid: Callable[[], int] | None = None,
+    packages: Iterable[str] = ("hatchway",),
+    found: Callable[..., list[str]] | None = None,
+) -> None:
+    """As root, a :class:`RootRefusal` when another user could change the Python that root
+    runs (:func:`foreign_python_code`); nothing as anyone else."""
+    if (euid or jobs.effective_uid)() != 0:
+        return
+    theirs = (found or foreign_python_code)(packages=packages)
+    if not theirs:
+        return
+    more = len(theirs) - _NAMED_AT_MOST
+    named = "; ".join(theirs[:_NAMED_AT_MOST]) + (f"; and {more} more" if more > 0 else "")
+    raise RootRefusal(
+        "as root, hatchway runs only Python no other user can change, and another user can "
+        f"change {named}: install hatchway (and what it imports) where only root writes, "
+        "or run this as that user"
+    )
+
+
+def _runs_this_python(script: Path) -> bool:
+    """Whether ``script`` (one :func:`_roots_own_script` passed) runs this very interpreter."""
+    try:
+        with open(script, "rb") as f:
+            interpreters = _script_interpreter(f.readline(4096), f.readline(4096))
+        this = Path(sys.executable).resolve(strict=True)
+        return bool(interpreters) and interpreters[-1].resolve(strict=True) == this
+    except (OSError, RuntimeError, ValueError):
+        return False
 
 
 def _is_a_script(path: Path) -> bool:
@@ -588,7 +702,38 @@ def _roots_alone(path: Path, *, stat_of: Callable = os.lstat) -> bool:
         st = stat_of(path)
     except OSError:
         return False
-    return st.st_uid in ROOT_OWNERS and not st.st_mode & 0o022
+    return (
+        st.st_uid in ROOT_OWNERS
+        and not st.st_mode & 0o022
+        and not has_acl(path, follow=stat_of is os.stat)
+    )
+
+
+#: macOS's ``ACL_TYPE_EXTENDED`` (``<sys/acl.h>``): the only ACL type it has
+_DARWIN_ACL_EXTENDED = 0x00000100
+
+
+def _darwin_acl(path: str | os.PathLike[str], *, follow: bool) -> bool:
+    """Whether ``path`` has an ACL on macOS (``chmod +a``): a write it grants is not in the
+    mode bits. One that cannot be read counts as one."""
+    import ctypes
+    import ctypes.util
+
+    libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+    get = libc.acl_get_file if follow else libc.acl_get_link_np
+    get.restype, get.argtypes = ctypes.c_void_p, [ctypes.c_char_p, ctypes.c_int]
+    acl = get(os.fsencode(path), _DARWIN_ACL_EXTENDED)
+    if not acl:
+        return ctypes.get_errno() != errno.ENOENT  # ENOENT: none on it
+    libc.acl_free(ctypes.c_void_p(acl))
+    return True
+
+
+def has_acl(path: str | os.PathLike[str], *, follow: bool = False) -> bool:
+    """Whether ``path`` carries an access list that may let another user write it beyond
+    its mode bits (#162). On macOS, any ACL counts. On Linux a POSIX ACL's grants show in
+    the group bits through its mask, which the mode check reads, so there is nothing more."""
+    return sys.platform == "darwin" and _darwin_acl(path, follow=follow)
 
 
 def only_root_writes(folder: str | os.PathLike[str]) -> Path | None:
@@ -611,6 +756,8 @@ def only_root_writes(folder: str | os.PathLike[str]) -> Path | None:
         if st.st_uid not in ROOT_OWNERS or (
             st.st_mode & 0o022 and not st.st_mode & stat.S_ISVTX
         ):
+            return None
+        if has_acl(above, follow=True) and not st.st_mode & stat.S_ISVTX:
             return None
     return real
 
@@ -757,6 +904,8 @@ def whenthen_available(*, python: str | None = None) -> bool:
     As root, a refusal first (:func:`refuse_whenthen_as_root`).
     """
     refuse_whenthen_as_root()
+    if python is None:  # another interpreter is the caller's to vouch for
+        refuse_foreign_python(packages=("hatchway", "whenthen"))
     try:
         r = subprocess.run(
             [python or sys.executable, "-P", "-m", "whenthen", "--help"],
@@ -772,6 +921,7 @@ def whenthen_available(*, python: str | None = None) -> bool:
 
 def _whenthen(*args: str) -> tuple[int, dict | list | str]:
     refuse_whenthen_as_root()
+    refuse_foreign_python(packages=("hatchway", "whenthen"))
     r = subprocess.run(
         [sys.executable, "-P", "-m", "whenthen", *args],
         capture_output=True,
