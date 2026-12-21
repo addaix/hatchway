@@ -1,6 +1,6 @@
 # About this build
 
-This documentation was built on **2026-12-21 23:49 UTC** from commit e34ad02 on branch main, for **hatchway 0.0.108** (from pyproject.toml).
+This documentation was built on **2026-12-21 23:53 UTC** from commit cfd91c7 on branch main, for **hatchway 0.0.109** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -9,9 +9,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | e34ad0274e9f62c492c2b6e2ce127289d59561ee |
+| Commit              | cfd91c71347b284ff414e31c24d7c50555c46dbe |
 | Branch              | main                                     |
-| Tags at this commit | 0.0.108                                  |
+| Tags at this commit | 0.0.109                                  |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/hatchway       |
 
@@ -20,9 +20,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 50928518163                                                                   |
+| Run          | 50929154298                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 0c238222db8fb1287db2219015ab69a164e0bfe6 (in the history of the built commit) |
+| Event commit | fc246da238a02a302193228291a8514d3f9c8d43 (in the history of the built commit) |
 
 ## Tools
 
@@ -47,13 +47,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.108, the same as the documented version.
+Latest release: 0.0.109, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout e34ad0274e9f62c492c2b6e2ce127289d59561ee
+git checkout cfd91c71347b284ff414e31c24d7c50555c46dbe
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
