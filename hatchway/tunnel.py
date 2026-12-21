@@ -32,6 +32,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
+from xml.parsers.expat import ExpatError
 
 from hatchway import jobs
 from hatchway.jobs import load_user_job
@@ -105,7 +106,7 @@ def installed_server(path: str | Path) -> str | None:
             re.MULTILINE,
         )
         return m.group(1) if m else None
-    except (OSError, ValueError, KeyError, IndexError, TypeError):
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, ExpatError):
         return None
 
 
@@ -178,7 +179,9 @@ def _job_ssh(path: str | Path, *, home: str | Path | None = None) -> str | None:
             program = job.get("Program") or (job.get("ProgramArguments") or [None])[0]
         else:
             program = _unit_ssh(path, home=home)
-    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+    except (
+        OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, ExpatError
+    ):  # fmt: skip
         return None
     if not isinstance(program, str) or not program.startswith("/") or "\0" in program:
         return None
@@ -210,7 +213,9 @@ USER_UNIT_DIRS = (
 
 
 def _unit_dirs(*, home: str | Path | None = None) -> list[Path]:
-    """:data:`USER_UNIT_DIRS` with ``$XDG_*`` resolved, and each ``$XDG_CONFIG_DIRS`` folder."""
+    """:data:`USER_UNIT_DIRS` with ``$XDG_*`` resolved, and each ``$XDG_CONFIG_DIRS`` and
+    ``$XDG_DATA_DIRS`` folder. Every ``XDG_*`` is read from this process, not from the user
+    manager's environment (``systemctl --user show-environment``), which may differ."""
     home = Path(home).expanduser() if home else Path.home()
 
     def xdg(var, default):
@@ -227,9 +232,10 @@ def _unit_dirs(*, home: str | Path | None = None) -> list[Path]:
         for var, value in values.items():
             d = d.replace(var, value)
         dirs.append(Path(d))
-    for d in os.environ.get("XDG_CONFIG_DIRS", "").split(":"):
-        if os.path.isabs(d):
-            dirs.append(Path(d) / "systemd" / "user")
+    for var in ("XDG_CONFIG_DIRS", "XDG_DATA_DIRS"):
+        for d in os.environ.get(var, "").split(":"):
+            if os.path.isabs(d):
+                dirs.append(Path(d) / "systemd" / "user")
     return dirs
 
 
@@ -248,7 +254,49 @@ def _drop_in_dirs(path: Path, *, home: str | Path | None = None) -> list[Path]:
         f"{path.suffix.lstrip('.')}.d",
     ]
     return [root / name for root in [path.parent, *_unit_dirs(home=home)] for name in names]
-    # a folder only counts when it exists: :func:`os.path.lexists` (a dangling link too)
+    # a folder counts when it exists (a dangling link too); the type-level `service.d`,
+    # which a distribution may ship for every service, only when it may change the ssh
+
+
+#: the keys a type-level ``service.d`` may set and still leave the program a unit runs, and
+#: the file it is, as they are: time limits, restarts, how it is stopped, resource limits
+_INERT_DROP_IN_KEY = re.compile(
+    r"(Timeout\w*|Restart\w*|StartLimit\w*|Kill\w*|SendSIG\w*|FinalKillSignal|"
+    r"WatchdogSec|OOMPolicy|OOMScoreAdjust|Nice|CPU\w*|Memory\w*|IO\w*|Tasks\w*|"
+    r"Description|Documentation)"
+)
+
+
+def _may_set_exec_start(folder: Path) -> bool:
+    """Whether the drop-in folder ``folder`` may change what the unit runs: it exists and
+    one of its ``*.conf`` sets anything but :data:`_INERT_DROP_IN_KEY` (``ExecStart``, and
+    what swaps the file under an absolute path or what it loads: ``BindPaths``,
+    ``RootDirectory``, ``Environment``, ...), or cannot be read to tell (not a folder, a
+    file that is not a regular one or is too large, a NUL byte or a line continued with a
+    backslash, which systemd reads otherwise than line by line). Used for the type-level
+    ``service.d``: one a distribution ships to set a timeout leaves the unit's ssh in force.
+    """
+    if not os.path.lexists(folder):
+        return False
+    try:
+        confs = [f for f in os.listdir(folder) if f.endswith(".conf")]
+    except OSError:  # not a folder, or not readable: fail closed
+        return True
+    for name in confs:
+        try:
+            text = _read_job_file(folder / name).decode().removeprefix("\ufeff")
+        except (OSError, ValueError):
+            return True
+        if "\0" in text:  # systemd ends a line there too
+            return True
+        for line in text.splitlines():
+            line = line.strip()
+            if not line or line[0] in "#;" or (line[0] == "[" and line[-1] == "]"):
+                continue
+            key = line.partition("=")[0].strip()
+            if line.endswith("\\") or not _INERT_DROP_IN_KEY.fullmatch(key):
+                return True
+    return False
 
 
 def _shadowed(path: Path, *, home: str | Path | None = None) -> bool:
@@ -315,7 +363,8 @@ def _unit_ssh(path: Path, *, home: str | Path | None = None) -> str | None:
     unit edited by hand, or overridden, is ``None``: the caller then uses its own ssh.
     """
     if _shadowed(path, home=home) or any(
-        os.path.lexists(d) for d in _drop_in_dirs(path, home=home)
+        _may_set_exec_start(d) if d.name == "service.d" else os.path.lexists(d)
+        for d in _drop_in_dirs(path, home=home)
     ):
         return None
     text = _read_job_file(path).decode()
@@ -433,22 +482,43 @@ def tunnel_units(
     home: str | Path | None = None,
     platform: str | None = None,
 ) -> dict[str, str]:
-    """``{path: text}`` of the launchd plist (macOS) or the systemd user unit (elsewhere)."""
-    if not isinstance(ssh, str) or not os.path.isabs(ssh) or os.path.normpath(ssh) != ssh:
+    """``{path: text}`` of the launchd plist (macOS) or the systemd user unit (elsewhere).
+
+    The ssh must be an absolute, normalized path (no ``..``, ``.`` or ``//``), with no
+    control character or byte that is not UTF-8. For systemd, which reads the path itself,
+    also no ``$``, backslash, quote or glob character; launchd runs ``ProgramArguments``
+    with no shell, so on macOS those are written as they are.
+    """
+    darwin = (platform or sys.platform) == "darwin"
+    if (
+        not isinstance(ssh, str)
+        or not os.path.isabs(ssh)
+        or os.path.normpath(ssh) != ssh
+        or "//" in ssh  # normpath keeps a leading `//`
+    ):
         raise ValueError(
             f"ssh {ssh!r} is not an absolute, normalized path (no `..`, `.` or `//`): "
-            "systemd would refuse the unit, or read a leading `-` as a prefix"
+            + (
+                "launchd would run another file than the one named"
+                if darwin
+                else "systemd would refuse the unit, or read a leading `-` as a prefix"
+            )
         )
-    if m := _SYSTEMD_UNSAFE_PATH.search(ssh):
+    if m := (_UNSAFE_PATH if darwin else _SYSTEMD_UNSAFE_PATH).search(ssh):
         raise ValueError(
-            f"ssh {ssh!r} has {m[0]!r} in its path: systemd would run another program or "
-            "refuse the unit (no `$`, backslash, quote, glob character, control character "
-            "or a byte that is not UTF-8)"
+            f"ssh {ssh!r} has {m[0]!r} in its path: "
+            + (
+                "no control character or byte that is not UTF-8"
+                if darwin
+                else "systemd would run another program or refuse the unit (no `$`, "
+                "backslash, quote, glob character, control character or a byte that is "
+                "not UTF-8)"
+            )
         )
     argv = tunnel_argv(server, port, local_port=local_port, ssh=ssh)
     home = Path(home).expanduser() if home else Path.home()
     name = label(server, port)
-    if (platform or sys.platform) == "darwin":
+    if darwin:
         args = "".join(f"<string>{_xml(a)}</string>" for a in argv)
         plist = f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -479,7 +549,9 @@ WantedBy=default.target
 #: what systemd does not take as written in an ExecStart program path: ``$`` is not
 #: substituted there (``$$`` stays two), and a backslash, quote, glob character or control
 #: character makes it refuse the unit (``string_is_safe``, ``path_is_valid``)
-_SYSTEMD_UNSAFE_PATH = re.compile(r"[$\\\"'*?\[\]\x00-\x1f\x7f\ud800-\udfff]")
+_SYSTEMD_UNSAFE_PATH = re.compile(r"[$\\\"'*?\[\]\x00-\x1f\x7f\ud800-\udfff\ufffe\uffff]")
+#: what no job file takes in a program path: a control character, a byte that is not UTF-8
+_UNSAFE_PATH = re.compile(r"[\x00-\x1f\x7f\ud800-\udfff\ufffe\uffff]")
 
 
 def _quote_systemd(arg: str) -> str:
@@ -558,6 +630,26 @@ def _installed_forward(
     return ssh, local_port
 
 
+def _ssh_on_path(which: Callable = shutil.which) -> str:
+    """The ssh on ``PATH`` when ``PATH`` gives an absolute one, else ``/usr/bin/ssh``: a
+    relative folder on ``PATH`` (``.``) names a file that depends on where the job starts.
+    The path is normalized; a folder with a ``..`` in it is resolved, links and all (the
+    kernel reads ``..`` after a link), any other keeps its links as written (a link to
+    ssh in a Nix profile stays a link).
+
+    >>> _ssh_on_path(lambda name: "bin/ssh"), _ssh_on_path(lambda name: "/opt/bin/ssh")
+    ('/usr/bin/ssh', '/opt/bin/ssh')
+    """
+    found = which("ssh")
+    if not found or not os.path.isabs(found):
+        return "/usr/bin/ssh"
+    folder, name = os.path.split(found)
+    if ".." in folder.split("/"):  # `..` after a link is not the parent of its text
+        folder = os.path.realpath(folder)
+    found = os.path.normpath(os.path.join(folder, name))  # a `/usr/./bin` folder on PATH
+    return "/" + found.lstrip("/")  # normpath keeps a leading `//`
+
+
 def install_tunnel(
     server: str,
     port: int,
@@ -572,7 +664,7 @@ def install_tunnel(
 ) -> dict:
     """Write the job and load it. ``dry_run`` returns the files and their text and touches nothing."""
     plat = _platform(platform)
-    ssh = ssh or which("ssh") or "/usr/bin/ssh"
+    ssh = ssh or _ssh_on_path(which)
     units = tunnel_units(
         server, port, local_port=local_port, home=home, platform=plat, ssh=ssh
     )
@@ -647,9 +739,7 @@ def remove_tunnel(
         Path(path).unlink()
     if plat != "darwin" and present:
         run(["systemctl", "--user", "daemon-reload"], capture_output=True, check=False)
-    _cancel_old_master(
-        server, port, local_port, ssh=ssh or which("ssh") or "/usr/bin/ssh", run=run
-    )
+    _cancel_old_master(server, port, local_port, ssh=ssh or _ssh_on_path(which), run=run)
     return {"removed": present}
 
 
@@ -691,12 +781,7 @@ def tunnel_status(
     # the job runs the ssh written into its unit, so both questions are asked with that one
     # (another ssh reads another system ssh_config, so the alias may name another host); an
     # ssh that is gone since the install (a collected store path) falls back to this PATH's
-    ssh = (
-        ssh
-        or _installed_forward(installed, port, home=home)[0]
-        or which("ssh")
-        or "/usr/bin/ssh"
-    )
+    ssh = ssh or _installed_forward(installed, port, home=home)[0] or _ssh_on_path(which)
     token = new_probe_token()
     said = _far_probe(
         server, port, ssh=ssh, run=run, timeout=timeout, token=token
