@@ -431,7 +431,10 @@ def _lacking_made_optional(rule: Rule, form: tuple[str, ...]) -> Rule:
         replace(v, required=False) if v.required and not given & set(v.names) else v
         for v in rule.value_flags
     )
-    return replace(rule, value_flags=flags)
+    stdin = rule.value_flag(rule.stdin) if rule.stdin else None
+    lacks_stdin = stdin is not None and not given & set(stdin.names)
+    # a stdin flag is needed whether or not it is marked required (#172)
+    return replace(rule, value_flags=flags, stdin="" if lacks_stdin else rule.stdin)
 
 
 def _narrow_still_allowed(

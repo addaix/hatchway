@@ -662,3 +662,21 @@ def test_a_narrowed_required_flag_no_placeholder_fits_still_lets_the_check_run(t
     path = str(tmp_path / "mine.toml")
     (finding,) = [f for f in check_profile(path) if f.kind == "narrow-still-allowed"]
     assert "would refuse 'gh pr create danger'" in finding.message
+
+
+@pytest.mark.parametrize("required", ["true", "false"])
+def test_a_narrowed_rule_that_reads_stdin_is_checked_too(tmp_path, required):
+    """#172: the stdin flag was still needed on both sides, so ``x danger`` went unreported."""
+    (tmp_path / "base.toml").write_text(
+        'name = "base"\n[[rule]]\ntool = "x"\nmatch = ["x"]\nargv = ["true"]\n'
+        'max_positional = 1\nstdin = "--body"\n'
+        f'value_flags = [{{names = ["--body"], free = true, required = {required}}}]\n'
+    )
+    (tmp_path / "mine.toml").write_text(
+        f'extends = "{tmp_path / "base.toml"}"\nname = "mine"\n'
+        '[[narrow]]\ntool = "x"\npositional_pattern = "safe"\n'
+        '[[rule]]\ntool = "loud"\nmatch = ["x", "danger"]\nargv = ["true"]\n'
+    )
+    path = str(tmp_path / "mine.toml")
+    (finding,) = [f for f in check_profile(path) if f.kind == "narrow-still-allowed"]
+    assert "would refuse 'x danger'" in finding.message
