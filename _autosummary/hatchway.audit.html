@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=c4e26d2d"></script>
+    <script src="../_static/documentation_options.js?v=5762635e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.110" />
+  <meta name="docsearch:version" content="0.0.112" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -437,6 +437,12 @@ unattributed, never guessed from the agent’s key.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.audit.MAX_STATUS" title="hatchway.audit.MAX_STATUS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_STATUS</span></code></a></p></td>
 <td><p>the largest exit status (or signal, negative) a run can end with; a larger one is forged</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.audit.SYSTEM_TREES" title="hatchway.audit.SYSTEM_TREES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SYSTEM_TREES</span></code></a></p></td>
+<td><p>the links there (<code class="docutils literal notranslate"><span class="pre">/dev/stdout</span></code>) and the files they lead to belong to the system or to a process, not to whoever reads the log.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.audit.MAX_LINK_HOPS" title="hatchway.audit.MAX_LINK_HOPS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_LINK_HOPS</span></code></a></p></td>
+<td><p>how many links <a class="reference internal" href="#hatchway.audit.out_refusal" title="hatchway.audit.out_refusal"><code class="xref py py-func docutils literal notranslate"><span class="pre">out_refusal()</span></code></a> follows before it gives up on a chain</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -449,13 +455,16 @@ unattributed, never guessed from the agent’s key.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.audit.audit_rows" title="hatchway.audit.audit_rows"><code class="xref py py-obj docutils literal notranslate"><span class="pre">audit_rows</span></code></a>(records, *[, since])</p></td>
 <td><p>The rows of <code class="docutils literal notranslate"><span class="pre">records</span></code> from <code class="docutils literal notranslate"><span class="pre">since</span></code> on, newest first (records with no readable time are left out: <a class="reference internal" href="#hatchway.audit.audit_page" title="hatchway.audit.audit_page"><code class="xref py py-func docutils literal notranslate"><span class="pre">audit_page()</span></code></a> counts them).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.audit.parse_since" title="hatchway.audit.parse_since"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_since</span></code></a>(text, *[, now, tz])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.audit.out_refusal" title="hatchway.audit.out_refusal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">out_refusal</span></code></a>(path)</p></td>
+<td><p>Why <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">audit</span> <span class="pre">--out</span></code> must not write <code class="docutils literal notranslate"><span class="pre">path</span></code>, or None when it may.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.audit.parse_since" title="hatchway.audit.parse_since"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_since</span></code></a>(text, *[, now, tz])</p></td>
 <td><p>The start of the window <code class="docutils literal notranslate"><span class="pre">text</span></code> names: a span back from <code class="docutils literal notranslate"><span class="pre">now</span></code> (<code class="docutils literal notranslate"><span class="pre">30m</span></code>, <code class="docutils literal notranslate"><span class="pre">24h</span></code>, <code class="docutils literal notranslate"><span class="pre">7d</span></code>, <code class="docutils literal notranslate"><span class="pre">2w</span></code>) or a date or time (<code class="docutils literal notranslate"><span class="pre">2026-12-01</span></code>, <code class="docutils literal notranslate"><span class="pre">2026-12-01T09:00</span></code>), read in <code class="docutils literal notranslate"><span class="pre">tz</span></code> (default: this machine's zone, as the page shows its days) unless it names its own.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.audit.read_calls" title="hatchway.audit.read_calls"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_calls</span></code></a>(path, *[, since])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.audit.read_calls" title="hatchway.audit.read_calls"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_calls</span></code></a>(path, *[, since])</p></td>
 <td><p>The records of <code class="docutils literal notranslate"><span class="pre">calls.jsonl</span></code> at <code class="docutils literal notranslate"><span class="pre">path</span></code> from <code class="docutils literal notranslate"><span class="pre">since</span></code> on, and how many lines could not be read (not a JSON object, or no readable time).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.audit.write_page" title="hatchway.audit.write_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">write_page</span></code></a>(path, page)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.audit.write_page" title="hatchway.audit.write_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">write_page</span></code></a>(path, page)</p></td>
 <td><p>Write <code class="docutils literal notranslate"><span class="pre">page</span></code> to <code class="docutils literal notranslate"><span class="pre">path</span></code>, readable by its owner only (it holds the gate's log): a new file put in place, so a symlink or another user's file at <code class="docutils literal notranslate"><span class="pre">path</span></code> is replaced, never written through.</p></td>
 </tr>
 </tbody>
@@ -526,6 +535,12 @@ unattributed, never guessed from the agent’s key.</p>
 </dd></dl>
 
 <dl class="py data">
+<dt class="sig sig-object py" id="hatchway.audit.MAX_LINK_HOPS">
+<span class="sig-prename descclassname"><span class="pre">hatchway.audit.</span></span><span class="sig-name descname"><span class="pre">MAX_LINK_HOPS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">40</span></span><a class="headerlink" href="#hatchway.audit.MAX_LINK_HOPS" title="Link to this definition">#</a></dt>
+<dd><p>how many links <a class="reference internal" href="#hatchway.audit.out_refusal" title="hatchway.audit.out_refusal"><code class="xref py py-func docutils literal notranslate"><span class="pre">out_refusal()</span></code></a> follows before it gives up on a chain</p>
+</dd></dl>
+
+<dl class="py data">
 <dt class="sig sig-object py" id="hatchway.audit.MAX_STATUS">
 <span class="sig-prename descclassname"><span class="pre">hatchway.audit.</span></span><span class="sig-name descname"><span class="pre">MAX_STATUS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">255</span></span><a class="headerlink" href="#hatchway.audit.MAX_STATUS" title="Link to this definition">#</a></dt>
 <dd><p>the largest exit status (or signal, negative) a run can end with; a larger one is forged</p>
@@ -535,6 +550,18 @@ unattributed, never guessed from the agent’s key.</p>
 <dt class="sig sig-object py" id="hatchway.audit.READ_CLASS">
 <span class="sig-prename descclassname"><span class="pre">hatchway.audit.</span></span><span class="sig-name descname"><span class="pre">READ_CLASS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'read'</span></span><a class="headerlink" href="#hatchway.audit.READ_CLASS" title="Link to this definition">#</a></dt>
 <dd><p>the class a reading rule has; an allowed request of any other class changed something</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.audit.SYSTEM_TREES">
+<span class="sig-prename descclassname"><span class="pre">hatchway.audit.</span></span><span class="sig-name descname"><span class="pre">SYSTEM_TREES</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('/dev',</span> <span class="pre">'/proc')</span></span><a class="headerlink" href="#hatchway.audit.SYSTEM_TREES" title="Link to this definition">#</a></dt>
+<dd><p>the links there (<code class="docutils literal notranslate"><span class="pre">/dev/stdout</span></code>) and the files they
+lead to belong to the system or to a process, not to whoever reads the log.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Where a page must never be put</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py function">
@@ -565,6 +592,26 @@ time are left out: <a class="reference internal" href="#hatchway.audit.audit_pag
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="hatchway.audit.out_refusal">
+<span class="sig-prename descclassname"><span class="pre">hatchway.audit.</span></span><span class="sig-name descname"><span class="pre">out_refusal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/audit.html#out_refusal"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.audit.out_refusal" title="Link to this definition">#</a></dt>
+<dd><p>Why <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">audit</span> <span class="pre">--out</span></code> must not write <code class="docutils literal notranslate"><span class="pre">path</span></code>, or None when it may.</p>
+<p>The page replaces <code class="docutils literal notranslate"><span class="pre">path</span></code> itself (<a class="reference internal" href="#hatchway.audit.write_page" title="hatchway.audit.write_page"><code class="xref py py-func docutils literal notranslate"><span class="pre">write_page()</span></code></a>), so what <code class="docutils literal notranslate"><span class="pre">path</span></code> is matters,
+not only what it leads to: a FIFO, a device, or a link to one, and anything in or
+reached through <code class="docutils literal notranslate"><span class="pre">/dev</span></code> or <code class="docutils literal notranslate"><span class="pre">/proc</span></code>, where <code class="docutils literal notranslate"><span class="pre">/dev/stdout</span></code> leads to
+<code class="docutils literal notranslate"><span class="pre">/proc/self/fd/1</span></code>, which reads as a regular file when stdout is one (#142). A file
+on a tmpfs under <code class="docutils literal notranslate"><span class="pre">/dev</span></code> (<code class="docutils literal notranslate"><span class="pre">/dev/shm</span></code>) is refused too.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">out_refusal</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="s1">'/dev/stdout'</span><span class="p">))</span>
+<span class="go">'in or reached through /dev or /proc'</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> | <span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="hatchway.audit.parse_since">
 <span class="sig-prename descclassname"><span class="pre">hatchway.audit.</span></span><span class="sig-name descname"><span class="pre">parse_since</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">text</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">now</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tz</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/audit.html#parse_since"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.audit.parse_since" title="Link to this definition">#</a></dt>
 <dd><p>The start of the window <code class="docutils literal notranslate"><span class="pre">text</span></code> names: a span back from <code class="docutils literal notranslate"><span class="pre">now</span></code> (<code class="docutils literal notranslate"><span class="pre">30m</span></code>, <code class="docutils literal notranslate"><span class="pre">24h</span></code>,
@@ -575,6 +622,10 @@ time are left out: <a class="reference internal" href="#hatchway.audit.audit_pag
 <span class="go">'2026-12-13T12:00:00+00:00'</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">parse_since</span><span class="p">(</span><span class="s2">"2026-12-01"</span><span class="p">,</span> <span class="n">tz</span><span class="o">=</span><span class="n">UTC</span><span class="p">)</span><span class="o">.</span><span class="n">isoformat</span><span class="p">()</span>
 <span class="go">'2026-12-01T00:00:00+00:00'</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">parse_since</span><span class="p">(</span><span class="s2">""</span><span class="p">)</span>
+<span class="gt">Traceback (most recent call last):</span>
+<span class="c">...</span>
+<span class="gr">ValueError</span>: <span class="n">--since '': give a span (30m, 24h, 7d, 2w) or a date (2026-12-01)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">parse_since</span><span class="p">(</span><span class="s2">"soon"</span><span class="p">)</span>
 <span class="gt">Traceback (most recent call last):</span>
 <span class="c">...</span>
@@ -673,10 +724,13 @@ written through.</p>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.DFLT_SINCE"><code class="docutils literal notranslate"><span class="pre">DFLT_SINCE</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.FIELD_LIMIT"><code class="docutils literal notranslate"><span class="pre">FIELD_LIMIT</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.MAX_LINK_HOPS"><code class="docutils literal notranslate"><span class="pre">MAX_LINK_HOPS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.MAX_STATUS"><code class="docutils literal notranslate"><span class="pre">MAX_STATUS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.READ_CLASS"><code class="docutils literal notranslate"><span class="pre">READ_CLASS</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.SYSTEM_TREES"><code class="docutils literal notranslate"><span class="pre">SYSTEM_TREES</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.audit_page"><code class="docutils literal notranslate"><span class="pre">audit_page()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.audit_rows"><code class="docutils literal notranslate"><span class="pre">audit_rows()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.out_refusal"><code class="docutils literal notranslate"><span class="pre">out_refusal()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.parse_since"><code class="docutils literal notranslate"><span class="pre">parse_since()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.read_calls"><code class="docutils literal notranslate"><span class="pre">read_calls()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.write_page"><code class="docutils literal notranslate"><span class="pre">write_page()</span></code></a></li>

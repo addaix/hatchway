@@ -12,6 +12,8 @@ hatchway.audit
       DFLT_SINCE
       FIELD_LIMIT
       MAX_STATUS
+      SYSTEM_TREES
+      MAX_LINK_HOPS
    
    .. rubric:: Functions
 
@@ -19,6 +21,7 @@ hatchway.audit
    
       audit_page
       audit_rows
+      out_refusal
       parse_since
       read_calls
       write_page

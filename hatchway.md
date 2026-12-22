@@ -1,4 +1,4 @@
-> built 2026-12-22 00:01 UTC from 82f2379 (main) · hatchway 0.0.110. Details: build_info.json
+> built 2026-12-22 00:41 UTC from 0fad68c (main) · hatchway 0.0.112. Details: build_info.json
 
 # index.html.md
 
@@ -609,17 +609,20 @@ unattributed, never guessed from the agent’s key.
 
 ### Module Attributes
 
-| [`READ_CLASS`](_autosummary/hatchway.audit.html.md#hatchway.audit.READ_CLASS)   | the class a reading rule has; an allowed request of any other class changed something     |
-|---------------------------------------------------------------|-------------------------------------------------------------------------------------------|
-| [`DFLT_SINCE`](_autosummary/hatchway.audit.html.md#hatchway.audit.DFLT_SINCE)   | the window `hatchway audit` covers when `--since` is not given                            |
-| [`FIELD_LIMIT`](_autosummary/hatchway.audit.html.md#hatchway.audit.FIELD_LIMIT)  | the most characters of one field the page shows (the gate keeps at most 500 of a request) |
-| [`MAX_STATUS`](_autosummary/hatchway.audit.html.md#hatchway.audit.MAX_STATUS)   | the largest exit status (or signal, negative) a run can end with; a larger one is forged  |
+| [`READ_CLASS`](_autosummary/hatchway.audit.html.md#hatchway.audit.READ_CLASS)    | the class a reading rule has; an allowed request of any other class changed something                                          |
+|----------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
+| [`DFLT_SINCE`](_autosummary/hatchway.audit.html.md#hatchway.audit.DFLT_SINCE)    | the window `hatchway audit` covers when `--since` is not given                                                                 |
+| [`FIELD_LIMIT`](_autosummary/hatchway.audit.html.md#hatchway.audit.FIELD_LIMIT)   | the most characters of one field the page shows (the gate keeps at most 500 of a request)                                      |
+| [`MAX_STATUS`](_autosummary/hatchway.audit.html.md#hatchway.audit.MAX_STATUS)    | the largest exit status (or signal, negative) a run can end with; a larger one is forged                                       |
+| [`SYSTEM_TREES`](_autosummary/hatchway.audit.html.md#hatchway.audit.SYSTEM_TREES)  | the links there (`/dev/stdout`) and the files they lead to belong to the system or to a process, not to whoever reads the log. |
+| [`MAX_LINK_HOPS`](_autosummary/hatchway.audit.html.md#hatchway.audit.MAX_LINK_HOPS) | how many links [`out_refusal()`](_autosummary/hatchway.audit.html.md#hatchway.audit.out_refusal) follows before it gives up on a chain            |
 
 ### Functions
 
 | [`audit_page`](_autosummary/hatchway.audit.html.md#hatchway.audit.audit_page)(records, \*[, since, unreadable, ...])   | One self-contained HTML page of `records` (see the module docstring).                                                                                                                                                                          |
 |------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | [`audit_rows`](_autosummary/hatchway.audit.html.md#hatchway.audit.audit_rows)(records, \*[, since])                    | The rows of `records` from `since` on, newest first (records with no readable time are left out: [`audit_page()`](_autosummary/hatchway.audit.html.md#hatchway.audit.audit_page) counts them).                                                                   |
+| [`out_refusal`](_autosummary/hatchway.audit.html.md#hatchway.audit.out_refusal)(path)                                   | Why `hatchway audit --out` must not write `path`, or None when it may.                                                                                                                                                                         |
 | [`parse_since`](_autosummary/hatchway.audit.html.md#hatchway.audit.parse_since)(text, \*[, now, tz])                    | The start of the window `text` names: a span back from `now` (`30m`, `24h`, `7d`, `2w`) or a date or time (`2026-12-01`, `2026-12-01T09:00`), read in `tz` (default: this machine's zone, as the page shows its days) unless it names its own. |
 | [`read_calls`](_autosummary/hatchway.audit.html.md#hatchway.audit.read_calls)(path, \*[, since])                       | The records of `calls.jsonl` at `path` from `since` on, and how many lines could not be read (not a JSON object, or no readable time).                                                                                                         |
 | [`write_page`](_autosummary/hatchway.audit.html.md#hatchway.audit.write_page)(path, page)                              | Write `page` to `path`, readable by its owner only (it holds the gate's log): a new file put in place, so a symlink or another user's file at `path` is replaced, never written through.                                                       |
@@ -665,6 +668,10 @@ the window `hatchway audit` covers when `--since` is not given
 
 the most characters of one field the page shows (the gate keeps at most 500 of a request)
 
+### hatchway.audit.MAX_LINK_HOPS *= 40*
+
+how many links [`out_refusal()`](_autosummary/hatchway.audit.html.md#hatchway.audit.out_refusal) follows before it gives up on a chain
+
 ### hatchway.audit.MAX_STATUS *= 255*
 
 the largest exit status (or signal, negative) a run can end with; a larger one is forged
@@ -672,6 +679,14 @@ the largest exit status (or signal, negative) a run can end with; a larger one i
 ### hatchway.audit.READ_CLASS *= 'read'*
 
 the class a reading rule has; an allowed request of any other class changed something
+
+### hatchway.audit.SYSTEM_TREES *= ('/dev', '/proc')*
+
+the links there (`/dev/stdout`) and the files they
+lead to belong to the system or to a process, not to whoever reads the log.
+
+* **Type:**
+  Where a page must never be put
 
 ### hatchway.audit.audit_page(records, `*`, since=None, unreadable=0, tz=None, title='hatchway audit', now=None)
 
@@ -693,6 +708,24 @@ time are left out: [`audit_page()`](_autosummary/hatchway.audit.html.md#hatchway
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`AuditRow`](_autosummary/hatchway.audit.html.md#hatchway.audit.AuditRow)]
 
+### hatchway.audit.out_refusal(path)
+
+Why `hatchway audit --out` must not write `path`, or None when it may.
+
+The page replaces `path` itself ([`write_page()`](_autosummary/hatchway.audit.html.md#hatchway.audit.write_page)), so what `path` is matters,
+not only what it leads to: a FIFO, a device, or a link to one, and anything in or
+reached through `/dev` or `/proc`, where `/dev/stdout` leads to
+`/proc/self/fd/1`, which reads as a regular file when stdout is one (#142). A file
+on a tmpfs under `/dev` (`/dev/shm`) is refused too.
+
+```pycon
+>>> out_refusal(Path('/dev/stdout'))
+'in or reached through /dev or /proc'
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
 ### hatchway.audit.parse_since(text, `*`, now=None, tz=None)
 
 The start of the window `text` names: a span back from `now` (`30m`, `24h`,
@@ -705,6 +738,10 @@ The start of the window `text` names: a span back from `now` (`30m`, `24h`,
 '2026-12-13T12:00:00+00:00'
 >>> parse_since("2026-12-01", tz=UTC).isoformat()
 '2026-12-01T00:00:00+00:00'
+>>> parse_since("")
+Traceback (most recent call last):
+...
+ValueError: --since '': give a span (30m, 24h, 7d, 2w) or a date (2026-12-01)
 >>> parse_since("soon")
 Traceback (most recent call last):
 ...
@@ -3198,7 +3235,7 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-22 00:01 UTC** from commit 82f2379 on branch main, for **hatchway 0.0.110** (from pyproject.toml).
+This documentation was built on **2026-12-22 00:41 UTC** from commit 0fad68c on branch main, for **hatchway 0.0.112** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -3207,9 +3244,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 82f23791bc838c0486d1c070eb24485333d0e37b |
+| Commit              | 0fad68cfbcad4e007997be6506567361a93002a5 |
 | Branch              | main                                     |
-| Tags at this commit | none                                     |
+| Tags at this commit | 0.0.112                                  |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/hatchway       |
 
@@ -3218,9 +3255,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 50930464522                                                                   |
+| Run          | 50936900708                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 82f23791bc838c0486d1c070eb24485333d0e37b (in the history of the built commit) |
+| Event commit | 4264c3f63f8dc8dcbc4912e225613893cac2dd1f (in the history of the built commit) |
 
 ## Tools
 
@@ -3245,13 +3282,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.110, the same as the documented version.
+Latest release: 0.0.112, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 82f23791bc838c0486d1c070eb24485333d0e37b
+git checkout 0fad68cfbcad4e007997be6506567361a93002a5
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

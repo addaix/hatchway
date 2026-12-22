@@ -29,17 +29,20 @@ unattributed, never guessed from the agent’s key.
 
 ### Module Attributes
 
-| [`READ_CLASS`](#hatchway.audit.READ_CLASS)   | the class a reading rule has; an allowed request of any other class changed something     |
-|---------------------------------------------------------------|-------------------------------------------------------------------------------------------|
-| [`DFLT_SINCE`](#hatchway.audit.DFLT_SINCE)   | the window `hatchway audit` covers when `--since` is not given                            |
-| [`FIELD_LIMIT`](#hatchway.audit.FIELD_LIMIT)  | the most characters of one field the page shows (the gate keeps at most 500 of a request) |
-| [`MAX_STATUS`](#hatchway.audit.MAX_STATUS)   | the largest exit status (or signal, negative) a run can end with; a larger one is forged  |
+| [`READ_CLASS`](#hatchway.audit.READ_CLASS)    | the class a reading rule has; an allowed request of any other class changed something                                          |
+|----------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
+| [`DFLT_SINCE`](#hatchway.audit.DFLT_SINCE)    | the window `hatchway audit` covers when `--since` is not given                                                                 |
+| [`FIELD_LIMIT`](#hatchway.audit.FIELD_LIMIT)   | the most characters of one field the page shows (the gate keeps at most 500 of a request)                                      |
+| [`MAX_STATUS`](#hatchway.audit.MAX_STATUS)    | the largest exit status (or signal, negative) a run can end with; a larger one is forged                                       |
+| [`SYSTEM_TREES`](#hatchway.audit.SYSTEM_TREES)  | the links there (`/dev/stdout`) and the files they lead to belong to the system or to a process, not to whoever reads the log. |
+| [`MAX_LINK_HOPS`](#hatchway.audit.MAX_LINK_HOPS) | how many links [`out_refusal()`](#hatchway.audit.out_refusal) follows before it gives up on a chain            |
 
 ### Functions
 
 | [`audit_page`](#hatchway.audit.audit_page)(records, \*[, since, unreadable, ...])   | One self-contained HTML page of `records` (see the module docstring).                                                                                                                                                                          |
 |------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | [`audit_rows`](#hatchway.audit.audit_rows)(records, \*[, since])                    | The rows of `records` from `since` on, newest first (records with no readable time are left out: [`audit_page()`](#hatchway.audit.audit_page) counts them).                                                                   |
+| [`out_refusal`](#hatchway.audit.out_refusal)(path)                                   | Why `hatchway audit --out` must not write `path`, or None when it may.                                                                                                                                                                         |
 | [`parse_since`](#hatchway.audit.parse_since)(text, \*[, now, tz])                    | The start of the window `text` names: a span back from `now` (`30m`, `24h`, `7d`, `2w`) or a date or time (`2026-12-01`, `2026-12-01T09:00`), read in `tz` (default: this machine's zone, as the page shows its days) unless it names its own. |
 | [`read_calls`](#hatchway.audit.read_calls)(path, \*[, since])                       | The records of `calls.jsonl` at `path` from `since` on, and how many lines could not be read (not a JSON object, or no readable time).                                                                                                         |
 | [`write_page`](#hatchway.audit.write_page)(path, page)                              | Write `page` to `path`, readable by its owner only (it holds the gate's log): a new file put in place, so a symlink or another user's file at `path` is replaced, never written through.                                                       |
@@ -85,6 +88,10 @@ the window `hatchway audit` covers when `--since` is not given
 
 the most characters of one field the page shows (the gate keeps at most 500 of a request)
 
+### hatchway.audit.MAX_LINK_HOPS *= 40*
+
+how many links [`out_refusal()`](#hatchway.audit.out_refusal) follows before it gives up on a chain
+
 ### hatchway.audit.MAX_STATUS *= 255*
 
 the largest exit status (or signal, negative) a run can end with; a larger one is forged
@@ -92,6 +99,14 @@ the largest exit status (or signal, negative) a run can end with; a larger one i
 ### hatchway.audit.READ_CLASS *= 'read'*
 
 the class a reading rule has; an allowed request of any other class changed something
+
+### hatchway.audit.SYSTEM_TREES *= ('/dev', '/proc')*
+
+the links there (`/dev/stdout`) and the files they
+lead to belong to the system or to a process, not to whoever reads the log.
+
+* **Type:**
+  Where a page must never be put
 
 ### hatchway.audit.audit_page(records, `*`, since=None, unreadable=0, tz=None, title='hatchway audit', now=None)
 
@@ -113,6 +128,24 @@ time are left out: [`audit_page()`](#hatchway.audit.audit_page) counts them).
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`AuditRow`](#hatchway.audit.AuditRow)]
 
+### hatchway.audit.out_refusal(path)
+
+Why `hatchway audit --out` must not write `path`, or None when it may.
+
+The page replaces `path` itself ([`write_page()`](#hatchway.audit.write_page)), so what `path` is matters,
+not only what it leads to: a FIFO, a device, or a link to one, and anything in or
+reached through `/dev` or `/proc`, where `/dev/stdout` leads to
+`/proc/self/fd/1`, which reads as a regular file when stdout is one (#142). A file
+on a tmpfs under `/dev` (`/dev/shm`) is refused too.
+
+```pycon
+>>> out_refusal(Path('/dev/stdout'))
+'in or reached through /dev or /proc'
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
 ### hatchway.audit.parse_since(text, `*`, now=None, tz=None)
 
 The start of the window `text` names: a span back from `now` (`30m`, `24h`,
@@ -125,6 +158,10 @@ The start of the window `text` names: a span back from `now` (`30m`, `24h`,
 '2026-12-13T12:00:00+00:00'
 >>> parse_since("2026-12-01", tz=UTC).isoformat()
 '2026-12-01T00:00:00+00:00'
+>>> parse_since("")
+Traceback (most recent call last):
+...
+ValueError: --since '': give a span (30m, 24h, 7d, 2w) or a date (2026-12-01)
 >>> parse_since("soon")
 Traceback (most recent call last):
 ...
