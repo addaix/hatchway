@@ -372,7 +372,8 @@ def out_refusal(path: Path) -> str | None:
     The page replaces ``path`` itself (:func:`write_page`), so what ``path`` is matters,
     not only what it leads to: a FIFO, a device, or a link to one, and anything in or
     reached through ``/dev`` or ``/proc``, where ``/dev/stdout`` leads to
-    ``/proc/self/fd/1``, which reads as a regular file when stdout is one (#142).
+    ``/proc/self/fd/1``, which reads as a regular file when stdout is one (#142). A file
+    on a tmpfs under ``/dev`` (``/dev/shm``) is refused too.
 
     >>> out_refusal(Path('/dev/stdout'))
     'in or reached through /dev or /proc'
@@ -381,13 +382,15 @@ def out_refusal(path: Path) -> str | None:
     def system(p: str) -> bool:
         return any(p == t or p.startswith(t + os.sep) for t in SYSTEM_TREES)
 
-    hop = Path(os.path.abspath(path))
+    # never abspath or normpath a hop: they drop ``a/..`` as text, while the kernel follows
+    # ``a`` first (a link to /dev makes ``a/../stdout`` /dev/stdout); realpath follows it too
+    hop = Path.cwd() / path
     for _ in range(MAX_LINK_HOPS):
         if system(str(hop)) or system(os.path.realpath(hop.parent)):
             return "in or reached through /dev or /proc"
         if not hop.is_symlink():
             break
-        hop = Path(os.path.abspath(hop.parent / os.readlink(hop)))
+        hop = hop.parent / os.readlink(hop)  # an absolute target replaces the whole path
     else:
         return "a chain of links too long to follow"
     if path.exists() and not path.is_file():

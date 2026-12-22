@@ -4,6 +4,7 @@ import json
 import os
 import stat
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
@@ -406,3 +407,19 @@ def test_an_out_that_leads_through_proc_is_refused_even_when_stdout_is_a_file(
     for out in ("/dev/stdout", "/proc/self/fd/1"):
         with pytest.raises(SystemExit):
             main(["audit", "--out", out])
+
+
+@pytest.mark.skipif(not os.path.exists("/proc/self/fd"), reason="no /proc here")
+def test_a_dot_dot_after_a_link_is_followed_as_the_kernel_does(tmp_path, monkeypatch):
+    """#142 review round 2: ``e2/..`` is /dev when e2 leads to /dev/shm, whatever the text says."""
+    from hatchway.audit import out_refusal
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "e2").symlink_to("/dev/shm")
+    (tmp_path / "e").symlink_to("/proc/self/fdinfo")
+    (tmp_path / "y").symlink_to("e/../fd/1")
+    assert out_refusal(Path("e2/../stdout"))
+    assert out_refusal(Path("y"))
+    assert out_refusal(tmp_path / "e2" / ".." / "null")
+    (tmp_path / "plain").mkdir()
+    assert out_refusal(Path("plain/../page.html")) is None
