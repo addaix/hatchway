@@ -1,34 +1,34 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-22T00:57:32Z",
+  "built_at": "2026-12-22T10:39:11Z",
   "package": {
     "name": "hatchway",
-    "version": "0.0.113",
+    "version": "0.0.114",
     "display_name": "hatchway",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "ac169b5e1b567890470875429ef3600d06b664ff",
-    "short_commit": "ac169b5",
+    "commit": "17683dcdde8523bf757d3bf75b0f4dc7a04f8460",
+    "short_commit": "17683dc",
     "branch": "main",
     "tags": [
-      "0.0.113"
+      "0.0.114"
     ],
     "dirty": false,
     "remote_url": "https://github.com/addaix/hatchway",
-    "commit_url": "https://github.com/addaix/hatchway/commit/ac169b5e1b567890470875429ef3600d06b664ff",
+    "commit_url": "https://github.com/addaix/hatchway/commit/17683dcdde8523bf757d3bf75b0f4dc7a04f8460",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/hatchway",
-    "sha": "c9de45d5359d426a029b8f8ea820ac5a1f583769",
+    "sha": "5a8668e56aaff303b20ec2f5d70d7401acb74c93",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "50939540050",
-    "run_url": "https://github.com/addaix/hatchway/actions/runs/50939540050",
+    "run_id": "51035680029",
+    "run_url": "https://github.com/addaix/hatchway/actions/runs/51035680029",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -58,20 +58,18 @@
   },
   "site": {
     "modules_documented": 13,
-    "objects_documented": 222
+    "objects_documented": 230
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.112",
-    "relation": "ahead",
+    "latest": "0.0.114",
+    "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/hatchway && cd hatchway\ngit checkout ac169b5e1b567890470875429ef3600d06b664ff\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/hatchway && cd hatchway\ngit checkout 17683dcdde8523bf757d3bf75b0f4dc7a04f8460\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
-    "aligned": false,
-    "notes": [
-      "The documented version (0.0.113) is ahead of the latest release on PyPI (0.0.112): these docs describe unreleased code."
-    ]
+    "aligned": true,
+    "notes": []
   }
 }

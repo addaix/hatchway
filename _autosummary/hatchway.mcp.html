@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=f31ae747"></script>
+    <script src="../_static/documentation_options.js?v=3893778a"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.113" />
+  <meta name="docsearch:version" content="0.0.114" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -454,19 +454,28 @@ holding any of their credentials. Building the server needs <code class="docutil
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.CONFIRM_QUESTION_CHARS" title="hatchway.mcp.CONFIRM_QUESTION_CHARS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CONFIRM_QUESTION_CHARS</span></code></a></p></td>
 <td><p>How much of each value, and of the whole question, a confirmer is shown.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.COMPOSITE_ATTR" title="hatchway.mcp.COMPOSITE_ATTR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">COMPOSITE_ATTR</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.BUSY_LINE" title="hatchway.mcp.BUSY_LINE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BUSY_LINE</span></code></a></p></td>
+<td><p>it ran nothing.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.COMPOSITE_ATTR" title="hatchway.mcp.COMPOSITE_ATTR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">COMPOSITE_ATTR</span></code></a></p></td>
 <td><p>the attribute that marks a runner as more than one machine (see <code class="xref py py-func docutils literal notranslate"><span class="pre">_composite()</span></code>).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.DFLT_FAN_OUT_DEADLINE" title="hatchway.mcp.DFLT_FAN_OUT_DEADLINE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_FAN_OUT_DEADLINE</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.IN_SESSION" title="hatchway.mcp.IN_SESSION"><code class="xref py py-obj docutils literal notranslate"><span class="pre">IN_SESSION</span></code></a></p></td>
+<td><p>the command may have run.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.NOT_REACHED" title="hatchway.mcp.NOT_REACHED"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_REACHED</span></code></a></p></td>
+<td><p>What ssh says when it did not reach the far side at all.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.DFLT_FAN_OUT_DEADLINE" title="hatchway.mcp.DFLT_FAN_OUT_DEADLINE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_FAN_OUT_DEADLINE</span></code></a></p></td>
 <td><p>how long one machine of a <a class="reference internal" href="#hatchway.mcp.fan_out" title="hatchway.mcp.fan_out"><code class="xref py py-func docutils literal notranslate"><span class="pre">fan_out()</span></code></a> may take before it is named as not answering</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.DFLT_FAN_OUT_TTL" title="hatchway.mcp.DFLT_FAN_OUT_TTL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_FAN_OUT_TTL</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.DFLT_FAN_OUT_TTL" title="hatchway.mcp.DFLT_FAN_OUT_TTL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_FAN_OUT_TTL</span></code></a></p></td>
 <td><p>how long a merged answer is reused for the same request, so its pages hold still</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.LATE" title="hatchway.mcp.LATE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LATE</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.LATE" title="hatchway.mcp.LATE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LATE</span></code></a></p></td>
 <td><p>the exit status of a part that missed its deadline (the far side may still be running)</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.RESERVED_STATUSES" title="hatchway.mcp.RESERVED_STATUSES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RESERVED_STATUSES</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.RESERVED_STATUSES" title="hatchway.mcp.RESERVED_STATUSES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RESERVED_STATUSES</span></code></a></p></td>
 <td><p>exit statuses that already mean something on the way to a machine, never a command's own &quot;not here&quot;: ok, a part that raised or failed (1), a usage error (2, as argparse exits on a machine running another version), busy, late or timed out, refused, a command that is not installed (127, as the gate says), unreachable.</p></td>
 </tr>
 </tbody>
@@ -560,6 +569,17 @@ holding any of their credentials. Building the server needs <code class="docutil
 </dd></dl>
 
 <dl class="py data">
+<dt class="sig sig-object py" id="hatchway.mcp.BUSY_LINE">
+<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">BUSY_LINE</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'hatchway:</span> <span class="pre">busy:'</span></span><a class="headerlink" href="#hatchway.mcp.BUSY_LINE" title="Link to this definition">#</a></dt>
+<dd><p>it ran nothing.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>How the gate’s own “busy” starts (<code class="xref py py-func docutils literal notranslate"><span class="pre">hatchway.gate.gate()</span></code>)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py data">
 <dt class="sig sig-object py" id="hatchway.mcp.CLIENT_ENV">
 <span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">CLIENT_ENV</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'HATCHWAY_CLIENT'</span></span><a class="headerlink" href="#hatchway.mcp.CLIENT_ENV" title="Link to this definition">#</a></dt>
 <dd><p>set by
@@ -634,9 +654,28 @@ timeout, and a margin. The gate queues a concurrent call, so one retry is plenty
 </dd></dl>
 
 <dl class="py data">
+<dt class="sig sig-object py" id="hatchway.mcp.IN_SESSION">
+<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">IN_SESSION</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">re.compile('client_loop:|read</span> <span class="pre">from</span> <span class="pre">remote</span> <span class="pre">host|timeout,</span> <span class="pre">server</span> <span class="pre">|connection</span> <span class="pre">to</span> <span class="pre">\\S+</span> <span class="pre">closed')</span></span><a class="headerlink" href="#hatchway.mcp.IN_SESSION" title="Link to this definition">#</a></dt>
+<dd><p>the command may have run.
+(“Connection to HOST port N timed out” is not one: that is a banner that never came.)
+Looked for anywhere: a command’s last line may have no end of its own.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>What ssh says when a connection that was open is lost</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py data">
 <dt class="sig sig-object py" id="hatchway.mcp.LATE">
 <span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">LATE</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">124</span></span><a class="headerlink" href="#hatchway.mcp.LATE" title="Link to this definition">#</a></dt>
 <dd><p>the exit status of a part that missed its deadline (the far side may still be running)</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.mcp.NOT_REACHED">
+<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">NOT_REACHED</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">re.compile('ssh:</span> <span class="pre">connect\\b|ssh:</span> <span class="pre">could</span> <span class="pre">not</span> <span class="pre">resolve</span> <span class="pre">|(?:kex|ssh)_exchange_identification|connection</span> <span class="pre">(?:closed|reset)</span> <span class="pre">by</span> <span class="pre">|connection</span> <span class="pre">timed</span> <span class="pre">out</span> <span class="pre">during</span> <span class="pre">banner</span> <span class="pre">exchange|connection</span> <span class="pre">to</span> <span class="pre">\\S+</span> <span class="pre">port</span> <span class="pre">\\d+</span> <span class="pre">timed</span> <span class="pre">out')</span></span><a class="headerlink" href="#hatchway.mcp.NOT_REACHED" title="Link to this definition">#</a></dt>
+<dd><p>What ssh says when it did not reach the far side at all.</p>
 </dd></dl>
 
 <dl class="py data">
@@ -1150,7 +1189,7 @@ to find a tool the client has not loaded: search its tools for <code class="docu
 <dd><p>Whether <code class="docutils literal notranslate"><span class="pre">result</span></code> is ssh failing to connect, as opposed to the far side answering.</p>
 <p>Only then is it safe to ask someone else: the request never reached the gate, so it
 ran nowhere. A timeout is not that (the command may have run), and neither is a
-remote command that happened to exit 255.</p>
+remote command that happened to exit 255, or a connection lost once it was open.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span></p>
@@ -1219,6 +1258,7 @@ remote command that happened to exit 255.</p>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.BUSY"><code class="docutils literal notranslate"><span class="pre">BUSY</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.BUSY_LINE"><code class="docutils literal notranslate"><span class="pre">BUSY_LINE</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.CLIENT_ENV"><code class="docutils literal notranslate"><span class="pre">CLIENT_ENV</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.COMPOSITE_ATTR"><code class="docutils literal notranslate"><span class="pre">COMPOSITE_ATTR</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.CONFIRM_QUESTION_CHARS"><code class="docutils literal notranslate"><span class="pre">CONFIRM_QUESTION_CHARS</span></code></a></li>
@@ -1228,7 +1268,9 @@ remote command that happened to exit 255.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.DFLT_FAN_OUT_TTL"><code class="docutils literal notranslate"><span class="pre">DFLT_FAN_OUT_TTL</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.DFLT_MAX_CHARS"><code class="docutils literal notranslate"><span class="pre">DFLT_MAX_CHARS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.GATE_MARGIN_S"><code class="docutils literal notranslate"><span class="pre">GATE_MARGIN_S</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.IN_SESSION"><code class="docutils literal notranslate"><span class="pre">IN_SESSION</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.LATE"><code class="docutils literal notranslate"><span class="pre">LATE</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.NOT_REACHED"><code class="docutils literal notranslate"><span class="pre">NOT_REACHED</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.REFUSED"><code class="docutils literal notranslate"><span class="pre">REFUSED</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.RESERVED_STATUSES"><code class="docutils literal notranslate"><span class="pre">RESERVED_STATUSES</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.Result"><code class="docutils literal notranslate"><span class="pre">Result</span></code></a></li>

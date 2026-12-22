@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=f31ae747"></script>
+    <script src="../_static/documentation_options.js?v=3893778a"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.113" />
+  <meta name="docsearch:version" content="0.0.114" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -437,6 +437,12 @@ unattributed, never guessed from the agent’s key.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.audit.MAX_STATUS" title="hatchway.audit.MAX_STATUS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_STATUS</span></code></a></p></td>
 <td><p>the largest exit status (or signal, negative) a run can end with; a larger one is forged</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.audit.RAN_WORD_CHARS" title="hatchway.audit.RAN_WORD_CHARS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RAN_WORD_CHARS</span></code></a></p></td>
+<td><p>How much of each word of a command, and of the whole of it, a row shows.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.audit.RAN_CHARS" title="hatchway.audit.RAN_CHARS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RAN_CHARS</span></code></a></p></td>
+<td><p>How much of each word of a command, and of the whole of it, a row shows.</p></td>
+</tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.audit.SYSTEM_TREES" title="hatchway.audit.SYSTEM_TREES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SYSTEM_TREES</span></code></a></p></td>
 <td><p>the links there (<code class="docutils literal notranslate"><span class="pre">/dev/stdout</span></code>) and the files they lead to belong to the system or to a process, not to whoever reads the log.</p></td>
 </tr>
@@ -481,7 +487,7 @@ unattributed, never guessed from the agent’s key.</p>
 </div>
 <dl class="py class">
 <dt class="sig sig-object py" id="hatchway.audit.AuditRow">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hatchway.audit.</span></span><span class="sig-name descname"><span class="pre">AuditRow</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">when</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">agent</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">who</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">attributed</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">request</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">decision</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">klass</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">status</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reason</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">via</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seconds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ended</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">claim</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/audit.html#AuditRow"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.audit.AuditRow" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hatchway.audit.</span></span><span class="sig-name descname"><span class="pre">AuditRow</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">when</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">agent</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">who</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">attributed</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">request</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">decision</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">klass</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">status</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reason</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">via</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seconds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ended</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">claim</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ran</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/audit.html#AuditRow"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.audit.AuditRow" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>One logged request, as the page shows it.</p>
 <dl class="field-list simple">
@@ -520,6 +526,12 @@ unattributed, never guessed from the agent’s key.</p>
 </dl>
 </dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hatchway.audit.AuditRow.ran">
+<span class="sig-name descname"><span class="pre">ran</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">''</span></span><a class="headerlink" href="#hatchway.audit.AuditRow.ran" title="Link to this definition">#</a></dt>
+<dd><p>the command an allowed request ran, when <code class="docutils literal notranslate"><span class="pre">request</span></code> does not hold all of it</p>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py data">
@@ -544,6 +556,18 @@ unattributed, never guessed from the agent’s key.</p>
 <dt class="sig sig-object py" id="hatchway.audit.MAX_STATUS">
 <span class="sig-prename descclassname"><span class="pre">hatchway.audit.</span></span><span class="sig-name descname"><span class="pre">MAX_STATUS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">255</span></span><a class="headerlink" href="#hatchway.audit.MAX_STATUS" title="Link to this definition">#</a></dt>
 <dd><p>the largest exit status (or signal, negative) a run can end with; a larger one is forged</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.audit.RAN_CHARS">
+<span class="sig-prename descclassname"><span class="pre">hatchway.audit.</span></span><span class="sig-name descname"><span class="pre">RAN_CHARS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">600</span></span><a class="headerlink" href="#hatchway.audit.RAN_CHARS" title="Link to this definition">#</a></dt>
+<dd><p>How much of each word of a command, and of the whole of it, a row shows.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.audit.RAN_WORD_CHARS">
+<span class="sig-prename descclassname"><span class="pre">hatchway.audit.</span></span><span class="sig-name descname"><span class="pre">RAN_WORD_CHARS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">80</span></span><a class="headerlink" href="#hatchway.audit.RAN_WORD_CHARS" title="Link to this definition">#</a></dt>
+<dd><p>How much of each word of a command, and of the whole of it, a row shows.</p>
 </dd></dl>
 
 <dl class="py data">
@@ -720,12 +744,15 @@ written through.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.AuditRow.claim"><code class="docutils literal notranslate"><span class="pre">AuditRow.claim</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.AuditRow.ended"><code class="docutils literal notranslate"><span class="pre">AuditRow.ended</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.AuditRow.outcome"><code class="docutils literal notranslate"><span class="pre">AuditRow.outcome</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.AuditRow.ran"><code class="docutils literal notranslate"><span class="pre">AuditRow.ran</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.DFLT_SINCE"><code class="docutils literal notranslate"><span class="pre">DFLT_SINCE</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.FIELD_LIMIT"><code class="docutils literal notranslate"><span class="pre">FIELD_LIMIT</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.MAX_LINK_HOPS"><code class="docutils literal notranslate"><span class="pre">MAX_LINK_HOPS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.MAX_STATUS"><code class="docutils literal notranslate"><span class="pre">MAX_STATUS</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.RAN_CHARS"><code class="docutils literal notranslate"><span class="pre">RAN_CHARS</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.RAN_WORD_CHARS"><code class="docutils literal notranslate"><span class="pre">RAN_WORD_CHARS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.READ_CLASS"><code class="docutils literal notranslate"><span class="pre">READ_CLASS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.SYSTEM_TREES"><code class="docutils literal notranslate"><span class="pre">SYSTEM_TREES</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.audit.audit_page"><code class="docutils literal notranslate"><span class="pre">audit_page()</span></code></a></li>

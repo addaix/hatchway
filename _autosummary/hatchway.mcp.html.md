@@ -41,7 +41,10 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`CLIENT_ENV`](#hatchway.mcp.CLIENT_ENV)             | set by [`local_runner()`](#hatchway.mcp.local_runner) (a request over SSH carries neither: its environment is sshd's).                                                                                                                                                                                       |
 | [`CONFIRM_VALUE_CHARS`](#hatchway.mcp.CONFIRM_VALUE_CHARS)    | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                      |
 | [`CONFIRM_QUESTION_CHARS`](#hatchway.mcp.CONFIRM_QUESTION_CHARS) | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                      |
+| [`BUSY_LINE`](#hatchway.mcp.BUSY_LINE)              | it ran nothing.                                                                                                                                                                                                                                                                                                               |
 | [`COMPOSITE_ATTR`](#hatchway.mcp.COMPOSITE_ATTR)         | the attribute that marks a runner as more than one machine (see `_composite()`).                                                                                                                                                                                                                                              |
+| [`IN_SESSION`](#hatchway.mcp.IN_SESSION)             | the command may have run.                                                                                                                                                                                                                                                                                                     |
+| [`NOT_REACHED`](#hatchway.mcp.NOT_REACHED)            | What ssh says when it did not reach the far side at all.                                                                                                                                                                                                                                                                      |
 | [`DFLT_FAN_OUT_DEADLINE`](#hatchway.mcp.DFLT_FAN_OUT_DEADLINE)  | how long one machine of a [`fan_out()`](#hatchway.mcp.fan_out) may take before it is named as not answering                                                                                                                                                                                             |
 | [`DFLT_FAN_OUT_TTL`](#hatchway.mcp.DFLT_FAN_OUT_TTL)       | how long a merged answer is reused for the same request, so its pages hold still                                                                                                                                                                                                                                              |
 | [`LATE`](#hatchway.mcp.LATE)                   | the exit status of a part that missed its deadline (the far side may still be running)                                                                                                                                                                                                                                        |
@@ -81,6 +84,13 @@ holding any of their credentials. Building the server needs `fastmcp`
 ### hatchway.mcp.BUSY *= 75*
 
 the gate’s exit statuses a runner may see
+
+### hatchway.mcp.BUSY_LINE *= 'hatchway: busy:'*
+
+it ran nothing.
+
+* **Type:**
+  How the gate’s own “busy” starts (`hatchway.gate.gate()`)
 
 ### hatchway.mcp.CLIENT_ENV *= 'HATCHWAY_CLIENT'*
 
@@ -132,9 +142,22 @@ timeout, and a margin. The gate queues a concurrent call, so one retry is plenty
 * **Type:**
   How long a client waits for the gate
 
+### hatchway.mcp.IN_SESSION *= re.compile('client_loop:|read from remote host|timeout, server |connection to \\\\S+ closed')*
+
+the command may have run.
+(“Connection to HOST port N timed out” is not one: that is a banner that never came.)
+Looked for anywhere: a command’s last line may have no end of its own.
+
+* **Type:**
+  What ssh says when a connection that was open is lost
+
 ### hatchway.mcp.LATE *= 124*
 
 the exit status of a part that missed its deadline (the far side may still be running)
+
+### hatchway.mcp.NOT_REACHED *= re.compile('ssh: connect\\\\b|ssh: could not resolve |(?:kex|ssh)_exchange_identification|connection (?:closed|reset) by |connection timed out during banner exchange|connection to \\\\S+ port \\\\d+ timed out')*
+
+What ssh says when it did not reach the far side at all.
 
 ### hatchway.mcp.REFUSED *= 126*
 
@@ -596,7 +619,7 @@ Whether `result` is ssh failing to connect, as opposed to the far side answering
 
 Only then is it safe to ask someone else: the request never reached the gate, so it
 ran nowhere. A timeout is not that (the command may have run), and neither is a
-remote command that happened to exit 255.
+remote command that happened to exit 255, or a connection lost once it was open.
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)

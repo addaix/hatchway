@@ -12,6 +12,8 @@ hatchway.audit
       DFLT_SINCE
       FIELD_LIMIT
       MAX_STATUS
+      RAN_WORD_CHARS
+      RAN_CHARS
       SYSTEM_TREES
       MAX_LINK_HOPS
    

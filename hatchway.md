@@ -1,4 +1,4 @@
-> built 2026-12-22 00:57 UTC from ac169b5 (main) · hatchway 0.0.113. Details: build_info.json
+> built 2026-12-22 10:39 UTC from 17683dc (main) · hatchway 0.0.114. Details: build_info.json
 
 # index.html.md
 
@@ -241,7 +241,7 @@ False
 | [`Rule`](_autosummary/hatchway.html.md#hatchway.Rule)(match[, argv, kind, klass, flags, ...])      | One allowed command shape.                                                |
 | [`Settings`](_autosummary/hatchway.html.md#hatchway.Settings)([profile, path, timeout, ...])           | The resolved configuration the gate and the snapshot run with.            |
 
-### *class* hatchway.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None, located=None)
+### *class* hatchway.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None, located=None, quotes=False)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -250,6 +250,14 @@ What the gate does with a request: run `argv`, print `path`, or refuse.
 #### located *: [object](https://docs.python.org/3/builtins/functions.html#object)* *= None*
 
 a `tree` rule’s checked path (`tree.Located`), carried to the gate that opens it
+
+#### quotes *: [bool](https://docs.python.org/3/builtins/functions.html#bool)* *= False*
+
+not for the log of a rule
+whose words may be private
+
+* **Type:**
+  a refusal whose `reason` quotes a word of the request
 
 ### *class* hatchway.Profile(rules, classes=dict(), name='', snapshot=(), instructions='', serve=(), warnings=())
 
@@ -609,13 +617,15 @@ unattributed, never guessed from the agent’s key.
 
 ### Module Attributes
 
-| [`READ_CLASS`](_autosummary/hatchway.audit.html.md#hatchway.audit.READ_CLASS)    | the class a reading rule has; an allowed request of any other class changed something                                          |
-|----------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
-| [`DFLT_SINCE`](_autosummary/hatchway.audit.html.md#hatchway.audit.DFLT_SINCE)    | the window `hatchway audit` covers when `--since` is not given                                                                 |
-| [`FIELD_LIMIT`](_autosummary/hatchway.audit.html.md#hatchway.audit.FIELD_LIMIT)   | the most characters of one field the page shows (the gate keeps at most 500 of a request)                                      |
-| [`MAX_STATUS`](_autosummary/hatchway.audit.html.md#hatchway.audit.MAX_STATUS)    | the largest exit status (or signal, negative) a run can end with; a larger one is forged                                       |
-| [`SYSTEM_TREES`](_autosummary/hatchway.audit.html.md#hatchway.audit.SYSTEM_TREES)  | the links there (`/dev/stdout`) and the files they lead to belong to the system or to a process, not to whoever reads the log. |
-| [`MAX_LINK_HOPS`](_autosummary/hatchway.audit.html.md#hatchway.audit.MAX_LINK_HOPS) | how many links [`out_refusal()`](_autosummary/hatchway.audit.html.md#hatchway.audit.out_refusal) follows before it gives up on a chain            |
+| [`READ_CLASS`](_autosummary/hatchway.audit.html.md#hatchway.audit.READ_CLASS)     | the class a reading rule has; an allowed request of any other class changed something                                          |
+|-----------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
+| [`DFLT_SINCE`](_autosummary/hatchway.audit.html.md#hatchway.audit.DFLT_SINCE)     | the window `hatchway audit` covers when `--since` is not given                                                                 |
+| [`FIELD_LIMIT`](_autosummary/hatchway.audit.html.md#hatchway.audit.FIELD_LIMIT)    | the most characters of one field the page shows (the gate keeps at most 500 of a request)                                      |
+| [`MAX_STATUS`](_autosummary/hatchway.audit.html.md#hatchway.audit.MAX_STATUS)     | the largest exit status (or signal, negative) a run can end with; a larger one is forged                                       |
+| [`RAN_WORD_CHARS`](_autosummary/hatchway.audit.html.md#hatchway.audit.RAN_WORD_CHARS) | How much of each word of a command, and of the whole of it, a row shows.                                                       |
+| [`RAN_CHARS`](_autosummary/hatchway.audit.html.md#hatchway.audit.RAN_CHARS)      | How much of each word of a command, and of the whole of it, a row shows.                                                       |
+| [`SYSTEM_TREES`](_autosummary/hatchway.audit.html.md#hatchway.audit.SYSTEM_TREES)   | the links there (`/dev/stdout`) and the files they lead to belong to the system or to a process, not to whoever reads the log. |
+| [`MAX_LINK_HOPS`](_autosummary/hatchway.audit.html.md#hatchway.audit.MAX_LINK_HOPS)  | how many links [`out_refusal()`](_autosummary/hatchway.audit.html.md#hatchway.audit.out_refusal) follows before it gives up on a chain            |
 
 ### Functions
 
@@ -632,7 +642,7 @@ unattributed, never guessed from the agent’s key.
 | [`AuditRow`](_autosummary/hatchway.audit.html.md#hatchway.audit.AuditRow)(when, agent, who, attributed, ...)   | One logged request, as the page shows it.   |
 |------------------------------------------------------------------------------------------------|---------------------------------------------|
 
-### *class* hatchway.audit.AuditRow(when, agent, who, attributed, request, decision, klass, status, reason, via, seconds='', ended=True, claim='')
+### *class* hatchway.audit.AuditRow(when, agent, who, attributed, request, decision, klass, status, reason, via, seconds='', ended=True, claim='', ran='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -660,6 +670,10 @@ the decision and class, and how a run ended.
 * **Type:**
   What the row’s tag says
 
+#### ran *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)* *= ''*
+
+the command an allowed request ran, when `request` does not hold all of it
+
 ### hatchway.audit.DFLT_SINCE *= '7d'*
 
 the window `hatchway audit` covers when `--since` is not given
@@ -675,6 +689,14 @@ how many links [`out_refusal()`](_autosummary/hatchway.audit.html.md#hatchway.au
 ### hatchway.audit.MAX_STATUS *= 255*
 
 the largest exit status (or signal, negative) a run can end with; a larger one is forged
+
+### hatchway.audit.RAN_CHARS *= 600*
+
+How much of each word of a command, and of the whole of it, a row shows.
+
+### hatchway.audit.RAN_WORD_CHARS *= 80*
+
+How much of each word of a command, and of the whole of it, a row shows.
 
 ### hatchway.audit.READ_CLASS *= 'read'*
 
@@ -828,7 +850,8 @@ Said for the reader’s benefit; neither `--strict` nor a load warning counts it
 #### kind *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)*
 
 “shadows”, “drops-class”, “drop-still-allowed”, “narrow-still-allowed”,
-“duplicate-name”, “duplicate-match”, “invalid”, or “narrows” (informational)
+“duplicate-name”, “duplicate-match”, “invalid”, “never-allowed”, “not-served”,
+“ignored”, or “narrows” (informational)
 
 #### *property* refused_at_load *: [bool](https://docs.python.org/3/builtins/functions.html#bool)*
 
@@ -1862,7 +1885,10 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`CLIENT_ENV`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.CLIENT_ENV)             | set by [`local_runner()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.local_runner) (a request over SSH carries neither: its environment is sshd's).                                                                                                                                                                                       |
 | [`CONFIRM_VALUE_CHARS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.CONFIRM_VALUE_CHARS)    | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                      |
 | [`CONFIRM_QUESTION_CHARS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.CONFIRM_QUESTION_CHARS) | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                      |
+| [`BUSY_LINE`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.BUSY_LINE)              | it ran nothing.                                                                                                                                                                                                                                                                                                               |
 | [`COMPOSITE_ATTR`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.COMPOSITE_ATTR)         | the attribute that marks a runner as more than one machine (see `_composite()`).                                                                                                                                                                                                                                              |
+| [`IN_SESSION`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.IN_SESSION)             | the command may have run.                                                                                                                                                                                                                                                                                                     |
+| [`NOT_REACHED`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.NOT_REACHED)            | What ssh says when it did not reach the far side at all.                                                                                                                                                                                                                                                                      |
 | [`DFLT_FAN_OUT_DEADLINE`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_FAN_OUT_DEADLINE)  | how long one machine of a [`fan_out()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.fan_out) may take before it is named as not answering                                                                                                                                                                                             |
 | [`DFLT_FAN_OUT_TTL`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_FAN_OUT_TTL)       | how long a merged answer is reused for the same request, so its pages hold still                                                                                                                                                                                                                                              |
 | [`LATE`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.LATE)                   | the exit status of a part that missed its deadline (the far side may still be running)                                                                                                                                                                                                                                        |
@@ -1902,6 +1928,13 @@ holding any of their credentials. Building the server needs `fastmcp`
 ### hatchway.mcp.BUSY *= 75*
 
 the gate’s exit statuses a runner may see
+
+### hatchway.mcp.BUSY_LINE *= 'hatchway: busy:'*
+
+it ran nothing.
+
+* **Type:**
+  How the gate’s own “busy” starts (`hatchway.gate.gate()`)
 
 ### hatchway.mcp.CLIENT_ENV *= 'HATCHWAY_CLIENT'*
 
@@ -1953,9 +1986,22 @@ timeout, and a margin. The gate queues a concurrent call, so one retry is plenty
 * **Type:**
   How long a client waits for the gate
 
+### hatchway.mcp.IN_SESSION *= re.compile('client_loop:|read from remote host|timeout, server |connection to \\\\S+ closed')*
+
+the command may have run.
+(“Connection to HOST port N timed out” is not one: that is a banner that never came.)
+Looked for anywhere: a command’s last line may have no end of its own.
+
+* **Type:**
+  What ssh says when a connection that was open is lost
+
 ### hatchway.mcp.LATE *= 124*
 
 the exit status of a part that missed its deadline (the far side may still be running)
+
+### hatchway.mcp.NOT_REACHED *= re.compile('ssh: connect\\\\b|ssh: could not resolve |(?:kex|ssh)_exchange_identification|connection (?:closed|reset) by |connection timed out during banner exchange|connection to \\\\S+ port \\\\d+ timed out')*
+
+What ssh says when it did not reach the far side at all.
 
 ### hatchway.mcp.REFUSED *= 126*
 
@@ -2417,7 +2463,7 @@ Whether `result` is ssh failing to connect, as opposed to the far side answering
 
 Only then is it safe to ask someone else: the request never reached the gate, so it
 ran nowhere. A timeout is not that (the command may have run), and neither is a
-remote command that happened to exit 255.
+remote command that happened to exit 255, or a connection lost once it was open.
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
@@ -2493,7 +2539,7 @@ False
 | [`DuplicateFlagName`](_autosummary/hatchway.policy.html.md#hatchway.policy.DuplicateFlagName)   | A rule names the same flag twice (see [`duplicate_flag_names()`](_autosummary/hatchway.policy.html.md#hatchway.policy.duplicate_flag_names)).   |
 |----------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------|
 
-### *class* hatchway.policy.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None, located=None)
+### *class* hatchway.policy.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None, located=None, quotes=False)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -2502,6 +2548,14 @@ What the gate does with a request: run `argv`, print `path`, or refuse.
 #### located *: [object](https://docs.python.org/3/builtins/functions.html#object)* *= None*
 
 a `tree` rule’s checked path (`tree.Located`), carried to the gate that opens it
+
+#### quotes *: [bool](https://docs.python.org/3/builtins/functions.html#bool)* *= False*
+
+not for the log of a rule
+whose words may be private
+
+* **Type:**
+  a refusal whose `reason` quotes a word of the request
 
 ### *exception* hatchway.policy.DuplicateFlagName
 
@@ -3235,20 +3289,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-22 00:57 UTC** from commit ac169b5 on branch main, for **hatchway 0.0.113** (from pyproject.toml).
+This documentation was built on **2026-12-22 10:39 UTC** from commit 17683dc on branch main, for **hatchway 0.0.114** (from pyproject.toml).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.113) is ahead of the latest release on PyPI (0.0.112): these docs describe unreleased code.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | ac169b5e1b567890470875429ef3600d06b664ff |
+| Commit              | 17683dcdde8523bf757d3bf75b0f4dc7a04f8460 |
 | Branch              | main                                     |
-| Tags at this commit | 0.0.113                                  |
+| Tags at this commit | 0.0.114                                  |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/hatchway       |
 
@@ -3257,9 +3309,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 50939540050                                                                   |
+| Run          | 51035680029                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | c9de45d5359d426a029b8f8ea820ac5a1f583769 (in the history of the built commit) |
+| Event commit | 5a8668e56aaff303b20ec2f5d70d7401acb74c93 (in the history of the built commit) |
 
 ## Tools
 
@@ -3284,13 +3336,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.112, older than the documented version (0.0.113).
+Latest release: 0.0.114, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout ac169b5e1b567890470875429ef3600d06b664ff
+git checkout 17683dcdde8523bf757d3bf75b0f4dc7a04f8460
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

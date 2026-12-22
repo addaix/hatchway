@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=f31ae747"></script>
+    <script src="../../_static/documentation_options.js?v=3893778a"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.113" />
+  <meta name="docsearch:version" content="0.0.114" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -742,6 +742,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">errno</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">inspect</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">keyword</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
@@ -859,7 +860,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    &gt;&gt;&gt; confirm_question(p.rules[0], ["ol", "done", "x" * 70])[-16:]</span>
 <span class="sd">    '...(+10 chars) ?'</span>
 <span class="sd">    """</span>
-    <span class="n">hidden</span> <span class="o">=</span> <span class="p">{</span><span class="n">rule</span><span class="o">.</span><span class="n">stdin</span><span class="p">}</span> <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">stdin</span> <span class="k">else</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="c1"># every spelling of the flag: the call is built with another than ``stdin`` may name</span>
+    <span class="n">hidden</span> <span class="o">=</span> <span class="p">{</span><span class="n">n</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">rule</span><span class="o">.</span><span class="n">value_flags</span> <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">stdin</span> <span class="ow">in</span> <span class="n">v</span><span class="o">.</span><span class="n">names</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">v</span><span class="o">.</span><span class="n">names</span><span class="p">}</span>
     <span class="n">shown</span><span class="p">,</span> <span class="n">prev</span> <span class="o">=</span> <span class="p">[],</span> <span class="s2">""</span>
     <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">w</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">words</span><span class="p">):</span>
         <span class="k">if</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">):</span>
@@ -988,20 +990,38 @@ window.runMermaid = runMermaid;</script>
 <span class="n">Runner</span> <span class="o">=</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="n">Result</span><span class="p">]</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_not_sent</span><span class="p">(</span><span class="n">e</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Result</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The refusal for a request that could not be sent at all, with nothing of this machine."""</span>
+    <span class="n">long</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="s2">"errno"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="o">==</span> <span class="n">errno</span><span class="o">.</span><span class="n">E2BIG</span>
+    <span class="n">why</span> <span class="o">=</span> <span class="s2">"it is too long"</span> <span class="k">if</span> <span class="n">long</span> <span class="k">else</span> <span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span>
+    <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="n">REFUSED</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"hatchway: refused: the request could not be sent: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+
+
+<span class="c1">#: How the gate's own "busy" starts (:func:`hatchway.gate.gate`): it ran nothing.</span>
+<span class="n">BUSY_LINE</span> <span class="o">=</span> <span class="s2">"hatchway: busy:"</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_run_gate</span><span class="p">(</span><span class="n">argv</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">env</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">timeout</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">busy_retries</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Result</span><span class="p">:</span>
     <span class="k">for</span> <span class="n">attempt</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">busy_retries</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">p</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>  <span class="c1"># noqa: PLW1510</span>
                 <span class="nb">list</span><span class="p">(</span><span class="n">argv</span><span class="p">),</span>
                 <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-                <span class="n">text</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+                <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span>
+                <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">,</span>
                 <span class="n">stdin</span><span class="o">=</span><span class="n">subprocess</span><span class="o">.</span><span class="n">DEVNULL</span><span class="p">,</span>
                 <span class="n">timeout</span><span class="o">=</span><span class="n">timeout</span><span class="p">,</span>
                 <span class="n">env</span><span class="o">=</span><span class="n">env</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="k">except</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">TimeoutExpired</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="mi">124</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"no answer after </span><span class="si">{</span><span class="n">timeout</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">s"</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">returncode</span> <span class="o">!=</span> <span class="n">BUSY</span> <span class="ow">or</span> <span class="n">attempt</span> <span class="o">==</span> <span class="n">busy_retries</span><span class="p">:</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># too long, a NUL, a character with no encoding</span>
+            <span class="k">return</span> <span class="n">_not_sent</span><span class="p">(</span><span class="n">e</span><span class="p">)</span>
+        <span class="c1"># a command's own exit 75 is not the gate's: it ran, so it is never sent again</span>
+        <span class="n">busy</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">returncode</span> <span class="o">==</span> <span class="n">BUSY</span> <span class="ow">and</span> <span class="nb">any</span><span class="p">(</span>
+            <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">BUSY_LINE</span><span class="p">)</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">p</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">busy</span> <span class="ow">or</span> <span class="n">attempt</span> <span class="o">==</span> <span class="n">busy_retries</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">returncode</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">stdout</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">stderr</span><span class="p">)</span>
         <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">attempt</span> <span class="o">+</span> <span class="mi">1</span><span class="p">))</span>  <span class="c1"># one call at a time per agent: wait our turn</span>
     <span class="k">raise</span> <span class="ne">AssertionError</span><span class="p">(</span><span class="s2">"unreachable"</span><span class="p">)</span>
@@ -1058,7 +1078,13 @@ window.runMermaid = runMermaid;</script>
             <span class="n">env</span><span class="p">[</span><span class="n">CLASS_ENV</span><span class="p">]</span> <span class="o">=</span> <span class="n">klass</span>
         <span class="k">if</span> <span class="n">mode</span> <span class="o">:=</span> <span class="n">_EXPECT_MODE</span><span class="o">.</span><span class="n">get</span><span class="p">():</span>
             <span class="n">env</span><span class="p">[</span><span class="n">MODE_ENV</span><span class="p">]</span> <span class="o">=</span> <span class="n">mode</span>
-        <span class="k">return</span> <span class="n">_run_gate</span><span class="p">(</span><span class="n">argv</span><span class="p">,</span> <span class="n">env</span><span class="o">=</span><span class="n">env</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">wait</span><span class="p">(),</span> <span class="n">busy_retries</span><span class="o">=</span><span class="n">busy_retries</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">limit</span> <span class="o">=</span> <span class="n">wait</span><span class="p">()</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - the gate would refuse it for the same reason</span>
+            <span class="n">_log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"local_runner: config.toml does not load (</span><span class="si">%s</span><span class="s2">)"</span><span class="p">,</span> <span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">)</span>
+            <span class="n">why</span> <span class="o">=</span> <span class="s2">"this machine's config.toml does not load"</span>
+            <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="n">REFUSED</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"hatchway: refused: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_run_gate</span><span class="p">(</span><span class="n">argv</span><span class="p">,</span> <span class="n">env</span><span class="o">=</span><span class="n">env</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">limit</span><span class="p">,</span> <span class="n">busy_retries</span><span class="o">=</span><span class="n">busy_retries</span><span class="p">)</span>
 
     <span class="k">return</span> <span class="n">run</span></div>
 
@@ -1208,6 +1234,22 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<span class="c1">#: What ssh says when a connection that was open is lost: the command may have run.</span>
+<span class="c1">#: ("Connection to HOST port N timed out" is not one: that is a banner that never came.)</span>
+<span class="c1">#: Looked for anywhere: a command's last line may have no end of its own.</span>
+<span class="n">IN_SESSION</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">r</span><span class="s2">"client_loop:|read from remote host|timeout, server |connection to \S+ closed"</span>
+<span class="p">)</span>
+<span class="c1">#: What ssh says when it did not reach the far side at all.</span>
+<span class="n">NOT_REACHED</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">r</span><span class="s2">"ssh: connect\b|ssh: could not resolve |(?:kex|ssh)_exchange_identification"</span>
+    <span class="sa">r</span><span class="s2">"|connection (?:closed|reset) by |connection timed out during banner exchange"</span>
+    <span class="sa">r</span><span class="s2">"|connection to \S+ port \d+ timed out"</span>
+<span class="p">)</span>
+<span class="c1">#: Said of a shared connection's socket: ssh then connects without it.</span>
+<span class="n">_CONTROL_SOCKET</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"control socket connect\(.*"</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="unreachable">
 <a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.unreachable">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">unreachable</span><span class="p">(</span><span class="n">result</span><span class="p">:</span> <span class="n">Result</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -1215,22 +1257,13 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    Only then is it safe to ask someone else: the request never reached the gate, so it</span>
 <span class="sd">    ran nowhere. A timeout is not that (the command may have run), and neither is a</span>
-<span class="sd">    remote command that happened to exit 255.</span>
+<span class="sd">    remote command that happened to exit 255, or a connection lost once it was open.</span>
 <span class="sd">    """</span>
-    <span class="n">err</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">err</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
-    <span class="k">return</span> <span class="n">result</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">UNREACHABLE</span> <span class="ow">and</span> <span class="nb">any</span><span class="p">(</span>
-        <span class="n">s</span> <span class="ow">in</span> <span class="n">err</span>
-        <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="p">(</span>
-            <span class="s2">"ssh: connect"</span><span class="p">,</span>
-            <span class="s2">"connection refused"</span><span class="p">,</span>
-            <span class="s2">"connection closed"</span><span class="p">,</span>
-            <span class="s2">"connection reset"</span><span class="p">,</span>
-            <span class="s2">"connection timed out"</span><span class="p">,</span>
-            <span class="s2">"kex_exchange"</span><span class="p">,</span>
-            <span class="s2">"could not resolve"</span><span class="p">,</span>
-            <span class="s2">"no route to host"</span><span class="p">,</span>
-            <span class="s2">"operation timed out"</span><span class="p">,</span>
-        <span class="p">)</span>
+    <span class="n">err</span> <span class="o">=</span> <span class="n">_CONTROL_SOCKET</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">err</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="n">result</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">UNREACHABLE</span>
+        <span class="ow">and</span> <span class="ow">not</span> <span class="n">IN_SESSION</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">err</span><span class="p">)</span>
+        <span class="ow">and</span> <span class="nb">bool</span><span class="p">(</span><span class="n">NOT_REACHED</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">err</span><span class="p">))</span>
     <span class="p">)</span></div>
 
 
@@ -1782,7 +1815,15 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">yes</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">others</span><span class="p">:</span>
             <span class="p">(</span><span class="n">name</span><span class="p">,)</span> <span class="o">=</span> <span class="n">yes</span>
             <span class="k">if</span> <span class="n">send_deadline</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># the runner's own timeout: nothing left running</span>
-                <span class="k">return</span> <span class="n">runners</span><span class="p">[</span><span class="n">name</span><span class="p">](</span><span class="n">request</span><span class="p">)</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="n">runners</span><span class="p">[</span><span class="n">name</span><span class="p">](</span><span class="n">request</span><span class="p">)</span>
+                <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - an answer, never the raise itself</span>
+                    <span class="k">return</span> <span class="n">Result</span><span class="p">(</span>
+                        <span class="mi">1</span><span class="p">,</span>
+                        <span class="s2">""</span><span class="p">,</span>
+                        <span class="sa">f</span><span class="s2">"[</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">] sending failed (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">): it may have run "</span>
+                        <span class="s2">"there; check before sending it again</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span>
+                    <span class="p">)</span>
             <span class="n">result</span> <span class="o">=</span> <span class="n">_gather</span><span class="p">({</span><span class="n">name</span><span class="p">:</span> <span class="n">runners</span><span class="p">[</span><span class="n">name</span><span class="p">]},</span> <span class="n">request</span><span class="p">,</span> <span class="n">deadline</span><span class="o">=</span><span class="n">send_deadline</span><span class="p">)[</span><span class="n">name</span><span class="p">]</span>
             <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">LATE</span><span class="p">:</span>
                 <span class="k">return</span> <span class="n">Result</span><span class="p">(</span>

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=f31ae747"></script>
+    <script src="../../_static/documentation_options.js?v=3893778a"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.113" />
+  <meta name="docsearch:version" content="0.0.114" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1339,6 +1339,9 @@ window.runMermaid = runMermaid;</script>
     <span class="n">stdin</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="c1">#: a ``tree`` rule's checked path (``tree.Located``), carried to the gate that opens it</span>
     <span class="n">located</span><span class="p">:</span> <span class="nb">object</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="c1">#: a refusal whose ``reason`` quotes a word of the request: not for the log of a rule</span>
+    <span class="c1">#: whose words may be private</span>
+    <span class="n">quotes</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">klass</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -1384,8 +1387,10 @@ window.runMermaid = runMermaid;</script>
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decision</span><span class="p">:</span>
-    <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">reason</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_refuse</span><span class="p">(</span>
+    <span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">quotes</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decision</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">reason</span><span class="p">,</span> <span class="n">rule</span><span class="p">,</span> <span class="n">quotes</span><span class="o">=</span><span class="n">quotes</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_under</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">roots</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -1493,7 +1498,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="s2">"empty request (an interactive shell is never offered)"</span><span class="p">)</span>
     <span class="n">rule</span> <span class="o">=</span> <span class="n">profile</span><span class="o">.</span><span class="n">rule_for</span><span class="p">(</span><span class="n">tokens</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">rule</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"no rule allows </span><span class="si">{</span><span class="s1">' '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tokens</span><span class="p">[:</span><span class="mi">2</span><span class="p">])[:</span><span class="mi">60</span><span class="p">]</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"no rule allows </span><span class="si">{</span><span class="s1">' '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tokens</span><span class="p">[:</span><span class="mi">2</span><span class="p">])[:</span><span class="mi">60</span><span class="p">]</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,</span> <span class="n">quotes</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">expect</span> <span class="ow">and</span> <span class="n">expect</span> <span class="o">!=</span> <span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">:</span>
         <span class="c1"># the reason goes back to the caller: it names the tool's rule, never this profile's</span>
         <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span>
@@ -1550,7 +1555,9 @@ window.runMermaid = runMermaid;</script>
                 <span class="k">continue</span>
             <span class="n">vf</span> <span class="o">=</span> <span class="n">rule</span><span class="o">.</span><span class="n">value_flag</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">vf</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"flag </span><span class="si">{</span><span class="n">name</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> is not allowed here"</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
+                <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span>
+                    <span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"flag </span><span class="si">{</span><span class="n">name</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> is not allowed here"</span><span class="p">,</span> <span class="n">rule</span><span class="p">,</span> <span class="n">quotes</span><span class="o">=</span><span class="kc">True</span>
+                <span class="p">)</span>
             <span class="k">if</span> <span class="n">vf</span><span class="o">.</span><span class="n">names</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">in</span> <span class="n">given</span><span class="p">:</span>
                 <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"flag </span><span class="si">{</span><span class="n">name</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> given twice"</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">eq</span><span class="p">:</span>
@@ -1584,7 +1591,9 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"tree"</span> <span class="ow">and</span> <span class="n">tok</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"$"</span><span class="p">):</span>
             <span class="n">tok</span> <span class="o">=</span> <span class="n">tok</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>  <span class="c1"># `$PP/x` names the root PP: the one place a `$` means nothing else</span>
         <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">c</span> <span class="ow">in</span> <span class="n">_SHELL_META</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">tok</span><span class="p">):</span>
-            <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"argument </span><span class="si">{</span><span class="n">tok</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> carries shell characters"</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span>
+                <span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"argument </span><span class="si">{</span><span class="n">tok</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> carries shell characters"</span><span class="p">,</span> <span class="n">rule</span><span class="p">,</span> <span class="n">quotes</span><span class="o">=</span><span class="kc">True</span>
+            <span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">fullmatches</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">positional_pattern</span><span class="p">,</span> <span class="n">tok</span><span class="p">,</span> <span class="n">rule</span><span class="o">.</span><span class="n">positional_also</span><span class="p">):</span>
             <span class="n">expected</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">" (expected </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">arg</span><span class="si">}</span><span class="s2">, one this profile allows)"</span> <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">arg</span> <span class="k">else</span> <span class="s2">""</span>
             <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span>
@@ -1592,6 +1601,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="sa">f</span><span class="s2">"argument </span><span class="si">{</span><span class="n">tok</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> is not an allowed name</span><span class="si">{</span><span class="n">expected</span><span class="si">}</span><span class="s2">"</span>
                 <span class="o">+</span> <span class="n">_did_you_mean</span><span class="p">(</span><span class="n">tok</span><span class="p">,</span> <span class="n">rule</span><span class="o">.</span><span class="n">positional_pattern</span><span class="p">,</span> <span class="n">rule</span><span class="o">.</span><span class="n">positional_also</span><span class="p">),</span>
                 <span class="n">rule</span><span class="p">,</span>
+                <span class="n">quotes</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="n">positional</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">tok</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">rule</span><span class="o">.</span><span class="n">min_positional</span> <span class="o">&lt;=</span> <span class="nb">len</span><span class="p">(</span><span class="n">positional</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">rule</span><span class="o">.</span><span class="n">max_positional</span><span class="p">:</span>
@@ -1628,8 +1638,11 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="n">vf</span><span class="o">.</span><span class="n">path_under_roots</span><span class="p">:</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">dispatch_roots</span><span class="p">:</span>
             <span class="k">return</span> <span class="s2">"no dispatch roots are configured"</span>
-        <span class="n">resolved</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
-        <span class="n">roots</span> <span class="o">=</span> <span class="p">[</span><span class="n">Path</span><span class="p">(</span><span class="n">r</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">dispatch_roots</span><span class="p">]</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">resolved</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+            <span class="n">roots</span> <span class="o">=</span> <span class="p">[</span><span class="n">Path</span><span class="p">(</span><span class="n">r</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">dispatch_roots</span><span class="p">]</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">RuntimeError</span><span class="p">):</span>  <span class="c1"># "~nobody/x", or links in a circle</span>
+            <span class="k">return</span> <span class="s2">"directory cannot be found"</span>
         <span class="k">return</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">_under</span><span class="p">(</span><span class="n">resolved</span><span class="p">,</span> <span class="n">roots</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"directory is outside the dispatch roots"</span>
     <span class="k">return</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">fullmatches</span><span class="p">(</span><span class="n">vf</span><span class="o">.</span><span class="n">pattern</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">vf</span><span class="o">.</span><span class="n">also</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"value is not allowed"</span>
 

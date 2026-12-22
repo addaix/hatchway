@@ -39,7 +39,7 @@ False
 | [`Rule`](#hatchway.Rule)(match[, argv, kind, klass, flags, ...])      | One allowed command shape.                                                |
 | [`Settings`](#hatchway.Settings)([profile, path, timeout, ...])           | The resolved configuration the gate and the snapshot run with.            |
 
-### *class* hatchway.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None, located=None)
+### *class* hatchway.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None, located=None, quotes=False)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -48,6 +48,14 @@ What the gate does with a request: run `argv`, print `path`, or refuse.
 #### located *: [object](https://docs.python.org/3/builtins/functions.html#object)* *= None*
 
 a `tree` rule’s checked path (`tree.Located`), carried to the gate that opens it
+
+#### quotes *: [bool](https://docs.python.org/3/builtins/functions.html#bool)* *= False*
+
+not for the log of a rule
+whose words may be private
+
+* **Type:**
+  a refusal whose `reason` quotes a word of the request
 
 ### *class* hatchway.Profile(rules, classes=dict(), name='', snapshot=(), instructions='', serve=(), warnings=())
 

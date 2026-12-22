@@ -59,7 +59,7 @@ False
 | [`DuplicateFlagName`](#hatchway.policy.DuplicateFlagName)   | A rule names the same flag twice (see [`duplicate_flag_names()`](#hatchway.policy.duplicate_flag_names)).   |
 |----------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------|
 
-### *class* hatchway.policy.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None, located=None)
+### *class* hatchway.policy.Decision(allowed, request, reason='', rule=None, argv=(), path='', stdin=None, located=None, quotes=False)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -68,6 +68,14 @@ What the gate does with a request: run `argv`, print `path`, or refuse.
 #### located *: [object](https://docs.python.org/3/builtins/functions.html#object)* *= None*
 
 a `tree` rule’s checked path (`tree.Located`), carried to the gate that opens it
+
+#### quotes *: [bool](https://docs.python.org/3/builtins/functions.html#bool)* *= False*
+
+not for the log of a rule
+whose words may be private
+
+* **Type:**
+  a refusal whose `reason` quotes a word of the request
 
 ### *exception* hatchway.policy.DuplicateFlagName
 

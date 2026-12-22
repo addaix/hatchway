@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=f31ae747"></script>
+    <script src="../../_static/documentation_options.js?v=3893778a"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.113" />
+  <meta name="docsearch:version" content="0.0.114" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -744,12 +744,14 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">shlex</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counter</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Iterator</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timedelta</span><span class="p">,</span> <span class="n">tzinfo</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.gate</span><span class="w"> </span><span class="kn">import</span> <span class="n">REQUEST_LOG_CHARS</span><span class="p">,</span> <span class="n">clipped</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.snapshot</span><span class="w"> </span><span class="kn">import</span> <span class="n">write_atomic</span>
 
 <span class="c1">#: the class a reading rule has; an allowed request of any other class changed something</span>
@@ -786,6 +788,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">ended</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
     <span class="c1">#: what the caller said about itself, unchecked (``claimed=``, ``ua=``, a relayed client)</span>
     <span class="n">claim</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="c1">#: the command an allowed request ran, when ``request`` does not hold all of it</span>
+    <span class="n">ran</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">changed</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -900,6 +904,40 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">c</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">isprintable</span><span class="p">()</span> <span class="k">else</span> <span class="s2">"</span><span class="se">\ufffd</span><span class="s2">"</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">)[:</span><span class="n">FIELD_LIMIT</span><span class="p">])</span>
 
 
+<span class="c1">#: How much of each word of a command, and of the whole of it, a row shows.</span>
+<span class="n">RAN_WORD_CHARS</span><span class="p">,</span> <span class="n">RAN_CHARS</span> <span class="o">=</span> <span class="mi">80</span><span class="p">,</span> <span class="mi">600</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_ran</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The command an allowed request ran, each word cut short with the cut said, when the</span>
+<span class="sd">    request as logged leaves some of it out: a text for standard input (the log keeps only its</span>
+<span class="sd">    length), or a request too long for the log. So a row always says what was acted on.</span>
+
+<span class="sd">    &gt;&gt;&gt; _ran({"decision": "allowed", "request": "comment [stdin: 5 chars]",</span>
+<span class="sd">    ...       "argv": ["gh", "issue", "comment", "--", "o/r#4"]})</span>
+<span class="sd">    "gh issue comment -- 'o/r#4'"</span>
+<span class="sd">    &gt;&gt;&gt; _ran({"decision": "allowed", "request": "ol", "argv": ["ol"]})</span>
+<span class="sd">    ''</span>
+<span class="sd">    """</span>
+    <span class="n">request</span><span class="p">,</span> <span class="n">argv</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"request"</span><span class="p">),</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"argv"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"decision"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"allowed"</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">argv</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">argv</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">request</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">REQUEST_LOG_CHARS</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_STDIN_NOTE</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">request</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="n">words</span> <span class="o">=</span> <span class="p">[</span><span class="n">shlex</span><span class="o">.</span><span class="n">quote</span><span class="p">(</span><span class="n">clipped</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="n">RAN_WORD_CHARS</span><span class="p">))</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">argv</span><span class="p">]</span>
+    <span class="n">line</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">words</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">line</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">RAN_CHARS</span><span class="p">:</span>  <span class="c1"># both ends: what is acted on is usually the last word</span>
+        <span class="n">half</span> <span class="o">=</span> <span class="n">RAN_CHARS</span> <span class="o">//</span> <span class="mi">2</span>
+        <span class="n">line</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">line</span><span class="p">[:</span><span class="n">half</span><span class="p">]</span><span class="si">}</span><span class="s2"> ...(</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">line</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">2</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">half</span><span class="si">}</span><span class="s2"> chars)... </span><span class="si">{</span><span class="n">line</span><span class="p">[</span><span class="o">-</span><span class="n">half</span><span class="p">:]</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">return</span> <span class="n">_text</span><span class="p">({</span><span class="s2">"ran"</span><span class="p">:</span> <span class="n">line</span><span class="p">},</span> <span class="s2">"ran"</span><span class="p">)</span>
+
+
+<span class="c1">#: How :func:`hatchway.gate.gate` ends the request of a rule that takes a text.</span>
+<span class="n">_STDIN_NOTE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\[stdin: \d+ chars\]$"</span><span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_who</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bool</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""``(who, attributed, claim)``: the ``auth=`` id of ``client`` when it starts with one</span>
 <span class="sd">    (:func:`hatchway.mcp.client_label` puts it first), else :data:`UNATTRIBUTED` and what the</span>
@@ -962,6 +1000,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">seconds</span><span class="o">=</span><span class="n">_text</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="s2">"seconds"</span><span class="p">),</span>
             <span class="n">ended</span><span class="o">=</span><span class="ow">not</span> <span class="n">started</span><span class="p">,</span>
             <span class="n">claim</span><span class="o">=</span><span class="n">claim</span><span class="p">,</span>
+            <span class="n">ran</span><span class="o">=</span><span class="n">_ran</span><span class="p">(</span><span class="n">r</span><span class="p">),</span>
         <span class="p">)</span>
 
 
@@ -1014,9 +1053,10 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="n">row</span><span class="o">.</span><span class="n">seconds</span><span class="p">:</span>
         <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"&lt;span&gt;</span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">seconds</span><span class="p">)</span><span class="si">}</span><span class="s2">s&lt;/span&gt;"</span><span class="p">)</span>
     <span class="n">reason</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">'&lt;div class="reason"&gt;</span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">reason</span><span class="p">)</span><span class="si">}</span><span class="s1">&lt;/div&gt;'</span> <span class="k">if</span> <span class="n">row</span><span class="o">.</span><span class="n">reason</span> <span class="k">else</span> <span class="s2">""</span>
+    <span class="n">ran</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">'&lt;div class="req"&gt;ran: </span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">ran</span><span class="p">)</span><span class="si">}</span><span class="s1">&lt;/div&gt;'</span> <span class="k">if</span> <span class="n">row</span><span class="o">.</span><span class="n">ran</span> <span class="k">else</span> <span class="s2">""</span>
     <span class="k">return</span> <span class="p">(</span>
         <span class="sa">f</span><span class="s1">'&lt;li class="</span><span class="si">{</span><span class="n">css</span><span class="si">}</span><span class="s1">"&gt;&lt;div class="top"&gt;</span><span class="si">{</span><span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span><span class="si">}</span><span class="s1">&lt;/div&gt;'</span>
-        <span class="sa">f</span><span class="s1">'&lt;div class="req"&gt;</span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">request</span><span class="p">)</span><span class="si">}</span><span class="s1">&lt;/div&gt;</span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s1">&lt;/li&gt;'</span>
+        <span class="sa">f</span><span class="s1">'&lt;div class="req"&gt;</span><span class="si">{</span><span class="n">e</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">request</span><span class="p">)</span><span class="si">}</span><span class="s1">&lt;/div&gt;</span><span class="si">{</span><span class="n">ran</span><span class="si">}{</span><span class="n">reason</span><span class="si">}</span><span class="s1">&lt;/li&gt;'</span>
     <span class="p">)</span>
 
 

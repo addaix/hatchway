@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=f31ae747"></script>
+    <script src="../../_static/documentation_options.js?v=3893778a"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.113" />
+  <meta name="docsearch:version" content="0.0.114" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -784,7 +784,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">profile</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">rule</span><span class="p">:</span> <span class="nb">str</span>
     <span class="c1">#: "shadows", "drops-class", "drop-still-allowed", "narrow-still-allowed",</span>
-    <span class="c1">#: "duplicate-name", "duplicate-match", "invalid", or "narrows" (informational)</span>
+    <span class="c1">#: "duplicate-name", "duplicate-match", "invalid", "never-allowed", "not-served",</span>
+    <span class="c1">#: "ignored", or "narrows" (informational)</span>
     <span class="n">kind</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">message</span><span class="p">:</span> <span class="nb">str</span>
 
@@ -1002,8 +1003,68 @@ window.runMermaid = runMermaid;</script>
             <span class="n">found</span> <span class="o">+=</span> <span class="n">_narrow_still_allowed</span><span class="p">(</span>
                 <span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">narrowed_rules</span><span class="p">(</span><span class="n">name_or_path</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
             <span class="p">)</span>
+            <span class="n">found</span> <span class="o">+=</span> <span class="n">_does_nothing</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="n">profile</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">found</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_does_nothing</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""What the profile loads with and no request can use: a rule the gate always refuses, a</span>
+<span class="sd">    setting it never reads, and tools no MCP server can be built from. All of it fails closed,</span>
+<span class="sd">    so none refuses the profile: one mistaken rule must not take a machine's others with it."""</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">rule</span> <span class="ow">in</span> <span class="n">profile</span><span class="o">.</span><span class="n">rules</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">min_positional</span> <span class="o">&gt;</span> <span class="n">rule</span><span class="o">.</span><span class="n">max_positional</span><span class="p">:</span>
+            <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">Finding</span><span class="p">(</span>
+                    <span class="n">name</span><span class="p">,</span>
+                    <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">),</span>
+                    <span class="s2">"never-allowed"</span><span class="p">,</span>
+                    <span class="sa">f</span><span class="s2">"needs </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">min_positional</span><span class="si">}</span><span class="s2"> arguments and takes at most "</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">max_positional</span><span class="si">}</span><span class="s2">: every request is refused; set max_positional"</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+    <span class="k">for</span> <span class="n">klass</span><span class="p">,</span> <span class="n">table</span> <span class="ow">in</span> <span class="n">profile</span><span class="o">.</span><span class="n">classes</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">flag</span> <span class="o">=</span> <span class="n">table</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"requires_flag"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">flag</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">flag</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"allow-"</span><span class="p">):</span>
+            <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">Finding</span><span class="p">(</span>
+                    <span class="n">name</span><span class="p">,</span>
+                    <span class="sa">f</span><span class="s2">"[classes.</span><span class="si">{</span><span class="n">klass</span><span class="si">}</span><span class="s2">]"</span><span class="p">,</span>
+                    <span class="s2">"never-allowed"</span><span class="p">,</span>
+                    <span class="sa">f</span><span class="s2">"requires_flag </span><span class="si">{</span><span class="n">flag</span><span class="si">!r}</span><span class="s2"> does not start with 'allow-', and only such files "</span>
+                    <span class="s2">"are looked for: the class is always refused"</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">klass</span> <span class="o">==</span> <span class="s2">"read"</span> <span class="ow">and</span> <span class="n">table</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"mcp"</span><span class="p">,</span> <span class="s2">"on"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"on"</span><span class="p">:</span>
+            <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">Finding</span><span class="p">(</span>
+                    <span class="n">name</span><span class="p">,</span>
+                    <span class="s2">"[classes.read]"</span><span class="p">,</span>
+                    <span class="s2">"ignored"</span><span class="p">,</span>
+                    <span class="sa">f</span><span class="s2">"mcp = </span><span class="si">{</span><span class="n">table</span><span class="p">[</span><span class="s1">'mcp'</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> does nothing: a read rule is always served over "</span>
+                    <span class="s2">"MCP; put the rules it is meant for in a class of their own"</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.mcp</span><span class="w"> </span><span class="kn">import</span> <span class="n">Result</span><span class="p">,</span> <span class="n">mk_tools</span>
+
+        <span class="n">mk_tools</span><span class="p">(</span>
+            <span class="n">profile</span><span class="p">,</span>
+            <span class="n">runner</span><span class="o">=</span><span class="k">lambda</span> <span class="n">request</span><span class="p">:</span> <span class="n">Result</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
+            <span class="n">flags_present</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">,</span>
+            <span class="n">default_mode</span><span class="o">=</span><span class="s2">"on"</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - whatever stops a server from starting</span>
+        <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+            <span class="n">Finding</span><span class="p">(</span>
+                <span class="n">name</span><span class="p">,</span>
+                <span class="s2">"(tools)"</span><span class="p">,</span>
+                <span class="s2">"not-served"</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"no MCP server can be built from it as it is served: </span><span class="si">{</span><span class="n">_reason</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">found</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_alternatives</span><span class="p">(</span><span class="n">pattern</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>

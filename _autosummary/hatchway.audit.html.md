@@ -29,13 +29,15 @@ unattributed, never guessed from the agent’s key.
 
 ### Module Attributes
 
-| [`READ_CLASS`](#hatchway.audit.READ_CLASS)    | the class a reading rule has; an allowed request of any other class changed something                                          |
-|----------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
-| [`DFLT_SINCE`](#hatchway.audit.DFLT_SINCE)    | the window `hatchway audit` covers when `--since` is not given                                                                 |
-| [`FIELD_LIMIT`](#hatchway.audit.FIELD_LIMIT)   | the most characters of one field the page shows (the gate keeps at most 500 of a request)                                      |
-| [`MAX_STATUS`](#hatchway.audit.MAX_STATUS)    | the largest exit status (or signal, negative) a run can end with; a larger one is forged                                       |
-| [`SYSTEM_TREES`](#hatchway.audit.SYSTEM_TREES)  | the links there (`/dev/stdout`) and the files they lead to belong to the system or to a process, not to whoever reads the log. |
-| [`MAX_LINK_HOPS`](#hatchway.audit.MAX_LINK_HOPS) | how many links [`out_refusal()`](#hatchway.audit.out_refusal) follows before it gives up on a chain            |
+| [`READ_CLASS`](#hatchway.audit.READ_CLASS)     | the class a reading rule has; an allowed request of any other class changed something                                          |
+|-----------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
+| [`DFLT_SINCE`](#hatchway.audit.DFLT_SINCE)     | the window `hatchway audit` covers when `--since` is not given                                                                 |
+| [`FIELD_LIMIT`](#hatchway.audit.FIELD_LIMIT)    | the most characters of one field the page shows (the gate keeps at most 500 of a request)                                      |
+| [`MAX_STATUS`](#hatchway.audit.MAX_STATUS)     | the largest exit status (or signal, negative) a run can end with; a larger one is forged                                       |
+| [`RAN_WORD_CHARS`](#hatchway.audit.RAN_WORD_CHARS) | How much of each word of a command, and of the whole of it, a row shows.                                                       |
+| [`RAN_CHARS`](#hatchway.audit.RAN_CHARS)      | How much of each word of a command, and of the whole of it, a row shows.                                                       |
+| [`SYSTEM_TREES`](#hatchway.audit.SYSTEM_TREES)   | the links there (`/dev/stdout`) and the files they lead to belong to the system or to a process, not to whoever reads the log. |
+| [`MAX_LINK_HOPS`](#hatchway.audit.MAX_LINK_HOPS)  | how many links [`out_refusal()`](#hatchway.audit.out_refusal) follows before it gives up on a chain            |
 
 ### Functions
 
@@ -52,7 +54,7 @@ unattributed, never guessed from the agent’s key.
 | [`AuditRow`](#hatchway.audit.AuditRow)(when, agent, who, attributed, ...)   | One logged request, as the page shows it.   |
 |------------------------------------------------------------------------------------------------|---------------------------------------------|
 
-### *class* hatchway.audit.AuditRow(when, agent, who, attributed, request, decision, klass, status, reason, via, seconds='', ended=True, claim='')
+### *class* hatchway.audit.AuditRow(when, agent, who, attributed, request, decision, klass, status, reason, via, seconds='', ended=True, claim='', ran='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -80,6 +82,10 @@ the decision and class, and how a run ended.
 * **Type:**
   What the row’s tag says
 
+#### ran *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)* *= ''*
+
+the command an allowed request ran, when `request` does not hold all of it
+
 ### hatchway.audit.DFLT_SINCE *= '7d'*
 
 the window `hatchway audit` covers when `--since` is not given
@@ -95,6 +101,14 @@ how many links [`out_refusal()`](#hatchway.audit.out_refusal) follows before it 
 ### hatchway.audit.MAX_STATUS *= 255*
 
 the largest exit status (or signal, negative) a run can end with; a larger one is forged
+
+### hatchway.audit.RAN_CHARS *= 600*
+
+How much of each word of a command, and of the whole of it, a row shows.
+
+### hatchway.audit.RAN_WORD_CHARS *= 80*
+
+How much of each word of a command, and of the whole of it, a row shows.
 
 ### hatchway.audit.READ_CLASS *= 'read'*
 
