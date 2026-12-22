@@ -387,6 +387,10 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as e:
             print(f"hatchway: {e}", file=sys.stderr)
             return 2
+    if args.cmd == "gate":  # it reads the settings itself: one it cannot read is a refusal
+        from hatchway.gate import gate
+
+        return gate(args.request, agent=args.agent, profile=args.profile)
     settings = load_settings()
     try:
         return _command(args, ap, settings)
@@ -438,10 +442,6 @@ def _command(args, ap, settings) -> int:
         else:
             server.run()
         return 0
-    if args.cmd == "gate":
-        from hatchway.gate import gate
-
-        return gate(args.request, agent=args.agent, profile=args.profile, settings=settings)
     if args.cmd in ("check", "help"):
         from hatchway.policy import decide, describe
 

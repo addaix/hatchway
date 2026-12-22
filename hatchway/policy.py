@@ -575,6 +575,9 @@ class Decision:
     stdin: str | None = None
     #: a ``tree`` rule's checked path (``tree.Located``), carried to the gate that opens it
     located: object = None
+    #: a refusal whose ``reason`` quotes a word of the request: not for the log of a rule
+    #: whose words may be private
+    quotes: bool = False
 
     @property
     def klass(self) -> str:
@@ -613,8 +616,10 @@ def effective_mcp_mode(rule: Rule, profile: Profile, *, default: str = "on") -> 
     return profile.classes.get(rule.klass, {}).get("mcp", default)
 
 
-def _refuse(request: str, reason: str, rule: Rule | None = None) -> Decision:
-    return Decision(False, request, reason, rule)
+def _refuse(
+    request: str, reason: str, rule: Rule | None = None, *, quotes: bool = False
+) -> Decision:
+    return Decision(False, request, reason, rule, quotes=quotes)
 
 
 def _under(path: Path, roots: Sequence[Path]) -> bool:
@@ -777,7 +782,9 @@ def decide(
                 continue
             vf = rule.value_flag(name)
             if vf is None:
-                return _refuse(request, f"flag {name[:40]!r} is not allowed here", rule)
+                return _refuse(
+                    request, f"flag {name[:40]!r} is not allowed here", rule, quotes=True
+                )
             if vf.names[0] in given:
                 return _refuse(request, f"flag {name[:40]!r} given twice", rule)
             if eq:
@@ -811,7 +818,9 @@ def decide(
         if rule.kind == "tree" and tok.startswith("$"):
             tok = tok[1:]  # `$PP/x` names the root PP: the one place a `$` means nothing else
         if any(c in _SHELL_META for c in tok):
-            return _refuse(request, f"argument {tok[:40]!r} carries shell characters", rule)
+            return _refuse(
+                request, f"argument {tok[:40]!r} carries shell characters", rule, quotes=True
+            )
         if not fullmatches(rule.positional_pattern, tok, rule.positional_also):
             expected = f" (expected {rule.arg}, one this profile allows)" if rule.arg else ""
             return _refuse(
@@ -819,6 +828,7 @@ def decide(
                 f"argument {tok[:40]!r} is not an allowed name{expected}"
                 + _did_you_mean(tok, rule.positional_pattern, rule.positional_also),
                 rule,
+                quotes=True,
             )
         positional.append(tok)
     if not rule.min_positional <= len(positional) <= rule.max_positional:
@@ -854,8 +864,11 @@ def _check_value(value: str, vf: ValueFlag, dispatch_roots: Sequence) -> str:
     if vf.path_under_roots:
         if not dispatch_roots:
             return "no dispatch roots are configured"
-        resolved = Path(value).expanduser().resolve()
-        roots = [Path(r).expanduser().resolve() for r in dispatch_roots]
+        try:
+            resolved = Path(value).expanduser().resolve()
+            roots = [Path(r).expanduser().resolve() for r in dispatch_roots]
+        except (OSError, RuntimeError):  # "~nobody/x", or links in a circle
+            return "directory cannot be found"
         return "" if _under(resolved, roots) else "directory is outside the dispatch roots"
     return "" if fullmatches(vf.pattern, value, vf.also) else "value is not allowed"
 

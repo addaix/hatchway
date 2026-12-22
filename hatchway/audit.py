@@ -30,12 +30,14 @@ import html
 import json
 import os
 import re
+import shlex
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, tzinfo
 from pathlib import Path
 
+from hatchway.gate import REQUEST_LOG_CHARS, clipped
 from hatchway.snapshot import write_atomic
 
 #: the class a reading rule has; an allowed request of any other class changed something
@@ -70,6 +72,8 @@ class AuditRow:
     ended: bool = True
     #: what the caller said about itself, unchecked (``claimed=``, ``ua=``, a relayed client)
     claim: str = ""
+    #: the command an allowed request ran, when ``request`` does not hold all of it
+    ran: str = ""
 
     @property
     def changed(self) -> bool:
@@ -177,6 +181,40 @@ def _text(record: dict, key: str) -> str:
     return "".join(c if c.isprintable() else "\ufffd" for c in str(value)[:FIELD_LIMIT])
 
 
+#: How much of each word of a command, and of the whole of it, a row shows.
+RAN_WORD_CHARS, RAN_CHARS = 80, 600
+
+
+def _ran(record: dict) -> str:
+    """The command an allowed request ran, each word cut short with the cut said, when the
+    request as logged leaves some of it out: a text for standard input (the log keeps only its
+    length), or a request too long for the log. So a row always says what was acted on.
+
+    >>> _ran({"decision": "allowed", "request": "comment [stdin: 5 chars]",
+    ...       "argv": ["gh", "issue", "comment", "--", "o/r#4"]})
+    "gh issue comment -- 'o/r#4'"
+    >>> _ran({"decision": "allowed", "request": "ol", "argv": ["ol"]})
+    ''
+    """
+    request, argv = record.get("request"), record.get("argv")
+    if record.get("decision") != "allowed" or not isinstance(request, str):
+        return ""
+    if not isinstance(argv, list) or not all(isinstance(w, str) for w in argv):
+        return ""
+    if len(request) < REQUEST_LOG_CHARS and not _STDIN_NOTE.search(request):
+        return ""
+    words = [shlex.quote(clipped(w, RAN_WORD_CHARS)) for w in argv]
+    line = " ".join(words)
+    if len(line) > RAN_CHARS:  # both ends: what is acted on is usually the last word
+        half = RAN_CHARS // 2
+        line = f"{line[:half]} ...({len(line) - 2 * half} chars)... {line[-half:]}"
+    return _text({"ran": line}, "ran")
+
+
+#: How :func:`hatchway.gate.gate` ends the request of a rule that takes a text.
+_STDIN_NOTE = re.compile(r"\[stdin: \d+ chars\]$")
+
+
 def _who(record: dict) -> tuple[str, bool, str]:
     """``(who, attributed, claim)``: the ``auth=`` id of ``client`` when it starts with one
     (:func:`hatchway.mcp.client_label` puts it first), else :data:`UNATTRIBUTED` and what the
@@ -239,6 +277,7 @@ def _rows(records: Iterable[dict], since: datetime | None) -> Iterator[AuditRow 
             seconds=_text(r, "seconds"),
             ended=not started,
             claim=claim,
+            ran=_ran(r),
         )
 
 
@@ -288,9 +327,10 @@ def _row_html(row: AuditRow, tz: tzinfo | None) -> str:
     if row.seconds:
         parts.append(f"<span>{e(row.seconds)}s</span>")
     reason = f'<div class="reason">{e(row.reason)}</div>' if row.reason else ""
+    ran = f'<div class="req">ran: {e(row.ran)}</div>' if row.ran else ""
     return (
         f'<li class="{css}"><div class="top">{"".join(parts)}</div>'
-        f'<div class="req">{e(row.request)}</div>{reason}</li>'
+        f'<div class="req">{e(row.request)}</div>{ran}{reason}</li>'
     )
 
 
