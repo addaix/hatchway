@@ -388,8 +388,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"hatchway: {e}", file=sys.stderr)
             return 2
     if args.cmd == "gate":  # it reads the settings itself: one it cannot read is a refusal
-        from hatchway.gate import gate
+        from hatchway.gate import gate, utf8_output
 
+        utf8_output()
         return gate(args.request, agent=args.agent, profile=args.profile)
     settings = load_settings()
     try:

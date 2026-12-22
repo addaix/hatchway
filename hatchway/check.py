@@ -329,11 +329,9 @@ def _does_nothing(name: str, profile: Profile) -> list[Finding]:
     try:
         from hatchway.mcp import Result, mk_tools
 
-        every = {r.klass for r in profile.rules}
         mk_tools(
             profile,
             runner=lambda request: Result(0, "", ""),
-            classes=every,
             flags_present=frozenset,
             default_mode="on",
         )
@@ -343,7 +341,7 @@ def _does_nothing(name: str, profile: Profile) -> list[Finding]:
                 name,
                 "(tools)",
                 "not-served",
-                f"no MCP server can be built from it: {_reason(e)}",
+                f"no MCP server can be built from it as it is served: {_reason(e)}",
             )
         )
     return found

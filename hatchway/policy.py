@@ -725,7 +725,7 @@ def decide(
         return _refuse(request, "empty request (an interactive shell is never offered)")
     rule = profile.rule_for(tokens)
     if rule is None:
-        return _refuse(request, f"no rule allows {' '.join(tokens[:2])[:60]!r}")
+        return _refuse(request, f"no rule allows {' '.join(tokens[:2])[:60]!r}", quotes=True)
     if expect and expect != rule.match:
         # the reason goes back to the caller: it names the tool's rule, never this profile's
         return _refuse(

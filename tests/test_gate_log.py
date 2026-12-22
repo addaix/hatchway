@@ -175,3 +175,28 @@ def test_line_ends_read_as_before(box, capfd):
     p = Profile.from_dict({"rule": [{"match": ["x"], "argv": ["printf", "a\\r\\nb\\rc"]}]})
     assert gate("x", profile=p) == 0
     assert capfd.readouterr().out == "a\nb\nc"
+
+
+@pytest.mark.parametrize("words", ['"note add" "--text=%s"', '"note add" "%s"'])
+def test_a_note_quoted_into_its_rules_words_is_not_in_the_reason_either(box, words):
+    p = Profile.from_dict({"rule": [STDIN_RULE]})
+    assert gate(words % SECRET, profile=p) == 126
+    assert SECRET not in json.dumps(log_of(box))
+
+
+@pytest.mark.parametrize(
+    "config",
+    ['dispatch = ["/a"]', 'mcp = "flag"', "timeout = inf", "path = [1]", "timeout ="],
+)
+def test_a_config_of_any_wrong_shape_is_one_line_and_logged(box, config):
+    (box / "cfg" / "config.toml").write_text(config + "\n")
+    r = cli(box, "x", '[[rule]]\nmatch=["x"]\nargv=["true"]\n')
+    assert r.returncode == 126 and len(r.stderr.strip().splitlines()) == 1
+    assert log_of(box)[-1]["decision"] == "refused"
+
+
+def test_an_answer_is_utf8_whatever_the_locale(box):
+    rule = '[[rule]]\nmatch=["x"]\nargv=["printf", "a \\\\342\\\\200\\\\246"]\n'
+    r = cli(box, "x", rule, PYTHONIOENCODING="latin-1")
+    assert (r.returncode, r.stdout) == (0, "a \u2026")
+    assert log_of(box)[-1]["phase"] == "end"

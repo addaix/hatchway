@@ -68,3 +68,9 @@ def test_a_gated_class_with_a_flag_and_more_arguments_than_required_is_fine(box)
         + 'class="w"\nmin_positional=1\nmax_positional=1\n',
     )
     assert check_profile("p") == []
+
+
+def test_a_rule_no_server_offers_is_no_finding(box):
+    rule = 'class="w"\nmax_positional=1\nparam="name"\nvalue_flags=[{names=["--name"]}]\n'
+    write(box, 'serve=["read"]\n[classes.w]\nmcp="off"\n' + R + rule)
+    assert check_profile("p") == []

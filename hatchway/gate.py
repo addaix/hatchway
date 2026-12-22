@@ -13,6 +13,7 @@ refuses with a reason on stderr and exit status 126.
 from __future__ import annotations
 
 import fcntl
+import io
 import json
 import os
 import re
@@ -240,8 +241,19 @@ def _run_tree(decision: Decision, *, settings: Settings, out: Callable[[str], ob
 
 
 def _encoded(text: str) -> bytes:
-    """The bytes a request's text came as (``surrogateescape``: some were not UTF-8)."""
-    return text.encode("utf-8", errors="surrogateescape")
+    """The bytes a request's text came as: the environment's own encoding, undone."""
+    try:
+        return os.fsencode(text)
+    except UnicodeEncodeError:  # not from the environment
+        return text.encode("utf-8", errors="replace")
+
+
+def utf8_output() -> None:
+    """Write UTF-8 whatever the locale (a caller may choose it, through sshd's ``AcceptEnv``):
+    a character it lacks would fail the answer of a command that has run."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 def _decoded(raw: bytes) -> str:
@@ -557,7 +569,7 @@ def _settings_or_refusal() -> tuple[Settings, str]:
     then the settings are the defaults, only to say where the log is."""
     try:
         return load_settings(), ""
-    except (OSError, TypeError, ValueError, RecursionError) as e:
+    except Exception as e:  # noqa: BLE001 - whatever is wrong in it, one line and a log line
         return Settings(
             config_dir=config_dir(), data_dir=data_dir()
         ), f"{type(e).__name__}: {e}"

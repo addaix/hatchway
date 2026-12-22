@@ -143,6 +143,12 @@ def test_the_text_for_stdin_is_not_shown_whatever_spelling_stdin_names():
         ("client_loop: send disconnect: Connection reset by peer", False),
         ("Timeout, server box not responding.\nconnection closed", False),
         ("Connection to box closed by remote host.\nconnection closed", False),
+        # after a command's last line, which had no end of its own
+        ("warning: slowclient_loop: send disconnect: Connection reset by peer", False),
+        # a shared connection's stale socket: ssh went on without it, and the command ran
+        ("Control socket connect(/tmp/x): Connection refused\nmy own failure", False),
+        ("curl: (7) Failed to connect to localhost port 80: Connection refused", False),
+        ("Connection closed by UNKNOWN port 65535", True),
     ],
 )  # fmt: skip
 def test_what_never_reached_the_gate(err, down):
@@ -157,3 +163,10 @@ def test_a_busy_gate_is_asked_again(tmp_path):
     ssh.chmod(0o755)
     assert ssh_runner("box", ssh=[str(ssh)])("ol").status == 75
     assert (tmp_path / "did").read_text() == "x\nx\n"
+
+
+def test_a_config_that_does_not_load_is_a_refusal(tmp_path, monkeypatch):
+    monkeypatch.setenv("HATCHWAY_CONFIG_DIR", str(tmp_path))
+    (tmp_path / "config.toml").write_text("busy_wait = 900\n")
+    answer = local_runner()("x")
+    assert answer.status == 126 and "config.toml does not load" in answer.err

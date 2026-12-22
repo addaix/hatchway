@@ -344,7 +344,13 @@ def local_runner(
             env[CLASS_ENV] = klass
         if mode := _EXPECT_MODE.get():
             env[MODE_ENV] = mode
-        return _run_gate(argv, env=env, timeout=wait(), busy_retries=busy_retries)
+        try:
+            limit = wait()
+        except Exception as e:  # noqa: BLE001 - the gate would refuse it for the same reason
+            _log.warning("local_runner: config.toml does not load (%s)", type(e).__name__)
+            why = "this machine's config.toml does not load"
+            return Result(REFUSED, "", f"hatchway: refused: {why}\n")
+        return _run_gate(argv, env=env, timeout=limit, busy_retries=busy_retries)
 
     return run
 
@@ -483,10 +489,18 @@ def routed_runner(default: Runner, routes: Mapping[str, Runner]) -> Runner:
 
 #: What ssh says when a connection that was open is lost: the command may have run.
 #: ("Connection to HOST port N timed out" is not one: that is a banner that never came.)
+#: Looked for anywhere: a command's last line may have no end of its own.
 IN_SESSION = re.compile(
-    r"^(?:client_loop:|read from remote host|timeout, server |connection to \S+ closed)",
-    re.MULTILINE,
+    r"client_loop:|read from remote host|timeout, server |connection to \S+ closed"
 )
+#: What ssh says when it did not reach the far side at all.
+NOT_REACHED = re.compile(
+    r"ssh: connect\b|ssh: could not resolve |(?:kex|ssh)_exchange_identification"
+    r"|connection (?:closed|reset) by |connection timed out during banner exchange"
+    r"|connection to \S+ port \d+ timed out"
+)
+#: Said of a shared connection's socket: ssh then connects without it.
+_CONTROL_SOCKET = re.compile(r"control socket connect\(.*")
 
 
 def unreachable(result: Result) -> bool:
@@ -496,22 +510,11 @@ def unreachable(result: Result) -> bool:
     ran nowhere. A timeout is not that (the command may have run), and neither is a
     remote command that happened to exit 255, or a connection lost once it was open.
     """
-    err = result.err.lower()
-    if IN_SESSION.search(err):
-        return False
-    return result.status == UNREACHABLE and any(
-        s in err
-        for s in (
-            "ssh: connect",
-            "connection refused",
-            "connection closed",
-            "connection reset",
-            "connection timed out",
-            "kex_exchange",
-            "could not resolve",
-            "no route to host",
-            "operation timed out",
-        )
+    err = _CONTROL_SOCKET.sub("", result.err.lower())
+    return (
+        result.status == UNREACHABLE
+        and not IN_SESSION.search(err)
+        and bool(NOT_REACHED.search(err))
     )
 
 
