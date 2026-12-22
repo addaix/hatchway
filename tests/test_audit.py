@@ -319,3 +319,77 @@ def test_an_offset_with_seconds_reads_as_hours_and_minutes():
 
     odd = timezone(timedelta(hours=5, minutes=30, seconds=45))
     assert "Times are UTC+05:30 " in audit_page([], tz=odd, now=NOW)
+
+
+# #142: connector refusals, --out that is not a file, digits that are not ASCII
+
+
+def test_a_connector_refusal_is_dated_and_shown_with_its_reason(tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+
+    pytest.importorskip("fastmcp")
+    from hatchway.config import Settings
+    from hatchway.connector import Allow, middleware
+
+    settings = Settings.from_mapping({}, config_dir=tmp_path / "c", data_dir=tmp_path)
+    mw = middleware(
+        Allow("github", "octocat"),
+        settings=settings,
+        token_getter=lambda: SimpleNamespace(claims={"login": "mallory"}),
+    )
+
+    async def nxt(_):
+        return "ran"
+
+    with pytest.raises(PermissionError):
+        asyncio.run(mw.on_request(SimpleNamespace(method="tools/call"), nxt))
+    records, unreadable = read_calls(tmp_path / "calls.jsonl")
+    assert unreadable == 0
+    (row,) = audit_rows(records)
+    assert row.decision == "refused" and row.reason == "identity not allowed"
+
+
+def test_an_older_connector_line_says_its_reason_under_why():
+    (row,) = audit_rows([_rec(decision="refused", why="identity not allowed")])
+    assert row.reason == "identity not allowed"
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFOs here")
+def test_an_out_that_is_not_a_regular_file_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setenv("HATCHWAY_DATA_DIR", str(tmp_path))
+    fifo = tmp_path / "pipe"
+    os.mkfifo(fifo)
+    link = tmp_path / "to-pipe"
+    link.symlink_to(fifo)
+    for out in (fifo, link):
+        with pytest.raises(SystemExit):
+            main(["audit", "--out", str(out)])
+        assert stat.S_ISFIFO(os.stat(out).st_mode)  # untouched
+    page = tmp_path / "page.html"
+    page.write_text("old")
+    other = tmp_path / "link.html"
+    other.symlink_to(page)
+    assert main(["audit", "--out", str(other)]) == 0  # a link to a file is replaced, as before
+    assert page.read_text() == "old"
+
+
+def test_out_dash_is_stdout(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("HATCHWAY_DATA_DIR", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    assert main(["audit", "--out", "-"]) == 0
+    assert capsys.readouterr().out.startswith("<!") and not (tmp_path / "-").exists()
+
+
+@pytest.mark.parametrize("since", ["", " ", "\u0667d", "\u0662\u0660\u0662\u0666-12-01"])
+def test_an_empty_or_non_ascii_since_is_refused(since, tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="--since"):
+        parse_since(since)
+    monkeypatch.setenv("HATCHWAY_DATA_DIR", str(tmp_path))
+    with pytest.raises(SystemExit):
+        main(["audit", "--since", since])
+
+
+def test_a_non_ascii_status_is_not_read_as_a_number():
+    (row,) = audit_rows([_rec(phase="end", status="\u0663", **{"class": "w"})])
+    assert row.outcome == "allowed w, failed (exit ?)"

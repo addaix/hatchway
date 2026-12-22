@@ -86,6 +86,8 @@ class AuditRow:
         if self.status == "":
             return said
         try:
+            if not self.status.isascii():
+                raise ValueError(self.status)  # int() reads ٣ as 3: not a status a gate logs
             code = int(self.status)
         except ValueError:  # not a number (a forged or damaged line), or too long to be one
             code = None
@@ -107,6 +109,10 @@ def parse_since(
     '2026-12-13T12:00:00+00:00'
     >>> parse_since("2026-12-01", tz=UTC).isoformat()
     '2026-12-01T00:00:00+00:00'
+    >>> parse_since("")
+    Traceback (most recent call last):
+    ...
+    ValueError: --since '': give a span (30m, 24h, 7d, 2w) or a date (2026-12-01)
     >>> parse_since("soon")
     Traceback (most recent call last):
     ...
@@ -114,7 +120,9 @@ def parse_since(
     """
     now = now or datetime.now(UTC)
     try:
-        if m := re.fullmatch(r"\s*(\d+)\s*([mhdw])\s*", text):
+        if not text.strip() or not text.isascii():
+            raise ValueError(text)  # an empty --since is not the default; ٧d is not 7d
+        if m := re.fullmatch(r"\s*([0-9]+)\s*([mhdw])\s*", text):
             when = now - timedelta(**{_UNITS[m[2]]: int(m[1])})
         else:
             when = datetime.fromisoformat(text.strip())
@@ -224,7 +232,7 @@ def _rows(records: Iterable[dict], since: datetime | None) -> Iterator[AuditRow 
             decision=_text(r, "decision"),
             klass=_text(r, "class"),
             status=_text(r, "status"),
-            reason=_text(r, "reason"),
+            reason=_text(r, "reason") or _text(r, "why"),  # "why": connector lines before #142
             via=_text(r, "via"),
             seconds=_text(r, "seconds"),
             ended=not started,
@@ -321,7 +329,9 @@ def audit_page(
     window = f"since {since.astimezone(tz):%Y-%m-%d %H:%M}" if since else "the whole log"
     damaged = unreadable + undated
     notes = (
-        f'<p class="meta none">{damaged} log line(s) could not be read and are not shown.</p>'
+        f'<p class="meta none">{damaged} log line(s) could not be read and are not shown'
+        f"{' (counted over the whole log: an undated line has no place in a window)' if since else ''}"
+        ".</p>"
         if damaged
         else ""
     )

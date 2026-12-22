@@ -57,7 +57,10 @@ def _private_dir(path: Path) -> Path:
 
 def log_call(record: dict, *, settings: Settings) -> None:
     """Append one JSON line to ``calls.jsonl`` (mode 0600). Never the command's output.
-    ASCII-escaped, so no character in a request can forge a line of its own."""
+    ASCII-escaped, so no character in a request can forge a line of its own. A record
+    with no ``ts`` is dated now, so every writer's lines can be placed (#142)."""
+    if "ts" not in record:
+        record = {"ts": datetime.now(UTC).isoformat(timespec="seconds"), **record}
     path = _private_dir(settings.data_dir) / "calls.jsonl"
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
     os.fchmod(fd, 0o600)
