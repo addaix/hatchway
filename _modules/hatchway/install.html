@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=27c60a7f"></script>
+    <script src="../../_static/documentation_options.js?v=c4e26d2d"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.109" />
+  <meta name="docsearch:version" content="0.0.110" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -889,7 +889,8 @@ window.runMermaid = runMermaid;</script>
 <span class="c1">#: bytes, and drops ``\x01`` after the start of an unfinished multibyte character (GB18030</span>
 <span class="c1">#: ``\x8e7\x01``, EUC-TW ``\x8e\xa1\x01``) mid-path: it runs another folder than the one</span>
 <span class="c1">#: checked (#169 review). No installer writes one. Only where ``sh`` is bash (Fedora, RHEL,</span>
-<span class="c1">#: Arch); Debian's dash ignores the locale.</span>
+<span class="c1">#: Arch); Debian's dash ignores the locale. ``_EXEC_LINE`` already keeps them out of a bare</span>
+<span class="c1">#: path, so this matters for the quoted forms.</span>
 <span class="n">_CONTROL_BYTE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">rb</span><span class="s2">"[\x00-\x1f\x7f]"</span><span class="p">)</span>
 
 <span class="c1">#: the bytes of a script's start Linux reads for its ``#!`` line: 256 since Linux 5.1, 128</span>
