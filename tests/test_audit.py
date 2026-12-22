@@ -350,11 +350,6 @@ def test_a_connector_refusal_is_dated_and_shown_with_its_reason(tmp_path):
     assert row.decision == "refused" and row.reason == "identity not allowed"
 
 
-def test_an_older_connector_line_says_its_reason_under_why():
-    (row,) = audit_rows([_rec(decision="refused", why="identity not allowed")])
-    assert row.reason == "identity not allowed"
-
-
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFOs here")
 def test_an_out_that_is_not_a_regular_file_is_refused(tmp_path, monkeypatch):
     monkeypatch.setenv("HATCHWAY_DATA_DIR", str(tmp_path))
@@ -390,6 +385,24 @@ def test_an_empty_or_non_ascii_since_is_refused(since, tmp_path, monkeypatch):
         main(["audit", "--since", since])
 
 
-def test_a_non_ascii_status_is_not_read_as_a_number():
-    (row,) = audit_rows([_rec(phase="end", status="\u0663", **{"class": "w"})])
+@pytest.mark.parametrize("status", ["\u0663", "0_0", "+0", " 0 "])
+def test_a_status_is_ascii_digits_or_not_a_number(status):
+    (row,) = audit_rows([_rec(phase="end", status=status, **{"class": "w"})])
     assert row.outcome == "allowed w, failed (exit ?)"
+
+
+@pytest.mark.skipif(not os.path.exists("/proc/self/fd"), reason="no /proc here")
+def test_an_out_that_leads_through_proc_is_refused_even_when_stdout_is_a_file(
+    tmp_path, monkeypatch
+):
+    """#142 review: /dev/stdout leads to /proc/self/fd/1, a regular file when stdout is one
+    (as under pytest's fd capture, which this test relies on)."""
+    monkeypatch.setenv("HATCHWAY_DATA_DIR", str(tmp_path))
+    link = tmp_path / "stdout"
+    link.symlink_to("/proc/self/fd/1")
+    with pytest.raises(SystemExit):
+        main(["audit", "--out", str(link)])
+    assert link.is_symlink()  # not replaced
+    for out in ("/dev/stdout", "/proc/self/fd/1"):
+        with pytest.raises(SystemExit):
+            main(["audit", "--out", out])

@@ -650,7 +650,14 @@ def _command(args, ap, settings) -> int:
     if args.cmd == "audit":
         from pathlib import Path
 
-        from hatchway.audit import DFLT_SINCE, audit_page, parse_since, read_calls, write_page
+        from hatchway.audit import (
+            DFLT_SINCE,
+            audit_page,
+            out_refusal,
+            parse_since,
+            read_calls,
+            write_page,
+        )
 
         try:
             since = (
@@ -668,8 +675,8 @@ def _command(args, ap, settings) -> int:
                 ap.error(f"--out {args.out}: give a file in a folder that exists")
             # a FIFO, a device or a link to one (/dev/stdout) would be replaced by the
             # page, as root a 0600 file: only a regular file is (#142)
-            if out.exists() and not out.is_file():
-                ap.error(f"--out {args.out}: not a regular file (give - for stdout)")
+            if why := out_refusal(out):
+                ap.error(f"--out {args.out}: {why} (give - for stdout)")
             try:
                 _print(str(write_page(out, page)))
             except OSError as e:
