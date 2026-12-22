@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=5762635e"></script>
+    <script src="../../_static/documentation_options.js?v=f31ae747"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.112" />
+  <meta name="docsearch:version" content="0.0.113" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1620,14 +1620,17 @@ window.runMermaid = runMermaid;</script>
 <span class="k">def</span><span class="w"> </span><span class="nf">_intent_differs</span><span class="p">(</span><span class="n">listed</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">bundled</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Whether the intent whenthen lists differs from the bundled file, in what its listing</span>
 <span class="sd">    shows: the command (as words), and each of the phrases, the description, the</span>
-<span class="sd">    parameters' names and the folder it runs in that the listing carries (whenthen's</span>
-<span class="sd">    ``intents`` lists no ``cwd`` yet: until it does, another folder is not seen).</span>
+<span class="sd">    parameters' names and the folder it runs in, each where the listing carries it</span>
+<span class="sd">    (whenthen lists ``cwd`` since addaix/whenthen#141; an older whenthen lists none, and</span>
+<span class="sd">    then another folder is not seen).</span>
 
 <span class="sd">    &gt;&gt;&gt; same = {"command": "{python} -m x", "phrases": ["a"], "description": "d"}</span>
 <span class="sd">    &gt;&gt;&gt; _intent_differs({**same, "command": "'{python}' -m x", "params": {}}, same)</span>
 <span class="sd">    False</span>
 <span class="sd">    &gt;&gt;&gt; _intent_differs({**same, "params": {"n": "required"}}, same)</span>
 <span class="sd">    True</span>
+<span class="sd">    &gt;&gt;&gt; _intent_differs({**same, "cwd": None}, same), _intent_differs({**same, "cwd": "/x"}, same)</span>
+<span class="sd">    (False, True)</span>
 <span class="sd">    """</span>
     <span class="n">command</span> <span class="o">=</span> <span class="n">bundled</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"command"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">bundled</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"argv"</span><span class="p">)</span>
     <span class="n">fields</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\{(\w+)\??\}"</span><span class="p">,</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_argv</span><span class="p">(</span><span class="n">command</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]))</span>
