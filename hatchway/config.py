@@ -127,7 +127,7 @@ class Settings:
     def from_mapping(cls, d: Mapping, **overrides) -> Settings:
         s = cls(
             profile=d.get("profile", DFLT_PROFILE),
-            path=list(d.get("path", [])),
+            path=_strings("path", d.get("path", [])),
             timeout=int(d.get("timeout", DFLT_TIMEOUT)),
             busy_wait=_bounded("busy_wait", d.get("busy_wait", DFLT_BUSY_WAIT), MAX_BUSY_WAIT),
             busy_queue=int(
@@ -164,6 +164,13 @@ class Settings:
         return frozenset(
             p.name for p in d.iterdir() if p.is_file() and p.name.startswith("allow-")
         )
+
+
+def _strings(key: str, value) -> list[str]:
+    found = list(value)
+    if not all(isinstance(v, str) for v in found):
+        raise ValueError(f"{key} must be a list of strings, got {value!r:.60}")
+    return found
 
 
 def _mcp_default(value) -> str:

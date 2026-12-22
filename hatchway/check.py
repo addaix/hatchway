@@ -68,7 +68,8 @@ class Finding:
     profile: str
     rule: str
     #: "shadows", "drops-class", "drop-still-allowed", "narrow-still-allowed",
-    #: "duplicate-name", "duplicate-match", "invalid", or "narrows" (informational)
+    #: "duplicate-name", "duplicate-match", "invalid", "never-allowed", "not-served",
+    #: "ignored", or "narrows" (informational)
     kind: str
     message: str
 
@@ -283,6 +284,66 @@ def check_profile(
             found += _narrow_still_allowed(
                 path.stem, profile, narrowed_rules(name_or_path, settings=settings)
             )
+            found += _does_nothing(path.stem, profile)
+    return found
+
+
+def _does_nothing(name: str, profile: Profile) -> list[Finding]:
+    """What the profile loads with and no request can use: a rule the gate always refuses, a
+    setting it never reads, and tools no MCP server can be built from. All of it fails closed,
+    so none refuses the profile: one mistaken rule must not take a machine's others with it."""
+    found = []
+    for rule in profile.rules:
+        if rule.min_positional > rule.max_positional:
+            found.append(
+                Finding(
+                    name,
+                    " ".join(rule.match),
+                    "never-allowed",
+                    f"needs {rule.min_positional} arguments and takes at most "
+                    f"{rule.max_positional}: every request is refused; set max_positional",
+                )
+            )
+    for klass, table in profile.classes.items():
+        flag = table.get("requires_flag", "")
+        if flag and not flag.startswith("allow-"):
+            found.append(
+                Finding(
+                    name,
+                    f"[classes.{klass}]",
+                    "never-allowed",
+                    f"requires_flag {flag!r} does not start with 'allow-', and only such files "
+                    "are looked for: the class is always refused",
+                )
+            )
+        if klass == "read" and table.get("mcp", "on") != "on":
+            found.append(
+                Finding(
+                    name,
+                    "[classes.read]",
+                    "ignored",
+                    f"mcp = {table['mcp']!r} does nothing: a read rule is always served over "
+                    "MCP; put the rules it is meant for in a class of their own",
+                )
+            )
+    try:
+        from hatchway.mcp import Result, mk_tools
+
+        mk_tools(
+            profile,
+            runner=lambda request: Result(0, "", ""),
+            flags_present=frozenset,
+            default_mode="on",
+        )
+    except Exception as e:  # noqa: BLE001 - whatever stops a server from starting
+        found.append(
+            Finding(
+                name,
+                "(tools)",
+                "not-served",
+                f"no MCP server can be built from it as it is served: {_reason(e)}",
+            )
+        )
     return found
 
 

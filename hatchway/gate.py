@@ -13,8 +13,10 @@ refuses with a reason on stderr and exit status 126.
 from __future__ import annotations
 
 import fcntl
+import io
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -25,7 +27,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from hatchway.config import ProfileError, Settings, load_profile, load_settings
+from hatchway.config import (
+    ProfileError,
+    Settings,
+    config_dir,
+    data_dir,
+    load_profile,
+    load_settings,
+)
 from hatchway.policy import Decision, Profile, Rule, decide, describe
 from hatchway.tree import TreeRefusal, list_dir, list_roots, read_text
 
@@ -231,6 +240,46 @@ def _run_tree(decision: Decision, *, settings: Settings, out: Callable[[str], ob
     return 0
 
 
+def _encoded(text: str) -> bytes:
+    """The bytes a request's text came as: the environment's own encoding, undone."""
+    try:
+        return os.fsencode(text)
+    except UnicodeEncodeError:  # not from the environment
+        return text.encode("utf-8", errors="replace")
+
+
+def utf8_output() -> None:
+    """Write UTF-8 whatever the locale (a caller may choose it, through sshd's ``AcceptEnv``):
+    a character it lacks would fail the answer of a command that has run."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+def _decoded(raw: bytes) -> str:
+    """A command's output as text, whatever its bytes: it has run, so nothing here may fail."""
+    text = raw.decode("utf-8", errors="replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+#: Seconds a killed command's pipes are waited for: a child of it in a session of its own is
+#: not killed with it, and may hold them open for as long as it likes.
+KILLED_WAIT_S = 2
+
+
+def _let_go(proc: subprocess.Popen) -> None:
+    """Take in a killed command, closing its pipes when something else still holds them."""
+    try:
+        proc.communicate(timeout=KILLED_WAIT_S)
+    except subprocess.TimeoutExpired:
+        for pipe in (proc.stdin, proc.stdout, proc.stderr):
+            if pipe is not None:
+                try:
+                    pipe.close()
+                except OSError:  # what was still to be written to it has nowhere to go
+                    pass
+
+
 def run_decision(
     decision: Decision,
     *,
@@ -239,11 +288,21 @@ def run_decision(
 ) -> int:
     """Carry out an allowed decision; return the exit status."""
     out = out or sys.stdout.write
-    if decision.reason == "list":
-        out(_list_dir(decision.path))
-        return 0
-    if decision.reason == "file":
-        out(Path(decision.path).read_text(encoding="utf-8", errors="replace"))
+    if decision.reason in ("list", "file"):
+        try:
+            if decision.reason == "list":
+                text = _list_dir(decision.path)
+            else:
+                text = Path(decision.path).read_text(encoding="utf-8", errors="replace")
+        except OSError as e:  # never its message: it names a path of this machine
+            why = (
+                "there is nothing here yet"
+                if isinstance(e, FileNotFoundError)
+                else f"it cannot be read ({type(e).__name__})"
+            )
+            sys.stderr.write(f"hatchway: {why}\n")
+            return 1
+        out(text)
         return 0
     if decision.reason.startswith("tree-"):
         return _run_tree(decision, settings=settings, out=out)
@@ -255,19 +314,26 @@ def run_decision(
             stdin=subprocess.DEVNULL if decision.stdin is None else subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True,
             start_new_session=True,
         )
     except FileNotFoundError:
         sys.stderr.write(f"hatchway: {decision.argv[0]!r} is not installed on this machine\n")
         return 127
+    except (OSError, ValueError) as e:
+        sys.stderr.write(
+            f"hatchway: {decision.argv[0]!r} cannot be run on this machine "
+            f"({type(e).__name__})\n"
+        )
+        return 127
     try:
-        stdout, stderr = proc.communicate(input=decision.stdin, timeout=settings.timeout)
+        given = None if decision.stdin is None else _encoded(decision.stdin)
+        raw_out, raw_err = proc.communicate(input=given, timeout=settings.timeout)
     except subprocess.TimeoutExpired:
         os.killpg(proc.pid, signal.SIGKILL)
-        proc.communicate()
+        _let_go(proc)
         sys.stderr.write(f"hatchway: stopped after {settings.timeout}s\n")
         return TIMED_OUT
+    stdout, stderr = _decoded(raw_out), _decoded(raw_err)
     try:
         out(stdout)
         if stderr:
@@ -458,17 +524,55 @@ def _mode_from_env() -> str:
     return os.environ.get(MODE_ENV, "").strip()
 
 
-def _withholding_rule(profile: Profile, request: str, decision: Decision) -> Rule | None:
-    """The rule whose ``withhold`` keeps this request's arguments out of the log: the rule
-    that decided it, else (a refusal) any withholding rule whose words the request starts
-    with, so a refused search is not logged with its words either."""
+def _private_rule(profile: Profile, request: str, decision: Decision) -> Rule | None:
+    """The rule that keeps this request's arguments out of the log, because it withholds
+    them (``withhold``) or takes a body of text (``stdin``): the rule that decided it, else (a
+    refusal before any rule was found: too long, a stray quote, a marker word this gate cannot
+    read) any such rule whose words the request starts with."""
+
+    def is_private(rule: Rule) -> bool:
+        return rule.withhold or bool(rule.stdin)
+
     if decision.rule is not None:
-        return decision.rule if decision.rule.withhold else None
-    words = request.split()
+        return decision.rule if is_private(decision.rule) else None
+    words = [_QUOTING.sub("", w) for w in request.split()]
+    if words and words[0].startswith(MARK_PREFIX):
+        words = words[1:]
     return next(
-        (r for r in profile.rules if r.withhold and tuple(words[: len(r.match)]) == r.match),
+        (
+            r
+            for r in profile.rules
+            if is_private(r) and tuple(words[: len(r.match)]) == r.match
+        ),
         None,
     )
+
+
+#: what a shell takes off a word: a request that cannot be parsed is still told by its words
+_QUOTING = re.compile(r"[\"'\\]")
+
+#: How much of a request the log keeps; what is cut is said (:func:`clipped`).
+REQUEST_LOG_CHARS = 500
+
+
+def clipped(text: str, limit: int) -> str:
+    """``text`` cut to ``limit`` characters, saying by how much.
+
+    >>> clipped("abcdef", 4), clipped("abcd", 4)
+    ('abcd...(+2 chars)', 'abcd')
+    """
+    return text if len(text) <= limit else f"{text[:limit]}...(+{len(text) - limit} chars)"
+
+
+def _settings_or_refusal() -> tuple[Settings, str]:
+    """This machine's settings, and why its ``config.toml`` cannot be read (``""``: it can);
+    then the settings are the defaults, only to say where the log is."""
+    try:
+        return load_settings(), ""
+    except Exception as e:  # noqa: BLE001 - whatever is wrong in it, one line and a log line
+        return Settings(
+            config_dir=config_dir(), data_dir=data_dir()
+        ), f"{type(e).__name__}: {e}"
 
 
 def gate(
@@ -479,7 +583,9 @@ def gate(
     settings: Settings | None = None,
 ) -> int:
     """Decide and run one request. ``request`` defaults to ``$SSH_ORIGINAL_COMMAND``."""
-    settings = settings or load_settings()
+    unread = ""
+    if settings is None:
+        settings, unread = _settings_or_refusal()
     if request is None:
         request = os.environ.get("SSH_ORIGINAL_COMMAND", "")
     mark = parse_mark(request)
@@ -495,7 +601,7 @@ def gate(
         "ts": datetime.now(UTC).isoformat(timespec="seconds"),
         "agent": agent,
         "from": (os.environ.get("SSH_CLIENT") or "local").split(" ")[0],
-        "request": request[:500],
+        "request": clipped(request, REQUEST_LOG_CHARS),
     }
     if local and os.environ.get("HATCHWAY_VIA") == "mcp":  # set by hatchway.mcp.local_runner
         record["via"] = "mcp"
@@ -513,20 +619,35 @@ def gate(
         record["expect_class"] = printable(expect_class, limit=80)
     if expect_mode:
         record["expect_mode"] = printable(expect_mode, limit=80)
+
+    def not_set_up(said: str, reason: str) -> int:
+        """Refuse because this machine's own files do not load: the agent gets one line and no
+        path of this machine; the log keeps the reason, and of the request only its length,
+        since the rule that would say its words are private is not there to ask."""
+        sys.stderr.write(f"hatchway: refused: {said}\n")
+        log_call(
+            {
+                **record,
+                "request": f"[withheld: {len(request)} chars, no profile to decide it]",
+                "decision": "refused",
+                "reason": reason[:500],
+                "status": REFUSED,
+            },
+            settings=settings,
+        )
+        return REFUSED
+
+    if unread:
+        return not_set_up("this machine's config.toml does not load", unread)
     if not isinstance(profile, Profile):
         try:
             profile = load_profile(profile or settings.profile, settings=settings)
         except ProfileError as e:
-            # the agent gets one line and no path of this machine; the log keeps the reason
-            sys.stderr.write(
-                "hatchway: refused: this machine's profile does not load (its owner can run "
-                "`hatchway check-profile`)\n"
+            return not_set_up(
+                "this machine's profile does not load (its owner can run "
+                "`hatchway check-profile`)",
+                str(e),
             )
-            log_call(
-                {**record, "decision": "refused", "reason": str(e)[:500], "status": REFUSED},
-                settings=settings,
-            )
-            return REFUSED
     if request.strip() in HELP_WORDS:
         sys.stdout.write("\n".join(describe(profile)) + "\n")
         log_call({**record, "decision": "help", "status": 0}, settings=settings)
@@ -556,25 +677,22 @@ def gate(
         if timed:
             signal.alarm(0)
             signal.signal(signal.SIGALRM, before)
-    withheld = _withholding_rule(profile, request, decision)
-    if withheld is not None:
-        # the arguments are personal data (search words, who a conversation is with): the log
-        # keeps the rule's words and how long the request was, never the arguments
+    private = _private_rule(profile, request, decision)
+    withheld = private if private is not None and private.withhold else None
+    if private is not None:
+        # the arguments are personal data (search words, who a conversation is with), or one of
+        # them is the agent's content (a text for stdin), allowed or refused: the log keeps the
+        # rule's words and how long the request was
+        what = "text" if private.stdin else "arguments"
         record["request"] = (
-            " ".join(withheld.match) + f" [arguments withheld: {len(request)} chars]"
-        )
-    if decision.rule is not None and decision.rule.stdin:
-        # a rule whose text goes to stdin: that text is the agent's content, never logged,
-        # allowed or refused
-        record["request"] = (
-            " ".join(decision.rule.match) + f" [text withheld: {len(request)} chars]"
+            " ".join(private.match) + f" [{what} withheld: {len(request)} chars]"
         )
     if not decision.allowed:
         sys.stderr.write(
             f"hatchway: refused: {decision.reason}. Send 'help' for what is allowed.\n"
         )
         reason = decision.reason
-        if withheld is not None:
+        if withheld is not None or (private is not None and decision.quotes):
             # a refusal quotes the argument it refused, in whatever spelling (repr, shlex,
             # cut short) the reason chose: no substitution can be trusted to catch every
             # one, so the log keeps only that it was refused
@@ -585,6 +703,7 @@ def gate(
         )
         return REFUSED
     if decision.stdin is not None:  # a body of text is the agent's content, not a request
+        # (what it was sent to is in ``argv``, which the text never is)
         record["request"] = (
             " ".join(decision.rule.match) + f" [stdin: {len(decision.stdin)} chars]"
         )
