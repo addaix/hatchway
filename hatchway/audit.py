@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import re
 from collections import Counter
 from collections.abc import Iterable, Iterator
@@ -86,6 +87,9 @@ class AuditRow:
         if self.status == "":
             return said
         try:
+            # int() also reads ٣, 0_0, +0 and ' 0 ': none is a status a gate logs
+            if not re.fullmatch(r"-?[0-9]+", self.status):
+                raise ValueError(self.status)
             code = int(self.status)
         except ValueError:  # not a number (a forged or damaged line), or too long to be one
             code = None
@@ -107,6 +111,10 @@ def parse_since(
     '2026-12-13T12:00:00+00:00'
     >>> parse_since("2026-12-01", tz=UTC).isoformat()
     '2026-12-01T00:00:00+00:00'
+    >>> parse_since("")
+    Traceback (most recent call last):
+    ...
+    ValueError: --since '': give a span (30m, 24h, 7d, 2w) or a date (2026-12-01)
     >>> parse_since("soon")
     Traceback (most recent call last):
     ...
@@ -114,7 +122,9 @@ def parse_since(
     """
     now = now or datetime.now(UTC)
     try:
-        if m := re.fullmatch(r"\s*(\d+)\s*([mhdw])\s*", text):
+        if not text.strip() or not text.isascii():
+            raise ValueError(text)  # an empty --since is not the default; ٧d is not 7d
+        if m := re.fullmatch(r"\s*([0-9]+)\s*([mhdw])\s*", text):
             when = now - timedelta(**{_UNITS[m[2]]: int(m[1])})
         else:
             when = datetime.fromisoformat(text.strip())
@@ -321,7 +331,9 @@ def audit_page(
     window = f"since {since.astimezone(tz):%Y-%m-%d %H:%M}" if since else "the whole log"
     damaged = unreadable + undated
     notes = (
-        f'<p class="meta none">{damaged} log line(s) could not be read and are not shown.</p>'
+        f'<p class="meta none">{damaged} log line(s) could not be read and are not shown'
+        f"{' (counted over the whole log: an undated line has no place in a window)' if since else ''}"
+        ".</p>"
         if damaged
         else ""
     )
@@ -344,6 +356,46 @@ def audit_page(
         "too</label>"
         f"<main>{''.join(sections)}{empty}</main></body></html>\n"
     )
+
+
+#: Where a page must never be put: the links there (``/dev/stdout``) and the files they
+#: lead to belong to the system or to a process, not to whoever reads the log.
+SYSTEM_TREES = ("/dev", "/proc")
+
+#: how many links :func:`out_refusal` follows before it gives up on a chain
+MAX_LINK_HOPS = 40
+
+
+def out_refusal(path: Path) -> str | None:
+    """Why ``hatchway audit --out`` must not write ``path``, or None when it may.
+
+    The page replaces ``path`` itself (:func:`write_page`), so what ``path`` is matters,
+    not only what it leads to: a FIFO, a device, or a link to one, and anything in or
+    reached through ``/dev`` or ``/proc``, where ``/dev/stdout`` leads to
+    ``/proc/self/fd/1``, which reads as a regular file when stdout is one (#142). A file
+    on a tmpfs under ``/dev`` (``/dev/shm``) is refused too.
+
+    >>> out_refusal(Path('/dev/stdout'))
+    'in or reached through /dev or /proc'
+    """
+
+    def system(p: str) -> bool:
+        return any(p == t or p.startswith(t + os.sep) for t in SYSTEM_TREES)
+
+    # never abspath or normpath a hop: they drop ``a/..`` as text, while the kernel follows
+    # ``a`` first (a link to /dev makes ``a/../stdout`` /dev/stdout); realpath follows it too
+    hop = Path.cwd() / path
+    for _ in range(MAX_LINK_HOPS):
+        if system(str(hop)) or system(os.path.realpath(hop.parent)):
+            return "in or reached through /dev or /proc"
+        if not hop.is_symlink():
+            break
+        hop = hop.parent / os.readlink(hop)  # an absolute target replaces the whole path
+    else:
+        return "a chain of links too long to follow"
+    if path.exists() and not path.is_file():
+        return "not a regular file"
+    return None
 
 
 def write_page(path: Path, page: str) -> Path:
