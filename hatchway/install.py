@@ -855,14 +855,17 @@ def _argv(command) -> list | None:
 def _intent_differs(listed: dict, bundled: dict) -> bool:
     """Whether the intent whenthen lists differs from the bundled file, in what its listing
     shows: the command (as words), and each of the phrases, the description, the
-    parameters' names and the folder it runs in that the listing carries (whenthen's
-    ``intents`` lists no ``cwd`` yet: until it does, another folder is not seen).
+    parameters' names and the folder it runs in, each where the listing carries it
+    (whenthen lists ``cwd`` since addaix/whenthen#141; an older whenthen lists none, and
+    then another folder is not seen).
 
     >>> same = {"command": "{python} -m x", "phrases": ["a"], "description": "d"}
     >>> _intent_differs({**same, "command": "'{python}' -m x", "params": {}}, same)
     False
     >>> _intent_differs({**same, "params": {"n": "required"}}, same)
     True
+    >>> _intent_differs({**same, "cwd": None}, same), _intent_differs({**same, "cwd": "/x"}, same)
+    (False, True)
     """
     command = bundled.get("command") or bundled.get("argv")
     fields = re.findall(r"\{(\w+)\??\}", " ".join(_argv(command) or []))
