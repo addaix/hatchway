@@ -23,6 +23,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterable, Mapping
+from copy import copy
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -309,6 +310,7 @@ class _Seen:
         self.inputs = _python_inputs()
         self.steps: dict[str, tuple | None] = {}
         self.wholes: dict[str, tuple | None] = {}
+        self.judged: set[str] = set()  # the steps where a sticky folder is not enough
         self.blind = False
 
     @staticmethod
@@ -335,17 +337,24 @@ class _Seen:
         return st.st_dev, st.st_ino, st.st_mode, st.st_uid, st.st_ctime_ns
 
     def way(self, place: str | os.PathLike[str]) -> None:
-        """Note each step to ``place``, as written, and to what each link on the way names."""
+        """Note each step to ``place``, as written, and to what each link on the way names. The
+        last one there is judged as a place, and so is a folder that holds a link or is left
+        by ``..``; the others are only passed through."""
         here = ""
         try:
             for part in Path(place).parts:
-                here = os.path.join(here, part)
+                above, here = here, os.path.join(here, part)
+                if part == "..":
+                    self.judged.add(above)
                 if here not in self.steps:
                     step = self.steps[here] = self._step(here)
                     if step is not None and step[1] is not None:
                         self.way(os.path.join(os.path.dirname(here), step[1]))
-                if self.steps[here] is None:
+                if (step := self.steps[here]) is None or step[1] is not None:
+                    self.judged.add(above)
+                if step is None:
                     return  # nothing there: nothing below it either
+            self.judged.add(here)
         except (OSError, ValueError):  # not ours to read, a name too long, a NUL in it
             self.blind = True
 
@@ -374,20 +383,25 @@ class _Seen:
             return False
         try:
             return all(
-                was is None or self._harmless(was) or self._step(path) == was
+                was is None
+                or self._harmless(was, judged=path in self.judged)
+                or self._step(path) == was
                 for path, was in self.steps.items()
             )
         except (OSError, ValueError):
             return False
 
     @staticmethod
-    def _harmless(step: tuple) -> bool:
-        """Whether a step, as noted, is a folder or file only root can change, or a folder
-        where no one else can move what is root's (sticky, as ``/tmp``); a link never is."""
+    def _harmless(step: tuple, *, judged: bool) -> bool:
+        """Whether a step, as noted, is a folder or file only root can change or, of a folder
+        that is only passed through, one where no one else can move what is root's (sticky,
+        as ``/tmp``); a link never is."""
         (_, _, mode, uid, acl), target, _ = step
         if target is not None or uid not in ROOT_OWNERS:
             return False
-        return bool(mode & stat.S_ISVTX) or not (mode & 0o022 or acl)
+        if not (mode & 0o022 or acl):
+            return True
+        return not judged and stat.S_ISDIR(mode) and bool(mode & stat.S_ISVTX)
 
     def same(self) -> bool:
         """Whether everything noted is as it was, and Python would look in the same places."""
@@ -861,6 +875,10 @@ def foreign_python_code(
         user_site = _user_site()
     users = [Path(user_site)] if user_site else []
     sites = _site_folders(user_site) if standard is None else [*usual, *users]
+    if seen is not None:
+        for file in (f for folder in sites for f in _start_files(folder)):
+            seen.whole(file)  # its lines are read, through a link too
+            seen.whole(os.path.realpath(file))
     for where in dict.fromkeys([*entries, *sites, *users, *_pth_places(sites)]):
         where = where if where.is_absolute() else Path.cwd() / where
         if not verdicts.place(where):
@@ -921,9 +939,11 @@ def refuse_foreign_python(
     after an install reads the new ones, so a change there is refused (#167). It gives
     ``clean`` too: a check that found nothing is not done again for the same question while
     nothing it rested on has moved, and any change, by whoever, brings the full check back.
-    ``clean`` needs ``since``: what a start file says is compared there, by content."""
-    if clean is not None and since is None:
-        raise TypeError("clean needs since: the start files are compared by content")
+    ``clean`` needs ``since``, where what the start files say is compared, and ``modules=()``:
+    the modules a living process has imported, and what they hold, change in its memory, where
+    no note is taken."""
+    if clean is not None and (since is None or given.get("modules") not in ((), [])):
+        raise TypeError("clean needs since, and modules=()")
     if (euid or jobs.effective_uid)() != 0:
         return
     if since is not None and (now := python_start_files()) != since:
@@ -936,7 +956,7 @@ def refuse_foreign_python(
     asked = (
         found,
         packages,
-        {k: [*v] if isinstance(v, list) else v for k, v in given.items()},
+        {k: copy(v) if isinstance(v, (list, set)) else v for k, v in given.items()},
     )
     if clean is not None:
         if clean.stands(asked):

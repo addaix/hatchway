@@ -32,7 +32,7 @@ def world(monkeypatch, tmp_path):
     (root / "venv.txt").write_text(f"home = {root}/bin\n")
     (root / "pyvenv.cfg").symlink_to(root / "venv.txt")
     path = [root / "app", root / "link", root / "gone" / "yet"]
-    names = {"executable": str(python), "prefix": str(root)}
+    names = {"executable": str(python), "prefix": str(root), "standard": []}
     checks = []
     real, places = install.foreign_python_code, install._library_places
 
@@ -40,7 +40,7 @@ def world(monkeypatch, tmp_path):
         checks.append(given)
         ours = [e for e in sys.path if e.startswith(str(tmp_path))]
         here = {**names, "path": [*map(str, path), *ours]}
-        off = {"modules": (), "packages": (), "user_site": "", "standard": [], "finders": []}
+        off = {"modules": (), "packages": (), "user_site": "", "finders": []}
         return real(**{**given, **here, **off})
 
     monkeypatch.setattr(install, "ROOT_OWNERS", frozenset({0, os.getuid()}))
@@ -335,12 +335,92 @@ def test_a_place_that_cannot_be_looked_at_never_stands(folder):
             assert not _kept(seen)
 
 
-def test_a_folder_closed_only_while_it_was_judged_never_stands(folder):
-    folder.chmod(0o777)
-    seen = _noted(folder)
-    folder.chmod(0o755)
-    folder.chmod(0o777)
+@pytest.mark.parametrize("mode", [0o777, 0o1777])
+@pytest.mark.parametrize("to", ["", "missing", "link/x", "sub/.."])
+def test_a_folder_closed_only_while_it_was_judged_never_stands(folder, mode, to):
+    """As the place itself, the folder of a missing one, of a link, or one left by ``..``."""
+    (folder / "sub").mkdir()
+    (folder / "link").symlink_to("/")
+    judged = folder / "sub" if to == "sub/.." else folder
+    judged.chmod(mode)
+    seen = install._Seen()
+    seen.way(f"{folder}/{to}")
+    seen.whole(folder / "file")
+    judged.chmod(0o755)
+    judged.chmod(mode)
     assert seen.same() and not _kept(seen)
+
+
+@pytest.mark.parametrize(
+    "what, judged, harmless",
+    [
+        ({}, True, True),
+        ({"uid": 12345}, False, False),
+        ({"acl": True}, False, False),
+        ({"mode": stat.S_IFDIR | 0o775}, False, False),
+        ({"mode": stat.S_IFDIR | 0o1777}, False, True),
+        ({"mode": stat.S_IFDIR | 0o1777, "acl": True}, False, True),
+        ({"mode": stat.S_IFDIR | 0o1777}, True, False),
+        ({"mode": stat.S_IFREG | 0o1666}, False, False),
+        ({"target": "x"}, False, False),
+    ],
+)
+def test_what_may_have_moved_while_it_was_checked(what, judged, harmless):
+    has = {"mode": stat.S_IFDIR | 0o755, "uid": 0, "acl": False, "target": None, **what}
+    step = (1, 2, has["mode"], has["uid"], has["acl"]), has["target"], 3
+    assert install._Seen._harmless(step, judged=judged) is harmless
+
+
+def test_what_can_no_longer_be_looked_at_never_stands(folder, monkeypatch):
+    seen, lstat = _noted(folder), os.lstat
+
+    def refused(path, **kw):
+        if os.fspath(path) == broken:
+            raise PermissionError(path)
+        return lstat(path, **kw)
+
+    monkeypatch.setattr(os, "lstat", refused)
+    for broken in (str(folder), str(folder / "file")):
+        assert not seen.same() and not _kept(seen)
+    broken = ""
+    assert _kept(seen)
+
+
+def test_a_loop_of_links_is_a_place_where_nothing_is(folder):
+    (folder / "loop").symlink_to("loop")
+    seen = _noted(folder / "loop/x")
+    assert _kept(seen)
+    (folder / "loop").unlink()
+    (folder / "loop").mkdir()
+    assert not seen.same()
+
+
+def test_a_start_file_that_says_another_thing_while_it_is_checked_never_stands(
+    world, monkeypatch
+):
+    """Behind a link, so that no folder of ``sys.path`` moves: harmless as it is read, and what
+    it said before (and says after) by the time the check is done."""
+    says = world.root / "elsewhere/says.txt"
+    says.write_text(f"{_weak(world.tmp / 'theirs')}\n")
+    (world.root / "app/x.pth").symlink_to(says)
+    since, places = install.python_start_files(), install._pth_places
+    before = says.read_text()
+
+    def other_meanwhile(folders):
+        says.write_text("")
+        try:
+            return places(folders)
+        finally:
+            says.write_text(before)
+
+    world.names["standard"] = [str(world.root / "app")]
+    clean, ask = install.CleanCheck(), {"modules": (), "since": since}
+    monkeypatch.setattr(install, "_CTIME_GRAIN_NS", 0)  # younger than the check: it moved
+    with monkeypatch.context() as m:
+        m.setattr(install, "_pth_places", other_meanwhile)
+        install.refuse_foreign_python(clean=clean, **ask)
+    with pytest.raises(install.RootRefusal, match="theirs"):
+        install.refuse_foreign_python(clean=clean, **ask)
 
 
 def test_a_link_led_elsewhere_only_while_it_was_judged_never_stands(folder, tmp_path):
@@ -359,10 +439,17 @@ def test_a_busy_folder_above_does_not_keep_a_check_from_standing(folder, tmp_pat
 
 def test_a_check_stands_for_its_own_question_only(world):
     clean, since = install.CleanCheck(), install.python_start_files()
-    for given in ({"modules": ()}, {"modules": (), "path": ["/x"]}, {"packages": ("other",)}):
+    for given in ({}, {"path": ["/x"]}, {"packages": ("other",)}, {"path": ["/x", "/y"]}):
         before = len(world.checks)
         for _ in range(2):
-            install.refuse_foreign_python(since=since, clean=clean, **given)
+            install.refuse_foreign_python(since=since, clean=clean, modules=(), **given)
         assert len(world.checks) == before + 1
-    with pytest.raises(TypeError, match="since"):
-        install.refuse_foreign_python(clean=clean)
+    grown = {"/x"}
+    install.refuse_foreign_python(since=since, clean=clean, modules=(), path=grown)
+    before = len(world.checks)
+    grown.add("/y")
+    install.refuse_foreign_python(since=since, clean=clean, modules=(), path=grown)
+    assert len(world.checks) == before + 1
+    for missing in ({"modules": ()}, {"since": since}, {"since": since, "modules": [os]}):
+        with pytest.raises(TypeError, match="clean needs"):
+            install.refuse_foreign_python(clean=clean, **missing)
