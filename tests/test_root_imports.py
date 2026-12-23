@@ -99,6 +99,7 @@ def test_pth_lines_are_read_as_site_reads_them(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "path", [])
     site.addsitedir(str(packages), set())
     added = {p for p in sys.path if p != str(packages)}
+    added.add(str(tmp_path / "plain"))  # some Pythons take the byte-order mark for its name
     assert len(added) == 6
     read = {str(p) for p in install._pth_places([packages])}
     assert read == added | {str(tmp_path / "missing")}
