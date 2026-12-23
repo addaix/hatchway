@@ -36,12 +36,14 @@ def _found(tmp_path, *, path=(), **kw):
     python.write_bytes(b"\x7fELF")
     python.chmod(0o755)
     kw = {"modules": [], "packages": [], "user_site": "", "standard": [], "finders": [], **kw}
-    return install.foreign_python_code(
+    found = install.foreign_python_code(
         executable=str(python),
         prefix=str(folder),
         path=None if path is None else [str(p) for p in path],
         **kw,
     )
+    # where Python looks for its library goes up to ``/tmp``, which is not the test's
+    return [f for f in found if str(tmp_path) in f or "looks for its library" not in f]
 
 
 def _site(tmp_path, **files):
@@ -77,6 +79,19 @@ def test_a_folder_a_pth_file_names_is_walked_in_full(tmp_path):
     planted.chmod(0o666)
     packages = _site(tmp_path, editable="../checkout\n")
     assert _found(tmp_path, standard=[packages]) == [f"{planted} (in {checkout}, on sys.path)"]
+
+
+@pytest.mark.parametrize(
+    "prefix, prefixes, read",
+    [("/base", ["/base"], True), ("/v", ["/v"], False), ("/v", ["/v", "/base"], True)],
+)
+def test_the_user_site_counts_where_a_python_may_read_it(monkeypatch, prefix, prefixes, read):
+    """A plain venv never does; a process started with ``-s`` says nothing of another."""
+    monkeypatch.setattr(sys, "prefix", prefix)
+    monkeypatch.setattr(sys, "base_prefix", "/base")
+    monkeypatch.setattr(site, "PREFIXES", prefixes)
+    monkeypatch.setattr(site, "ENABLE_USER_SITE", False)
+    assert bool(install._user_site()) == read
 
 
 def test_the_user_sites_pth_files_are_read_too(tmp_path):
@@ -275,12 +290,13 @@ def test_every_module_an_import_line_names_and_each_pyvenv_cfg_is_a_start_file(
     packages = _site(
         tmp_path,
         a="import sys; import late.finder\nimport os; from other import x\n",
-        b="import os; __import__('third').go()\nimportant\n",
+        b="import os; __import__('third').go()\nimportant\n"
+        "import importlib as i; i.import_module('fourth')\n",
     )
     monkeypatch.setattr(sys, "executable", str(tmp_path / "bin" / "python"))
     monkeypatch.setattr(sys, "prefix", str(tmp_path))
     files = install.python_start_files([packages])
-    for wanted in ("late/finder.py", "other.py", "third.py", "a.pth", "b.pth"):
+    for wanted in ("late/finder.py", "other.py", "third.py", "fourth.py", "a.pth", "b.pth"):
         assert str(packages / wanted) in files
     assert str(packages / "ant.py") not in files
     assert {str(tmp_path / "pyvenv.cfg"), str(tmp_path / "bin" / "pyvenv.cfg")} <= set(files)
@@ -295,27 +311,41 @@ def _config(tmp_path, home):
 
 
 def test_a_home_in_another_users_folder_is_named_there_or_not(tmp_path):
-    """Python looks for its own library from there up, and takes what it finds."""
     weak = _weak(tmp_path / "theirs")
-    _config(tmp_path, weak / "py" / "bin")
-    found = _found(tmp_path)
-    assert any(f.startswith(f"{weak / 'py' / 'bin'} (from the home of ") for f in found)
-    assert any(f.startswith(f"{weak / 'py' / 'lib'}") for f in found)
-    _config(tmp_path, "relative/bin")
-    assert any(f.startswith("relative/bin (from the home of ") for f in _found(tmp_path))
-
-
-def test_a_home_whose_library_is_found_is_looked_at_no_further_up(tmp_path):
-    outer = _weak(tmp_path / "sticky")
-    outer.chmod(0o1777)  # like /tmp: anyone may add to it, nobody may swap what is there
-    base = outer / "base"
-    library = base / "lib" / f"python{sys.version_info[0]}.{sys.version_info[1]}"
-    (library / "lib-dynload").mkdir(parents=True)
-    (base / "bin").mkdir()
-    _config(tmp_path, base / "bin")
-    assert _found(tmp_path)  # no os.py yet: the search goes on into the folder above
-    (library / "os.py").write_text("")
+    for home in (str(weak / "py" / "bin"), "relative/bin"):
+        _config(tmp_path, home)
+        assert _found(tmp_path) == [f"{home} (the home of this Python)"]
+    base = tmp_path / "base" / "bin"
+    base.mkdir(parents=True)
+    _config(tmp_path, base)
     assert _found(tmp_path) == []
+
+
+@pytest.mark.parametrize("through", ["home", "interpreter"])
+def test_a_folder_above_where_python_looks_for_its_library_is_named(tmp_path, through):
+    """A zip is looked for all the way up before the library beside ``bin``, so one another
+    user can add further up moves the library there."""
+    above = tmp_path / ("anc" if through == "home" else "")
+    version = Path(os.__file__).parent.name
+    (above / "py" / "lib" / version / "lib-dynload").mkdir(parents=True)
+    (above / "py" / "lib" / version / "os.py").write_text("")
+    if through == "home":
+        (above / "py" / "bin").mkdir()
+        _config(tmp_path, above / "py" / "bin")
+    assert _found(tmp_path) == []
+    _weak(above / "lib")
+    assert _found(tmp_path) == [
+        f"{above / 'lib' / name} (where Python looks for its library)"
+        for name in (version, version.replace(".", "") + ".zip")
+    ]
+
+
+def test_every_place_getpath_searches_is_a_library_place():
+    places = install._library_places(Path("/usr/x/bin"))
+    version = Path(os.__file__).parent.name
+    for folder in ("/usr/x/bin", "/usr/x", "/usr", "/"):
+        assert Path(folder, "lib", version) in places
+        assert Path(folder, "lib64", version.replace(".", "") + ".zip") in places
 
 
 # ------------------------------------------------------------------ what an editable maps to
@@ -381,7 +411,7 @@ def test_what_cannot_be_imported_from_a_folder_is_not_named(tmp_path):
     for name in read:
         (top / name).write_text("")
         (top / name).chmod(0o666)
-    for name in ("email", "p-1.dist-info", "p.egg-info"):
+    for name in ("email", "p-1.dist-info", "p.egg-info", "EGG-INFO", "B-1.DIST-INFO"):
         _weak(top / name)
         read.append(name)
     assert sorted(_found(tmp_path, path=[top])) == sorted(
@@ -434,6 +464,7 @@ def test_a_real_venv_is_read_with_nothing_given(tmp_path):
 
 def test_as_root_another_python_is_started_without_the_python_variables(monkeypatch, server):
     _, ran = server
+    monkeypatch.setattr(site, "ENABLE_USER_SITE", True)
     mcp.local_runner(timeout=5)("x")
     assert ran[0][:5] == [sys.executable, "-E", "-P", "-m", "hatchway"]
     seen = []
@@ -445,3 +476,6 @@ def test_as_root_another_python_is_started_without_the_python_variables(monkeypa
     install._whenthen("list")
     assert [a[1:5] for a in seen] == [["-E", "-P", "-m", "whenthen"]] * 2
     assert install.python_command(euid=lambda: 1000) == [sys.executable, "-P"]
+    # what an editable install in a user site this process did not read imports is not seen
+    monkeypatch.setattr(site, "ENABLE_USER_SITE", False)
+    assert install.python_command() == [sys.executable, "-E", "-P", "-s"]

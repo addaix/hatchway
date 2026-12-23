@@ -1104,6 +1104,13 @@ def test_as_root_a_file_or_folder_with_a_macos_acl_is_not_roots_alone(monkeypatc
     assert install.only_root_writes(folder) is None
 
 
+@pytest.fixture(autouse=True)
+def _library_beside_the_tests(monkeypatch):
+    """The folders above a test's own (``/tmp`` among them) are not where Python looks for its
+    library: ``test_root_imports.py`` tests that."""
+    monkeypatch.setattr(install, "_library_places", lambda start: [])
+
+
 def _weak(folder):
     """A folder any user may write (what another user's would be)."""
     folder.mkdir(parents=True, exist_ok=True)

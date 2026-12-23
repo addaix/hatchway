@@ -366,8 +366,8 @@ def _importable(entry: os.DirEntry) -> bool:
     >>> [_importable(E(name=n, is_file=lambda: False)) for n in (".git", "p-1.dist-info")]
     [False, True]
     """
-    read = (*importlib.machinery.all_suffixes(), ".dist-info", ".egg-info", *_START_SUFFIXES)
-    return entry.name.endswith(read) or (
+    read = (*importlib.machinery.all_suffixes(), ".dist-info", "egg-info", *_START_SUFFIXES)
+    return entry.name.lower().endswith(read) or (
         entry.name.isidentifier()
         and not entry.is_file()  # a dangling link may be a folder later
     )
@@ -486,7 +486,7 @@ _START_SUFFIXES = (".pth", ".start")
 _PTH_CODE = ("import ", "import\t")  # how a line that ``site`` runs starts
 #: the modules an ``import`` line of a ``.pth`` file names, anywhere in it (it is a line of code)
 _PTH_IMPORT = re.compile(
-    r"""\b(?:import|from)[ \t]+([\w., \t]+)|__import__\(\s*['"]([\w.]+)['"]"""
+    r"""\b(?:import|from)[ \t]+([\w., \t]+)|(?:__import__|import_module)\)?\(\s*['"]([\w.]+)['"]"""
 )
 
 
@@ -529,29 +529,42 @@ def _venv_configs(executable: str, prefix: str) -> list[Path]:
     return [Path(f) / "pyvenv.cfg" for f in folders]
 
 
-def _home_places(config: Path) -> list[Path]:
-    """Where the ``home`` a ``pyvenv.cfg`` names sends Python for its own library: that folder,
-    then ``lib/pythonX.Y`` in it and in each folder above, until the library is found. Those
-    not there yet count: whoever makes one first gives root its ``os`` module."""
-    import sysconfig
-
+def _home_of(config: Path) -> Path | None:
+    """The ``home`` a ``pyvenv.cfg`` names: the folder of the Python its venv was made from."""
     try:
         lines = os.fsdecode(config.read_bytes()).splitlines()
     except OSError:
-        return []
+        return None
     named = (line.partition("=") for line in lines)
     home = next((v.strip() for k, eq, v in named if eq and k.strip().lower() == "home"), "")
-    if not home:
-        return []
-    version = Path(sysconfig.get_paths()["stdlib"]).name
-    places, wanted = [Path(home)], {"os.py", "lib-dynload"}
-    for folder in (Path(home), *Path(home).parents):
-        for library in (folder / lib / version for lib in ("lib", "lib64")):
-            places.append(library)
-            wanted -= {name for name in wanted if (library / name).exists()}
-        if not wanted:
-            break
-    return places
+    return Path(home) if home else None
+
+
+def _library_places(start: Path) -> list[Path]:
+    """Where Python looks for its own library when it is started from folder ``start``: a zip,
+    then ``pythonX.Y``, in the ``lib`` of that folder and of every folder above. The zip is
+    looked for all the way up first, and one found there moves the library to that folder, so
+    each counts, there or not: whoever makes one gives root its ``os`` module."""
+    import sysconfig
+
+    version = Path(sysconfig.get_paths()["stdlib"]).name  # python3.12, python3.13t
+    names = (version, version.replace(".", "") + ".zip")
+    return [
+        above / lib / name
+        for above in (start, *start.parents)
+        for lib in ("lib", "lib64")
+        for name in names
+    ]
+
+
+def _user_site() -> str:
+    """The user site a Python of this interpreter may read, on or off in this process (``""``
+    in a venv that leaves the system's packages out: it never reads one)."""
+    import site
+
+    if sys.prefix != sys.base_prefix and sys.base_prefix not in site.PREFIXES:
+        return ""
+    return site.getusersitepackages()
 
 
 def python_start_files(folders: Iterable[Path] | None = None) -> dict[str, bytes | None]:
@@ -560,10 +573,8 @@ def python_start_files(folders: Iterable[Path] | None = None) -> dict[str, bytes
     module such a file imports from that folder (an editable install's finder holds the map to
     its checkout), with their bytes (``None``: not there). A process that lives on compares
     it with what it was when it was checked (:func:`refuse_foreign_python`, ``since``)."""
-    import site
-
     if folders is None:
-        folders = _site_folders(site.getusersitepackages())
+        folders = _site_folders(_user_site())
     files = _venv_configs(sys.executable, sys.prefix)
     for folder in folders:
         for file in _start_files(folder):
@@ -599,8 +610,8 @@ def foreign_python_code(
     runs when it runs ``sys.executable`` (#162):
 
     - the interpreter (a script is refused, as :func:`_roots_own_script` refuses one) and its
-      venv's ``pyvenv.cfg``, and where its ``home`` sends Python for its own library
-      (:func:`_home_places`);
+      venv's ``pyvenv.cfg``, its ``home``, and every place Python looks for its own library
+      in, from ``home`` and from the interpreter (:func:`_library_places`);
     - every entry of ``sys.path`` and every site-packages folder, there or not yet (only root
       may be able to make one): the interpreter's own library and site-packages folders one level deep (an installer
       writes their files as root), of any other entry (a checkout a ``.pth`` line
@@ -608,8 +619,8 @@ def foreign_python_code(
       (:func:`_importable`), every file and folder below;
     - every folder a ``.pth`` file names, there or not: ``site`` leaves a missing one off
       ``sys.path``, and whoever can make it runs code in the next Python (#167);
-    - the user site (``~/.local/lib/pythonX.Y/site-packages``), there or not, on or off here
-      (a child started without ``-s`` reads it);
+    - the user site (``~/.local/lib/pythonX.Y/site-packages``), there or not, on or off here,
+      except in a venv that never reads one (:func:`_user_site`);
     - every module already imported: its file, and its ``.pyc`` or the ``__pycache__`` it
       would go in;
     - every place an editable install sends imports (:func:`_editable_targets`), and where
@@ -621,7 +632,9 @@ def foreign_python_code(
     Not covered: below an entry of the interpreter's own library and site-packages (the
     standard library's sub-packages, a dependency's own files: an installer run as root
     writes them as root's), for a module neither imported yet nor in ``packages``; and a
-    missing folder that an ``import`` line of a ``.pth`` file would add. Each argument left
+    missing folder that an ``import`` line of a ``.pth`` file would add; and, in a process
+    started without the user site, what an ``import`` line there would add to a script's own
+    Python (one hatchway starts is started without it too). Each argument left
     out is this process's own; ``user_site=""`` leaves the user site out, ``modules=()`` the
     imported modules.
 
@@ -629,26 +642,31 @@ def foreign_python_code(
     ...                     packages=[], user_site="", standard=[], finders=[])
     ['the interpreter relative/python']
     """
-    import site
-
     seen = _Verdicts()
     found: list[str] = []
     interpreter = executable or sys.executable
     mine = _roots_own_file(Path(interpreter)) if os.path.isabs(interpreter) else None
     if mine is None or _is_a_script(mine):
         found.append(f"the interpreter {interpreter}")
+    starts = [] if mine is None else [mine.parent]
     for cfg in _venv_configs(interpreter, prefix or sys.prefix):
         if os.path.lexists(cfg) and not seen.place(cfg):
             found.append(str(cfg))
+        if (home := _home_of(cfg)) is not None:
+            starts.append(home)
+    for start in dict.fromkeys(starts):
+        if not start.is_absolute() or not seen.place(start):
+            found.append(f"{start} (the home of this Python)")
+            continue
         found += [
-            f"{place} (from the home of {cfg})"
-            for place in _home_places(cfg)
-            if not place.is_absolute() or not seen.place(place)
+            f"{place} (where Python looks for its library)"
+            for place in _library_places(start)
+            if not seen.place(place)
         ]
     usual = _standard_folders() if standard is None else {Path(s) for s in standard}
     entries = [Path(e or os.getcwd()) for e in (sys.path if path is None else path)]
     if user_site is None:
-        user_site = site.getusersitepackages()
+        user_site = _user_site()
     users = [Path(user_site)] if user_site else []
     sites = _site_folders(user_site) if standard is None else [*usual, *users]
     for where in dict.fromkeys([*entries, *sites, *users, *_pth_places(sites)]):
@@ -1287,10 +1305,15 @@ def root_environment(*, euid: Callable[[], int] | None = None) -> None:
 
 def python_command(*, euid: Callable[[], int] | None = None) -> list[str]:
     """How hatchway starts another Python of this interpreter: ``-P`` (never the current
-    folder on ``sys.path``), and as root ``-E`` too: the check of what root's Python imports
-    (:func:`foreign_python_code`) cannot see a ``PYTHONPATH`` when this process ignored it
-    (``-I``), and a child would read it (#167). The user site stays: it is checked."""
-    flags = ["-E", "-P"] if (euid or jobs.effective_uid)() == 0 else ["-P"]
+    folder on ``sys.path``), and as root also ``-E``, and ``-s`` when this process has no user
+    site: the check of what root's Python imports (:func:`foreign_python_code`) cannot see a
+    ``PYTHONPATH`` this process ignored (``-I``), nor what an editable install in a user site
+    it did not read would import, and a child would use both (#167)."""
+    import site
+
+    flags = ["-P"]
+    if (euid or jobs.effective_uid)() == 0:
+        flags = ["-E", *flags, *([] if site.ENABLE_USER_SITE else ["-s"])]
     return [sys.executable, *flags]
 
 
