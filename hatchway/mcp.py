@@ -206,8 +206,10 @@ def confirmation_refusal(
         return f"{asks}, and {e}"
     try:
         answer = confirmer(question)
-    except Exception:  # noqa: BLE001 - a confirmer that fails is a "no"
-        _log.warning("MCP confirmer failed", exc_info=True)
+    except Exception as e:  # noqa: BLE001 - a confirmer that fails is a "no"
+        # where it failed, never its message: that may quote the question, so the call's values
+        where = "".join(traceback.format_tb(e.__traceback__))
+        _log.warning("MCP confirmer failed: %s\n%s", type(e).__name__, where)
         return f"{asks}, and asking failed"
     if inspect.isawaitable(answer):  # an async confirmer was wired: never a yes
         getattr(answer, "close", lambda: None)()
@@ -518,7 +520,9 @@ def unreachable(result: Result) -> bool:
 
     Only then is it safe to ask someone else: the request never reached the gate, so it
     ran nowhere. A timeout is not that (the command may have run), and neither is a
-    connection lost once it was open. A gate never answers 255 for its command
+    connection lost once it was open. One case cannot be told apart: a connection reset while
+    ssh writes to it, which it reports in the words of a reset before the login. So a fallback
+    is for reads; a request that changes something goes to one machine. A gate never answers 255 for its command
     (:data:`hatchway.gate.COMMAND_SAID_255`); one older than that may, and if its command's
     own ssh printed one of these lines, the request is taken for one that ran nowhere: update
     every gate before the server that asks them.

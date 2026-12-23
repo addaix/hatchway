@@ -141,7 +141,8 @@ class Settings:
             ),
             roots=_table("[roots]", d.get("roots", {})),
             dispatch_roots=_strings(
-                "[dispatch] roots", d.get("dispatch", {}).get("roots", [])
+                "[dispatch] roots",
+                _table("[dispatch]", d.get("dispatch", {})).get("roots", []),
             ),
             trees=trees_from_config(d.get("trees", {})),
             snapshot_to=d.get("snapshot", {}).get("to", ""),

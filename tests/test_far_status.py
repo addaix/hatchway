@@ -97,6 +97,8 @@ def test_a_string_where_a_list_is_meant_is_refused(d):
 
 @pytest.mark.parametrize("bad", [["ab"], "ab", 5])
 def test_roots_must_be_a_table(bad):
+    with pytest.raises(ValueError, match=r"\[dispatch\] must be a table"):
+        Settings.from_mapping({"dispatch": bad})
     with pytest.raises(ValueError, match=r"\[roots\] must be a table"):
         Settings.from_mapping({"roots": bad})
 
@@ -151,14 +153,24 @@ def test_a_call_the_server_refuses_itself_leaves_a_line_without_its_values(
     assert caplog.messages == [f"refused {tool} to auth=abc, before the gate: {said}"]
 
 
-def test_a_probe_refused_here_leaves_a_line_without_its_words(caplog):
-    profile = Profile.from_dict(PROFILE)
+@pytest.mark.parametrize(
+    "probe_match, probed, said",
+    [
+        (("gh", "view"), "gh view secret-5", "its words are another rule's"),
+        (("gh", "view"), 5, "it is no request"),
+        (("say",), "say secret-5", "its class is not served over MCP"),
+    ],
+)
+def test_a_probe_refused_here_leaves_a_line_without_its_words(
+    caplog, probe_match, probed, said
+):
     asked = []
     run = probe_then_send(
         {"a": lambda r: asked.append(r) or Result(0, "", "")},
-        probe=lambda request: "gh view secret-5",  # a longer rule than the probe's
-        probe_match=("gh", "view"),
-        profile=profile,
+        probe=lambda request: probed,
+        probe_match=probe_match,
+        profile=Profile.from_dict(PROFILE),
+        classes=("read", "w"),
         none_status=3,
         flags_present=list,
     )
@@ -166,5 +178,22 @@ def test_a_probe_refused_here_leaves_a_line_without_its_words(caplog):
         assert run("say x").status == mcp.REFUSED
     assert not asked
     assert caplog.messages == [
-        "a probe of ['gh', 'view'] was refused, before any gate: its words are another rule's"
+        f"a probe of {list(probe_match)} was refused, before any gate: {said}"
     ]
+
+
+def test_a_confirmer_that_fails_is_logged_without_the_question(caplog):
+    def confirmer(question):
+        raise RuntimeError(question)
+
+    tools = mk_tools(
+        Profile.from_dict(PROFILE),
+        classes=("c",),
+        runner=lambda r: Result(0, "", ""),
+        confirmer=confirmer,
+    )
+    with caplog.at_level(logging.WARNING, logger=mcp._log.name):
+        assert tools[0](name="secret-5").endswith("asking failed")
+    assert "confirmer failed: RuntimeError" in caplog.text
+    assert "raise RuntimeError(question)" in caplog.text  # where, for the operator
+    assert "secret-5" not in caplog.text
