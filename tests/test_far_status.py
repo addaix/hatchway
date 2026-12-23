@@ -5,8 +5,9 @@ import sys
 
 import pytest
 
-from hatchway import gate, mcp
+from hatchway import mcp
 from hatchway.config import MAX_TIMEOUT, Settings
+from hatchway.gate import run_decision
 from hatchway.mcp import Result, mk_tools, unreachable, with_fallback
 from hatchway.policy import Decision, Profile
 
@@ -14,7 +15,7 @@ from hatchway.policy import Decision, Profile
 def _run(tmp_path, code):
     settings = Settings(config_dir=tmp_path / "c", data_dir=tmp_path / "d")
     decision = Decision(True, "allowed", argv=(sys.executable, "-c", code))
-    return gate.run_decision(decision, settings=settings, out=lambda text: None)
+    return run_decision(decision, settings=settings, out=lambda text: None)
 
 
 @pytest.mark.parametrize(
