@@ -306,12 +306,6 @@ def _run_gate(argv: Sequence[str], *, env=None, timeout: float, busy_retries: in
     raise AssertionError("unreachable")
 
 
-#: Over a second (many checkouts on ``sys.path``), a check of root's Python that found nothing
-#: stands for this many times as long as it took; what Python loads as it starts is still
-#: compared at each call. Only root can have changed anything in between.
-SLOW_CHECK_S, SLOW_CHECK_STANDS = 1.0, 10
-
-
 def local_runner(
     *,
     agent: str = "mcp",
@@ -337,29 +331,31 @@ def local_runner(
         return loaded.busy_wait + loaded.timeout + GATE_MARGIN_S
 
     from hatchway import jobs
-    from hatchway.install import python_command, python_start_files, refuse_foreign_python
+    from hatchway.install import (
+        CleanCheck,
+        python_command,
+        python_start_files,
+        refuse_foreign_python,
+    )
 
     started = python_start_files() if jobs.effective_uid() == 0 else None
     refuse_foreign_python()  # as root, the gate runs this interpreter as root (#162)
-    clean_until = 0.0
+    clean = None if started is None else CleanCheck()
+
+    def check() -> None:
+        # the gate imports none of this server's modules, and reads its own .pth files
+        refuse_foreign_python(modules=(), since=started, clean=clean)
+
+    check()  # now too, so that the first call is as quick as the next
     argv = [*python_command(), "-m", "hatchway", "gate", "--agent", agent]
     if profile:
         argv += ["--profile", profile]
 
     def run(request: str) -> Result:
-        nonlocal clean_until
-        began = time.monotonic()
-        stands = began < clean_until
         try:  # again at each call: this server lives on, and what it imports can change
-            # the gate imports none of this server's modules, and reads its own .pth files
-            refuse_foreign_python(
-                modules=(), since=started, found=(lambda **k: []) if stands else None
-            )
+            check()
         except ValueError as e:  # RootRefusal
             return Result(126, "", f"hatchway: refused: {e}")
-        took = time.monotonic() - began
-        if not stands and took > SLOW_CHECK_S:
-            clean_until = began + SLOW_CHECK_STANDS * took
         env = {
             # never an inherited label or rule, and no SSH_*: a server started from an ssh
             # login must not make the gate take its call for one that came through sshd

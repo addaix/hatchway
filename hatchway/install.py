@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import codecs
 import errno
+import functools
 import importlib.machinery
 import importlib.util
 import ipaddress
@@ -16,10 +17,13 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Callable, Iterable, Mapping
+from copy import copy
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -285,24 +289,215 @@ def _roots_own_script(script: Path) -> Path | None:
 _NAMED_AT_MOST = 3
 
 
-class _Verdicts:
-    """Whether only root can change a place, each asked once per check (a check reads the
-    same folders for hundreds of modules)."""
+class _Seen:
+    """What a check of root's Python rested on, noted just before each thing is judged, so a
+    process that lives on can ask at every call whether any of it has moved (:meth:`same`)
+    instead of checking all of it again (:class:`CleanCheck`).
+
+    The check's answer follows from facts the file system keeps: who owns each file, folder
+    and link, its mode and access list, where each link leads, what each folder holds and what
+    is not there. So two kinds of notes hold all of it. A *step* is a path on the way to a
+    place (each folder above it, each link and what it leads to, or that nothing is there):
+    its identity, owner, mode, access list and, of a link, where it leads (a link made anew
+    may get the old one's inode number); what else a folder above holds may change. A *whole*
+    is a folder that was read, or what was in it: its change time (``ctime``) too, which any
+    change of the owner, mode, access list, content or entries moves and which no program can
+    set back. What cannot be looked at, for any reason but that it is not there, leaves the
+    notes ``blind``: they never stand."""
 
     def __init__(self) -> None:
+        self.began = time.time_ns()
+        self.inputs = _python_inputs()
+        self.steps: dict[str, tuple | None] = {}
+        self.wholes: dict[str, tuple | None] = {}
+        self.judged: set[str] = set()  # the steps where a sticky folder is not enough
+        self.blind = False
+
+    @staticmethod
+    def _lstat(path: str) -> os.stat_result | None:
+        """``None`` when nothing is there; any other failure is raised."""
+        try:
+            return os.lstat(path)
+        except OSError as e:
+            if e.errno in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
+                return None
+            raise
+
+    def _step(self, path: str) -> tuple | None:
+        """``(facts, where a link leads, change time)``; the time is asked only by :meth:`keeps`."""
+        if (st := self._lstat(path)) is None:
+            return None
+        target = os.readlink(path) if stat.S_ISLNK(st.st_mode) else None
+        facts = st.st_dev, st.st_ino, st.st_mode, st.st_uid, has_acl(path)
+        return facts, target, st.st_ctime_ns
+
+    def _whole(self, path: str) -> tuple | None:
+        if (st := self._lstat(path)) is None:
+            return None
+        return st.st_dev, st.st_ino, st.st_mode, st.st_uid, st.st_ctime_ns
+
+    def way(self, place: str | os.PathLike[str]) -> None:
+        """Note each step to ``place``, as written, and to what each link on the way names. The
+        last one there is judged as a place, and so is a folder that holds it when it is a
+        file, that holds a link, or that is left by ``..``; the others are only passed
+        through."""
+        here = ""
+        try:
+            for part in Path(place).parts:
+                above, here = here, os.path.join(here, part)
+                if part == "..":
+                    self.judged.add(above)
+                if here not in self.steps:
+                    step = self.steps[here] = self._step(here)
+                    if step is not None and step[1] is not None:
+                        self.way(os.path.join(os.path.dirname(here), step[1]))
+                if (step := self.steps[here]) is None or step[1] is not None:
+                    self.judged.add(above)
+                if step is None:
+                    return  # nothing there: nothing below it either
+            self.judged.add(here)
+            if step is not None and not stat.S_ISDIR(step[0][2]):
+                self.judged.add(
+                    above
+                )  # whoever can write a file's folder can replace the file
+        except (OSError, ValueError):  # not ours to read, a name too long, a NUL in it
+            self.blind = True
+
+    def whole(self, path: str | os.PathLike[str]) -> None:
+        """Note ``path`` itself (not what a link names) with its change time."""
+        path = os.fspath(path)
+        if path not in self.wholes:
+            try:
+                self.wholes[path] = self._whole(path)
+            except (OSError, ValueError):
+                self.blind = True
+
+    def keeps(self) -> bool:
+        """Whether the notes, once the check is done, are what it judged. A change right after
+        a note shows only if the change time moved with it, and that is as fine as the file
+        system's clock, so a whole as young as the check itself could hide one. A step noted
+        open to others that was closed while it was judged and is open again shows by its
+        change time alone; one that is harmless as noted (:meth:`_harmless`) may have moved,
+        since the folders above are busy ones."""
+        if self.blind or not self.wholes or not self.same():
+            return False
+        if any(
+            w is not None and w[-1] >= self.began - _CTIME_GRAIN_NS
+            for w in self.wholes.values()
+        ):
+            return False
+        try:
+            return all(
+                was is None
+                or self._harmless(was, judged=path in self.judged)
+                or self._step(path) == was
+                for path, was in self.steps.items()
+            )
+        except (OSError, ValueError):
+            return False
+
+    @staticmethod
+    def _harmless(step: tuple, *, judged: bool) -> bool:
+        """Whether a step, as noted, is a folder or file only root can change or, of a folder
+        that is only passed through, one where no one else can move what is root's (sticky,
+        as ``/tmp``); a link never is."""
+        (_, _, mode, uid, acl), target, _ = step
+        if target is not None or uid not in ROOT_OWNERS:
+            return False
+        if not (mode & 0o022 or acl):
+            return True
+        return not judged and stat.S_ISDIR(mode) and bool(mode & stat.S_ISVTX)
+
+    def same(self) -> bool:
+        """Whether everything noted is as it was, and Python would look in the same places."""
+        if self.inputs != _python_inputs():
+            return False
+        lstat = os.lstat  # tens of thousands of these at each call: nothing is built for one
+        try:
+            for path, was in self.steps.items():
+                now = self._step(path)
+                if (now and now[:2]) != (was and was[:2]):
+                    return False
+            for path, was in self.wholes.items():
+                if was is None:
+                    if self._whole(path) is not None:
+                        return False
+                    continue
+                st = lstat(path)
+                if (
+                    st.st_ctime_ns != was[4]
+                    or st.st_ino != was[1]
+                    or st.st_mode != was[2]
+                    or st.st_uid != was[3]
+                    or st.st_dev != was[0]
+                ):
+                    return False
+        except (OSError, ValueError):  # gone, or not to be read any more
+            return False
+        return True
+
+
+#: the coarsest change time of a file system Python may be kept on (HFS+: a second; FAT: two)
+_CTIME_GRAIN_NS = 2_000_000_000
+
+
+def _python_inputs() -> tuple:
+    """What of this process decides where :func:`foreign_python_code` looks, given nothing."""
+    try:
+        here = os.getcwd()
+    except OSError:  # removed: "" on ``sys.path`` leads nowhere
+        here = None
+    known = (sys.executable, sys.prefix, sys.base_prefix, _user_site(), _standard_folders())
+    return (*sys.path, here, *known, ROOT_OWNERS)
+
+
+class CleanCheck:
+    """The last check of root's Python that found nothing, kept by a process that lives on and
+    given to :func:`refuse_foreign_python` at each call: for the same question (``asked``), it
+    stands exactly as long as nothing it rested on has moved (:class:`_Seen`). One that was
+    refused, or that noted nothing, never stands."""
+
+    def __init__(self) -> None:
+        self._kept: tuple[object, _Seen] | None = None
+
+    def stands(self, asked: object) -> bool:
+        kept = self._kept  # one object, replaced whole: calls may run in several threads
+        return kept is not None and kept[0] == asked and kept[1].same()
+
+    def drop(self) -> None:
+        self._kept = None
+
+    def keep(self, asked: object, seen: _Seen) -> None:
+        self._kept = (asked, seen) if seen.keeps() else None
+
+
+class _Verdicts:
+    """Whether only root can change a place, each asked once per check (a check reads the
+    same folders for hundreds of modules). What it looks at is noted in ``seen``, if given,
+    before it is judged."""
+
+    def __init__(self, seen: _Seen | None = None) -> None:
+        self._seen = seen
         self._folders: dict[Path, bool] = {}
         self._walked: set[tuple[int, int]] = (
             set()
         )  # folders walked in full (links make cycles)
 
+    def look(self, place: Path) -> Path:
+        """``place``, with the way to it noted."""
+        if self._seen is not None:
+            self._seen.way(place)
+        return place
+
     def folder(self, place: Path) -> bool:
         if place not in self._folders:
-            self._folders[place] = root_only_folder(place)
+            self._folders[place] = root_only_folder(self.look(place))
         return self._folders[place]
 
     def place(self, place: Path) -> bool:
         """Whether only root can change what ``place`` names, there or not yet (a folder or
         file not there yet may be made later: only root may be able to make it)."""
+        self.look(place)
         if os.path.isdir(place) or not os.path.lexists(place):
             return self.folder(place)  # a missing one: its nearest folder that is there
         if os.path.islink(place):  # judged by the link, then by what it names
@@ -330,12 +525,20 @@ class _Verdicts:
             if (it.st_dev, it.st_ino) in self._walked:
                 return []
             self._walked.add((it.st_dev, it.st_ino))
+        if self._seen is not None:
+            self._seen.whole(os.path.realpath(folder))
         try:
-            entries = [e for e in os.scandir(folder) if only is None or only(e)]
+            entries = list(os.scandir(folder))
+            for entry in entries if self._seen is not None else ():
+                if entry.is_symlink():  # ``only`` asks what it names, picked or not
+                    self.look(Path(entry.path))
+            entries = [e for e in entries if only is None or only(e)]
         except OSError:
             return [folder]
         for entry in entries:
             here = Path(entry.path)
+            if self._seen is not None:
+                self._seen.whole(entry.path)
             if (
                 entry.is_symlink()
             ):  # a link's own mode means nothing: its owner, then its target
@@ -605,6 +808,7 @@ def foreign_python_code(
     user_site: str | None = None,
     standard: Iterable[str | os.PathLike[str]] | None = None,
     finders: Iterable[object] | None = None,
+    seen: _Seen | None = None,
 ) -> list[str]:
     """What another user could change of the Python this process is, and so of what root
     runs when it runs ``sys.executable`` (#162):
@@ -636,32 +840,39 @@ def foreign_python_code(
     started without the user site, what an ``import`` line there would add to a script's own
     Python (one hatchway starts is started without it too). Each argument left
     out is this process's own; ``user_site=""`` leaves the user site out, ``modules=()`` the
-    imported modules.
+    imported modules. ``seen`` is given to note what the answer rests on (:class:`_Seen`).
 
     >>> foreign_python_code(executable="relative/python", prefix="none", path=[], modules=[],
     ...                     packages=[], user_site="", standard=[], finders=[])
     ['the interpreter relative/python']
     """
-    seen = _Verdicts()
+    verdicts = _Verdicts(seen)
     found: list[str] = []
     interpreter = executable or sys.executable
+    if os.path.isabs(interpreter):
+        verdicts.look(Path(interpreter))
     mine = _roots_own_file(Path(interpreter)) if os.path.isabs(interpreter) else None
+    if mine is not None and seen is not None:
+        seen.whole(mine)  # its first bytes are read
     if mine is None or _is_a_script(mine):
         found.append(f"the interpreter {interpreter}")
     starts = [] if mine is None else [mine.parent]
     for cfg in _venv_configs(interpreter, prefix or sys.prefix):
-        if os.path.lexists(cfg) and not seen.place(cfg):
+        if os.path.lexists(verdicts.look(cfg)) and not verdicts.place(cfg):
             found.append(str(cfg))
+        if seen is not None:
+            seen.whole(cfg)  # its ``home`` is read, through a link too
+            seen.whole(os.path.realpath(cfg))
         if (home := _home_of(cfg)) is not None:
             starts.append(home)
     for start in dict.fromkeys(starts):
-        if not start.is_absolute() or not seen.place(start):
+        if not start.is_absolute() or not verdicts.place(start):
             found.append(f"{start} (the home of this Python)")
             continue
         found += [
             f"{place} (where Python looks for its library)"
             for place in _library_places(start)
-            if not seen.place(place)
+            if not verdicts.place(place)
         ]
     usual = _standard_folders() if standard is None else {Path(s) for s in standard}
     entries = [Path(e or os.getcwd()) for e in (sys.path if path is None else path)]
@@ -669,18 +880,29 @@ def foreign_python_code(
         user_site = _user_site()
     users = [Path(user_site)] if user_site else []
     sites = _site_folders(user_site) if standard is None else [*usual, *users]
+    if seen is not None:
+        for file in (f for folder in sites for f in _start_files(folder)):
+            verdicts.look(file)
+            seen.whole(file)  # its lines are read, through a link too
+            seen.whole(os.path.realpath(file))
     for where in dict.fromkeys([*entries, *sites, *users, *_pth_places(sites)]):
         where = where if where.is_absolute() else Path.cwd() / where
-        if not seen.place(where):
+        if not verdicts.place(where):
             found.append(f"{where} on sys.path")
         elif os.path.isdir(where):
             shallow = where.resolve() in usual
-            theirs = seen.below(where, deep=not shallow, only=None if shallow else _importable)
+            theirs = verdicts.below(
+                where, deep=not shallow, only=None if shallow else _importable
+            )
             found += [f"{p} (in {where}, on sys.path)" for p in theirs]
     imported = list(sys.modules.values()) if modules is None else list(modules)
     for m in imported:
         for place in (getattr(m, "__file__", None), getattr(m, "__cached__", None)):
-            if isinstance(place, str) and os.path.isabs(place) and not seen.place(Path(place)):
+            if (
+                isinstance(place, str)
+                and os.path.isabs(place)
+                and not verdicts.place(Path(place))
+            ):
                 found.append(f"{place} (imported)")
     places = [
         p for t in _editable_targets(imported) if os.path.isabs(t) for p in _target_places(t)
@@ -699,10 +921,10 @@ def foreign_python_code(
                 if p and os.path.isabs(p)
             ]
     for place in dict.fromkeys(places):
-        if not seen.place(place):
+        if not verdicts.place(place):
             found.append(f"{place} (imported from it)")
         elif os.path.isdir(place):
-            found += [f"{p} (imported from {place})" for p in seen.below(place, deep=True)]
+            found += [f"{p} (imported from {place})" for p in verdicts.below(place, deep=True)]
     return list(dict.fromkeys(found))
 
 
@@ -712,14 +934,22 @@ def refuse_foreign_python(
     packages: Iterable[str] = ("hatchway",),
     found: Callable[..., list[str]] | None = None,
     since: Mapping[str, bytes | None] | None = None,
-    **seen: Any,
+    clean: CleanCheck | None = None,
+    **given: Any,
 ) -> None:
     """As root, a :class:`RootRefusal` when another user could change the Python that root
-    runs (:func:`foreign_python_code`, given ``seen``); nothing as anyone else.
+    runs (:func:`foreign_python_code`, given ``given``); nothing as anyone else.
 
     A process that lives on gives ``since``, the :func:`python_start_files` of its first
     check: its own ``sys.path`` and finders are those it started with, and a Python it starts
-    after an install reads the new ones, so a change there is refused (#167)."""
+    after an install reads the new ones, so a change there is refused (#167). It gives
+    ``clean`` too: a check that found nothing is not done again for the same question while
+    nothing it rested on has moved, and any change, by whoever, brings the full check back.
+    ``clean`` needs ``since``, where what the start files say is compared, and ``modules=()``:
+    the modules a living process has imported, and what they hold, change in its memory, where
+    no note is taken."""
+    if clean is not None and (since is None or given.get("modules") not in ((), [])):
+        raise TypeError("clean needs since, and modules=()")
     if (euid or jobs.effective_uid)() != 0:
         return
     if since is not None and (now := python_start_files()) != since:
@@ -728,8 +958,21 @@ def refuse_foreign_python(
             f"what Python loads as it starts has changed since this process did "
             f"({', '.join(changed[:_NAMED_AT_MOST])}): start it again, so it is checked"
         )
-    theirs = (found or foreign_python_code)(packages=packages, **seen)
+    packages = tuple(packages)
+    asked = (
+        found,
+        packages,
+        {k: copy(v) if isinstance(v, (list, set)) else v for k, v in given.items()},
+    )
+    if clean is not None:
+        if clean.stands(asked):
+            return
+        clean.drop()
+        given["seen"] = _Seen()
+    theirs = (found or foreign_python_code)(packages=packages, **given)
     if not theirs:
+        if clean is not None:
+            clean.keep(asked, given["seen"])
         return
     more = len(theirs) - _NAMED_AT_MOST
     named = "; ".join(theirs[:_NAMED_AT_MOST]) + (f"; and {more} more" if more > 0 else "")
@@ -1119,13 +1362,20 @@ def _roots_alone(path: Path, *, stat_of: Callable = os.lstat) -> bool:
 _DARWIN_ACL_EXTENDED = 0x00000100
 
 
+@functools.lru_cache(maxsize=1)
+def _darwin_libc() -> Any:
+    import ctypes
+    import ctypes.util
+
+    return ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+
+
 def _darwin_acl(path: str | os.PathLike[str], *, follow: bool) -> bool:
     """Whether ``path`` has an ACL on macOS (``chmod +a``): a write it grants is not in the
     mode bits. One that cannot be read counts as one."""
     import ctypes
-    import ctypes.util
 
-    libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+    libc = _darwin_libc()
     get = libc.acl_get_file if follow else libc.acl_get_link_np
     get.restype, get.argtypes = ctypes.c_void_p, [ctypes.c_char_p, ctypes.c_int]
     acl = get(os.fsencode(path), _DARWIN_ACL_EXTENDED)
@@ -1146,8 +1396,6 @@ def only_root_writes(folder: str | os.PathLike[str]) -> Path | None:
     """``folder`` resolved, when only root can change what is in it, else ``None``: it and
     every folder above it belong to root, and none is writable by others (a folder above
     may be, when it is sticky, as ``/tmp``: no one else can move what root put there)."""
-    import stat
-
     try:
         real = Path(folder).resolve(strict=True)
     except (OSError, RuntimeError, ValueError):  # ValueError: a NUL in the name
@@ -1191,8 +1439,6 @@ def roots_own_agent(sock: str) -> str | None:
     key to the agent it finds (``AddKeysToAgent``): never to another user's. The resolved
     path is what is kept, so a link on the way that is re-pointed later changes nothing
     (a resolved path too long for a socket, about 104 bytes, makes the agent unusable)."""
-    import stat
-
     path = Path(sock)
     if not path.is_absolute():  # read against whatever folder ssh runs in
         return None
