@@ -60,6 +60,8 @@ from hatchway.tree import Tree, trees_from_config
 
 DFLT_PROFILE = "claude-fleet"
 DFLT_TIMEOUT = 120
+#: The most seconds a ``timeout`` may name (a day): far under what overflows the system's timers.
+MAX_TIMEOUT = 86_400
 #: Seconds a concurrent call queues on the per-agent lock before it is answered ``busy``.
 DFLT_BUSY_WAIT = 30
 #: The most seconds a ``busy_wait`` may name: a call waiting holds an sshd session open.
@@ -84,8 +86,8 @@ def data_dir() -> Path:
     return Path(os.environ.get("HATCHWAY_DATA_DIR", "~/.local/share/hatchway")).expanduser()
 
 
-def _bounded(key: str, value, ceiling: float) -> float:
-    """``value`` as a finite number from 0 to ``ceiling``, else a ``ValueError`` naming the key.
+def _bounded(key: str, value, ceiling: float, *, floor: float = 0) -> float:
+    """``value`` as a finite number from ``floor`` to ``ceiling``, else a ``ValueError`` naming the key.
 
     >>> _bounded("busy_wait", 5, 300)
     5.0
@@ -97,9 +99,11 @@ def _bounded(key: str, value, ceiling: float) -> float:
     if (
         isinstance(value, bool)
         or not isinstance(value, int | float)
-        or not 0 <= value <= ceiling
+        or not floor <= value <= ceiling
     ):
-        raise ValueError(f"{key} must be a number from 0 to {ceiling:g}, not {value}")
+        raise ValueError(
+            f"{key} must be a number from {floor:.12g} to {ceiling:.12g}, not {value!r:.60}"
+        )
     return float(value)
 
 
@@ -128,13 +132,18 @@ class Settings:
         s = cls(
             profile=d.get("profile", DFLT_PROFILE),
             path=_strings("path", d.get("path", [])),
-            timeout=int(d.get("timeout", DFLT_TIMEOUT)),
+            timeout=int(
+                _bounded("timeout", d.get("timeout", DFLT_TIMEOUT), MAX_TIMEOUT, floor=1)
+            ),
             busy_wait=_bounded("busy_wait", d.get("busy_wait", DFLT_BUSY_WAIT), MAX_BUSY_WAIT),
             busy_queue=int(
                 _bounded("busy_queue", d.get("busy_queue", DFLT_BUSY_QUEUE), MAX_BUSY_QUEUE)
             ),
-            roots=dict(d.get("roots", {})),
-            dispatch_roots=list(d.get("dispatch", {}).get("roots", [])),
+            roots=_table("[roots]", d.get("roots", {})),
+            dispatch_roots=_strings(
+                "[dispatch] roots",
+                _table("[dispatch]", d.get("dispatch", {})).get("roots", []),
+            ),
             trees=trees_from_config(d.get("trees", {})),
             snapshot_to=d.get("snapshot", {}).get("to", ""),
             mcp_default=_mcp_default(d.get("mcp", {}).get("default", "on")),
@@ -166,11 +175,20 @@ class Settings:
         )
 
 
+def _table(key: str, value) -> dict:
+    # dict() reads a list of two-letter strings as pairs: ["ab"] would name a root "a"
+    if not isinstance(value, Mapping):
+        raise ValueError(  # noqa: TRY004 - what every bad setting raises
+            f"{key} must be a table, got {value!r:.60}"
+        )
+    return dict(value)
+
+
 def _strings(key: str, value) -> list[str]:
-    found = list(value)
-    if not all(isinstance(v, str) for v in found):
+    # a string is a list of its letters to Python: "/opt/bin" would name "/" and seven more
+    if not isinstance(value, list | tuple) or not all(isinstance(v, str) for v in value):
         raise ValueError(f"{key} must be a list of strings, got {value!r:.60}")
-    return found
+    return list(value)
 
 
 def _mcp_default(value) -> str:
