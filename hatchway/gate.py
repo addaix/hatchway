@@ -40,6 +40,10 @@ from hatchway.tree import TreeRefusal, list_dir, list_roots, read_text
 
 REFUSED = 126
 TIMED_OUT = 124
+#: What ssh itself exits with when it cannot connect, and what the gate answers when a command
+#: ends with that status: 255 then always means the request did not reach a gate, so a caller
+#: may ask another machine (:func:`hatchway.mcp.unreachable`) without running a command twice.
+SSH_FAILED, COMMAND_SAID_255 = 255, 254
 HELP_WORDS = ("help", "hatchway help")
 BUSY = 75
 # What the commands the gate runs may see of its environment. Nothing the connecting
@@ -340,7 +344,8 @@ def run_decision(
             sys.stderr.write(stderr)
     except BrokenPipeError:
         pass  # the agent hung up; the command already ran and is logged
-    return proc.returncode
+    # -1 (ended by SIGHUP) leaves this process as 255 too
+    return COMMAND_SAID_255 if proc.returncode & 0xFF == SSH_FAILED else proc.returncode
 
 
 def printable(text: str, *, limit: int = 160) -> str:

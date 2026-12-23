@@ -499,7 +499,7 @@ IN_SESSION = re.compile(
 NOT_REACHED = re.compile(
     r"ssh: connect\b|ssh: could not resolve |(?:kex|ssh)_exchange_identification"
     r"|connection (?:closed|reset) by |connection timed out during banner exchange"
-    r"|connection to \S+ port \d+ timed out"
+    r"|connection to \S+ port \d+ timed out|banner exchange: connection to "
 )
 #: Said of a shared connection's socket: ssh then connects without it.
 _CONTROL_SOCKET = re.compile(r"control socket connect\(.*")
@@ -510,7 +510,9 @@ def unreachable(result: Result) -> bool:
 
     Only then is it safe to ask someone else: the request never reached the gate, so it
     ran nowhere. A timeout is not that (the command may have run), and neither is a
-    remote command that happened to exit 255, or a connection lost once it was open.
+    connection lost once it was open. A gate never answers 255 for its command
+    (:data:`hatchway.gate.COMMAND_SAID_255`); one older than that may, so what ssh printed is
+    read too.
     """
     err = _CONTROL_SOCKET.sub("", result.err.lower())
     return (
@@ -1289,9 +1291,16 @@ def mk_tool(
             )
         )
 
+    def refused(what: str, why: str) -> str:
+        """The refusal, and a line of it in the server's log: the gate, which logs every call
+        it gets, never sees this one. The line names no value of the call (``why`` may)."""
+        client = printable(client_label()) or "a client that says nothing of itself"
+        _log.warning("refused %s to %s, before the gate: %s", tool_name(rule), client, what)
+        return f"refused: {why}"
+
     def tool(**kw) -> str:
         if refuse is not None and (why := refuse(rule)):
-            return f"refused: {why}"
+            return refused("its class is not served over MCP", why)
         words = list(rule.match)
         words += [flag for p, flag in flags.items() if kw.get(p)]
         for p, flag in value_flags.items():
@@ -1301,12 +1310,13 @@ def mk_tool(
         if names:
             words += list(names) if many else [names]
         if rule_for is not None and rule_for(words) is not rule:
-            return (
-                "refused: these values make the request another command than this tool's; "
-                "use that command's own tool"
+            return refused(
+                "its values make another command",
+                "these values make the request another command than this tool's; "
+                "use that command's own tool",
             )
         if confirm is not None and (why := confirm(rule, words)):
-            return f"refused: {why}"
+            return refused("no person said yes", why)
         token, expected = _CLIENT.set(client_label()), _EXPECT.set(rule.match)
         klass, served = _EXPECT_CLASS.set(rule.klass), _EXPECT_MODE.set(mode)
         try:
