@@ -51,6 +51,8 @@ from hatchway.policy import tool_name as policy_tool_name
 
 #: how many characters of a command's output one tool call returns; the rest is paged
 DFLT_MAX_CHARS = 6000
+#: The words a tagged server's instructions offer for a client's tool search (:func:`tagged`).
+DFLT_TAG_WORDS = ("session", "repo", "issue", "reminder", "pile", "handoff", "message")
 TZ_ENV = "HATCHWAY_TZ"  # the reader's zone (IANA): UTC times in answers are shown in it
 #: the classes served by default: reading only
 DFLT_CLASSES = ("read",)
@@ -1419,6 +1421,7 @@ def mk_server(
     name: str | None = None,
     instructions: str | None = None,
     tag: str | None = None,
+    tag_words: Iterable[str] = DFLT_TAG_WORDS,
     timezone: str | None = None,
     confirmer: Confirmer | None = None,
     **server_kwargs,
@@ -1438,7 +1441,9 @@ def mk_server(
     ``tag`` is the name the client knows this connector by. When given, every tool's
     description starts with it and the instructions say to search for it
     (:func:`tagged`): a client that holds many tools offers some only through a tool
-    search, which then finds all of these by one word.
+    search, which then finds all of these by one word. ``tag_words`` are the example words
+    the instructions offer for that search; give your own when the default ones name tools
+    this server does not have.
     """
     from fastmcp import FastMCP
 
@@ -1471,7 +1476,8 @@ def mk_server(
         confirmer=confirmer,
     )
     if tag:
-        instructions, tools = tagged(tag, instructions, tools)
+        instructions, tools = tagged(tag, instructions, tools, words=tag_words)
+    _keep_arguments_out_of_the_log()
     server = FastMCP(
         name or f"hatchway-{profile.name or 'profile'}",
         instructions=instructions,
@@ -1482,19 +1488,60 @@ def mk_server(
     return server
 
 
+class _ArgumentsOutOfTheLog(logging.Filter):
+    """Drops the values from FastMCP's "Invalid arguments" line.
+
+    FastMCP logs a refused call with every value it was given, so a misnamed argument puts
+    a message or a name in the server's log, past the gate and its ``withhold``. What stays
+    is what a fix needs: the tool, the argument and the kind of mistake.
+
+    >>> bad = [{"type": "missing_argument", "loc": ("text",), "msg": "...", "input": "a secret"}]
+    >>> record = logging.LogRecord("x", 30, "", 0, "Invalid arguments for tool %r: %s", ("f", bad), None)
+    >>> _ArgumentsOutOfTheLog().filter(record), record.getMessage()
+    (True, "Invalid arguments for tool 'f': text (missing_argument)")
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if str(record.msg).startswith("Invalid arguments"):
+            tool, detail = (*(record.args or ()), "", "")[:2]
+            if isinstance(detail, (list, tuple)):
+                said = ", ".join(
+                    f"{'.'.join(map(str, e.get('loc', ())))} ({e.get('type', 'invalid')})"
+                    for e in detail
+                )
+            else:
+                said = "detail withheld"
+            record.msg, record.args = "Invalid arguments for tool %r: %s", (tool, said)
+        return True
+
+
+def _keep_arguments_out_of_the_log(logger_name: str = "fastmcp.server.server") -> None:
+    logger = logging.getLogger(logger_name)
+    if not any(isinstance(f, _ArgumentsOutOfTheLog) for f in logger.filters):
+        logger.addFilter(_ArgumentsOutOfTheLog())
+
+
 def tagged(
-    tag: str, instructions: str, tools: Iterable[Callable]
+    tag: str,
+    instructions: str,
+    tools: Iterable[Callable],
+    *,
+    words: Iterable[str] = DFLT_TAG_WORDS,
 ) -> tuple[str, list[Callable]]:
     """``instructions`` and ``tools`` marked with the connector's name ``tag``.
 
     Each tool's description starts with ``"<tag>: "``, and the instructions end with how
     to find a tool the client has not loaded: search its tools for ``tag`` and a word.
+    ``words`` are the words offered. Name what this server has: a word it lacks sends the
+    client's search to some other connector's tools.
 
     >>> def f(): "Read one file."
     >>> text, (g,) = tagged("Fleet", "Tools.", [f])
     >>> g.__doc__
     'Fleet: Read one file.'
     >>> text.endswith("(session, repo, issue, reminder, pile, handoff, message).")
+    True
+    >>> tagged("Voice", "", [], words=["style", "note"])[0].endswith("(style, note).")
     True
     """
     tag = " ".join(str(tag).split())
@@ -1504,8 +1551,7 @@ def tagged(
         tool.__doc__ = f"{tag}: {tool.__doc__ or ''}".rstrip()
     hint = (
         f"If a {tag} tool you need is not in your tool list, search your tools for "
-        f"'{tag}' and a word for what you need (session, repo, issue, reminder, pile, "
-        "handoff, message)."
+        f"'{tag}' and a word for what you need ({', '.join(words)})."
     )
     return (f"{instructions.rstrip()}\n{hint}" if instructions else hint), list(tools)
 
