@@ -34,7 +34,7 @@ Every function here is idempotent, backs a file up before changing it (into
 | [`python_command`](#hatchway.install.python_command)(\*[, euid])                         | How hatchway starts another Python of this interpreter: `-P` (never the current folder on `sys.path`), and as root also `-E`, and `-s` when this process has no user site: the check of what root's Python imports ([`foreign_python_code()`](#hatchway.install.foreign_python_code)) cannot see a `PYTHONPATH` this process ignored (`-I`), nor what an editable install in a user site it did not read would import, and a child would use both (#167).                                                                     |
 | [`python_start_files`](#hatchway.install.python_start_files)([folders])                      | What decides, besides `sys.path` itself, where a new Python of this interpreter imports from: its venv's `pyvenv.cfg`, each `.pth` file of its site folders, and each module such a file imports from that folder (an editable install's finder holds the map to its checkout), with their bytes (`None`: not there).                                                                                                                                                                                                               |
 | [`refuse_foreign_environment`](#hatchway.install.refuse_foreign_environment)(\*[, euid])             | As root, a `ValueError` (a refusal) when the environment may be another user's.                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| [`refuse_foreign_python`](#hatchway.install.refuse_foreign_python)(\*[, euid, packages, ...])   | As root, a `RootRefusal` when another user could change the Python that root runs ([`foreign_python_code()`](#hatchway.install.foreign_python_code), given `seen`); nothing as anyone else.                                                                                                                                                                                                                                                                                                                                   |
+| [`refuse_foreign_python`](#hatchway.install.refuse_foreign_python)(\*[, euid, packages, ...])   | As root, a `RootRefusal` when another user could change the Python that root runs ([`foreign_python_code()`](#hatchway.install.foreign_python_code), given `given`); nothing as anyone else.                                                                                                                                                                                                                                                                                                                                  |
 | [`refuse_whenthen_as_root`](#hatchway.install.refuse_whenthen_as_root)()                          | As root, a `ValueError` (a refusal) unless whenthen's store would be root's own.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | [`resolve_from`](#hatchway.install.resolve_from)(spec)                                 | The `from=` value a `--from` argument means: `tailnet` is the whole Tailscale range, anything else is used as given.                                                                                                                                                                                                                                                                                                                                                                                                                |
 | [`revoke`](#hatchway.install.revoke)(agent, \*[, authorized_keys, dry_run, ...]) | Remove every line whose forced command is the gate for `agent`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -50,6 +50,20 @@ Every function here is idempotent, backs a file up before changing it (into
 | [`whenthen_available`](#hatchway.install.whenthen_available)(\*[, python])                   | True when `python -m whenthen --help` works under the interpreter this package runs in.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | [`whenthen_env`](#hatchway.install.whenthen_env)(\*[, euid])                           | The environment whenthen runs in: the caller's (`None`), but as root [`root_env()`](#hatchway.install.root_env).                                                                                                                                                                                                                                                                                                                                                                                                   |
 | [`write_config`](#hatchway.install.write_config)(\*[, tools, profile, settings])       | Write `config.toml` with `path` set to where `tools` live, unless one exists.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+
+### Classes
+
+| [`CleanCheck`](#hatchway.install.CleanCheck)()   | The last check of root's Python that found nothing, kept by a process that lives on and given to [`refuse_foreign_python()`](#hatchway.install.refuse_foreign_python) at each call: for the same question (`asked`), it stands exactly as long as nothing it rested on has moved (`_Seen`).   |
+|-----------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+
+### *class* hatchway.install.CleanCheck
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+The last check of root’s Python that found nothing, kept by a process that lives on and
+given to [`refuse_foreign_python()`](#hatchway.install.refuse_foreign_python) at each call: for the same question (`asked`), it
+stands exactly as long as nothing it rested on has moved (`_Seen`). One that was
+refused, or that noted nothing, never stands.
 
 ### hatchway.install.ROOT_HARMLESS_PYTHON *= ('PYTHONUNBUFFERED', 'PYTHONIOENCODING', 'PYTHONDONTWRITEBYTECODE', 'PYTHONUTF8', 'PYTHONHASHSEED', 'PYTHONSAFEPATH', 'PYTHONNOUSERSITE', 'PYTHON_COLORS', 'PYTHON_GIL', 'PYTHON_CPU_COUNT', 'PYTHONFAULTHANDLER', 'PYTHONNODEBUGRANGES', 'PYTHONINTMAXSTRDIGITS', 'PYTHONWARNDEFAULTENCODING', 'PYTHONCOERCECLOCALE', 'PYTHON_BASIC_REPL')*
 
@@ -127,7 +141,7 @@ changed. Lines that are not the gate’s are ignored.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-### hatchway.install.foreign_python_code(`*`, executable=None, prefix=None, path=None, modules=None, packages=('hatchway',), user_site=None, standard=None, finders=None)
+### hatchway.install.foreign_python_code(`*`, executable=None, prefix=None, path=None, modules=None, packages=('hatchway',), user_site=None, standard=None, finders=None, seen=None)
 
 What another user could change of the Python this process is, and so of what root
 runs when it runs `sys.executable` (#162):
@@ -159,7 +173,7 @@ missing folder that an `import` line of a `.pth` file would add; and, in a proce
 started without the user site, what an `import` line there would add to a script’s own
 Python (one hatchway starts is started without it too). Each argument left
 out is this process’s own; `user_site=""` leaves the user site out, `modules=()` the
-imported modules.
+imported modules. `seen` is given to note what the answer rests on (`_Seen`).
 
 ```pycon
 >>> foreign_python_code(executable="relative/python", prefix="none", path=[], modules=[],
@@ -298,14 +312,19 @@ without `-E` or an `env_keep` for them) or `su -`.
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### hatchway.install.refuse_foreign_python(`*`, euid=None, packages=('hatchway',), found=None, since=None, \*\*seen)
+### hatchway.install.refuse_foreign_python(`*`, euid=None, packages=('hatchway',), found=None, since=None, clean=None, \*\*given)
 
 As root, a `RootRefusal` when another user could change the Python that root
-runs ([`foreign_python_code()`](#hatchway.install.foreign_python_code), given `seen`); nothing as anyone else.
+runs ([`foreign_python_code()`](#hatchway.install.foreign_python_code), given `given`); nothing as anyone else.
 
 A process that lives on gives `since`, the [`python_start_files()`](#hatchway.install.python_start_files) of its first
 check: its own `sys.path` and finders are those it started with, and a Python it starts
-after an install reads the new ones, so a change there is refused (#167).
+after an install reads the new ones, so a change there is refused (#167). It gives
+`clean` too: a check that found nothing is not done again for the same question while
+nothing it rested on has moved, and any change, by whoever, brings the full check back.
+`clean` needs `since`, where what the start files say is compared, and `modules=()`:
+the modules a living process has imported, and what they hold, change in its memory, where
+no note is taken.
 
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)

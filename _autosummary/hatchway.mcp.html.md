@@ -43,8 +43,6 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`CONFIRM_VALUE_CHARS`](#hatchway.mcp.CONFIRM_VALUE_CHARS)    | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                                                                        |
 | [`CONFIRM_QUESTION_CHARS`](#hatchway.mcp.CONFIRM_QUESTION_CHARS) | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                                                                        |
 | [`BUSY_LINE`](#hatchway.mcp.BUSY_LINE)              | it ran nothing.                                                                                                                                                                                                                                                                                                                                                                 |
-| [`SLOW_CHECK_S`](#hatchway.mcp.SLOW_CHECK_S)           | Over a second (many checkouts on `sys.path`), a check of root's Python that found nothing stands for this many times as long as it took; what Python loads as it starts is still compared at each call.                                                                                                                                                                         |
-| [`SLOW_CHECK_STANDS`](#hatchway.mcp.SLOW_CHECK_STANDS)      | Over a second (many checkouts on `sys.path`), a check of root's Python that found nothing stands for this many times as long as it took; what Python loads as it starts is still compared at each call.                                                                                                                                                                         |
 | [`COMPOSITE_ATTR`](#hatchway.mcp.COMPOSITE_ATTR)         | the attribute that marks a runner as more than one machine (see `_composite()`).                                                                                                                                                                                                                                                                                                |
 | [`IN_SESSION`](#hatchway.mcp.IN_SESSION)             | the command may have run.                                                                                                                                                                                                                                                                                                                                                       |
 | [`NOT_REACHED`](#hatchway.mcp.NOT_REACHED)            | What ssh says when it did not reach the far side at all.                                                                                                                                                                                                                                                                                                                        |
@@ -184,18 +182,6 @@ unreachable. It must hold every status the gate
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 What came back from the gate: its exit status, standard output and error.
-
-### hatchway.mcp.SLOW_CHECK_S *= 1.0*
-
-Over a second (many checkouts on `sys.path`), a check of root’s Python that found nothing
-stands for this many times as long as it took; what Python loads as it starts is still
-compared at each call. Only root can have changed anything in between.
-
-### hatchway.mcp.SLOW_CHECK_STANDS *= 10*
-
-Over a second (many checkouts on `sys.path`), a check of root’s Python that found nothing
-stands for this many times as long as it took; what Python loads as it starts is still
-compared at each call. Only root can have changed anything in between.
 
 ### hatchway.mcp.VIA_ENV *= 'HATCHWAY_VIA'*
 

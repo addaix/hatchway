@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=ab1379f9"></script>
+    <script src="../_static/documentation_options.js?v=e7715e22"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.116" />
+  <meta name="docsearch:version" content="0.0.118" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -460,12 +460,6 @@ holding any of their credentials. Building the server needs <code class="docutil
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.BUSY_LINE" title="hatchway.mcp.BUSY_LINE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BUSY_LINE</span></code></a></p></td>
 <td><p>it ran nothing.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.SLOW_CHECK_S" title="hatchway.mcp.SLOW_CHECK_S"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SLOW_CHECK_S</span></code></a></p></td>
-<td><p>Over a second (many checkouts on <code class="docutils literal notranslate"><span class="pre">sys.path</span></code>), a check of root's Python that found nothing stands for this many times as long as it took; what Python loads as it starts is still compared at each call.</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.mcp.SLOW_CHECK_STANDS" title="hatchway.mcp.SLOW_CHECK_STANDS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SLOW_CHECK_STANDS</span></code></a></p></td>
-<td><p>Over a second (many checkouts on <code class="docutils literal notranslate"><span class="pre">sys.path</span></code>), a check of root's Python that found nothing stands for this many times as long as it took; what Python loads as it starts is still compared at each call.</p></td>
-</tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.mcp.COMPOSITE_ATTR" title="hatchway.mcp.COMPOSITE_ATTR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">COMPOSITE_ATTR</span></code></a></p></td>
 <td><p>the attribute that marks a runner as more than one machine (see <code class="xref py py-func docutils literal notranslate"><span class="pre">_composite()</span></code>).</p></td>
 </tr>
@@ -717,22 +711,6 @@ unreachable. It must hold every status the gate
 <p>What came back from the gate: its exit status, standard output and error.</p>
 <dl class="field-list simple">
 </dl>
-</dd></dl>
-
-<dl class="py data">
-<dt class="sig sig-object py" id="hatchway.mcp.SLOW_CHECK_S">
-<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">SLOW_CHECK_S</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1.0</span></span><a class="headerlink" href="#hatchway.mcp.SLOW_CHECK_S" title="Link to this definition">#</a></dt>
-<dd><p>Over a second (many checkouts on <code class="docutils literal notranslate"><span class="pre">sys.path</span></code>), a check of root’s Python that found nothing
-stands for this many times as long as it took; what Python loads as it starts is still
-compared at each call. Only root can have changed anything in between.</p>
-</dd></dl>
-
-<dl class="py data">
-<dt class="sig sig-object py" id="hatchway.mcp.SLOW_CHECK_STANDS">
-<span class="sig-prename descclassname"><span class="pre">hatchway.mcp.</span></span><span class="sig-name descname"><span class="pre">SLOW_CHECK_STANDS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">10</span></span><a class="headerlink" href="#hatchway.mcp.SLOW_CHECK_STANDS" title="Link to this definition">#</a></dt>
-<dd><p>Over a second (many checkouts on <code class="docutils literal notranslate"><span class="pre">sys.path</span></code>), a check of root’s Python that found nothing
-stands for this many times as long as it took; what Python loads as it starts is still
-compared at each call. Only root can have changed anything in between.</p>
 </dd></dl>
 
 <dl class="py data">
@@ -1318,8 +1296,6 @@ every gate before the server that asks them.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.REFUSED"><code class="docutils literal notranslate"><span class="pre">REFUSED</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.RESERVED_STATUSES"><code class="docutils literal notranslate"><span class="pre">RESERVED_STATUSES</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.Result"><code class="docutils literal notranslate"><span class="pre">Result</span></code></a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.SLOW_CHECK_S"><code class="docutils literal notranslate"><span class="pre">SLOW_CHECK_S</span></code></a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.SLOW_CHECK_STANDS"><code class="docutils literal notranslate"><span class="pre">SLOW_CHECK_STANDS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.VIA_ENV"><code class="docutils literal notranslate"><span class="pre">VIA_ENV</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.annotations_of"><code class="docutils literal notranslate"><span class="pre">annotations_of()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.mcp.client_label"><code class="docutils literal notranslate"><span class="pre">client_label()</span></code></a></li>

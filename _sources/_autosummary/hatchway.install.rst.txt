@@ -52,3 +52,9 @@ hatchway.install
       whenthen_env
       write_config
    
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      CleanCheck
+   
