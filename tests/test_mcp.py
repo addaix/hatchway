@@ -165,7 +165,10 @@ def test_the_words_offered_for_the_search_are_the_server_s_own(claude_ai):
     from hatchway.mcp import mk_server
 
     server = mk_server(
-        claude_ai, runner=lambda r: Result(0, "ok", ""), tag="Voice", tag_words=("style", "note")
+        claude_ai,
+        runner=lambda r: Result(0, "ok", ""),
+        tag="Voice",
+        tag_words=("style", "note"),
     )
     assert server.instructions.endswith("(style, note).")
     assert "message)" not in server.instructions
@@ -177,7 +180,9 @@ def test_a_refused_call_s_values_are_not_in_the_server_s_log(claude_ai):
 
     from hatchway.mcp import mk_server
 
-    server = mk_server(claude_ai, runner=lambda r: Result(0, "ok", ""), classes=("read", "handoff"))
+    server = mk_server(
+        claude_ai, runner=lambda r: Result(0, "ok", ""), classes=("read", "handoff")
+    )
     seen = []
     handler = logging.Handler()
     handler.emit = lambda record: seen.append(record.getMessage())
