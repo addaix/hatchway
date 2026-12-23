@@ -97,6 +97,12 @@ def _new_weak_file(w):
     new.chmod(0o666)
 
 
+def _new_weak_file_at_the_top(w):
+    new = w.root / "app/new.py"
+    new.write_text("")
+    new.chmod(0o666)
+
+
 def _file_replaced(w):
     new = w.tmp / "m.py"
     new.write_text("x = 1\n")
@@ -129,8 +135,8 @@ def _library_made(w):
     "change",
     [
         _file_mode, _folder_mode, _parent_mode, _link_target_mode, _link_re_pointed,
-        _new_weak_file, _file_replaced, _missing_folder_made, _missing_folders_parent_made,
-        _link_that_was_no_module_names_a_folder, _new_entry, _library_made,
+        _new_weak_file, _new_weak_file_at_the_top, _file_replaced, _missing_folder_made,
+        _missing_folders_parent_made, _link_that_was_no_module_names_a_folder, _new_entry, _library_made,
     ],
 )  # fmt: skip
 def test_what_another_user_could_change_is_refused_at_the_next_call(
