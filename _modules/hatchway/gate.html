@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=3893778a"></script>
+    <script src="../../_static/documentation_options.js?v=9cebf393"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.114" />
+  <meta name="docsearch:version" content="0.0.115" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -754,6 +754,11 @@ window.runMermaid = runMermaid;</script>
 
 <span class="n">REFUSED</span> <span class="o">=</span> <span class="mi">126</span>
 <span class="n">TIMED_OUT</span> <span class="o">=</span> <span class="mi">124</span>
+<span class="c1">#: What ssh itself exits with, and what the gate answers when a command ends with that status:</span>
+<span class="c1">#: 255 is then always ssh's own. It could not connect, *or* it lost an open connection, and</span>
+<span class="c1">#: then the command may have run: only what ssh printed tells the two apart</span>
+<span class="c1">#: (:func:`hatchway.mcp.unreachable`).</span>
+<span class="n">SSH_FAILED</span><span class="p">,</span> <span class="n">COMMAND_SAID_255</span> <span class="o">=</span> <span class="mi">255</span><span class="p">,</span> <span class="mi">254</span>
 <span class="n">HELP_WORDS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"help"</span><span class="p">,</span> <span class="s2">"hatchway help"</span><span class="p">)</span>
 <span class="n">BUSY</span> <span class="o">=</span> <span class="mi">75</span>
 <span class="c1"># What the commands the gate runs may see of its environment. Nothing the connecting</span>
@@ -1055,6 +1060,15 @@ window.runMermaid = runMermaid;</script>
     <span class="k">except</span> <span class="ne">BrokenPipeError</span><span class="p">:</span>
         <span class="k">pass</span>  <span class="c1"># the agent hung up; the command already ran and is logged</span>
     <span class="k">return</span> <span class="n">proc</span><span class="o">.</span><span class="n">returncode</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_answered</span><span class="p">(</span><span class="n">status</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The status the gate leaves with for a command that ended with ``status``: never ssh's.</span>
+
+<span class="sd">    &gt;&gt;&gt; _answered(3), _answered(255), _answered(-1)  # -1: ended by SIGHUP, which leaves as 255</span>
+<span class="sd">    (3, 254, 254)</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">COMMAND_SAID_255</span> <span class="k">if</span> <span class="n">status</span> <span class="o">&amp;</span> <span class="mh">0xFF</span> <span class="o">==</span> <span class="n">SSH_FAILED</span> <span class="k">else</span> <span class="n">status</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">printable</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">160</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -1466,7 +1480,7 @@ window.runMermaid = runMermaid;</script>
         <span class="p">)</span>
     <span class="k">finally</span><span class="p">:</span>
         <span class="n">os</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">lock</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">status</span></div>
+    <span class="k">return</span> <span class="n">_answered</span><span class="p">(</span><span class="n">status</span><span class="p">)</span>  <span class="c1"># the log keeps the command's own</span></div>
 
 </pre></div>
 

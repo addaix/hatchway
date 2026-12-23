@@ -32,8 +32,9 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 
 ### Module Attributes
 
-| [`DFLT_BUSY_WAIT`](#hatchway.config.DFLT_BUSY_WAIT)             | Seconds a concurrent call queues on the per-agent lock before it is answered `busy`.                                                                                       |
+| [`MAX_TIMEOUT`](#hatchway.config.MAX_TIMEOUT)                | far under what overflows the system's timers.                                                                                                                              |
 |-----------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`DFLT_BUSY_WAIT`](#hatchway.config.DFLT_BUSY_WAIT)             | Seconds a concurrent call queues on the per-agent lock before it is answered `busy`.                                                                                       |
 | [`MAX_BUSY_WAIT`](#hatchway.config.MAX_BUSY_WAIT)              | a call waiting holds an sshd session open.                                                                                                                                 |
 | [`DFLT_BUSY_QUEUE`](#hatchway.config.DFLT_BUSY_QUEUE)            | How many calls per agent may wait at once; one more is answered `busy` straight away.                                                                                      |
 | [`PROFILES_ENTRY_POINT_GROUP`](#hatchway.config.PROFILES_ENTRY_POINT_GROUP) | Entry-point group through which an installed package contributes a folder of profiles. Each entry point names a package (`module`) whose folder holds `*.toml` profiles::. |
@@ -86,6 +87,13 @@ a call waiting holds an sshd session open.
 
 * **Type:**
   The most seconds a `busy_wait` may name
+
+### hatchway.config.MAX_TIMEOUT *= 86400*
+
+far under what overflows the system’s timers.
+
+* **Type:**
+  The most seconds a `timeout` may name (a day)
 
 ### hatchway.config.PROFILES_ENTRY_POINT_GROUP *= 'hatchway.profiles'*
 

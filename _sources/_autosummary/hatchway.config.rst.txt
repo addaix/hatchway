@@ -8,6 +8,7 @@ hatchway.config
 
    .. autosummary::
    
+      MAX_TIMEOUT
       DFLT_BUSY_WAIT
       MAX_BUSY_WAIT
       DFLT_BUSY_QUEUE

@@ -1,4 +1,4 @@
-> built 2026-12-23 15:48 UTC from 4b92811 (main) · hatchway 0.0.114. Details: build_info.json
+> built 2026-12-23 16:46 UTC from 291e788 (main) · hatchway 0.0.115. Details: build_info.json
 
 # index.html.md
 
@@ -94,7 +94,7 @@ The *runner* is the seam: `local_runner` runs the gate on this machine; `ssh_run
 ```toml
 profile = "claude-fleet"
 path = ["~/.local/bin"]           # where the commands live (sshd's PATH is minimal)
-timeout = 120
+timeout = 120                     # seconds before a command is stopped (1 to 86400, a day)
 busy_wait = 30                    # seconds a concurrent call queues before it is answered busy (0 to 300)
 busy_queue = 4                    # calls per agent that may wait at once
 [roots]                           # extra directories file rules may serve, by name
@@ -162,7 +162,7 @@ Security: the tunnel asks the server to bind loopback only, which the server hon
 
 What the key can do is the profile, so read it before you authorise a key. Read commands still send what they read to wherever the agent runs: `crowsnest show` quotes your sessions’ transcripts, so authorise only an agent you would show them to. Keep the `from=` restriction. If the agent joins your Tailscale tailnet, give it a policy that allows **only TCP port 22** to the machines it serves and **no Tailscale SSH rule**: Tailscale SSH authenticates by tailnet identity and never reads `authorized_keys`, so it would bypass the gate entirely. `100.64.0.0/10` is also ordinary carrier-grade NAT space, so pass the agent’s own tailnet address as `--from` (`--from 100.x.y.z`; `--from tailnet` is the whole range and `check-keys` warns about it). Leave dispatch off until you have watched the log for a while: a session it starts runs code as you. The bundled rule pins `--model sonnet` and `--permission-mode default` (the session asks before acting), refuses a prompt that starts with `-`, and starts sessions only under the directories you list.
 
-Also built in: the commands run with an allowlisted environment (nothing the connecting client can set reaches them beyond `LANG`), in their own process group so a timeout stops their children too, one call at a time per agent (a concurrent call queues for up to `busy_wait` seconds, 30 by default, up to 300, and is then refused with exit 75; at most `busy_queue` calls per agent wait at once, 4 by default, and one more is refused at once; the wait is logged as `waited`, and an allowed call’s `seconds` includes it), and every allowed call is logged before it runs, so a dropped connection still leaves its line.
+Also built in: the commands run with an allowlisted environment (nothing the connecting client can set reaches them beyond `LANG`), in their own process group so a timeout (`timeout`) stops their children too, a command’s own exit status passed on, one call at a time per agent (a concurrent call queues for up to `busy_wait` seconds, 30 by default, up to 300, and is then refused with exit 75; at most `busy_queue` calls per agent wait at once, 4 by default, and one more is refused at once; the wait is logged as `waited`, and an allowed call’s `seconds` includes it), and every allowed call is logged before it runs, so a dropped connection still leaves its line. One exit status is changed: a command that ends with 255, or by a hangup signal, is answered 254 (the log keeps its own status), because 255 is `ssh`’s own. It means `ssh` could not connect or lost the connection, and in the second case the command may have run.
 
 A rule that publishes text through `correspond send` (an issue, a comment) belongs with `--require-check` in its `argv`: without it `correspond send` falls back to a no-op publication check when the host’s config names none. The flag needs correspond 0.0.57 or later; an older correspond rejects the unknown flag, so the rule fails closed rather than skipping the check. (The `claude-ai` profile’s `create_issue` and `comment_issue` rules already carry it.)
 
@@ -987,8 +987,9 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 
 ### Module Attributes
 
-| [`DFLT_BUSY_WAIT`](_autosummary/hatchway.config.html.md#hatchway.config.DFLT_BUSY_WAIT)             | Seconds a concurrent call queues on the per-agent lock before it is answered `busy`.                                                                                       |
+| [`MAX_TIMEOUT`](_autosummary/hatchway.config.html.md#hatchway.config.MAX_TIMEOUT)                | far under what overflows the system's timers.                                                                                                                              |
 |-----------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`DFLT_BUSY_WAIT`](_autosummary/hatchway.config.html.md#hatchway.config.DFLT_BUSY_WAIT)             | Seconds a concurrent call queues on the per-agent lock before it is answered `busy`.                                                                                       |
 | [`MAX_BUSY_WAIT`](_autosummary/hatchway.config.html.md#hatchway.config.MAX_BUSY_WAIT)              | a call waiting holds an sshd session open.                                                                                                                                 |
 | [`DFLT_BUSY_QUEUE`](_autosummary/hatchway.config.html.md#hatchway.config.DFLT_BUSY_QUEUE)            | How many calls per agent may wait at once; one more is answered `busy` straight away.                                                                                      |
 | [`PROFILES_ENTRY_POINT_GROUP`](_autosummary/hatchway.config.html.md#hatchway.config.PROFILES_ENTRY_POINT_GROUP) | Entry-point group through which an installed package contributes a folder of profiles. Each entry point names a package (`module`) whose folder holds `*.toml` profiles::. |
@@ -1041,6 +1042,13 @@ a call waiting holds an sshd session open.
 
 * **Type:**
   The most seconds a `busy_wait` may name
+
+### hatchway.config.MAX_TIMEOUT *= 86400*
+
+far under what overflows the system’s timers.
+
+* **Type:**
+  The most seconds a `timeout` may name (a day)
 
 ### hatchway.config.PROFILES_ENTRY_POINT_GROUP *= 'hatchway.profiles'*
 
@@ -1875,25 +1883,25 @@ holding any of their credentials. Building the server needs `fastmcp`
 
 ### Module Attributes
 
-| [`DFLT_MAX_CHARS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_MAX_CHARS)         | how many characters of a command's output one tool call returns; the rest is paged                                                                                                                                                                                                                                            |
-|-------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [`DFLT_TAG_WORDS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_TAG_WORDS)         | The words a tagged server's instructions offer for a client's tool search ([`tagged()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.tagged)).                                                                                                                                                                                        |
-| [`DFLT_CLASSES`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_CLASSES)           | reading only                                                                                                                                                                                                                                                                                                                  |
-| [`REFUSED`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.REFUSED)                | the gate's exit statuses a runner may see                                                                                                                                                                                                                                                                                     |
-| [`BUSY`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.BUSY)                   | the gate's exit statuses a runner may see                                                                                                                                                                                                                                                                                     |
-| [`GATE_MARGIN_S`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.GATE_MARGIN_S)          | a queued call's wait (`busy_wait`), the command's own timeout, and a margin.                                                                                                                                                                                                                                                  |
-| [`VIA_ENV`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.VIA_ENV)                | set by [`local_runner()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.local_runner) (a request over SSH carries neither: its environment is sshd's).                                                                                                                                                                                       |
-| [`CLIENT_ENV`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.CLIENT_ENV)             | set by [`local_runner()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.local_runner) (a request over SSH carries neither: its environment is sshd's).                                                                                                                                                                                       |
-| [`CONFIRM_VALUE_CHARS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.CONFIRM_VALUE_CHARS)    | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                      |
-| [`CONFIRM_QUESTION_CHARS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.CONFIRM_QUESTION_CHARS) | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                      |
-| [`BUSY_LINE`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.BUSY_LINE)              | it ran nothing.                                                                                                                                                                                                                                                                                                               |
-| [`COMPOSITE_ATTR`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.COMPOSITE_ATTR)         | the attribute that marks a runner as more than one machine (see `_composite()`).                                                                                                                                                                                                                                              |
-| [`IN_SESSION`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.IN_SESSION)             | the command may have run.                                                                                                                                                                                                                                                                                                     |
-| [`NOT_REACHED`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.NOT_REACHED)            | What ssh says when it did not reach the far side at all.                                                                                                                                                                                                                                                                      |
-| [`DFLT_FAN_OUT_DEADLINE`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_FAN_OUT_DEADLINE)  | how long one machine of a [`fan_out()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.fan_out) may take before it is named as not answering                                                                                                                                                                                             |
-| [`DFLT_FAN_OUT_TTL`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_FAN_OUT_TTL)       | how long a merged answer is reused for the same request, so its pages hold still                                                                                                                                                                                                                                              |
-| [`LATE`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.LATE)                   | the exit status of a part that missed its deadline (the far side may still be running)                                                                                                                                                                                                                                        |
-| [`RESERVED_STATUSES`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.RESERVED_STATUSES)      | exit statuses that already mean something on the way to a machine, never a command's own "not here": ok, a part that raised or failed (1), a usage error (2, as argparse exits on a machine running another version), busy, late or timed out, refused, a command that is not installed (127, as the gate says), unreachable. |
+| [`DFLT_MAX_CHARS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_MAX_CHARS)         | how many characters of a command's output one tool call returns; the rest is paged                                                                                                                                                                                                                                                                                              |
+|-------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`DFLT_TAG_WORDS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_TAG_WORDS)         | The words a tagged server's instructions offer for a client's tool search ([`tagged()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.tagged)).                                                                                                                                                                                                                                          |
+| [`DFLT_CLASSES`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_CLASSES)           | reading only                                                                                                                                                                                                                                                                                                                                                                    |
+| [`REFUSED`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.REFUSED)                | the gate's exit statuses a runner may see                                                                                                                                                                                                                                                                                                                                       |
+| [`BUSY`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.BUSY)                   | the gate's exit statuses a runner may see                                                                                                                                                                                                                                                                                                                                       |
+| [`GATE_MARGIN_S`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.GATE_MARGIN_S)          | a queued call's wait (`busy_wait`), the command's own timeout, and a margin.                                                                                                                                                                                                                                                                                                    |
+| [`VIA_ENV`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.VIA_ENV)                | set by [`local_runner()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.local_runner) (a request over SSH carries neither: its environment is sshd's).                                                                                                                                                                                                                                         |
+| [`CLIENT_ENV`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.CLIENT_ENV)             | set by [`local_runner()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.local_runner) (a request over SSH carries neither: its environment is sshd's).                                                                                                                                                                                                                                         |
+| [`CONFIRM_VALUE_CHARS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.CONFIRM_VALUE_CHARS)    | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                                                                        |
+| [`CONFIRM_QUESTION_CHARS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.CONFIRM_QUESTION_CHARS) | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                                                                        |
+| [`BUSY_LINE`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.BUSY_LINE)              | it ran nothing.                                                                                                                                                                                                                                                                                                                                                                 |
+| [`COMPOSITE_ATTR`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.COMPOSITE_ATTR)         | the attribute that marks a runner as more than one machine (see `_composite()`).                                                                                                                                                                                                                                                                                                |
+| [`IN_SESSION`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.IN_SESSION)             | the command may have run.                                                                                                                                                                                                                                                                                                                                                       |
+| [`NOT_REACHED`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.NOT_REACHED)            | What ssh says when it did not reach the far side at all.                                                                                                                                                                                                                                                                                                                        |
+| [`DFLT_FAN_OUT_DEADLINE`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_FAN_OUT_DEADLINE)  | how long one machine of a [`fan_out()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.fan_out) may take before it is named as not answering                                                                                                                                                                                                                                               |
+| [`DFLT_FAN_OUT_TTL`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_FAN_OUT_TTL)       | how long a merged answer is reused for the same request, so its pages hold still                                                                                                                                                                                                                                                                                                |
+| [`LATE`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.LATE)                   | the exit status of a part that missed its deadline (the far side may still be running)                                                                                                                                                                                                                                                                                          |
+| [`RESERVED_STATUSES`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.RESERVED_STATUSES)      | exit statuses that already mean something on the way to a machine, never a command's own "not here": ok, a part that raised or failed (1), a usage error (2, as argparse exits on a machine running another version), busy, late or timed out, refused, a command that is not installed (127, as the gate says), a command that ended as ssh does (254, the same), unreachable. |
 
 ### Functions
 
@@ -2004,7 +2012,7 @@ Looked for anywhere: a command’s last line may have no end of its own.
 
 the exit status of a part that missed its deadline (the far side may still be running)
 
-### hatchway.mcp.NOT_REACHED *= re.compile('ssh: connect\\\\b|ssh: could not resolve |(?:kex|ssh)_exchange_identification|connection (?:closed|reset) by |connection timed out during banner exchange|connection to \\\\S+ port \\\\d+ timed out')*
+### hatchway.mcp.NOT_REACHED *= re.compile('ssh: connect\\\\b|ssh: could not resolve |(?:kex|ssh)_exchange_identification|connection (?:closed|reset) by |connection timed out during banner exchange|connection to \\\\S+ port \\\\d+ timed out|banner e)*
 
 What ssh says when it did not reach the far side at all.
 
@@ -2012,12 +2020,13 @@ What ssh says when it did not reach the far side at all.
 
 the gate’s exit statuses a runner may see
 
-### hatchway.mcp.RESERVED_STATUSES *= frozenset({0, 1, 2, 75, 124, 126, 127, 255})*
+### hatchway.mcp.RESERVED_STATUSES *= frozenset({0, 1, 2, 75, 124, 126, 127, 254, 255})*
 
 exit statuses that already mean something on the way to a machine, never a command’s own
 “not here”: ok, a part that raised or failed (1), a usage error (2, as argparse exits on
 a machine running another version), busy, late or timed out, refused, a command that is
-not installed (127, as the gate says), unreachable. It must hold every status the gate
+not installed (127, as the gate says), a command that ended as ssh does (254, the same),
+unreachable. It must hold every status the gate
 (`run_decision`) and the runners can produce on their own.
 
 ### *class* hatchway.mcp.Result(status, out, err)
@@ -2474,7 +2483,12 @@ Whether `result` is ssh failing to connect, as opposed to the far side answering
 
 Only then is it safe to ask someone else: the request never reached the gate, so it
 ran nowhere. A timeout is not that (the command may have run), and neither is a
-remote command that happened to exit 255, or a connection lost once it was open.
+connection lost once it was open. One case cannot be told apart: a connection reset while
+ssh writes to it, which it reports in the words of a reset before the login. So a fallback
+is for reads; a request that changes something goes to one machine. A gate never answers 255 for its command
+(`hatchway.gate.COMMAND_SAID_255`); one older than that may, and if its command’s
+own ssh printed one of these lines, the request is taken for one that ran nowhere: update
+every gate before the server that asks them.
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
@@ -3300,7 +3314,7 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-23 15:48 UTC** from commit 4b92811 on branch main, for **hatchway 0.0.114** (from pyproject.toml).
+This documentation was built on **2026-12-23 16:46 UTC** from commit 291e788 on branch main, for **hatchway 0.0.115** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -3309,7 +3323,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 4b92811d2da7b02f7fb5aae511f2b6590a78d9d4 |
+| Commit              | 291e788e7742b20397e6a930c190c8a19358e586 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -3320,15 +3334,15 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 51372765422                                                                   |
+| Run          | 51384864538                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 4b92811d2da7b02f7fb5aae511f2b6590a78d9d4 (in the history of the built commit) |
+| Event commit | 291e788e7742b20397e6a930c190c8a19358e586 (in the history of the built commit) |
 
 ## Tools
 
 |          |         |
 |----------|---------|
-| epythet  | 0.2.28  |
+| epythet  | 0.2.30  |
 | Sphinx   | 9.1.1   |
 | docutils | 0.22.4  |
 | Python   | 3.12.16 |
@@ -3347,14 +3361,14 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.114, the same as the documented version.
+Latest release: 0.0.115, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 4b92811d2da7b02f7fb5aae511f2b6590a78d9d4
-pip install "epythet==0.2.28"
+git checkout 291e788e7742b20397e6a930c190c8a19358e586
+pip install "epythet==0.2.30"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
 

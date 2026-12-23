@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=3893778a"></script>
+    <script src="../../_static/documentation_options.js?v=9cebf393"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.114" />
+  <meta name="docsearch:version" content="0.0.115" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -759,7 +759,14 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">DFLT_BUSY_WAIT</span><span class="p">,</span> <span class="n">DFLT_TIMEOUT</span><span class="p">,</span> <span class="n">Settings</span><span class="p">,</span> <span class="n">load_profile</span><span class="p">,</span> <span class="n">load_settings</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.gate</span><span class="w"> </span><span class="kn">import</span> <span class="n">CLASS_ENV</span><span class="p">,</span> <span class="n">EXPECT_ENV</span><span class="p">,</span> <span class="n">MODE_ENV</span><span class="p">,</span> <span class="n">mark_request</span><span class="p">,</span> <span class="n">printable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.gate</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">CLASS_ENV</span><span class="p">,</span>
+    <span class="n">COMMAND_SAID_255</span><span class="p">,</span>
+    <span class="n">EXPECT_ENV</span><span class="p">,</span>
+    <span class="n">MODE_ENV</span><span class="p">,</span>
+    <span class="n">mark_request</span><span class="p">,</span>
+    <span class="n">printable</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">Rule</span><span class="p">,</span> <span class="n">effective_mcp_mode</span><span class="p">,</span> <span class="n">flag_names</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">tool_name</span> <span class="k">as</span> <span class="n">policy_tool_name</span>
 
@@ -924,8 +931,10 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asks</span><span class="si">}</span><span class="s2">, and </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">answer</span> <span class="o">=</span> <span class="n">confirmer</span><span class="p">(</span><span class="n">question</span><span class="p">)</span>
-    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - a confirmer that fails is a "no"</span>
-        <span class="n">_log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"MCP confirmer failed"</span><span class="p">,</span> <span class="n">exc_info</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - a confirmer that fails is a "no"</span>
+        <span class="c1"># where it failed, never its message: that may quote the question, so the call's values</span>
+        <span class="n">where</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">traceback</span><span class="o">.</span><span class="n">format_tb</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">__traceback__</span><span class="p">))</span>
+        <span class="n">_log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"MCP confirmer failed: </span><span class="si">%s</span><span class="se">\n</span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="n">where</span><span class="p">)</span>
         <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asks</span><span class="si">}</span><span class="s2">, and asking failed"</span>
     <span class="k">if</span> <span class="n">inspect</span><span class="o">.</span><span class="n">isawaitable</span><span class="p">(</span><span class="n">answer</span><span class="p">):</span>  <span class="c1"># an async confirmer was wired: never a yes</span>
         <span class="nb">getattr</span><span class="p">(</span><span class="n">answer</span><span class="p">,</span> <span class="s2">"close"</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="kc">None</span><span class="p">)()</span>
@@ -996,6 +1005,7 @@ window.runMermaid = runMermaid;</script>
 <span class="w">    </span><span class="sd">"""The refusal for a request that could not be sent at all, with nothing of this machine."""</span>
     <span class="n">long</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="s2">"errno"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="o">==</span> <span class="n">errno</span><span class="o">.</span><span class="n">E2BIG</span>
     <span class="n">why</span> <span class="o">=</span> <span class="s2">"it is too long"</span> <span class="k">if</span> <span class="n">long</span> <span class="k">else</span> <span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span>
+    <span class="n">_log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"a request was not sent to the gate: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">why</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="n">REFUSED</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"hatchway: refused: the request could not be sent: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
 
 
@@ -1246,7 +1256,7 @@ window.runMermaid = runMermaid;</script>
 <span class="n">NOT_REACHED</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
     <span class="sa">r</span><span class="s2">"ssh: connect\b|ssh: could not resolve |(?:kex|ssh)_exchange_identification"</span>
     <span class="sa">r</span><span class="s2">"|connection (?:closed|reset) by |connection timed out during banner exchange"</span>
-    <span class="sa">r</span><span class="s2">"|connection to \S+ port \d+ timed out"</span>
+    <span class="sa">r</span><span class="s2">"|connection to \S+ port \d+ timed out|banner exchange: connection to "</span>
 <span class="p">)</span>
 <span class="c1">#: Said of a shared connection's socket: ssh then connects without it.</span>
 <span class="n">_CONTROL_SOCKET</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"control socket connect\(.*"</span><span class="p">)</span>
@@ -1259,7 +1269,12 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    Only then is it safe to ask someone else: the request never reached the gate, so it</span>
 <span class="sd">    ran nowhere. A timeout is not that (the command may have run), and neither is a</span>
-<span class="sd">    remote command that happened to exit 255, or a connection lost once it was open.</span>
+<span class="sd">    connection lost once it was open. One case cannot be told apart: a connection reset while</span>
+<span class="sd">    ssh writes to it, which it reports in the words of a reset before the login. So a fallback</span>
+<span class="sd">    is for reads; a request that changes something goes to one machine. A gate never answers 255 for its command</span>
+<span class="sd">    (:data:`hatchway.gate.COMMAND_SAID_255`); one older than that may, and if its command's</span>
+<span class="sd">    own ssh printed one of these lines, the request is taken for one that ran nowhere: update</span>
+<span class="sd">    every gate before the server that asks them.</span>
 <span class="sd">    """</span>
     <span class="n">err</span> <span class="o">=</span> <span class="n">_CONTROL_SOCKET</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">err</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span>
     <span class="k">return</span> <span class="p">(</span>
@@ -1384,9 +1399,12 @@ window.runMermaid = runMermaid;</script>
 <span class="c1">#: exit statuses that already mean something on the way to a machine, never a command's own</span>
 <span class="c1">#: "not here": ok, a part that raised or failed (1), a usage error (2, as argparse exits on</span>
 <span class="c1">#: a machine running another version), busy, late or timed out, refused, a command that is</span>
-<span class="c1">#: not installed (127, as the gate says), unreachable. It must hold every status the gate</span>
+<span class="c1">#: not installed (127, as the gate says), a command that ended as ssh does (254, the same),</span>
+<span class="c1">#: unreachable. It must hold every status the gate</span>
 <span class="c1">#: (``run_decision``) and the runners can produce on their own.</span>
-<span class="n">RESERVED_STATUSES</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">BUSY</span><span class="p">,</span> <span class="n">LATE</span><span class="p">,</span> <span class="n">REFUSED</span><span class="p">,</span> <span class="mi">127</span><span class="p">,</span> <span class="n">UNREACHABLE</span><span class="p">})</span>
+<span class="n">RESERVED_STATUSES</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span>
+    <span class="p">{</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">BUSY</span><span class="p">,</span> <span class="n">LATE</span><span class="p">,</span> <span class="n">REFUSED</span><span class="p">,</span> <span class="mi">127</span><span class="p">,</span> <span class="n">COMMAND_SAID_255</span><span class="p">,</span> <span class="n">UNREACHABLE</span><span class="p">}</span>
+<span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_check_combinator_args</span><span class="p">(</span><span class="n">runners</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Runner</span><span class="p">],</span> <span class="n">none_status</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -1402,7 +1420,7 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="n">none_status</span> <span class="ow">in</span> <span class="n">RESERVED_STATUSES</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"none_status=</span><span class="si">{</span><span class="n">none_status</span><span class="si">}</span><span class="s2"> also means something else on the way (ok, failed, "</span>
-            <span class="sa">f</span><span class="s2">"usage, busy, late, refused, not installed or unreachable: "</span>
+            <span class="sa">f</span><span class="s2">"usage, busy, late, refused, not installed, ended by 255 or unreachable: "</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">RESERVED_STATUSES</span><span class="p">)</span><span class="si">}</span><span class="s2">), so a machine "</span>
             <span class="s2">"that could not answer would read as 'not here': give the command's own status"</span>
         <span class="p">)</span>
@@ -1752,29 +1770,32 @@ window.runMermaid = runMermaid;</script>
         <span class="k">except</span> <span class="n">_OperatorFailed</span> <span class="k">as</span> <span class="n">failed</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">failed</span><span class="o">.</span><span class="n">result</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">refused</span><span class="p">(</span><span class="n">what</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">why</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Result</span><span class="p">:</span>
+        <span class="c1"># no machine is asked, so no gate logs it: the kind goes to this server's log, and</span>
+        <span class="c1"># nothing of the request</span>
+        <span class="n">_log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"a probe of </span><span class="si">%s</span><span class="s2"> was refused, before any gate: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="nb">list</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">),</span> <span class="n">what</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="n">REFUSED</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"hatchway: refused: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+
     <span class="k">def</span><span class="w"> </span><span class="nf">_run</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Result</span><span class="p">:</span>
         <span class="c1"># checked here as a tool's own call is (mk_tool), before any machine is asked: the</span>
         <span class="c1"># words must be the probe rule's (not a longer rule), and its class served over MCP;</span>
         <span class="c1"># a runner without a marker carries neither to the machine</span>
         <span class="n">asked</span> <span class="o">=</span> <span class="n">_operators_call</span><span class="p">(</span><span class="s2">"the probe"</span><span class="p">,</span> <span class="n">probe</span><span class="p">,</span> <span class="n">request</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">asked</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
-            <span class="k">return</span> <span class="n">Result</span><span class="p">(</span>
-                <span class="n">REFUSED</span><span class="p">,</span>
-                <span class="s2">""</span><span class="p">,</span>
-                <span class="sa">f</span><span class="s2">"hatchway: refused: the probe gave </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">asked</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">, not a request</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span>
+            <span class="k">return</span> <span class="n">refused</span><span class="p">(</span>
+                <span class="s2">"it is no request"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"the probe gave </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">asked</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">, not a request"</span>
             <span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">words</span> <span class="o">=</span> <span class="n">shlex</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">asked</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
             <span class="n">words</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">if</span> <span class="n">profile</span><span class="o">.</span><span class="n">rule_for</span><span class="p">(</span><span class="n">words</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">rule</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">Result</span><span class="p">(</span>
-                <span class="n">REFUSED</span><span class="p">,</span>
-                <span class="s2">""</span><span class="p">,</span>
-                <span class="sa">f</span><span class="s2">"hatchway: refused: the probe </span><span class="si">{</span><span class="n">asked</span><span class="p">[:</span><span class="mi">80</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> is not </span><span class="si">{</span><span class="nb">list</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">)</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span>
+            <span class="k">return</span> <span class="n">refused</span><span class="p">(</span>
+                <span class="s2">"its words are another rule's"</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"the probe </span><span class="si">{</span><span class="n">asked</span><span class="p">[:</span><span class="mi">80</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> is not </span><span class="si">{</span><span class="nb">list</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="k">if</span> <span class="n">why</span> <span class="o">:=</span> <span class="n">refuse</span><span class="p">(</span><span class="n">rule</span><span class="p">):</span>
-            <span class="k">return</span> <span class="n">Result</span><span class="p">(</span><span class="n">REFUSED</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"hatchway: refused: the probe: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">refused</span><span class="p">(</span><span class="s2">"its class is not served over MCP"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"the probe: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="c1"># _gather copies these into each probe part: the probe's own rule, class and mode,</span>
         <span class="c1"># not the request's</span>
         <span class="n">token</span><span class="p">,</span> <span class="n">klass</span> <span class="o">=</span> <span class="n">_EXPECT</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">probe_rule</span><span class="p">),</span> <span class="n">_EXPECT_CLASS</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="p">)</span>
@@ -2059,9 +2080,16 @@ window.runMermaid = runMermaid;</script>
             <span class="p">)</span>
         <span class="p">)</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">refused</span><span class="p">(</span><span class="n">what</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">why</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The refusal, and a line of it in the server's log: the gate, which logs every call</span>
+<span class="sd">        it gets, never sees this one. The line names no value of the call (``why`` may)."""</span>
+        <span class="n">client</span> <span class="o">=</span> <span class="n">printable</span><span class="p">(</span><span class="n">client_label</span><span class="p">())</span> <span class="ow">or</span> <span class="s2">"a client that says nothing of itself"</span>
+        <span class="n">_log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"refused </span><span class="si">%s</span><span class="s2"> to </span><span class="si">%s</span><span class="s2">, before the gate: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">tool_name</span><span class="p">(</span><span class="n">rule</span><span class="p">),</span> <span class="n">client</span><span class="p">,</span> <span class="n">what</span><span class="p">)</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"refused: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">"</span>
+
     <span class="k">def</span><span class="w"> </span><span class="nf">tool</span><span class="p">(</span><span class="o">**</span><span class="n">kw</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">refuse</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="n">why</span> <span class="o">:=</span> <span class="n">refuse</span><span class="p">(</span><span class="n">rule</span><span class="p">)):</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"refused: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">"</span>
+            <span class="k">return</span> <span class="n">refused</span><span class="p">(</span><span class="s2">"its class is not served over MCP"</span><span class="p">,</span> <span class="n">why</span><span class="p">)</span>
         <span class="n">words</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">)</span>
         <span class="n">words</span> <span class="o">+=</span> <span class="p">[</span><span class="n">flag</span> <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">flag</span> <span class="ow">in</span> <span class="n">flags</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">kw</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">p</span><span class="p">)]</span>
         <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">flag</span> <span class="ow">in</span> <span class="n">value_flags</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
@@ -2071,12 +2099,13 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">names</span><span class="p">:</span>
             <span class="n">words</span> <span class="o">+=</span> <span class="nb">list</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="k">if</span> <span class="n">many</span> <span class="k">else</span> <span class="p">[</span><span class="n">names</span><span class="p">]</span>
         <span class="k">if</span> <span class="n">rule_for</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">rule_for</span><span class="p">(</span><span class="n">words</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">rule</span><span class="p">:</span>
-            <span class="k">return</span> <span class="p">(</span>
-                <span class="s2">"refused: these values make the request another command than this tool's; "</span>
-                <span class="s2">"use that command's own tool"</span>
+            <span class="k">return</span> <span class="n">refused</span><span class="p">(</span>
+                <span class="s2">"its values make another command"</span><span class="p">,</span>
+                <span class="s2">"these values make the request another command than this tool's; "</span>
+                <span class="s2">"use that command's own tool"</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="k">if</span> <span class="n">confirm</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="n">why</span> <span class="o">:=</span> <span class="n">confirm</span><span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">words</span><span class="p">)):</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"refused: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">"</span>
+            <span class="k">return</span> <span class="n">refused</span><span class="p">(</span><span class="s2">"it was not confirmed"</span><span class="p">,</span> <span class="n">why</span><span class="p">)</span>
         <span class="n">token</span><span class="p">,</span> <span class="n">expected</span> <span class="o">=</span> <span class="n">_CLIENT</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">client_label</span><span class="p">()),</span> <span class="n">_EXPECT</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">)</span>
         <span class="n">klass</span><span class="p">,</span> <span class="n">served</span> <span class="o">=</span> <span class="n">_EXPECT_CLASS</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">klass</span><span class="p">),</span> <span class="n">_EXPECT_MODE</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">mode</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>

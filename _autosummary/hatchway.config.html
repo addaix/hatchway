@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=3893778a"></script>
+    <script src="../_static/documentation_options.js?v=9cebf393"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.114" />
+  <meta name="docsearch:version" content="0.0.115" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -427,19 +427,22 @@ machine that installs it finds them with no config line), then hatchway’s bund
 <p class="rubric">Module Attributes</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.config.DFLT_BUSY_WAIT" title="hatchway.config.DFLT_BUSY_WAIT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_BUSY_WAIT</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.config.MAX_TIMEOUT" title="hatchway.config.MAX_TIMEOUT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_TIMEOUT</span></code></a></p></td>
+<td><p>far under what overflows the system's timers.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.config.DFLT_BUSY_WAIT" title="hatchway.config.DFLT_BUSY_WAIT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_BUSY_WAIT</span></code></a></p></td>
 <td><p>Seconds a concurrent call queues on the per-agent lock before it is answered <code class="docutils literal notranslate"><span class="pre">busy</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.config.MAX_BUSY_WAIT" title="hatchway.config.MAX_BUSY_WAIT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_BUSY_WAIT</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.config.MAX_BUSY_WAIT" title="hatchway.config.MAX_BUSY_WAIT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_BUSY_WAIT</span></code></a></p></td>
 <td><p>a call waiting holds an sshd session open.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.config.DFLT_BUSY_QUEUE" title="hatchway.config.DFLT_BUSY_QUEUE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_BUSY_QUEUE</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.config.DFLT_BUSY_QUEUE" title="hatchway.config.DFLT_BUSY_QUEUE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_BUSY_QUEUE</span></code></a></p></td>
 <td><p>How many calls per agent may wait at once; one more is answered <code class="docutils literal notranslate"><span class="pre">busy</span></code> straight away.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.config.PROFILES_ENTRY_POINT_GROUP" title="hatchway.config.PROFILES_ENTRY_POINT_GROUP"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PROFILES_ENTRY_POINT_GROUP</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.config.PROFILES_ENTRY_POINT_GROUP" title="hatchway.config.PROFILES_ENTRY_POINT_GROUP"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PROFILES_ENTRY_POINT_GROUP</span></code></a></p></td>
 <td><p>Entry-point group through which an installed package contributes a folder of profiles. Each entry point names a package (<code class="docutils literal notranslate"><span class="pre">module</span></code>) whose folder holds <code class="docutils literal notranslate"><span class="pre">*.toml</span></code> profiles::.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.config.Changed" title="hatchway.config.Changed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Changed</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.config.Changed" title="hatchway.config.Changed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Changed</span></code></a></p></td>
 <td><p>a rule's <code class="docutils literal notranslate"><span class="pre">match</span></code>, mapped to the name of the profile that changed it (dropped, narrowed or restated it), carried up through every profile that extends that one</p></td>
 </tr>
 </tbody>
@@ -532,6 +535,17 @@ or restated it), carried up through every profile that extends that one</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>The most seconds a <code class="docutils literal notranslate"><span class="pre">busy_wait</span></code> may name</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.config.MAX_TIMEOUT">
+<span class="sig-prename descclassname"><span class="pre">hatchway.config.</span></span><span class="sig-name descname"><span class="pre">MAX_TIMEOUT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">86400</span></span><a class="headerlink" href="#hatchway.config.MAX_TIMEOUT" title="Link to this definition">#</a></dt>
+<dd><p>far under what overflows the system’s timers.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The most seconds a <code class="docutils literal notranslate"><span class="pre">timeout</span></code> may name (a day)</p>
 </dd>
 </dl>
 </dd></dl>
@@ -787,6 +801,7 @@ profile of the same name extends: <code class="docutils literal notranslate"><sp
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.DFLT_BUSY_QUEUE"><code class="docutils literal notranslate"><span class="pre">DFLT_BUSY_QUEUE</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.DFLT_BUSY_WAIT"><code class="docutils literal notranslate"><span class="pre">DFLT_BUSY_WAIT</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.MAX_BUSY_WAIT"><code class="docutils literal notranslate"><span class="pre">MAX_BUSY_WAIT</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.MAX_TIMEOUT"><code class="docutils literal notranslate"><span class="pre">MAX_TIMEOUT</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.PROFILES_ENTRY_POINT_GROUP"><code class="docutils literal notranslate"><span class="pre">PROFILES_ENTRY_POINT_GROUP</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.ProfileError"><code class="docutils literal notranslate"><span class="pre">ProfileError</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.RootRefusal"><code class="docutils literal notranslate"><span class="pre">RootRefusal</span></code></a></li>
