@@ -1,4 +1,4 @@
-> built 2026-12-22 10:39 UTC from 17683dc (main) · hatchway 0.0.114. Details: build_info.json
+> built 2026-12-23 15:48 UTC from 4b92811 (main) · hatchway 0.0.114. Details: build_info.json
 
 # index.html.md
 
@@ -1877,6 +1877,7 @@ holding any of their credentials. Building the server needs `fastmcp`
 
 | [`DFLT_MAX_CHARS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_MAX_CHARS)         | how many characters of a command's output one tool call returns; the rest is paged                                                                                                                                                                                                                                            |
 |-------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`DFLT_TAG_WORDS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_TAG_WORDS)         | The words a tagged server's instructions offer for a client's tool search ([`tagged()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.tagged)).                                                                                                                                                                                        |
 | [`DFLT_CLASSES`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.DFLT_CLASSES)           | reading only                                                                                                                                                                                                                                                                                                                  |
 | [`REFUSED`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.REFUSED)                | the gate's exit statuses a runner may see                                                                                                                                                                                                                                                                                     |
 | [`BUSY`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.BUSY)                   | the gate's exit statuses a runner may see                                                                                                                                                                                                                                                                                     |
@@ -1915,7 +1916,7 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`routed_runner`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.routed_runner)(default, routes)                    | Send a request to the runner of the longest leading words it matches in `routes`.                                                                                                                                                                                                                                                             |
 | [`ssh_runner`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.ssh_runner)(destination, \*[, identity, ssh, ...]) | Send each request over SSH to `destination`, whose key's forced command is the gate.                                                                                                                                                                                                                                                          |
 | [`tag_lines`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.tag_lines)(name, text)                             | Every non-blank line of `text` prefixed with `[name]`, so merged rows say whose they are.                                                                                                                                                                                                                                                     |
-| [`tagged`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.tagged)(tag, instructions, tools)                  | `instructions` and `tools` marked with the connector's name `tag`.                                                                                                                                                                                                                                                                            |
+| [`tagged`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.tagged)(tag, instructions, tools, \*[, words])     | `instructions` and `tools` marked with the connector's name `tag`.                                                                                                                                                                                                                                                                            |
 | [`tool_name`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.tool_name)(rule)                                   | The MCP name of a rule: its `tool` key, else its words joined by underscores.                                                                                                                                                                                                                                                                 |
 | [`unreachable`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.unreachable)(result)                               | Whether `result` is ssh failing to connect, as opposed to the far side answering.                                                                                                                                                                                                                                                             |
 | [`with_fallback`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.with_fallback)(primary, fallback, \*[, note, ...]) | `primary`, unless it could not be reached; then `fallback`, with `note` first.                                                                                                                                                                                                                                                                |
@@ -1977,6 +1978,10 @@ how long a merged answer is reused for the same request, so its pages hold still
 ### hatchway.mcp.DFLT_MAX_CHARS *= 6000*
 
 how many characters of a command’s output one tool call returns; the rest is paged
+
+### hatchway.mcp.DFLT_TAG_WORDS *= ('session', 'repo', 'issue', 'reminder', 'pile', 'handoff', 'message')*
+
+The words a tagged server’s instructions offer for a client’s tool search ([`tagged()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.tagged)).
 
 ### hatchway.mcp.GATE_MARGIN_S *= 30*
 
@@ -2216,7 +2221,7 @@ is a set of flag file names, read only under `flag` (a string raises `TypeError`
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### hatchway.mcp.mk_server(profile=None, `*`, runner=None, settings=None, classes=None, max_chars=6000, name=None, instructions=None, tag=None, timezone=None, confirmer=None, \*\*server_kwargs)
+### hatchway.mcp.mk_server(profile=None, `*`, runner=None, settings=None, classes=None, max_chars=6000, name=None, instructions=None, tag=None, tag_words=('session', 'repo', 'issue', 'reminder', 'pile', 'handoff', 'message'), timezone=None, confirmer=None, \*\*server_kwargs)
 
 A `FastMCP` server over `profile`’s rules.
 
@@ -2233,7 +2238,9 @@ time in an answer is shown in it, with the zone named ([`hatchway.clock`](_autos
 `tag` is the name the client knows this connector by. When given, every tool’s
 description starts with it and the instructions say to search for it
 ([`tagged()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.tagged)): a client that holds many tools offers some only through a tool
-search, which then finds all of these by one word.
+search, which then finds all of these by one word. `tag_words` are the example words
+the instructions offer for that search; give your own when the default ones name tools
+this server does not have.
 
 ### hatchway.mcp.mk_tool(rule, `*`, runner, max_chars=6000, tz=None, refuse=None, confirm=None, rule_for=None, mode='')
 
@@ -2431,12 +2438,14 @@ Every non-blank line of `text` prefixed with `[name]`, so merged rows say whose 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### hatchway.mcp.tagged(tag, instructions, tools)
+### hatchway.mcp.tagged(tag, instructions, tools, `*`, words=('session', 'repo', 'issue', 'reminder', 'pile', 'handoff', 'message'))
 
 `instructions` and `tools` marked with the connector’s name `tag`.
 
 Each tool’s description starts with `"<tag>: "`, and the instructions end with how
 to find a tool the client has not loaded: search its tools for `tag` and a word.
+`words` are the words offered. Name what this server has: a word it lacks sends the
+client’s search to some other connector’s tools.
 
 ```pycon
 >>> def f(): "Read one file."
@@ -2444,6 +2453,8 @@ to find a tool the client has not loaded: search its tools for `tag` and a word.
 >>> g.__doc__
 'Fleet: Read one file.'
 >>> text.endswith("(session, repo, issue, reminder, pile, handoff, message).")
+True
+>>> tagged("Voice", "", [], words=["style", "note"])[0].endswith("(style, note).")
 True
 ```
 
@@ -3289,7 +3300,7 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-22 10:39 UTC** from commit 17683dc on branch main, for **hatchway 0.0.114** (from pyproject.toml).
+This documentation was built on **2026-12-23 15:48 UTC** from commit 4b92811 on branch main, for **hatchway 0.0.114** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -3298,9 +3309,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 17683dcdde8523bf757d3bf75b0f4dc7a04f8460 |
+| Commit              | 4b92811d2da7b02f7fb5aae511f2b6590a78d9d4 |
 | Branch              | main                                     |
-| Tags at this commit | 0.0.114                                  |
+| Tags at this commit | none                                     |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/hatchway       |
 
@@ -3309,15 +3320,15 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 51035680029                                                                   |
+| Run          | 51372765422                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 5a8668e56aaff303b20ec2f5d70d7401acb74c93 (in the history of the built commit) |
+| Event commit | 4b92811d2da7b02f7fb5aae511f2b6590a78d9d4 (in the history of the built commit) |
 
 ## Tools
 
 |          |         |
 |----------|---------|
-| epythet  | 0.2.26  |
+| epythet  | 0.2.28  |
 | Sphinx   | 9.1.1   |
 | docutils | 0.22.4  |
 | Python   | 3.12.16 |
@@ -3342,8 +3353,8 @@ Latest release: 0.0.114, the same as the documented version.
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 17683dcdde8523bf757d3bf75b0f4dc7a04f8460
-pip install "epythet==0.2.26"
+git checkout 4b92811d2da7b02f7fb5aae511f2b6590a78d9d4
+pip install "epythet==0.2.28"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
 

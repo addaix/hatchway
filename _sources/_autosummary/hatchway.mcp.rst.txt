@@ -9,6 +9,7 @@ hatchway.mcp
    .. autosummary::
    
       DFLT_MAX_CHARS
+      DFLT_TAG_WORDS
       DFLT_CLASSES
       REFUSED
       BUSY

@@ -1,6 +1,6 @@
 # About this build
 
-This documentation was built on **2026-12-22 10:39 UTC** from commit 17683dc on branch main, for **hatchway 0.0.114** (from pyproject.toml).
+This documentation was built on **2026-12-23 15:48 UTC** from commit 4b92811 on branch main, for **hatchway 0.0.114** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -9,9 +9,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 17683dcdde8523bf757d3bf75b0f4dc7a04f8460 |
+| Commit              | 4b92811d2da7b02f7fb5aae511f2b6590a78d9d4 |
 | Branch              | main                                     |
-| Tags at this commit | 0.0.114                                  |
+| Tags at this commit | none                                     |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/hatchway       |
 
@@ -20,15 +20,15 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 51035680029                                                                   |
+| Run          | 51372765422                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 5a8668e56aaff303b20ec2f5d70d7401acb74c93 (in the history of the built commit) |
+| Event commit | 4b92811d2da7b02f7fb5aae511f2b6590a78d9d4 (in the history of the built commit) |
 
 ## Tools
 
 |          |         |
 |----------|---------|
-| epythet  | 0.2.26  |
+| epythet  | 0.2.28  |
 | Sphinx   | 9.1.1   |
 | docutils | 0.22.4  |
 | Python   | 3.12.16 |
@@ -53,8 +53,8 @@ Latest release: 0.0.114, the same as the documented version.
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 17683dcdde8523bf757d3bf75b0f4dc7a04f8460
-pip install "epythet==0.2.26"
+git checkout 4b92811d2da7b02f7fb5aae511f2b6590a78d9d4
+pip install "epythet==0.2.28"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
 

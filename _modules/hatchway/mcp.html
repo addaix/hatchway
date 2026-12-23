@@ -765,6 +765,8 @@ window.runMermaid = runMermaid;</script>
 
 <span class="c1">#: how many characters of a command's output one tool call returns; the rest is paged</span>
 <span class="n">DFLT_MAX_CHARS</span> <span class="o">=</span> <span class="mi">6000</span>
+<span class="c1">#: The words a tagged server's instructions offer for a client's tool search (:func:`tagged`).</span>
+<span class="n">DFLT_TAG_WORDS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"session"</span><span class="p">,</span> <span class="s2">"repo"</span><span class="p">,</span> <span class="s2">"issue"</span><span class="p">,</span> <span class="s2">"reminder"</span><span class="p">,</span> <span class="s2">"pile"</span><span class="p">,</span> <span class="s2">"handoff"</span><span class="p">,</span> <span class="s2">"message"</span><span class="p">)</span>
 <span class="n">TZ_ENV</span> <span class="o">=</span> <span class="s2">"HATCHWAY_TZ"</span>  <span class="c1"># the reader's zone (IANA): UTC times in answers are shown in it</span>
 <span class="c1">#: the classes served by default: reading only</span>
 <span class="n">DFLT_CLASSES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"read"</span><span class="p">,)</span>
@@ -2195,6 +2197,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">instructions</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">tag</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">tag_words</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">DFLT_TAG_WORDS</span><span class="p">,</span>
     <span class="n">timezone</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">confirmer</span><span class="p">:</span> <span class="n">Confirmer</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="o">**</span><span class="n">server_kwargs</span><span class="p">,</span>
@@ -2214,7 +2217,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    ``tag`` is the name the client knows this connector by. When given, every tool's</span>
 <span class="sd">    description starts with it and the instructions say to search for it</span>
 <span class="sd">    (:func:`tagged`): a client that holds many tools offers some only through a tool</span>
-<span class="sd">    search, which then finds all of these by one word.</span>
+<span class="sd">    search, which then finds all of these by one word. ``tag_words`` are the example words</span>
+<span class="sd">    the instructions offer for that search; give your own when the default ones name tools</span>
+<span class="sd">    this server does not have.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">fastmcp</span><span class="w"> </span><span class="kn">import</span> <span class="n">FastMCP</span>
 
@@ -2247,7 +2252,8 @@ window.runMermaid = runMermaid;</script>
         <span class="n">confirmer</span><span class="o">=</span><span class="n">confirmer</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="k">if</span> <span class="n">tag</span><span class="p">:</span>
-        <span class="n">instructions</span><span class="p">,</span> <span class="n">tools</span> <span class="o">=</span> <span class="n">tagged</span><span class="p">(</span><span class="n">tag</span><span class="p">,</span> <span class="n">instructions</span><span class="p">,</span> <span class="n">tools</span><span class="p">)</span>
+        <span class="n">instructions</span><span class="p">,</span> <span class="n">tools</span> <span class="o">=</span> <span class="n">tagged</span><span class="p">(</span><span class="n">tag</span><span class="p">,</span> <span class="n">instructions</span><span class="p">,</span> <span class="n">tools</span><span class="p">,</span> <span class="n">words</span><span class="o">=</span><span class="n">tag_words</span><span class="p">)</span>
+    <span class="n">_keep_arguments_out_of_the_log</span><span class="p">()</span>
     <span class="n">server</span> <span class="o">=</span> <span class="n">FastMCP</span><span class="p">(</span>
         <span class="n">name</span> <span class="ow">or</span> <span class="sa">f</span><span class="s2">"hatchway-</span><span class="si">{</span><span class="n">profile</span><span class="o">.</span><span class="n">name</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'profile'</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
         <span class="n">instructions</span><span class="o">=</span><span class="n">instructions</span><span class="p">,</span>
@@ -2259,21 +2265,62 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<span class="k">class</span><span class="w"> </span><span class="nc">_ArgumentsOutOfTheLog</span><span class="p">(</span><span class="n">logging</span><span class="o">.</span><span class="n">Filter</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Drops the values from FastMCP's "Invalid arguments" line.</span>
+
+<span class="sd">    FastMCP logs a refused call with every value it was given, so a misnamed argument puts</span>
+<span class="sd">    a message or a name in the server's log, past the gate and its ``withhold``. What stays</span>
+<span class="sd">    is what a fix needs: the tool, the argument and the kind of mistake.</span>
+
+<span class="sd">    &gt;&gt;&gt; bad = [{"type": "missing_argument", "loc": ("text",), "msg": "...", "input": "a secret"}]</span>
+<span class="sd">    &gt;&gt;&gt; record = logging.LogRecord("x", 30, "", 0, "Invalid arguments for tool %r: %s", ("f", bad), None)</span>
+<span class="sd">    &gt;&gt;&gt; _ArgumentsOutOfTheLog().filter(record), record.getMessage()</span>
+<span class="sd">    (True, "Invalid arguments for tool 'f': text (missing_argument)")</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">filter</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="n">logging</span><span class="o">.</span><span class="n">LogRecord</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">msg</span><span class="p">)</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"Invalid arguments"</span><span class="p">):</span>
+            <span class="n">tool</span><span class="p">,</span> <span class="n">detail</span> <span class="o">=</span> <span class="p">(</span><span class="o">*</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">args</span> <span class="ow">or</span> <span class="p">()),</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">""</span><span class="p">)[:</span><span class="mi">2</span><span class="p">]</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">detail</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)):</span>
+                <span class="n">said</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">'.'</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">str</span><span class="p">,</span><span class="w"> </span><span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'loc'</span><span class="p">,</span><span class="w"> </span><span class="p">())))</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'type'</span><span class="p">,</span><span class="w"> </span><span class="s1">'invalid'</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span>
+                    <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">detail</span>
+                <span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">said</span> <span class="o">=</span> <span class="s2">"detail withheld"</span>
+            <span class="n">record</span><span class="o">.</span><span class="n">msg</span><span class="p">,</span> <span class="n">record</span><span class="o">.</span><span class="n">args</span> <span class="o">=</span> <span class="s2">"Invalid arguments for tool </span><span class="si">%r</span><span class="s2">: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="p">(</span><span class="n">tool</span><span class="p">,</span> <span class="n">said</span><span class="p">)</span>
+        <span class="k">return</span> <span class="kc">True</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_keep_arguments_out_of_the_log</span><span class="p">(</span><span class="n">logger_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"fastmcp.server.server"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="n">logger_name</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">_ArgumentsOutOfTheLog</span><span class="p">)</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">logger</span><span class="o">.</span><span class="n">filters</span><span class="p">):</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">addFilter</span><span class="p">(</span><span class="n">_ArgumentsOutOfTheLog</span><span class="p">())</span>
+
+
 <div class="viewcode-block" id="tagged">
 <a class="viewcode-back" href="../../_autosummary/hatchway.mcp.html#hatchway.mcp.tagged">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">tagged</span><span class="p">(</span>
-    <span class="n">tag</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">instructions</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">tools</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Callable</span><span class="p">]</span>
+    <span class="n">tag</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">instructions</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">tools</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Callable</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">words</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">DFLT_TAG_WORDS</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="n">Callable</span><span class="p">]]:</span>
 <span class="w">    </span><span class="sd">"""``instructions`` and ``tools`` marked with the connector's name ``tag``.</span>
 
 <span class="sd">    Each tool's description starts with ``"&lt;tag&gt;: "``, and the instructions end with how</span>
 <span class="sd">    to find a tool the client has not loaded: search its tools for ``tag`` and a word.</span>
+<span class="sd">    ``words`` are the words offered. Name what this server has: a word it lacks sends the</span>
+<span class="sd">    client's search to some other connector's tools.</span>
 
 <span class="sd">    &gt;&gt;&gt; def f(): "Read one file."</span>
 <span class="sd">    &gt;&gt;&gt; text, (g,) = tagged("Fleet", "Tools.", [f])</span>
 <span class="sd">    &gt;&gt;&gt; g.__doc__</span>
 <span class="sd">    'Fleet: Read one file.'</span>
 <span class="sd">    &gt;&gt;&gt; text.endswith("(session, repo, issue, reminder, pile, handoff, message).")</span>
+<span class="sd">    True</span>
+<span class="sd">    &gt;&gt;&gt; tagged("Voice", "", [], words=["style", "note"])[0].endswith("(style, note).")</span>
 <span class="sd">    True</span>
 <span class="sd">    """</span>
     <span class="n">tag</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">tag</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">())</span>
@@ -2283,8 +2330,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">tool</span><span class="o">.</span><span class="vm">__doc__</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">tag</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">tool</span><span class="o">.</span><span class="vm">__doc__</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">''</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">rstrip</span><span class="p">()</span>
     <span class="n">hint</span> <span class="o">=</span> <span class="p">(</span>
         <span class="sa">f</span><span class="s2">"If a </span><span class="si">{</span><span class="n">tag</span><span class="si">}</span><span class="s2"> tool you need is not in your tool list, search your tools for "</span>
-        <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">tag</span><span class="si">}</span><span class="s2">' and a word for what you need (session, repo, issue, reminder, pile, "</span>
-        <span class="s2">"handoff, message)."</span>
+        <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">tag</span><span class="si">}</span><span class="s2">' and a word for what you need (</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">words</span><span class="p">)</span><span class="si">}</span><span class="s2">)."</span>
     <span class="p">)</span>
     <span class="k">return</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">instructions</span><span class="o">.</span><span class="n">rstrip</span><span class="p">()</span><span class="si">}</span><span class="se">\n</span><span class="si">{</span><span class="n">hint</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">instructions</span> <span class="k">else</span> <span class="n">hint</span><span class="p">),</span> <span class="nb">list</span><span class="p">(</span><span class="n">tools</span><span class="p">)</span></div>
 

@@ -33,6 +33,7 @@ holding any of their credentials. Building the server needs `fastmcp`
 
 | [`DFLT_MAX_CHARS`](#hatchway.mcp.DFLT_MAX_CHARS)         | how many characters of a command's output one tool call returns; the rest is paged                                                                                                                                                                                                                                            |
 |-------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`DFLT_TAG_WORDS`](#hatchway.mcp.DFLT_TAG_WORDS)         | The words a tagged server's instructions offer for a client's tool search ([`tagged()`](#hatchway.mcp.tagged)).                                                                                                                                                                                        |
 | [`DFLT_CLASSES`](#hatchway.mcp.DFLT_CLASSES)           | reading only                                                                                                                                                                                                                                                                                                                  |
 | [`REFUSED`](#hatchway.mcp.REFUSED)                | the gate's exit statuses a runner may see                                                                                                                                                                                                                                                                                     |
 | [`BUSY`](#hatchway.mcp.BUSY)                   | the gate's exit statuses a runner may see                                                                                                                                                                                                                                                                                     |
@@ -71,7 +72,7 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`routed_runner`](#hatchway.mcp.routed_runner)(default, routes)                    | Send a request to the runner of the longest leading words it matches in `routes`.                                                                                                                                                                                                                                                             |
 | [`ssh_runner`](#hatchway.mcp.ssh_runner)(destination, \*[, identity, ssh, ...]) | Send each request over SSH to `destination`, whose key's forced command is the gate.                                                                                                                                                                                                                                                          |
 | [`tag_lines`](#hatchway.mcp.tag_lines)(name, text)                             | Every non-blank line of `text` prefixed with `[name]`, so merged rows say whose they are.                                                                                                                                                                                                                                                     |
-| [`tagged`](#hatchway.mcp.tagged)(tag, instructions, tools)                  | `instructions` and `tools` marked with the connector's name `tag`.                                                                                                                                                                                                                                                                            |
+| [`tagged`](#hatchway.mcp.tagged)(tag, instructions, tools, \*[, words])     | `instructions` and `tools` marked with the connector's name `tag`.                                                                                                                                                                                                                                                                            |
 | [`tool_name`](#hatchway.mcp.tool_name)(rule)                                   | The MCP name of a rule: its `tool` key, else its words joined by underscores.                                                                                                                                                                                                                                                                 |
 | [`unreachable`](#hatchway.mcp.unreachable)(result)                               | Whether `result` is ssh failing to connect, as opposed to the far side answering.                                                                                                                                                                                                                                                             |
 | [`with_fallback`](#hatchway.mcp.with_fallback)(primary, fallback, \*[, note, ...]) | `primary`, unless it could not be reached; then `fallback`, with `note` first.                                                                                                                                                                                                                                                                |
@@ -133,6 +134,10 @@ how long a merged answer is reused for the same request, so its pages hold still
 ### hatchway.mcp.DFLT_MAX_CHARS *= 6000*
 
 how many characters of a command’s output one tool call returns; the rest is paged
+
+### hatchway.mcp.DFLT_TAG_WORDS *= ('session', 'repo', 'issue', 'reminder', 'pile', 'handoff', 'message')*
+
+The words a tagged server’s instructions offer for a client’s tool search ([`tagged()`](#hatchway.mcp.tagged)).
 
 ### hatchway.mcp.GATE_MARGIN_S *= 30*
 
@@ -372,7 +377,7 @@ is a set of flag file names, read only under `flag` (a string raises `TypeError`
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### hatchway.mcp.mk_server(profile=None, `*`, runner=None, settings=None, classes=None, max_chars=6000, name=None, instructions=None, tag=None, timezone=None, confirmer=None, \*\*server_kwargs)
+### hatchway.mcp.mk_server(profile=None, `*`, runner=None, settings=None, classes=None, max_chars=6000, name=None, instructions=None, tag=None, tag_words=('session', 'repo', 'issue', 'reminder', 'pile', 'handoff', 'message'), timezone=None, confirmer=None, \*\*server_kwargs)
 
 A `FastMCP` server over `profile`’s rules.
 
@@ -389,7 +394,9 @@ time in an answer is shown in it, with the zone named ([`hatchway.clock`](hatchw
 `tag` is the name the client knows this connector by. When given, every tool’s
 description starts with it and the instructions say to search for it
 ([`tagged()`](#hatchway.mcp.tagged)): a client that holds many tools offers some only through a tool
-search, which then finds all of these by one word.
+search, which then finds all of these by one word. `tag_words` are the example words
+the instructions offer for that search; give your own when the default ones name tools
+this server does not have.
 
 ### hatchway.mcp.mk_tool(rule, `*`, runner, max_chars=6000, tz=None, refuse=None, confirm=None, rule_for=None, mode='')
 
@@ -587,12 +594,14 @@ Every non-blank line of `text` prefixed with `[name]`, so merged rows say whose 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### hatchway.mcp.tagged(tag, instructions, tools)
+### hatchway.mcp.tagged(tag, instructions, tools, `*`, words=('session', 'repo', 'issue', 'reminder', 'pile', 'handoff', 'message'))
 
 `instructions` and `tools` marked with the connector’s name `tag`.
 
 Each tool’s description starts with `"<tag>: "`, and the instructions end with how
 to find a tool the client has not loaded: search its tools for `tag` and a word.
+`words` are the words offered. Name what this server has: a word it lacks sends the
+client’s search to some other connector’s tools.
 
 ```pycon
 >>> def f(): "Read one file."
@@ -600,6 +609,8 @@ to find a tool the client has not loaded: search its tools for `tag` and a word.
 >>> g.__doc__
 'Fleet: Read one file.'
 >>> text.endswith("(session, repo, issue, reminder, pile, handoff, message).")
+True
+>>> tagged("Voice", "", [], words=["style", "note"])[0].endswith("(style, note).")
 True
 ```
 
