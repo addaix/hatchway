@@ -149,6 +149,8 @@ def test_as_root_whenthen_runs_with_roots_own_minimal_environment(monkeypatch):
     monkeypatch.setenv("PATH", "/home/someone/bin:/usr/bin")
     monkeypatch.setenv("XDG_CONFIG_HOME", "/home/someone/.config")
     monkeypatch.setenv("PYTHONPATH", "/home/someone/lib")
+    # the Python that runs the tests is not root's: whether it may run is another test's
+    monkeypatch.setattr(install, "refuse_foreign_python", lambda **k: None)
     envs = []
     monkeypatch.setattr(
         install.subprocess,
@@ -588,6 +590,10 @@ def _script(folder, interpreter):
 
 
 def _hatchway_bin_as_root(monkeypatch, bin_dir):
+    # these check the script; whether it runs this Python, and what that imports, have their
+    # own tests (#162): here the stand-in interpreter is taken for this one
+    monkeypatch.setattr(install, "_same_venv", lambda a, b: True)
+    monkeypatch.setattr(install, "refuse_foreign_python", lambda **k: None)
     monkeypatch.setattr(install.sys, "executable", str(bin_dir / "python"))
     monkeypatch.setattr(install.shutil, "which", lambda name: None)
     return install.hatchway_bin(euid=lambda: 0)
@@ -635,6 +641,8 @@ def test_as_root_a_weak_script_beside_the_interpreter_falls_back_to_roots_own(
     _script(weak, _python(tmp_path))
     weak.chmod(0o777)
     good = _script(tmp_path / "root-bin", _python(tmp_path))
+    monkeypatch.setattr(install, "_same_venv", lambda a, b: True)  # as _hatchway_bin_as_root
+    monkeypatch.setattr(install, "refuse_foreign_python", lambda **k: None)
     monkeypatch.setattr(install.sys, "executable", str(weak / "python"))
     monkeypatch.setattr(install.shutil, "which", lambda name: str(good))
     assert install.hatchway_bin(euid=lambda: 0) == str(good.resolve())
@@ -971,6 +979,204 @@ def test_as_root_a_shebang_is_read_up_to_what_every_linux_reads(
     else:
         with pytest.raises(ValueError, match="no other user can change"):
             _hatchway_bin_as_root(monkeypatch, bin_dir)
+
+
+# ------------------------------------------------------------- #162: what root's Python runs
+
+
+def _root_owned_interpreter(tmp_path):
+    """A stand-in interpreter that is no script (an ELF header), in a folder of the test's."""
+    folder = tmp_path / "rootpy"
+    folder.mkdir(exist_ok=True)
+    python = folder / "python"
+    python.write_bytes(b"\x7fELF")
+    python.chmod(0o755)
+    return python
+
+
+def test_as_root_what_another_user_can_change_of_this_python_is_named(monkeypatch, tmp_path):
+    """#162: an interpreter's imports were not checked: a folder on sys.path, a module
+    already imported, an editable package and a pyvenv.cfg another user can change."""
+    _owned_by_me(monkeypatch)
+    python = _root_owned_interpreter(tmp_path)
+    mine = tmp_path / "site"
+    mine.mkdir()
+    (mine / "fine.py").write_text("")
+    open_ = tmp_path / "theirs"
+    open_.mkdir()
+    open_.chmod(0o777)
+    (open_ / "planted.py").write_text("")
+    (open_ / "edpkg_162").mkdir()
+    (open_ / "edpkg_162" / "__init__.py").write_text("")
+    (open_ / "pyvenv.cfg").write_text("home = /usr/bin\n")
+    monkeypatch.syspath_prepend(
+        str(open_)
+    )  # an editable install's finder, as find_spec sees it
+    module = type(sys)("planted")
+    module.__file__ = str(open_ / "planted.py")
+    kw = {"executable": str(python), "user_site": "", "standard": [str(mine)]}
+    clean = install.foreign_python_code(
+        prefix=str(mine), path=[str(mine)], modules=[type(sys)("builtin")], packages=[], **kw
+    )
+    assert clean == []
+    found = install.foreign_python_code(
+        prefix=str(open_), path=[str(mine), str(open_)], modules=[module],
+        packages=["edpkg_162"], **kw,
+    )  # fmt: skip
+    assert found == [
+        str(open_ / "pyvenv.cfg"),
+        f"{open_} on sys.path",
+        f"{open_ / 'planted.py'} (imported)",
+        f"{open_ / 'edpkg_162'} (imported from it)",
+        f"{open_ / 'edpkg_162' / '__init__.py'} (imported from it)",
+    ]
+    script = tmp_path / "script-python"
+    script.write_text("#!/bin/sh\n")
+    assert install.foreign_python_code(
+        executable=str(script), path=[], modules=[], packages=[], prefix=str(mine),
+        user_site="", standard=[],
+    ) == [f"the interpreter {script}"]  # fmt: skip
+
+
+def test_as_root_a_python_another_user_can_change_is_refused(monkeypatch):
+    """#162: the refusal names three and counts the rest; another user is never refused."""
+    theirs = [f"/home/u/{n}" for n in "abcde"]
+    found = lambda **k: theirs
+    with pytest.raises(install.RootRefusal, match=r"/home/u/c; and 2 more: install"):
+        install.refuse_foreign_python(euid=lambda: 0, found=found)
+    install.refuse_foreign_python(euid=lambda: 1000, found=found)
+    install.refuse_foreign_python(euid=lambda: 0, found=lambda **k: [])
+
+
+def test_as_root_the_script_that_runs_this_python_has_its_imports_checked(
+    monkeypatch, tmp_path
+):
+    """#162: the script found beside the interpreter runs it, so what it imports is checked.
+    One run by another Python is passed over (#166 review: its imports cannot be told from
+    its files without running it)."""
+    _owned_by_me(monkeypatch)
+    python = _root_owned_interpreter(tmp_path)
+    _script(python.parent, str(python))  # beside the interpreter, as in a venv's bin
+    monkeypatch.setattr(install.sys, "executable", str(python))
+    monkeypatch.setattr(install.shutil, "which", lambda name: None)
+    theirs = ["/home/u/site on sys.path"]
+    monkeypatch.setattr(install, "foreign_python_code", lambda **k: list(theirs))
+    with pytest.raises(install.RootRefusal, match="/home/u/site on sys.path"):
+        install.hatchway_bin(euid=lambda: 0)
+    theirs.clear()
+    assert install.hatchway_bin(euid=lambda: 0) == str((python.parent / "hatchway").resolve())
+    (tmp_path / "other").mkdir()
+    other = _root_owned_interpreter(tmp_path / "other")
+    _script(python.parent, str(other))
+    with pytest.raises(install.RootRefusal, match="runs another Python"):
+        install.hatchway_bin(euid=lambda: 0)
+
+
+@pytest.mark.parametrize("call", ["available", "run"])
+def test_as_root_whenthen_is_not_run_from_a_python_another_user_can_change(monkeypatch, call):
+    """#162: whenthen ran ``sys.executable`` as root without the script's check."""
+    monkeypatch.setattr(install, "refuse_whenthen_as_root", lambda: None)
+    monkeypatch.setattr(install.jobs, "effective_uid", lambda: 0)
+    asked = []
+    monkeypatch.setattr(
+        install, "foreign_python_code", lambda **k: asked.append(k) or ["/home/u/whenthen"]
+    )
+    monkeypatch.setattr(install.subprocess, "run", lambda *a, **k: pytest.fail("ran"))
+    with pytest.raises(install.RootRefusal, match="/home/u/whenthen"):
+        install.whenthen_available() if call == "available" else install._whenthen("list")
+    assert asked == [{"packages": ("hatchway", "whenthen")}]
+
+
+def test_as_root_a_file_or_folder_with_a_macos_acl_is_not_roots_alone(monkeypatch, tmp_path):
+    """#162: ``chmod +a`` grants a write the mode bits do not show."""
+    _owned_by_me(monkeypatch)
+    folder = tmp_path / "f"
+    folder.mkdir()
+    (folder / "x").write_text("")
+    assert install.only_root_writes(folder) and install._roots_own_file(folder / "x")
+    assert not install.has_acl(folder)  # this is not macOS, or the folder has none
+    monkeypatch.setattr(install.sys, "platform", "darwin")
+    marked = {str(folder / "x")}
+    monkeypatch.setattr(install, "_darwin_acl", lambda p, *, follow: str(p) in marked)
+    assert install.only_root_writes(folder) and install._roots_own_file(folder / "x") is None
+    marked.clear()
+    marked.add(str(tmp_path))  # a folder above, not sticky
+    assert install.only_root_writes(folder) is None
+
+
+@pytest.fixture(autouse=True)
+def _library_beside_the_tests(monkeypatch):
+    """The folders above a test's own (``/tmp`` among them) are not where Python looks for its
+    library: ``test_root_imports.py`` tests that."""
+    monkeypatch.setattr(install, "_library_places", lambda start: [])
+
+
+def _weak(folder):
+    """A folder any user may write (what another user's would be)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    folder.chmod(0o777)
+    return folder
+
+
+def test_as_root_what_another_user_can_add_or_swap_later_is_named(monkeypatch, tmp_path):
+    """#166 review: a sys.path entry not there yet in another user's folder, a .pyc of an
+    imported module, a file inside the package, a checkout an editable finder maps to, a
+    checkout on sys.path below its first level, and the user site were not checked."""
+    _owned_by_me(monkeypatch)
+    python = _root_owned_interpreter(tmp_path)
+    weak = _weak(tmp_path / "theirs")
+    pkg = tmp_path / "pkg"
+    (pkg / "__pycache__").mkdir(parents=True)
+    (pkg / "__init__.py").write_text("")
+    planted = pkg / "__pycache__" / "__main__.cpython-313.pyc"
+    planted.write_text("")
+    planted.chmod(0o666)
+    checkout = tmp_path / "checkout"
+    (checkout / "dep" / "__pycache__").mkdir(parents=True)
+    deep = checkout / "dep" / "__pycache__" / "x.pyc"
+    deep.write_text("")
+    deep.chmod(0o666)
+    mapped = tmp_path / "mapped"
+    (mapped / "sub").mkdir(parents=True)
+    (mapped / "sub" / "m.py").write_text("")
+    (mapped / "sub" / "m.py").chmod(0o666)
+    finder = type(sys)("__editable___dep_finder")
+    finder.MAPPING = {"dep1": str(pkg), "dep2": str(mapped)}
+    module = type(sys)("m")
+    module.__file__ = str(tmp_path / "pkg" / "__init__.py")
+    module.__cached__ = str(weak / "__pycache__" / "m.pyc")  # not there yet
+    found = install.foreign_python_code(
+        executable=str(python), prefix=str(tmp_path), path=[str(weak / "lib"), str(checkout)],
+        modules=[module, finder], packages=[], user_site=str(weak / "site"),
+        standard=[],
+    )  # fmt: skip
+    assert found == [
+        f"{weak / 'lib'} on sys.path",
+        f"{deep} (in {checkout}, on sys.path)",
+        f"{weak / 'site'} on sys.path",
+        f"{weak / '__pycache__' / 'm.pyc'} (imported)",
+        f"{planted} (imported from {pkg})",
+        f"{mapped / 'sub' / 'm.py'} (imported from {mapped})",
+    ]
+    # the interpreter's own site-packages is read one level down: an installer writes as root
+    assert install.foreign_python_code(
+        executable=str(python), prefix=str(tmp_path), path=[str(checkout)], modules=[],
+        packages=[], user_site="", standard=[str(checkout)],
+    ) == []  # fmt: skip
+
+
+def test_one_venv_is_not_every_venv_on_its_base(tmp_path):
+    """#166 review: a venv's python links to the base, so comparing resolved files made every
+    venv on that base look like this one."""
+    base = tmp_path / "base" / "python3"
+    base.parent.mkdir()
+    base.write_text("")
+    a, b = tmp_path / "a" / "bin", tmp_path / "b" / "bin"
+    for folder in (a, b):
+        folder.mkdir(parents=True)
+        (folder / "python").symlink_to(base)
+    assert install._same_venv(a / "python", a / "python")
+    assert not install._same_venv(a / "python", b / "python")
 
 
 @pytest.mark.parametrize("quote", ["", "'", '"'])

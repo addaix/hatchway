@@ -2076,3 +2076,28 @@ def test_local_runner_starts_the_gate_with_safe_path(monkeypatch):
     )
     m.local_runner()("crowsnest triage")
     assert seen[0][1:5] == ["-P", "-m", "hatchway", "gate"]
+
+
+def test_as_root_the_gate_is_not_run_from_a_python_another_user_can_change(monkeypatch):
+    """#162: the MCP runner starts ``sys.executable -m hatchway gate`` as root, unchecked."""
+    from hatchway import install, mcp
+
+    monkeypatch.setattr(install.jobs, "effective_uid", lambda: 0)
+    monkeypatch.setattr(install, "foreign_python_code", lambda **k: ["/home/u/site"])
+    with pytest.raises(install.RootRefusal, match="/home/u/site"):
+        mcp.local_runner()
+
+
+def test_as_root_the_gate_is_checked_again_at_each_call(monkeypatch):
+    """#166 review: the server lives on; what its Python imports can change after it starts."""
+    from hatchway import install, mcp
+
+    monkeypatch.setattr(install.jobs, "effective_uid", lambda: 0)
+    theirs = []
+    monkeypatch.setattr(install, "foreign_python_code", lambda **k: list(theirs))
+    monkeypatch.setattr(mcp, "_run_gate", lambda argv, **kw: Result(0, "ran", ""))
+    run = mcp.local_runner(timeout=5)
+    assert run("x").out == "ran"
+    theirs.append("/home/u/site on sys.path")
+    refused = run("x")
+    assert refused.status == 126 and "/home/u/site on sys.path" in refused.err
