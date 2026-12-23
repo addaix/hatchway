@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=9cebf393"></script>
+    <script src="../../_static/documentation_options.js?v=ab1379f9"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.115" />
+  <meta name="docsearch:version" content="0.0.116" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -720,6 +720,10 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">codecs</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">errno</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">importlib.machinery</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">importlib.util</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">ipaddress</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
@@ -729,9 +733,10 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway</span><span class="w"> </span><span class="kn">import</span> <span class="n">jobs</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway._bundled</span><span class="w"> </span><span class="kn">import</span> <span class="n">claude_homes</span><span class="p">,</span> <span class="n">install_bundled</span>
@@ -838,7 +843,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    As root, the forced command, the schedule and the connector's service run it as root, so</span>
 <span class="sd">    only a script no one else can change is given (#154, :func:`_roots_own_script`), by its</span>
 <span class="sd">    resolved path, so a link re-pointed later changes nothing. Else a :class:`RootRefusal`.</span>
-<span class="sd">    What that interpreter goes on to import is not checked here.</span>
+<span class="sd">    It must run this process's own venv's Python, whose imports are checked too</span>
+<span class="sd">    (:func:`refuse_foreign_python`): another venv's imports cannot be told from its files</span>
+<span class="sd">    without running it (#166 review), so a script run by another Python is passed over.</span>
 <span class="sd">    """</span>
     <span class="n">as_root</span> <span class="o">=</span> <span class="p">(</span><span class="n">euid</span> <span class="ow">or</span> <span class="n">jobs</span><span class="o">.</span><span class="n">effective_uid</span><span class="p">)()</span> <span class="o">==</span> <span class="mi">0</span>
     <span class="n">beside</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span> <span class="o">/</span> <span class="s2">"hatchway"</span>
@@ -850,13 +857,17 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">as_root</span><span class="p">:</span>
         <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">beside</span><span class="p">)</span> <span class="k">if</span> <span class="n">beside</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span> <span class="k">else</span> <span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">found</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">())</span>
     <span class="k">for</span> <span class="n">script</span> <span class="ow">in</span> <span class="n">candidates</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">mine</span> <span class="o">:=</span> <span class="n">_roots_own_script</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">script</span><span class="p">)):</span>
+        <span class="n">mine</span> <span class="o">=</span> <span class="n">_roots_own_script</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">script</span><span class="p">))</span>
+        <span class="n">python</span> <span class="o">=</span> <span class="n">_script_python</span><span class="p">(</span><span class="n">mine</span><span class="p">)</span> <span class="k">if</span> <span class="n">mine</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">python</span> <span class="ow">and</span> <span class="n">_same_venv</span><span class="p">(</span><span class="n">python</span><span class="p">,</span> <span class="n">Path</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">)):</span>
+            <span class="n">refuse_foreign_python</span><span class="p">(</span><span class="n">euid</span><span class="o">=</span><span class="k">lambda</span><span class="p">:</span> <span class="mi">0</span><span class="p">)</span>  <span class="c1"># it imports what this process does</span>
             <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">mine</span><span class="p">)</span>
     <span class="k">raise</span> <span class="n">RootRefusal</span><span class="p">(</span>
-        <span class="s2">"as root, hatchway runs only a script no other user can change, and "</span>
-        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">candidates</span><span class="p">)</span><span class="si">}</span><span class="s2"> can be (it, a folder or a link on its way, or its "</span>
-        <span class="s2">"interpreter is another user's or writable by others, or its interpreter is found "</span>
-        <span class="s2">"on PATH): install hatchway where only root writes, or run this as that user"</span>
+        <span class="s2">"as root, hatchway runs only a script no other user can change, run by this very "</span>
+        <span class="sa">f</span><span class="s2">"Python, and </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">candidates</span><span class="p">)</span><span class="si">}</span><span class="s2"> can be changed (it, a folder or a link on its "</span>
+        <span class="s2">"way, or its interpreter is another user's or writable by others, or found on PATH) "</span>
+        <span class="s2">"or runs another Python: install hatchway where only root writes and run its own "</span>
+        <span class="s2">"`hatchway install`, or run this as that user"</span>
     <span class="p">)</span></div>
 
 
@@ -991,6 +1002,511 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="n">last</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">last</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"env"</span> <span class="ow">or</span> <span class="n">last</span><span class="o">.</span><span class="n">name</span> <span class="ow">in</span> <span class="n">_SHELLS</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
     <span class="k">return</span> <span class="n">real</span>
+
+
+<span class="c1">#: how many of the things another user could change a refusal names (the rest are counted)</span>
+<span class="n">_NAMED_AT_MOST</span> <span class="o">=</span> <span class="mi">3</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_Verdicts</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether only root can change a place, each asked once per check (a check reads the</span>
+<span class="sd">    same folders for hundreds of modules)."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_folders</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_walked</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="nb">set</span><span class="p">()</span>
+        <span class="p">)</span>  <span class="c1"># folders walked in full (links make cycles)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">folder</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">place</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">place</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_folders</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_folders</span><span class="p">[</span><span class="n">place</span><span class="p">]</span> <span class="o">=</span> <span class="n">root_only_folder</span><span class="p">(</span><span class="n">place</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_folders</span><span class="p">[</span><span class="n">place</span><span class="p">]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">place</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether only root can change what ``place`` names, there or not yet (a folder or</span>
+<span class="sd">        file not there yet may be made later: only root may be able to make it)."""</span>
+        <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isdir</span><span class="p">(</span><span class="n">place</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">lexists</span><span class="p">(</span><span class="n">place</span><span class="p">):</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">folder</span><span class="p">(</span><span class="n">place</span><span class="p">)</span>  <span class="c1"># a missing one: its nearest folder that is there</span>
+        <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">islink</span><span class="p">(</span><span class="n">place</span><span class="p">):</span>  <span class="c1"># judged by the link, then by what it names</span>
+            <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">place</span><span class="p">):</span>
+                <span class="k">return</span> <span class="n">_roots_own_file</span><span class="p">(</span><span class="n">place</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+            <span class="k">return</span> <span class="n">_links_only_root_changes</span><span class="p">(</span><span class="n">place</span><span class="p">)</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">folder</span><span class="p">(</span>
+                <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">place</span><span class="p">))</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">folder</span><span class="p">(</span><span class="n">place</span><span class="o">.</span><span class="n">parent</span><span class="p">)</span> <span class="ow">and</span> <span class="n">_roots_alone</span><span class="p">(</span><span class="n">place</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">below</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">folder</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">deep</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">only</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">os</span><span class="o">.</span><span class="n">DirEntry</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""What in ``folder`` is not root's alone: its entries, or with ``deep`` every file and</span>
+<span class="sd">        folder below it (``__pycache__`` too: a ``.pyc`` is what runs). A link to a folder is</span>
+<span class="sd">        followed, and what it names is walked in full, ``deep`` or not: what an installer</span>
+<span class="sd">        wrote is in the folder itself, not behind a link. A folder is walked in full once per</span>
+<span class="sd">        check, so what is wrong in it is named once. ``only`` picks among its own entries."""</span>
+        <span class="n">found</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">if</span> <span class="n">deep</span> <span class="ow">and</span> <span class="n">only</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">it</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span>
+            <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+                <span class="k">return</span> <span class="p">[</span><span class="n">folder</span><span class="p">]</span>
+            <span class="k">if</span> <span class="p">(</span><span class="n">it</span><span class="o">.</span><span class="n">st_dev</span><span class="p">,</span> <span class="n">it</span><span class="o">.</span><span class="n">st_ino</span><span class="p">)</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_walked</span><span class="p">:</span>
+                <span class="k">return</span> <span class="p">[]</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_walked</span><span class="o">.</span><span class="n">add</span><span class="p">((</span><span class="n">it</span><span class="o">.</span><span class="n">st_dev</span><span class="p">,</span> <span class="n">it</span><span class="o">.</span><span class="n">st_ino</span><span class="p">))</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">entries</span> <span class="o">=</span> <span class="p">[</span><span class="n">e</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">scandir</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span> <span class="k">if</span> <span class="n">only</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">only</span><span class="p">(</span><span class="n">e</span><span class="p">)]</span>
+        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[</span><span class="n">folder</span><span class="p">]</span>
+        <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span><span class="p">:</span>
+            <span class="n">here</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">path</span><span class="p">)</span>
+            <span class="k">if</span> <span class="p">(</span>
+                <span class="n">entry</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">()</span>
+            <span class="p">):</span>  <span class="c1"># a link's own mode means nothing: its owner, then its target</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="n">theirs</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">lstat</span><span class="p">(</span><span class="n">here</span><span class="p">)</span><span class="o">.</span><span class="n">st_uid</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">ROOT_OWNERS</span>
+                <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+                    <span class="n">theirs</span> <span class="o">=</span> <span class="kc">True</span>
+                <span class="n">to_a_folder</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isdir</span><span class="p">(</span><span class="n">here</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">theirs</span> <span class="ow">or</span> <span class="ow">not</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">folder</span><span class="p">(</span><span class="n">here</span><span class="p">)</span> <span class="k">if</span> <span class="n">to_a_folder</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">place</span><span class="p">(</span><span class="n">here</span><span class="p">)):</span>
+                    <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">here</span><span class="p">)</span>
+                <span class="k">elif</span> <span class="n">to_a_folder</span><span class="p">:</span>
+                    <span class="n">found</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">below</span><span class="p">(</span><span class="n">here</span><span class="p">,</span> <span class="n">deep</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="ow">not</span> <span class="n">_roots_alone</span><span class="p">(</span><span class="n">here</span><span class="p">):</span>
+                <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">here</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="n">deep</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">is_dir</span><span class="p">(</span><span class="n">follow_symlinks</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+                <span class="n">found</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">below</span><span class="p">(</span><span class="n">here</span><span class="p">,</span> <span class="n">deep</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">found</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_importable</span><span class="p">(</span><span class="n">entry</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">DirEntry</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether an entry of a ``sys.path`` folder is one Python would read from there: a module,</span>
+<span class="sd">    a package (or namespace) folder, a distribution's metadata (its entry points are) or a</span>
+<span class="sd">    ``.pth`` file. A checkout's ``.git`` or ``.venv`` and a ``bin``'s other programs are not.</span>
+
+<span class="sd">    &gt;&gt;&gt; from types import SimpleNamespace as E</span>
+<span class="sd">    &gt;&gt;&gt; [_importable(E(name=n, is_file=lambda: "." in n)) for n in ("x.py", "pkg", "x.pth")]</span>
+<span class="sd">    [True, True, True]</span>
+<span class="sd">    &gt;&gt;&gt; [_importable(E(name=n, is_file=lambda: False)) for n in (".git", "p-1.dist-info")]</span>
+<span class="sd">    [False, True]</span>
+<span class="sd">    """</span>
+    <span class="n">read</span> <span class="o">=</span> <span class="p">(</span><span class="o">*</span><span class="n">importlib</span><span class="o">.</span><span class="n">machinery</span><span class="o">.</span><span class="n">all_suffixes</span><span class="p">(),</span> <span class="s2">".dist-info"</span><span class="p">,</span> <span class="s2">"egg-info"</span><span class="p">,</span> <span class="o">*</span><span class="n">_START_SUFFIXES</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">entry</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="n">read</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span>
+        <span class="n">entry</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">isidentifier</span><span class="p">()</span>
+        <span class="ow">and</span> <span class="ow">not</span> <span class="n">entry</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span>  <span class="c1"># a dangling link may be a folder later</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_standard_folders</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The folders of this interpreter's own library and site-packages, where an installer</span>
+<span class="sd">    writes as root: checked one level deep. Any other ``sys.path`` entry (a checkout an</span>
+<span class="sd">    editable install or a ``.pth`` line adds) is checked all the way down."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">site</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">sysconfig</span>
+
+    <span class="n">names</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"stdlib"</span><span class="p">,</span> <span class="s2">"platstdlib"</span><span class="p">,</span> <span class="s2">"purelib"</span><span class="p">,</span> <span class="s2">"platlib"</span><span class="p">)</span>
+    <span class="n">folders</span> <span class="o">=</span> <span class="p">{</span><span class="n">sysconfig</span><span class="o">.</span><span class="n">get_paths</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span><span class="p">}</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">folders</span> <span class="o">|=</span> <span class="nb">set</span><span class="p">(</span><span class="n">site</span><span class="o">.</span><span class="n">getsitepackages</span><span class="p">())</span>
+    <span class="k">except</span> <span class="ne">AttributeError</span><span class="p">:</span>  <span class="c1"># an old virtualenv's site module</span>
+        <span class="k">pass</span>
+    <span class="n">folders</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">sysconfig</span><span class="o">.</span><span class="n">get_paths</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"platstdlib"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">"lib-dynload"</span><span class="p">))</span>
+    <span class="k">return</span> <span class="p">{</span><span class="n">Path</span><span class="p">(</span><span class="n">f</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">folders</span> <span class="k">if</span> <span class="n">f</span><span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_editable_targets</span><span class="p">(</span><span class="n">modules</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">object</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Where editable installs send imports without putting a folder on ``sys.path``: the</span>
+<span class="sd">    ``MAPPING`` and ``NAMESPACES`` of each setuptools finder (``__editable__..._finder``),</span>
+<span class="sd">    and the redirections of the ``editables`` package (hatchling, pdm)."""</span>
+    <span class="n">found</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">modules</span><span class="p">:</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="s2">"__name__"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span>
+        <span class="k">if</span> <span class="n">name</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"__editable__"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">name</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">"_finder"</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">value</span> <span class="ow">in</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="s2">"MAPPING"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+                <span class="n">found</span> <span class="o">+=</span> <span class="p">[</span><span class="n">value</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]</span>
+            <span class="k">for</span> <span class="n">value</span> <span class="ow">in</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="s2">"NAMESPACES"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+                <span class="n">found</span> <span class="o">+=</span> <span class="p">(</span>
+                    <span class="p">[</span><span class="n">v</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">value</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="nb">str</span><span class="p">)]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]</span>
+                <span class="p">)</span>
+        <span class="k">if</span> <span class="n">name</span> <span class="o">==</span> <span class="s2">"editables.redirector"</span><span class="p">:</span>
+            <span class="n">finder</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="s2">"RedirectingFinder"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">value</span> <span class="ow">in</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">finder</span><span class="p">,</span> <span class="s2">"_redirections"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+                <span class="n">found</span> <span class="o">+=</span> <span class="p">[</span><span class="n">value</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]</span>
+    <span class="k">return</span> <span class="n">found</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_target_places</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""What an editable install's ``target`` may run: a package is its whole folder, also when</span>
+<span class="sd">    its ``__init__.py`` is what is named, and a single module is often named without its</span>
+<span class="sd">    suffix, so each file it may be is looked for."""</span>
+    <span class="n">place</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">target</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">place</span><span class="o">.</span><span class="n">stem</span> <span class="o">==</span> <span class="s2">"__init__"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">place</span><span class="o">.</span><span class="n">parent</span><span class="p">]</span>
+    <span class="n">files</span> <span class="o">=</span> <span class="p">[</span><span class="n">place</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="n">place</span><span class="o">.</span><span class="n">name</span> <span class="o">+</span> <span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">importlib</span><span class="o">.</span><span class="n">machinery</span><span class="o">.</span><span class="n">all_suffixes</span><span class="p">()]</span>
+    <span class="n">files</span> <span class="o">=</span> <span class="p">[</span><span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="n">place</span><span class="p">,</span> <span class="o">*</span><span class="n">files</span><span class="p">)</span> <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">lexists</span><span class="p">(</span><span class="n">f</span><span class="p">)]</span> <span class="ow">or</span> <span class="p">[</span><span class="n">place</span><span class="p">]</span>
+    <span class="n">cached</span> <span class="o">=</span> <span class="p">[</span><span class="n">importlib</span><span class="o">.</span><span class="n">util</span><span class="o">.</span><span class="n">cache_from_source</span><span class="p">(</span><span class="n">f</span><span class="p">)</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">files</span> <span class="k">if</span> <span class="n">f</span><span class="o">.</span><span class="n">suffix</span> <span class="o">==</span> <span class="s2">".py"</span><span class="p">]</span>
+    <span class="k">return</span> <span class="p">[</span><span class="o">*</span><span class="n">files</span><span class="p">,</span> <span class="o">*</span><span class="nb">map</span><span class="p">(</span><span class="n">Path</span><span class="p">,</span> <span class="n">cached</span><span class="p">)]</span>
+
+
+<span class="c1">#: the import finders whose targets hatchway knows, by module and class: Python's own, which</span>
+<span class="c1">#: read ``sys.path``; setuptools' (:func:`_editable_targets` reads its editable maps, the</span>
+<span class="c1">#: namespace ones among them); hatchling's and pdm's ``editables``; and those that find</span>
+<span class="c1">#: nothing of their own: they rename or patch modules found on ``sys.path`` (distutils, six,</span>
+<span class="c1">#: setuptools' vendored ones, virtualenv, wrapt, pytest), or find only distributions'</span>
+<span class="c1">#: metadata (importlib_metadata), or rename a package's own modules (key_value, which</span>
+<span class="c1">#: fastmcp loads)</span>
+<span class="n">_KNOWN_FINDERS</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">r</span><span class="s2">"_frozen_importlib(_external)?\.\w+"</span>
+    <span class="sa">r</span><span class="s2">"|__editable__\w+_finder\._Editable(Namespace)?Finder"</span>
+    <span class="sa">r</span><span class="s2">"|editables\.redirector\.RedirectingFinder"</span>
+    <span class="sa">r</span><span class="s2">"|_distutils_hack\.DistutilsMetaFinder"</span>
+    <span class="sa">r</span><span class="s2">"|([\w.]+\.)?six\._SixMetaPathImporter"</span>
+    <span class="sa">r</span><span class="s2">"|([\w.]+\.)?importlib_metadata\.MetadataPathFinder"</span>
+    <span class="sa">r</span><span class="s2">"|(setuptools|pkg_resources)\.extern\.VendorImporter"</span>
+    <span class="sa">r</span><span class="s2">"|wrapt\.importer\.ImportHookFinder"</span>
+    <span class="sa">r</span><span class="s2">"|key_value\._DeprecatedModuleFinder"</span>
+    <span class="sa">r</span><span class="s2">"|_virtualenv\._Finder"</span>
+    <span class="sa">r</span><span class="s2">"|_pytest\.assertion\.rewrite\.AssertionRewritingHook"</span>
+<span class="p">)</span>
+
+
+<span class="c1">#: The import finders there were when hatchway was first imported: those a ``.pth`` file</span>
+<span class="c1">#: installs, which any Python of this interpreter starts with, are among them. One added later</span>
+<span class="c1">#: is the work of a module this process imported, which is checked as such: many packages add</span>
+<span class="c1">#: one to rename their own modules, and none decides what another Python imports.</span>
+<span class="n">_FINDERS_AT_START</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">meta_path</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_unknown_finders</span><span class="p">(</span><span class="n">finders</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">object</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The import finders (``sys.meta_path``) hatchway does not know the targets of. An</span>
+<span class="sd">    editable install of meson-python, scikit-build-core or maturin adds one that imports</span>
+<span class="sd">    from (and may build in) a checkout named nowhere else (#167)."""</span>
+    <span class="n">names</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">finder</span> <span class="ow">in</span> <span class="n">finders</span><span class="p">:</span>
+        <span class="n">kind</span> <span class="o">=</span> <span class="n">finder</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">finder</span><span class="p">,</span> <span class="nb">type</span><span class="p">)</span> <span class="k">else</span> <span class="nb">type</span><span class="p">(</span><span class="n">finder</span><span class="p">)</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">kind</span><span class="o">.</span><span class="vm">__module__</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">kind</span><span class="o">.</span><span class="vm">__qualname__</span><span class="si">}</span><span class="s2">"</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_KNOWN_FINDERS</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
+            <span class="n">names</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">names</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_site_folders</span><span class="p">(</span><span class="n">user_site</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The folders whose ``.pth`` files Python reads as it starts, there or not: this</span>
+<span class="sd">    interpreter's site-packages, and ``user_site`` (on or off here: a child may have it)."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">site</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">sysconfig</span>
+
+    <span class="n">folders</span> <span class="o">=</span> <span class="p">[</span><span class="n">sysconfig</span><span class="o">.</span><span class="n">get_paths</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"purelib"</span><span class="p">,</span> <span class="s2">"platlib"</span><span class="p">)]</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">folders</span> <span class="o">+=</span> <span class="n">site</span><span class="o">.</span><span class="n">getsitepackages</span><span class="p">()</span>
+    <span class="k">except</span> <span class="ne">AttributeError</span><span class="p">:</span>  <span class="c1"># an old virtualenv's site module</span>
+        <span class="k">pass</span>
+    <span class="n">folders</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">user_site</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">Path</span><span class="p">(</span><span class="n">f</span><span class="p">)</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">folders</span><span class="p">)</span> <span class="k">if</span> <span class="n">f</span><span class="p">]</span>
+
+
+<span class="c1">#: what the ``site`` module reads in a site folder (``.start``: Python 3.15)</span>
+<span class="n">_START_SUFFIXES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">".pth"</span><span class="p">,</span> <span class="s2">".start"</span><span class="p">)</span>
+<span class="n">_PTH_CODE</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"import "</span><span class="p">,</span> <span class="s2">"import</span><span class="se">\t</span><span class="s2">"</span><span class="p">)</span>  <span class="c1"># how a line that ``site`` runs starts</span>
+<span class="c1">#: the modules an ``import`` line of a ``.pth`` file names, anywhere in it (it is a line of code)</span>
+<span class="n">_PTH_IMPORT</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""\b(?:import|from)[ \t]+([\w., \t]+)|(?:__import__|import_module)\)?\(\s*['"]([\w.]+)['"]"""</span>
+<span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_start_files</span><span class="p">(</span><span class="n">folder</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The ``.pth`` files of ``folder`` (and ``.start`` ones), in the order they are read."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">names</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">listdir</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span> <span class="k">if</span> <span class="n">n</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="n">_START_SUFFIXES</span><span class="p">))</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[]</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">folder</span> <span class="o">/</span> <span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_pth_lines</span><span class="p">(</span><span class="n">file</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The lines of a ``.pth`` file that mean something, a path's bytes kept as they are."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">raw</span> <span class="o">=</span> <span class="n">file</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>  <span class="c1"># one that cannot be read adds nothing (its folder is checked)</span>
+        <span class="k">return</span> <span class="p">[]</span>
+    <span class="n">lines</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">fsdecode</span><span class="p">(</span><span class="n">raw</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="n">codecs</span><span class="o">.</span><span class="n">BOM_UTF8</span><span class="p">))</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">n</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">lines</span> <span class="k">if</span> <span class="p">(</span><span class="n">n</span> <span class="o">:=</span> <span class="n">line</span><span class="o">.</span><span class="n">rstrip</span><span class="p">())</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">n</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"#"</span><span class="p">)]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_pth_places</span><span class="p">(</span><span class="n">folders</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""What the ``.pth`` files of site ``folders`` put on ``sys.path``, there or not: ``site``</span>
+<span class="sd">    leaves out a folder that is missing as Python starts, and it may be made later (#167). No</span>
+<span class="sd">    ``import`` line is run."""</span>
+    <span class="k">return</span> <span class="p">[</span>
+        <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="n">line</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">folder</span> <span class="ow">in</span> <span class="n">folders</span>
+        <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">_start_files</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">file</span><span class="o">.</span><span class="n">suffix</span> <span class="o">==</span> <span class="s2">".pth"</span>
+        <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">_pth_lines</span><span class="p">(</span><span class="n">file</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">_PTH_CODE</span><span class="p">)</span> <span class="ow">and</span> <span class="s2">"</span><span class="se">\0</span><span class="s2">"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">line</span>
+    <span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_venv_configs</span><span class="p">(</span><span class="n">executable</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The ``pyvenv.cfg`` files Python may read, the one beside ``executable`` first."""</span>
+    <span class="n">folders</span> <span class="o">=</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">((</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">executable</span><span class="p">),</span> <span class="n">prefix</span><span class="p">))</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">Path</span><span class="p">(</span><span class="n">f</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"pyvenv.cfg"</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">folders</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_home_of</span><span class="p">(</span><span class="n">config</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The ``home`` a ``pyvenv.cfg`` names: the folder of the Python its venv was made from."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">lines</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">fsdecode</span><span class="p">(</span><span class="n">config</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">())</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">named</span> <span class="o">=</span> <span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"="</span><span class="p">)</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">lines</span><span class="p">)</span>
+    <span class="n">home</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">v</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">eq</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">named</span> <span class="k">if</span> <span class="n">eq</span> <span class="ow">and</span> <span class="n">k</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"home"</span><span class="p">),</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">Path</span><span class="p">(</span><span class="n">home</span><span class="p">)</span> <span class="k">if</span> <span class="n">home</span> <span class="k">else</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_library_places</span><span class="p">(</span><span class="n">start</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Where Python looks for its own library when it is started from folder ``start``: a zip,</span>
+<span class="sd">    then ``pythonX.Y``, in the ``lib`` of that folder and of every folder above. The zip is</span>
+<span class="sd">    looked for all the way up first, and one found there moves the library to that folder, so</span>
+<span class="sd">    each counts, there or not: whoever makes one gives root its ``os`` module."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">sysconfig</span>
+
+    <span class="n">version</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">sysconfig</span><span class="o">.</span><span class="n">get_paths</span><span class="p">()[</span><span class="s2">"stdlib"</span><span class="p">])</span><span class="o">.</span><span class="n">name</span>  <span class="c1"># python3.12, python3.13t</span>
+    <span class="n">names</span> <span class="o">=</span> <span class="p">(</span><span class="n">version</span><span class="p">,</span> <span class="n">version</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"."</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="o">+</span> <span class="s2">".zip"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">[</span>
+        <span class="n">above</span> <span class="o">/</span> <span class="n">lib</span> <span class="o">/</span> <span class="n">name</span>
+        <span class="k">for</span> <span class="n">above</span> <span class="ow">in</span> <span class="p">(</span><span class="n">start</span><span class="p">,</span> <span class="o">*</span><span class="n">start</span><span class="o">.</span><span class="n">parents</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">lib</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"lib"</span><span class="p">,</span> <span class="s2">"lib64"</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">names</span>
+    <span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_user_site</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The user site a Python of this interpreter may read, on or off in this process (``""``</span>
+<span class="sd">    in a venv that leaves the system's packages out: it never reads one)."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">site</span>
+
+    <span class="k">if</span> <span class="n">sys</span><span class="o">.</span><span class="n">prefix</span> <span class="o">!=</span> <span class="n">sys</span><span class="o">.</span><span class="n">base_prefix</span> <span class="ow">and</span> <span class="n">sys</span><span class="o">.</span><span class="n">base_prefix</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">site</span><span class="o">.</span><span class="n">PREFIXES</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="k">return</span> <span class="n">site</span><span class="o">.</span><span class="n">getusersitepackages</span><span class="p">()</span>
+
+
+<div class="viewcode-block" id="python_start_files">
+<a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.python_start_files">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">python_start_files</span><span class="p">(</span><span class="n">folders</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""What decides, besides ``sys.path`` itself, where a new Python of this interpreter</span>
+<span class="sd">    imports from: its venv's ``pyvenv.cfg``, each ``.pth`` file of its site folders, and each</span>
+<span class="sd">    module such a file imports from that folder (an editable install's finder holds the map to</span>
+<span class="sd">    its checkout), with their bytes (``None``: not there). A process that lives on compares</span>
+<span class="sd">    it with what it was when it was checked (:func:`refuse_foreign_python`, ``since``)."""</span>
+    <span class="k">if</span> <span class="n">folders</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">folders</span> <span class="o">=</span> <span class="n">_site_folders</span><span class="p">(</span><span class="n">_user_site</span><span class="p">())</span>
+    <span class="n">files</span> <span class="o">=</span> <span class="n">_venv_configs</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">folder</span> <span class="ow">in</span> <span class="n">folders</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">_start_files</span><span class="p">(</span><span class="n">folder</span><span class="p">):</span>
+            <span class="n">files</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">file</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">_pth_lines</span><span class="p">(</span><span class="n">file</span><span class="p">):</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">_PTH_CODE</span><span class="p">):</span>
+                    <span class="k">continue</span>
+                <span class="k">for</span> <span class="n">named</span> <span class="ow">in</span> <span class="n">_PTH_IMPORT</span><span class="o">.</span><span class="n">finditer</span><span class="p">(</span><span class="n">line</span><span class="p">):</span>
+                    <span class="k">for</span> <span class="n">module</span> <span class="ow">in</span> <span class="n">re</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[\w.]*\w"</span><span class="p">,</span> <span class="n">named</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="ow">or</span> <span class="n">named</span><span class="p">[</span><span class="mi">2</span><span class="p">]):</span>
+                        <span class="n">stem</span> <span class="o">=</span> <span class="n">folder</span><span class="o">.</span><span class="n">joinpath</span><span class="p">(</span><span class="o">*</span><span class="n">module</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"."</span><span class="p">))</span>
+                        <span class="n">files</span> <span class="o">+=</span> <span class="p">[</span><span class="n">stem</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="n">stem</span><span class="o">.</span><span class="n">name</span> <span class="o">+</span> <span class="s2">".py"</span><span class="p">),</span> <span class="n">stem</span> <span class="o">/</span> <span class="s2">"__init__.py"</span><span class="p">]</span>
+    <span class="n">found</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">files</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">found</span><span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">file</span><span class="p">)]</span> <span class="o">=</span> <span class="n">file</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span>
+        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+            <span class="n">found</span><span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">file</span><span class="p">)]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">found</span></div>
+
+
+
+<div class="viewcode-block" id="foreign_python_code">
+<a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.foreign_python_code">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">foreign_python_code</span><span class="p">(</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">executable</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">path</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">modules</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">object</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">packages</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"hatchway"</span><span class="p">,),</span>
+    <span class="n">user_site</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">standard</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="n">os</span><span class="o">.</span><span class="n">PathLike</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">finders</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">object</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""What another user could change of the Python this process is, and so of what root</span>
+<span class="sd">    runs when it runs ``sys.executable`` (#162):</span>
+
+<span class="sd">    - the interpreter (a script is refused, as :func:`_roots_own_script` refuses one) and its</span>
+<span class="sd">      venv's ``pyvenv.cfg``, its ``home``, and every place Python looks for its own library</span>
+<span class="sd">      in, from ``home`` and from the interpreter (:func:`_library_places`);</span>
+<span class="sd">    - every entry of ``sys.path`` and every site-packages folder, there or not yet (only root</span>
+<span class="sd">      may be able to make one): the interpreter's own library and site-packages folders one level deep (an installer</span>
+<span class="sd">      writes their files as root), of any other entry (a checkout a ``.pth`` line</span>
+<span class="sd">      adds) and of what a link there names, all that can be imported from it</span>
+<span class="sd">      (:func:`_importable`), every file and folder below;</span>
+<span class="sd">    - every folder a ``.pth`` file names, there or not: ``site`` leaves a missing one off</span>
+<span class="sd">      ``sys.path``, and whoever can make it runs code in the next Python (#167);</span>
+<span class="sd">    - the user site (``~/.local/lib/pythonX.Y/site-packages``), there or not, on or off here,</span>
+<span class="sd">      except in a venv that never reads one (:func:`_user_site`);</span>
+<span class="sd">    - every module already imported: its file, and its ``.pyc`` or the ``__pycache__`` it</span>
+<span class="sd">      would go in;</span>
+<span class="sd">    - every place an editable install sends imports (:func:`_editable_targets`), and where</span>
+<span class="sd">      ``packages`` are imported from, every file and folder below;</span>
+<span class="sd">    - an import finder there from the start whose targets it cannot read</span>
+<span class="sd">      (:func:`_unknown_finders`): named, and ``packages`` are then not looked up, since asking</span>
+<span class="sd">      such a finder can run its code.</span>
+
+<span class="sd">    Not covered: below an entry of the interpreter's own library and site-packages (the</span>
+<span class="sd">    standard library's sub-packages, a dependency's own files: an installer run as root</span>
+<span class="sd">    writes them as root's), for a module neither imported yet nor in ``packages``; and a</span>
+<span class="sd">    missing folder that an ``import`` line of a ``.pth`` file would add; and, in a process</span>
+<span class="sd">    started without the user site, what an ``import`` line there would add to a script's own</span>
+<span class="sd">    Python (one hatchway starts is started without it too). Each argument left</span>
+<span class="sd">    out is this process's own; ``user_site=""`` leaves the user site out, ``modules=()`` the</span>
+<span class="sd">    imported modules.</span>
+
+<span class="sd">    &gt;&gt;&gt; foreign_python_code(executable="relative/python", prefix="none", path=[], modules=[],</span>
+<span class="sd">    ...                     packages=[], user_site="", standard=[], finders=[])</span>
+<span class="sd">    ['the interpreter relative/python']</span>
+<span class="sd">    """</span>
+    <span class="n">seen</span> <span class="o">=</span> <span class="n">_Verdicts</span><span class="p">()</span>
+    <span class="n">found</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">interpreter</span> <span class="o">=</span> <span class="n">executable</span> <span class="ow">or</span> <span class="n">sys</span><span class="o">.</span><span class="n">executable</span>
+    <span class="n">mine</span> <span class="o">=</span> <span class="n">_roots_own_file</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">interpreter</span><span class="p">))</span> <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isabs</span><span class="p">(</span><span class="n">interpreter</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">mine</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">_is_a_script</span><span class="p">(</span><span class="n">mine</span><span class="p">):</span>
+        <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"the interpreter </span><span class="si">{</span><span class="n">interpreter</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">starts</span> <span class="o">=</span> <span class="p">[]</span> <span class="k">if</span> <span class="n">mine</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">[</span><span class="n">mine</span><span class="o">.</span><span class="n">parent</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">cfg</span> <span class="ow">in</span> <span class="n">_venv_configs</span><span class="p">(</span><span class="n">interpreter</span><span class="p">,</span> <span class="n">prefix</span> <span class="ow">or</span> <span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">lexists</span><span class="p">(</span><span class="n">cfg</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">seen</span><span class="o">.</span><span class="n">place</span><span class="p">(</span><span class="n">cfg</span><span class="p">):</span>
+            <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">cfg</span><span class="p">))</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">home</span> <span class="o">:=</span> <span class="n">_home_of</span><span class="p">(</span><span class="n">cfg</span><span class="p">))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">starts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">home</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">start</span> <span class="ow">in</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">starts</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">start</span><span class="o">.</span><span class="n">is_absolute</span><span class="p">()</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">seen</span><span class="o">.</span><span class="n">place</span><span class="p">(</span><span class="n">start</span><span class="p">):</span>
+            <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">start</span><span class="si">}</span><span class="s2"> (the home of this Python)"</span><span class="p">)</span>
+            <span class="k">continue</span>
+        <span class="n">found</span> <span class="o">+=</span> <span class="p">[</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">place</span><span class="si">}</span><span class="s2"> (where Python looks for its library)"</span>
+            <span class="k">for</span> <span class="n">place</span> <span class="ow">in</span> <span class="n">_library_places</span><span class="p">(</span><span class="n">start</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">seen</span><span class="o">.</span><span class="n">place</span><span class="p">(</span><span class="n">place</span><span class="p">)</span>
+        <span class="p">]</span>
+    <span class="n">usual</span> <span class="o">=</span> <span class="n">_standard_folders</span><span class="p">()</span> <span class="k">if</span> <span class="n">standard</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">{</span><span class="n">Path</span><span class="p">(</span><span class="n">s</span><span class="p">)</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">standard</span><span class="p">}</span>
+    <span class="n">entries</span> <span class="o">=</span> <span class="p">[</span><span class="n">Path</span><span class="p">(</span><span class="n">e</span> <span class="ow">or</span> <span class="n">os</span><span class="o">.</span><span class="n">getcwd</span><span class="p">())</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">path</span> <span class="k">if</span> <span class="n">path</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">path</span><span class="p">)]</span>
+    <span class="k">if</span> <span class="n">user_site</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">user_site</span> <span class="o">=</span> <span class="n">_user_site</span><span class="p">()</span>
+    <span class="n">users</span> <span class="o">=</span> <span class="p">[</span><span class="n">Path</span><span class="p">(</span><span class="n">user_site</span><span class="p">)]</span> <span class="k">if</span> <span class="n">user_site</span> <span class="k">else</span> <span class="p">[]</span>
+    <span class="n">sites</span> <span class="o">=</span> <span class="n">_site_folders</span><span class="p">(</span><span class="n">user_site</span><span class="p">)</span> <span class="k">if</span> <span class="n">standard</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">[</span><span class="o">*</span><span class="n">usual</span><span class="p">,</span> <span class="o">*</span><span class="n">users</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">where</span> <span class="ow">in</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">([</span><span class="o">*</span><span class="n">entries</span><span class="p">,</span> <span class="o">*</span><span class="n">sites</span><span class="p">,</span> <span class="o">*</span><span class="n">users</span><span class="p">,</span> <span class="o">*</span><span class="n">_pth_places</span><span class="p">(</span><span class="n">sites</span><span class="p">)]):</span>
+        <span class="n">where</span> <span class="o">=</span> <span class="n">where</span> <span class="k">if</span> <span class="n">where</span><span class="o">.</span><span class="n">is_absolute</span><span class="p">()</span> <span class="k">else</span> <span class="n">Path</span><span class="o">.</span><span class="n">cwd</span><span class="p">()</span> <span class="o">/</span> <span class="n">where</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">seen</span><span class="o">.</span><span class="n">place</span><span class="p">(</span><span class="n">where</span><span class="p">):</span>
+            <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2"> on sys.path"</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isdir</span><span class="p">(</span><span class="n">where</span><span class="p">):</span>
+            <span class="n">shallow</span> <span class="o">=</span> <span class="n">where</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="ow">in</span> <span class="n">usual</span>
+            <span class="n">theirs</span> <span class="o">=</span> <span class="n">seen</span><span class="o">.</span><span class="n">below</span><span class="p">(</span><span class="n">where</span><span class="p">,</span> <span class="n">deep</span><span class="o">=</span><span class="ow">not</span> <span class="n">shallow</span><span class="p">,</span> <span class="n">only</span><span class="o">=</span><span class="kc">None</span> <span class="k">if</span> <span class="n">shallow</span> <span class="k">else</span> <span class="n">_importable</span><span class="p">)</span>
+            <span class="n">found</span> <span class="o">+=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">p</span><span class="si">}</span><span class="s2"> (in </span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">, on sys.path)"</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">theirs</span><span class="p">]</span>
+    <span class="n">imported</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">modules</span><span class="o">.</span><span class="n">values</span><span class="p">())</span> <span class="k">if</span> <span class="n">modules</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">list</span><span class="p">(</span><span class="n">modules</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">imported</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">place</span> <span class="ow">in</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="s2">"__file__"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="s2">"__cached__"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)):</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">place</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isabs</span><span class="p">(</span><span class="n">place</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">seen</span><span class="o">.</span><span class="n">place</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">place</span><span class="p">)):</span>
+                <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">place</span><span class="si">}</span><span class="s2"> (imported)"</span><span class="p">)</span>
+    <span class="n">places</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">p</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">_editable_targets</span><span class="p">(</span><span class="n">imported</span><span class="p">)</span> <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isabs</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">_target_places</span><span class="p">(</span><span class="n">t</span><span class="p">)</span>
+    <span class="p">]</span>
+    <span class="n">unknown</span> <span class="o">=</span> <span class="n">_unknown_finders</span><span class="p">(</span><span class="n">_FINDERS_AT_START</span> <span class="k">if</span> <span class="n">finders</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">finders</span><span class="p">)</span>
+    <span class="n">found</span> <span class="o">+=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"what the import finder </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> finds"</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">unknown</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">()</span> <span class="k">if</span> <span class="n">unknown</span> <span class="k">else</span> <span class="n">packages</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">spec</span> <span class="o">=</span> <span class="n">importlib</span><span class="o">.</span><span class="n">util</span><span class="o">.</span><span class="n">find_spec</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">ImportError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+            <span class="n">spec</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">spec</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">places</span> <span class="o">+=</span> <span class="p">[</span>
+                <span class="n">Path</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
+                <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="p">[</span><span class="o">*</span><span class="p">(</span><span class="n">spec</span><span class="o">.</span><span class="n">submodule_search_locations</span> <span class="ow">or</span> <span class="p">()),</span> <span class="n">spec</span><span class="o">.</span><span class="n">origin</span><span class="p">]</span>
+                <span class="k">if</span> <span class="n">p</span> <span class="ow">and</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isabs</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
+            <span class="p">]</span>
+    <span class="k">for</span> <span class="n">place</span> <span class="ow">in</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">places</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">seen</span><span class="o">.</span><span class="n">place</span><span class="p">(</span><span class="n">place</span><span class="p">):</span>
+            <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">place</span><span class="si">}</span><span class="s2"> (imported from it)"</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isdir</span><span class="p">(</span><span class="n">place</span><span class="p">):</span>
+            <span class="n">found</span> <span class="o">+=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">p</span><span class="si">}</span><span class="s2"> (imported from </span><span class="si">{</span><span class="n">place</span><span class="si">}</span><span class="s2">)"</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">seen</span><span class="o">.</span><span class="n">below</span><span class="p">(</span><span class="n">place</span><span class="p">,</span> <span class="n">deep</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
+    <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">found</span><span class="p">))</span></div>
+
+
+
+<div class="viewcode-block" id="refuse_foreign_python">
+<a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.refuse_foreign_python">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">refuse_foreign_python</span><span class="p">(</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">euid</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">packages</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"hatchway"</span><span class="p">,),</span>
+    <span class="n">found</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">since</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="o">**</span><span class="n">seen</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""As root, a :class:`RootRefusal` when another user could change the Python that root</span>
+<span class="sd">    runs (:func:`foreign_python_code`, given ``seen``); nothing as anyone else.</span>
+
+<span class="sd">    A process that lives on gives ``since``, the :func:`python_start_files` of its first</span>
+<span class="sd">    check: its own ``sys.path`` and finders are those it started with, and a Python it starts</span>
+<span class="sd">    after an install reads the new ones, so a change there is refused (#167)."""</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">euid</span> <span class="ow">or</span> <span class="n">jobs</span><span class="o">.</span><span class="n">effective_uid</span><span class="p">)()</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="k">if</span> <span class="n">since</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="n">now</span> <span class="o">:=</span> <span class="n">python_start_files</span><span class="p">())</span> <span class="o">!=</span> <span class="n">since</span><span class="p">:</span>
+        <span class="n">changed</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">{</span><span class="o">*</span><span class="n">now</span><span class="p">,</span> <span class="o">*</span><span class="n">since</span><span class="p">}</span> <span class="k">if</span> <span class="n">now</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="o">!=</span> <span class="n">since</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+        <span class="k">raise</span> <span class="n">RootRefusal</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"what Python loads as it starts has changed since this process did "</span>
+            <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">changed</span><span class="p">[:</span><span class="n">_NAMED_AT_MOST</span><span class="p">])</span><span class="si">}</span><span class="s2">): start it again, so it is checked"</span>
+        <span class="p">)</span>
+    <span class="n">theirs</span> <span class="o">=</span> <span class="p">(</span><span class="n">found</span> <span class="ow">or</span> <span class="n">foreign_python_code</span><span class="p">)(</span><span class="n">packages</span><span class="o">=</span><span class="n">packages</span><span class="p">,</span> <span class="o">**</span><span class="n">seen</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">theirs</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="n">more</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">theirs</span><span class="p">)</span> <span class="o">-</span> <span class="n">_NAMED_AT_MOST</span>
+    <span class="n">named</span> <span class="o">=</span> <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">theirs</span><span class="p">[:</span><span class="n">_NAMED_AT_MOST</span><span class="p">])</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"; and </span><span class="si">{</span><span class="n">more</span><span class="si">}</span><span class="s2"> more"</span> <span class="k">if</span> <span class="n">more</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="k">raise</span> <span class="n">RootRefusal</span><span class="p">(</span>
+        <span class="s2">"as root, hatchway runs only Python no other user can change, and another user can "</span>
+        <span class="sa">f</span><span class="s2">"change </span><span class="si">{</span><span class="n">named</span><span class="si">}</span><span class="s2">: install hatchway (and what it imports) where only root writes, "</span>
+        <span class="s2">"or run this as that user"</span>
+    <span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_venv_of</span><span class="p">(</span><span class="n">python</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The folder of the venv Python runs in when started as ``python``, resolved, or ``None``</span>
+<span class="sd">    when it is no venv's. A ``pyvenv.cfg`` beside it or one above makes it one, and the venv is</span>
+<span class="sd">    the folder above ``bin`` either way, by the path as written (Python does not resolve a</span>
+<span class="sd">    link to ``bin`` first)."""</span>
+    <span class="n">above</span> <span class="o">=</span> <span class="n">python</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parent</span>
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">lexists</span><span class="p">(</span><span class="n">f</span> <span class="o">/</span> <span class="s2">"pyvenv.cfg"</span><span class="p">)</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="n">python</span><span class="o">.</span><span class="n">parent</span><span class="p">,</span> <span class="n">above</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="n">above</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">return</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_same_venv</span><span class="p">(</span><span class="n">a</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">b</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether interpreters ``a`` and ``b``, started by these paths, are one venv's: the same</span>
+<span class="sd">    ``pyvenv.cfg`` (:func:`_venv_of`; two venvs may share one ``bin`` through a link, #167),</span>
+<span class="sd">    the same folder, resolved, and links to the same file. A venv's ``bin/python`` links to</span>
+<span class="sd">    the base interpreter, so the file alone would make every venv on that base look like</span>
+<span class="sd">    this one."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="n">_venv_of</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="o">==</span> <span class="n">_venv_of</span><span class="p">(</span><span class="n">b</span><span class="p">)</span>
+            <span class="ow">and</span> <span class="n">a</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="o">==</span> <span class="n">b</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="ow">and</span> <span class="n">a</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="o">==</span> <span class="n">b</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">RuntimeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_script_python</span><span class="p">(</span><span class="n">script</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The interpreter ``script`` (one :func:`_roots_own_script` passed) runs, as named."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">script</span><span class="p">,</span> <span class="s2">"rb"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+            <span class="n">interpreters</span> <span class="o">=</span> <span class="n">_script_interpreter</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">readline</span><span class="p">(</span><span class="mi">4096</span><span class="p">),</span> <span class="n">f</span><span class="o">.</span><span class="n">readline</span><span class="p">(</span><span class="mi">4096</span><span class="p">))</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">interpreters</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="n">interpreters</span> <span class="k">else</span> <span class="kc">None</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_is_a_script</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -1342,7 +1858,41 @@ window.runMermaid = runMermaid;</script>
         <span class="n">st</span> <span class="o">=</span> <span class="n">stat_of</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">False</span>
-    <span class="k">return</span> <span class="n">st</span><span class="o">.</span><span class="n">st_uid</span> <span class="ow">in</span> <span class="n">ROOT_OWNERS</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">st</span><span class="o">.</span><span class="n">st_mode</span> <span class="o">&amp;</span> <span class="mo">0o022</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="n">st</span><span class="o">.</span><span class="n">st_uid</span> <span class="ow">in</span> <span class="n">ROOT_OWNERS</span>
+        <span class="ow">and</span> <span class="ow">not</span> <span class="n">st</span><span class="o">.</span><span class="n">st_mode</span> <span class="o">&amp;</span> <span class="mo">0o022</span>
+        <span class="ow">and</span> <span class="ow">not</span> <span class="n">has_acl</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">follow</span><span class="o">=</span><span class="n">stat_of</span> <span class="ow">is</span> <span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">)</span>
+    <span class="p">)</span>
+
+
+<span class="c1">#: macOS's ``ACL_TYPE_EXTENDED`` (``&lt;sys/acl.h&gt;``): the only ACL type it has</span>
+<span class="n">_DARWIN_ACL_EXTENDED</span> <span class="o">=</span> <span class="mh">0x00000100</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_darwin_acl</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">os</span><span class="o">.</span><span class="n">PathLike</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">follow</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether ``path`` has an ACL on macOS (``chmod +a``): a write it grants is not in the</span>
+<span class="sd">    mode bits. One that cannot be read counts as one."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">ctypes</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">ctypes.util</span>
+
+    <span class="n">libc</span> <span class="o">=</span> <span class="n">ctypes</span><span class="o">.</span><span class="n">CDLL</span><span class="p">(</span><span class="n">ctypes</span><span class="o">.</span><span class="n">util</span><span class="o">.</span><span class="n">find_library</span><span class="p">(</span><span class="s2">"c"</span><span class="p">),</span> <span class="n">use_errno</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">get</span> <span class="o">=</span> <span class="n">libc</span><span class="o">.</span><span class="n">acl_get_file</span> <span class="k">if</span> <span class="n">follow</span> <span class="k">else</span> <span class="n">libc</span><span class="o">.</span><span class="n">acl_get_link_np</span>
+    <span class="n">get</span><span class="o">.</span><span class="n">restype</span><span class="p">,</span> <span class="n">get</span><span class="o">.</span><span class="n">argtypes</span> <span class="o">=</span> <span class="n">ctypes</span><span class="o">.</span><span class="n">c_void_p</span><span class="p">,</span> <span class="p">[</span><span class="n">ctypes</span><span class="o">.</span><span class="n">c_char_p</span><span class="p">,</span> <span class="n">ctypes</span><span class="o">.</span><span class="n">c_int</span><span class="p">]</span>
+    <span class="n">acl</span> <span class="o">=</span> <span class="n">get</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">fsencode</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="n">_DARWIN_ACL_EXTENDED</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">acl</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">ctypes</span><span class="o">.</span><span class="n">get_errno</span><span class="p">()</span> <span class="o">!=</span> <span class="n">errno</span><span class="o">.</span><span class="n">ENOENT</span>  <span class="c1"># ENOENT: none on it</span>
+    <span class="n">libc</span><span class="o">.</span><span class="n">acl_free</span><span class="p">(</span><span class="n">ctypes</span><span class="o">.</span><span class="n">c_void_p</span><span class="p">(</span><span class="n">acl</span><span class="p">))</span>
+    <span class="k">return</span> <span class="kc">True</span>
+
+
+<div class="viewcode-block" id="has_acl">
+<a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.has_acl">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">has_acl</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">os</span><span class="o">.</span><span class="n">PathLike</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">follow</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether ``path`` carries an access list that may let another user write it beyond</span>
+<span class="sd">    its mode bits (#162). On macOS, any ACL counts. On Linux a POSIX ACL's grants show in</span>
+<span class="sd">    the group bits through its mask, which the mode check reads, so there is nothing more."""</span>
+    <span class="k">return</span> <span class="n">sys</span><span class="o">.</span><span class="n">platform</span> <span class="o">==</span> <span class="s2">"darwin"</span> <span class="ow">and</span> <span class="n">_darwin_acl</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">follow</span><span class="o">=</span><span class="n">follow</span><span class="p">)</span></div>
+
 
 
 <div class="viewcode-block" id="only_root_writes">
@@ -1367,6 +1917,8 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">st</span><span class="o">.</span><span class="n">st_uid</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">ROOT_OWNERS</span> <span class="ow">or</span> <span class="p">(</span>
             <span class="n">st</span><span class="o">.</span><span class="n">st_mode</span> <span class="o">&amp;</span> <span class="mo">0o022</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">st</span><span class="o">.</span><span class="n">st_mode</span> <span class="o">&amp;</span> <span class="n">stat</span><span class="o">.</span><span class="n">S_ISVTX</span>
         <span class="p">):</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">has_acl</span><span class="p">(</span><span class="n">above</span><span class="p">,</span> <span class="n">follow</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">st</span><span class="o">.</span><span class="n">st_mode</span> <span class="o">&amp;</span> <span class="n">stat</span><span class="o">.</span><span class="n">S_ISVTX</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">None</span>
     <span class="k">return</span> <span class="n">real</span></div>
 
@@ -1525,6 +2077,23 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<div class="viewcode-block" id="python_command">
+<a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.python_command">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">python_command</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">euid</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""How hatchway starts another Python of this interpreter: ``-P`` (never the current</span>
+<span class="sd">    folder on ``sys.path``), and as root also ``-E``, and ``-s`` when this process has no user</span>
+<span class="sd">    site: the check of what root's Python imports (:func:`foreign_python_code`) cannot see a</span>
+<span class="sd">    ``PYTHONPATH`` this process ignored (``-I``), nor what an editable install in a user site</span>
+<span class="sd">    it did not read would import, and a child would use both (#167)."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">site</span>
+
+    <span class="n">flags</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"-P"</span><span class="p">]</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">euid</span> <span class="ow">or</span> <span class="n">jobs</span><span class="o">.</span><span class="n">effective_uid</span><span class="p">)()</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="n">flags</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"-E"</span><span class="p">,</span> <span class="o">*</span><span class="n">flags</span><span class="p">,</span> <span class="o">*</span><span class="p">([]</span> <span class="k">if</span> <span class="n">site</span><span class="o">.</span><span class="n">ENABLE_USER_SITE</span> <span class="k">else</span> <span class="p">[</span><span class="s2">"-s"</span><span class="p">])]</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="o">*</span><span class="n">flags</span><span class="p">]</span></div>
+
+
+
 <div class="viewcode-block" id="whenthen_available">
 <a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.whenthen_available">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">whenthen_available</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">python</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -1534,9 +2103,11 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    As root, a refusal first (:func:`refuse_whenthen_as_root`).</span>
 <span class="sd">    """</span>
     <span class="n">refuse_whenthen_as_root</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">python</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># another interpreter is the caller's to vouch for</span>
+        <span class="n">refuse_foreign_python</span><span class="p">(</span><span class="n">packages</span><span class="o">=</span><span class="p">(</span><span class="s2">"hatchway"</span><span class="p">,</span> <span class="s2">"whenthen"</span><span class="p">))</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">r</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
-            <span class="p">[</span><span class="n">python</span> <span class="ow">or</span> <span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="s2">"-P"</span><span class="p">,</span> <span class="s2">"-m"</span><span class="p">,</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="s2">"--help"</span><span class="p">],</span>
+            <span class="p">[</span><span class="n">python</span> <span class="ow">or</span> <span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="o">*</span><span class="n">python_command</span><span class="p">()[</span><span class="mi">1</span><span class="p">:],</span> <span class="s2">"-m"</span><span class="p">,</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="s2">"--help"</span><span class="p">],</span>
             <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
             <span class="n">env</span><span class="o">=</span><span class="n">whenthen_env</span><span class="p">(),</span>
             <span class="n">timeout</span><span class="o">=</span><span class="mi">60</span><span class="p">,</span>
@@ -1550,8 +2121,9 @@ window.runMermaid = runMermaid;</script>
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_whenthen</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">dict</span> <span class="o">|</span> <span class="nb">list</span> <span class="o">|</span> <span class="nb">str</span><span class="p">]:</span>
     <span class="n">refuse_whenthen_as_root</span><span class="p">()</span>
+    <span class="n">refuse_foreign_python</span><span class="p">(</span><span class="n">packages</span><span class="o">=</span><span class="p">(</span><span class="s2">"hatchway"</span><span class="p">,</span> <span class="s2">"whenthen"</span><span class="p">))</span>
     <span class="n">r</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
-        <span class="p">[</span><span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="s2">"-P"</span><span class="p">,</span> <span class="s2">"-m"</span><span class="p">,</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">],</span>
+        <span class="p">[</span><span class="o">*</span><span class="n">python_command</span><span class="p">(),</span> <span class="s2">"-m"</span><span class="p">,</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">],</span>
         <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
         <span class="n">env</span><span class="o">=</span><span class="n">whenthen_env</span><span class="p">(),</span>
         <span class="n">text</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>

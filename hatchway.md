@@ -1,4 +1,4 @@
-> built 2026-12-23 16:46 UTC from 291e788 (main) · hatchway 0.0.115. Details: build_info.json
+> built 2026-12-23 18:29 UTC from d8e3472 (main) · hatchway 0.0.116. Details: build_info.json
 
 # index.html.md
 
@@ -1402,13 +1402,18 @@ Every function here is idempotent, backs a file up before changing it (into
 |-----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `backup`(path, \*, settings)                                                                        |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | [`check_keys`](_autosummary/hatchway.install.html.md#hatchway.install.check_keys)([authorized_keys])                      | The gate's lines in `authorized_keys` whose `from=` admits more than one machine.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| [`foreign_python_code`](_autosummary/hatchway.install.html.md#hatchway.install.foreign_python_code)(\*[, executable, prefix, ...]) | What another user could change of the Python this process is, and so of what root runs when it runs `sys.executable` (#162):                                                                                                                                                                                                                                                                                                                                                                                                        |
 | [`from_warning`](_autosummary/hatchway.install.html.md#hatchway.install.from_warning)(from_)                                | Why a `from=` value is wider than one machine, or `""` when it is not.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| [`has_acl`](_autosummary/hatchway.install.html.md#hatchway.install.has_acl)(path, \*[, follow])                        | Whether `path` carries an access list that may let another user write it beyond its mode bits (#162).                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | [`hatchway_bin`](_autosummary/hatchway.install.html.md#hatchway.install.hatchway_bin)(\*[, euid])                           | The absolute path of this install's `hatchway` script, for the forced command.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | [`install_schedule`](_autosummary/hatchway.install.html.md#hatchway.install.install_schedule)(\*[, every, dry_run, ...])        | Run the snapshot every `every` seconds.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | [`install_skills`](_autosummary/hatchway.install.html.md#hatchway.install.install_skills)(\*[, homes, force, dry_run])        | Link the bundled skills (and agents, if any) into each Claude home.                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | [`key_line`](_autosummary/hatchway.install.html.md#hatchway.install.key_line)(public_key, \*, agent[, profile, ...])    | The `authorized_keys` line that confines `public_key` to the gate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | [`only_root_writes`](_autosummary/hatchway.install.html.md#hatchway.install.only_root_writes)(folder)                           | `folder` resolved, when only root can change what is in it, else `None`: it and every folder above it belong to root, and none is writable by others (a folder above may be, when it is sticky, as `/tmp`: no one else can move what root put there).                                                                                                                                                                                                                                                                               |
+| [`python_command`](_autosummary/hatchway.install.html.md#hatchway.install.python_command)(\*[, euid])                         | How hatchway starts another Python of this interpreter: `-P` (never the current folder on `sys.path`), and as root also `-E`, and `-s` when this process has no user site: the check of what root's Python imports ([`foreign_python_code()`](_autosummary/hatchway.install.html.md#hatchway.install.foreign_python_code)) cannot see a `PYTHONPATH` this process ignored (`-I`), nor what an editable install in a user site it did not read would import, and a child would use both (#167).                                                                     |
+| [`python_start_files`](_autosummary/hatchway.install.html.md#hatchway.install.python_start_files)([folders])                      | What decides, besides `sys.path` itself, where a new Python of this interpreter imports from: its venv's `pyvenv.cfg`, each `.pth` file of its site folders, and each module such a file imports from that folder (an editable install's finder holds the map to its checkout), with their bytes (`None`: not there).                                                                                                                                                                                                               |
 | [`refuse_foreign_environment`](_autosummary/hatchway.install.html.md#hatchway.install.refuse_foreign_environment)(\*[, euid])             | As root, a `ValueError` (a refusal) when the environment may be another user's.                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| [`refuse_foreign_python`](_autosummary/hatchway.install.html.md#hatchway.install.refuse_foreign_python)(\*[, euid, packages, ...])   | As root, a `RootRefusal` when another user could change the Python that root runs ([`foreign_python_code()`](_autosummary/hatchway.install.html.md#hatchway.install.foreign_python_code), given `seen`); nothing as anyone else.                                                                                                                                                                                                                                                                                                                                   |
 | [`refuse_whenthen_as_root`](_autosummary/hatchway.install.html.md#hatchway.install.refuse_whenthen_as_root)()                          | As root, a `ValueError` (a refusal) unless whenthen's store would be root's own.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | [`resolve_from`](_autosummary/hatchway.install.html.md#hatchway.install.resolve_from)(spec)                                 | The `from=` value a `--from` argument means: `tailnet` is the whole Tailscale range, anything else is used as given.                                                                                                                                                                                                                                                                                                                                                                                                                |
 | [`revoke`](_autosummary/hatchway.install.html.md#hatchway.install.revoke)(agent, \*[, authorized_keys, dry_run, ...]) | Remove every line whose forced command is the gate for `agent`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -1501,6 +1506,49 @@ changed. Lines that are not the gate’s are ignored.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
+### hatchway.install.foreign_python_code(`*`, executable=None, prefix=None, path=None, modules=None, packages=('hatchway',), user_site=None, standard=None, finders=None)
+
+What another user could change of the Python this process is, and so of what root
+runs when it runs `sys.executable` (#162):
+
+- the interpreter (a script is refused, as `_roots_own_script()` refuses one) and its
+  venv’s `pyvenv.cfg`, its `home`, and every place Python looks for its own library
+  in, from `home` and from the interpreter (`_library_places()`);
+- every entry of `sys.path` and every site-packages folder, there or not yet (only root
+  may be able to make one): the interpreter’s own library and site-packages folders one level deep (an installer
+  writes their files as root), of any other entry (a checkout a `.pth` line
+  adds) and of what a link there names, all that can be imported from it
+  (`_importable()`), every file and folder below;
+- every folder a `.pth` file names, there or not: `site` leaves a missing one off
+  `sys.path`, and whoever can make it runs code in the next Python (#167);
+- the user site (`~/.local/lib/pythonX.Y/site-packages`), there or not, on or off here,
+  except in a venv that never reads one (`_user_site()`);
+- every module already imported: its file, and its `.pyc` or the `__pycache__` it
+  would go in;
+- every place an editable install sends imports (`_editable_targets()`), and where
+  `packages` are imported from, every file and folder below;
+- an import finder there from the start whose targets it cannot read
+  (`_unknown_finders()`): named, and `packages` are then not looked up, since asking
+  such a finder can run its code.
+
+Not covered: below an entry of the interpreter’s own library and site-packages (the
+standard library’s sub-packages, a dependency’s own files: an installer run as root
+writes them as root’s), for a module neither imported yet nor in `packages`; and a
+missing folder that an `import` line of a `.pth` file would add; and, in a process
+started without the user site, what an `import` line there would add to a script’s own
+Python (one hatchway starts is started without it too). Each argument left
+out is this process’s own; `user_site=""` leaves the user site out, `modules=()` the
+imported modules.
+
+```pycon
+>>> foreign_python_code(executable="relative/python", prefix="none", path=[], modules=[],
+...                     packages=[], user_site="", standard=[], finders=[])
+['the interpreter relative/python']
+```
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
 ### hatchway.install.from_warning(from_)
 
 Why a `from=` value is wider than one machine, or `""` when it is not.
@@ -1522,6 +1570,15 @@ True
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
+### hatchway.install.has_acl(path, `*`, follow=False)
+
+Whether `path` carries an access list that may let another user write it beyond
+its mode bits (#162). On macOS, any ACL counts. On Linux a POSIX ACL’s grants show in
+the group bits through its mask, which the mode check reads, so there is nothing more.
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
 ### hatchway.install.hatchway_bin(`*`, euid=None)
 
 The absolute path of this install’s `hatchway` script, for the forced command.
@@ -1529,7 +1586,9 @@ The absolute path of this install’s `hatchway` script, for the forced command.
 As root, the forced command, the schedule and the connector’s service run it as root, so
 only a script no one else can change is given (#154, `_roots_own_script()`), by its
 resolved path, so a link re-pointed later changes nothing. Else a `RootRefusal`.
-What that interpreter goes on to import is not checked here.
+It must run this process’s own venv’s Python, whose imports are checked too
+([`refuse_foreign_python()`](_autosummary/hatchway.install.html.md#hatchway.install.refuse_foreign_python)): another venv’s imports cannot be told from its files
+without running it (#166 review), so a script run by another Python is passed over.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
@@ -1576,6 +1635,28 @@ may be, when it is sticky, as `/tmp`: no one else can move what root put there).
 * **Return type:**
   [`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
+### hatchway.install.python_command(`*`, euid=None)
+
+How hatchway starts another Python of this interpreter: `-P` (never the current
+folder on `sys.path`), and as root also `-E`, and `-s` when this process has no user
+site: the check of what root’s Python imports ([`foreign_python_code()`](_autosummary/hatchway.install.html.md#hatchway.install.foreign_python_code)) cannot see a
+`PYTHONPATH` this process ignored (`-I`), nor what an editable install in a user site
+it did not read would import, and a child would use both (#167).
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### hatchway.install.python_start_files(folders=None)
+
+What decides, besides `sys.path` itself, where a new Python of this interpreter
+imports from: its venv’s `pyvenv.cfg`, each `.pth` file of its site folders, and each
+module such a file imports from that folder (an editable install’s finder holds the map to
+its checkout), with their bytes (`None`: not there). A process that lives on compares
+it with what it was when it was checked ([`refuse_foreign_python()`](_autosummary/hatchway.install.html.md#hatchway.install.refuse_foreign_python), `since`).
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes) | [`None`](https://docs.python.org/3/builtins/constants.html#None)]
+
 ### hatchway.install.refuse_foreign_environment(`*`, euid=None)
 
 As root, a `ValueError` (a refusal) when the environment may be another user’s.
@@ -1592,6 +1673,18 @@ What this cannot do: by the time it runs, the interpreter has already started wi
 them. The refusal stops what would follow, not what already ran. The defence is an
 environment reset before Python starts: `sudo` (whose `env_reset` drops them,
 without `-E` or an `env_keep` for them) or `su -`.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### hatchway.install.refuse_foreign_python(`*`, euid=None, packages=('hatchway',), found=None, since=None, \*\*seen)
+
+As root, a `RootRefusal` when another user could change the Python that root
+runs ([`foreign_python_code()`](_autosummary/hatchway.install.html.md#hatchway.install.foreign_python_code), given `seen`); nothing as anyone else.
+
+A process that lives on gives `since`, the [`python_start_files()`](_autosummary/hatchway.install.html.md#hatchway.install.python_start_files) of its first
+check: its own `sys.path` and finders are those it started with, and a Python it starts
+after an install reads the new ones, so a change there is refused (#167).
 
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
@@ -1895,6 +1988,8 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`CONFIRM_VALUE_CHARS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.CONFIRM_VALUE_CHARS)    | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                                                                        |
 | [`CONFIRM_QUESTION_CHARS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.CONFIRM_QUESTION_CHARS) | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                                                                        |
 | [`BUSY_LINE`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.BUSY_LINE)              | it ran nothing.                                                                                                                                                                                                                                                                                                                                                                 |
+| [`SLOW_CHECK_S`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.SLOW_CHECK_S)           | Over a second (many checkouts on `sys.path`), a check of root's Python that found nothing stands for this many times as long as it took; what Python loads as it starts is still compared at each call.                                                                                                                                                                         |
+| [`SLOW_CHECK_STANDS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.SLOW_CHECK_STANDS)      | Over a second (many checkouts on `sys.path`), a check of root's Python that found nothing stands for this many times as long as it took; what Python loads as it starts is still compared at each call.                                                                                                                                                                         |
 | [`COMPOSITE_ATTR`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.COMPOSITE_ATTR)         | the attribute that marks a runner as more than one machine (see `_composite()`).                                                                                                                                                                                                                                                                                                |
 | [`IN_SESSION`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.IN_SESSION)             | the command may have run.                                                                                                                                                                                                                                                                                                                                                       |
 | [`NOT_REACHED`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.NOT_REACHED)            | What ssh says when it did not reach the far side at all.                                                                                                                                                                                                                                                                                                                        |
@@ -2034,6 +2129,18 @@ unreachable. It must hold every status the gate
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 What came back from the gate: its exit status, standard output and error.
+
+### hatchway.mcp.SLOW_CHECK_S *= 1.0*
+
+Over a second (many checkouts on `sys.path`), a check of root’s Python that found nothing
+stands for this many times as long as it took; what Python loads as it starts is still
+compared at each call. Only root can have changed anything in between.
+
+### hatchway.mcp.SLOW_CHECK_STANDS *= 10*
+
+Over a second (many checkouts on `sys.path`), a check of root’s Python that found nothing
+stands for this many times as long as it took; what Python loads as it starts is still
+compared at each call. Only root can have changed anything in between.
 
 ### hatchway.mcp.VIA_ENV *= 'HATCHWAY_VIA'*
 
@@ -3314,7 +3421,7 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-23 16:46 UTC** from commit 291e788 on branch main, for **hatchway 0.0.115** (from pyproject.toml).
+This documentation was built on **2026-12-23 18:29 UTC** from commit d8e3472 on branch main, for **hatchway 0.0.116** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -3323,7 +3430,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 291e788e7742b20397e6a930c190c8a19358e586 |
+| Commit              | d8e34720fc7d9ac45823847059336459f6eec175 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -3334,15 +3441,15 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 51384864538                                                                   |
+| Run          | 51406660856                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 291e788e7742b20397e6a930c190c8a19358e586 (in the history of the built commit) |
+| Event commit | d8e34720fc7d9ac45823847059336459f6eec175 (in the history of the built commit) |
 
 ## Tools
 
 |          |         |
 |----------|---------|
-| epythet  | 0.2.30  |
+| epythet  | 0.2.32  |
 | Sphinx   | 9.1.1   |
 | docutils | 0.22.4  |
 | Python   | 3.12.16 |
@@ -3361,14 +3468,14 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.115, the same as the documented version.
+Latest release: 0.0.116, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 291e788e7742b20397e6a930c190c8a19358e586
-pip install "epythet==0.2.30"
+git checkout d8e34720fc7d9ac45823847059336459f6eec175
+pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
 

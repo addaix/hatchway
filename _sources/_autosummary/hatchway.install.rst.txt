@@ -24,13 +24,18 @@ hatchway.install
       authorize
       backup
       check_keys
+      foreign_python_code
       from_warning
+      has_acl
       hatchway_bin
       install_schedule
       install_skills
       key_line
       only_root_writes
+      python_command
+      python_start_files
       refuse_foreign_environment
+      refuse_foreign_python
       refuse_whenthen_as_root
       resolve_from
       revoke

@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=9cebf393"></script>
+    <script src="../_static/documentation_options.js?v=ab1379f9"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.115" />
+  <meta name="docsearch:version" content="0.0.116" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -444,8 +444,14 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.check_keys" title="hatchway.install.check_keys"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check_keys</span></code></a>([authorized_keys])</p></td>
 <td><p>The gate's lines in <code class="docutils literal notranslate"><span class="pre">authorized_keys</span></code> whose <code class="docutils literal notranslate"><span class="pre">from=</span></code> admits more than one machine.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.from_warning" title="hatchway.install.from_warning"><code class="xref py py-obj docutils literal notranslate"><span class="pre">from_warning</span></code></a>(from_)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.foreign_python_code" title="hatchway.install.foreign_python_code"><code class="xref py py-obj docutils literal notranslate"><span class="pre">foreign_python_code</span></code></a>(*[, executable, prefix, ...])</p></td>
+<td><p>What another user could change of the Python this process is, and so of what root runs when it runs <code class="docutils literal notranslate"><span class="pre">sys.executable</span></code> (#162):</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.from_warning" title="hatchway.install.from_warning"><code class="xref py py-obj docutils literal notranslate"><span class="pre">from_warning</span></code></a>(from_)</p></td>
 <td><p>Why a <code class="docutils literal notranslate"><span class="pre">from=</span></code> value is wider than one machine, or <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> when it is not.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.has_acl" title="hatchway.install.has_acl"><code class="xref py py-obj docutils literal notranslate"><span class="pre">has_acl</span></code></a>(path, *[, follow])</p></td>
+<td><p>Whether <code class="docutils literal notranslate"><span class="pre">path</span></code> carries an access list that may let another user write it beyond its mode bits (#162).</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.hatchway_bin" title="hatchway.install.hatchway_bin"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hatchway_bin</span></code></a>(*[, euid])</p></td>
 <td><p>The absolute path of this install's <code class="docutils literal notranslate"><span class="pre">hatchway</span></code> script, for the forced command.</p></td>
@@ -462,52 +468,61 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.only_root_writes" title="hatchway.install.only_root_writes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">only_root_writes</span></code></a>(folder)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">folder</span></code> resolved, when only root can change what is in it, else <code class="docutils literal notranslate"><span class="pre">None</span></code>: it and every folder above it belong to root, and none is writable by others (a folder above may be, when it is sticky, as <code class="docutils literal notranslate"><span class="pre">/tmp</span></code>: no one else can move what root put there).</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.python_command" title="hatchway.install.python_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">python_command</span></code></a>(*[, euid])</p></td>
+<td><p>How hatchway starts another Python of this interpreter: <code class="docutils literal notranslate"><span class="pre">-P</span></code> (never the current folder on <code class="docutils literal notranslate"><span class="pre">sys.path</span></code>), and as root also <code class="docutils literal notranslate"><span class="pre">-E</span></code>, and <code class="docutils literal notranslate"><span class="pre">-s</span></code> when this process has no user site: the check of what root's Python imports (<a class="reference internal" href="#hatchway.install.foreign_python_code" title="hatchway.install.foreign_python_code"><code class="xref py py-func docutils literal notranslate"><span class="pre">foreign_python_code()</span></code></a>) cannot see a <code class="docutils literal notranslate"><span class="pre">PYTHONPATH</span></code> this process ignored (<code class="docutils literal notranslate"><span class="pre">-I</span></code>), nor what an editable install in a user site it did not read would import, and a child would use both (#167).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.python_start_files" title="hatchway.install.python_start_files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">python_start_files</span></code></a>([folders])</p></td>
+<td><p>What decides, besides <code class="docutils literal notranslate"><span class="pre">sys.path</span></code> itself, where a new Python of this interpreter imports from: its venv's <code class="docutils literal notranslate"><span class="pre">pyvenv.cfg</span></code>, each <code class="docutils literal notranslate"><span class="pre">.pth</span></code> file of its site folders, and each module such a file imports from that folder (an editable install's finder holds the map to its checkout), with their bytes (<code class="docutils literal notranslate"><span class="pre">None</span></code>: not there).</p></td>
+</tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.refuse_foreign_environment" title="hatchway.install.refuse_foreign_environment"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_foreign_environment</span></code></a>(*[, euid])</p></td>
 <td><p>As root, a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> (a refusal) when the environment may be another user's.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.refuse_whenthen_as_root" title="hatchway.install.refuse_whenthen_as_root"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_whenthen_as_root</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.refuse_foreign_python" title="hatchway.install.refuse_foreign_python"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_foreign_python</span></code></a>(*[, euid, packages, ...])</p></td>
+<td><p>As root, a <code class="xref py py-class docutils literal notranslate"><span class="pre">RootRefusal</span></code> when another user could change the Python that root runs (<a class="reference internal" href="#hatchway.install.foreign_python_code" title="hatchway.install.foreign_python_code"><code class="xref py py-func docutils literal notranslate"><span class="pre">foreign_python_code()</span></code></a>, given <code class="docutils literal notranslate"><span class="pre">seen</span></code>); nothing as anyone else.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.refuse_whenthen_as_root" title="hatchway.install.refuse_whenthen_as_root"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_whenthen_as_root</span></code></a>()</p></td>
 <td><p>As root, a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> (a refusal) unless whenthen's store would be root's own.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.resolve_from" title="hatchway.install.resolve_from"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_from</span></code></a>(spec)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.resolve_from" title="hatchway.install.resolve_from"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_from</span></code></a>(spec)</p></td>
 <td><p>The <code class="docutils literal notranslate"><span class="pre">from=</span></code> value a <code class="docutils literal notranslate"><span class="pre">--from</span></code> argument means: <code class="docutils literal notranslate"><span class="pre">tailnet</span></code> is the whole Tailscale range, anything else is used as given.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.revoke" title="hatchway.install.revoke"><code class="xref py py-obj docutils literal notranslate"><span class="pre">revoke</span></code></a>(agent, *[, authorized_keys, dry_run, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.revoke" title="hatchway.install.revoke"><code class="xref py py-obj docutils literal notranslate"><span class="pre">revoke</span></code></a>(agent, *[, authorized_keys, dry_run, ...])</p></td>
 <td><p>Remove every line whose forced command is the gate for <code class="docutils literal notranslate"><span class="pre">agent</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.root_env" title="hatchway.install.root_env"><code class="xref py py-obj docutils literal notranslate"><span class="pre">root_env</span></code></a>(*[, with_python, keep])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.root_env" title="hatchway.install.root_env"><code class="xref py py-obj docutils literal notranslate"><span class="pre">root_env</span></code></a>(*[, with_python, keep])</p></td>
 <td><p>Root's own minimal environment: root's <code class="docutils literal notranslate"><span class="pre">HOME</span></code> (from the password database), a <code class="docutils literal notranslate"><span class="pre">PATH</span></code> of root's <code class="docutils literal notranslate"><span class="pre">~/.local/bin</span></code> and <a class="reference internal" href="#hatchway.install.ROOT_PATH" title="hatchway.install.ROOT_PATH"><code class="xref py py-data docutils literal notranslate"><span class="pre">ROOT_PATH</span></code></a> (with <code class="docutils literal notranslate"><span class="pre">with_python</span></code>, the folder of this interpreter first, so its own scripts are found, when only root can write it: <a class="reference internal" href="#hatchway.install.only_root_writes" title="hatchway.install.only_root_writes"><code class="xref py py-func docutils literal notranslate"><span class="pre">only_root_writes()</span></code></a>), root's runtime folder when there is one, a fixed locale, and each variable named in <code class="docutils literal notranslate"><span class="pre">keep</span></code> that is set (<code class="docutils literal notranslate"><span class="pre">SSH_AUTH_SOCK</span></code> only when it is root's own agent).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.root_environment" title="hatchway.install.root_environment"><code class="xref py py-obj docutils literal notranslate"><span class="pre">root_environment</span></code></a>(*[, euid])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.root_environment" title="hatchway.install.root_environment"><code class="xref py py-obj docutils literal notranslate"><span class="pre">root_environment</span></code></a>(*[, euid])</p></td>
 <td><p>As root, refuse another user's environment (<a class="reference internal" href="#hatchway.install.refuse_foreign_environment" title="hatchway.install.refuse_foreign_environment"><code class="xref py py-func docutils literal notranslate"><span class="pre">refuse_foreign_environment()</span></code></a>), then make this process's environment root's own (<a class="reference internal" href="#hatchway.install.root_env" title="hatchway.install.root_env"><code class="xref py py-func docutils literal notranslate"><span class="pre">root_env()</span></code></a>): every later reader of <code class="docutils literal notranslate"><span class="pre">PATH</span></code>, <code class="docutils literal notranslate"><span class="pre">XDG_*</span></code> or <code class="docutils literal notranslate"><span class="pre">CLAUDE_CONFIG_DIR</span></code> (the config's tool folders, the commands the snapshot runs, <code class="docutils literal notranslate"><span class="pre">systemctl</span></code>, the Claude homes skills are linked into) sees root's.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.root_only_folder" title="hatchway.install.root_only_folder"><code class="xref py py-obj docutils literal notranslate"><span class="pre">root_only_folder</span></code></a>(folder)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.root_only_folder" title="hatchway.install.root_only_folder"><code class="xref py py-obj docutils literal notranslate"><span class="pre">root_only_folder</span></code></a>(folder)</p></td>
 <td><p>Whether only root can change what <code class="docutils literal notranslate"><span class="pre">folder</span></code>, as written, names: every link met on the way sits in a folder only root changes (<code class="xref py py-func docutils literal notranslate"><span class="pre">_links_only_root_changes()</span></code>), and when it is there <a class="reference internal" href="#hatchway.install.only_root_writes" title="hatchway.install.only_root_writes"><code class="xref py py-func docutils literal notranslate"><span class="pre">only_root_writes()</span></code></a> passes for it; when it is not (a dangling link is refused), only root can make it (its nearest folder that is there passes).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.roots_own_agent" title="hatchway.install.roots_own_agent"><code class="xref py py-obj docutils literal notranslate"><span class="pre">roots_own_agent</span></code></a>(sock)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.roots_own_agent" title="hatchway.install.roots_own_agent"><code class="xref py py-obj docutils literal notranslate"><span class="pre">roots_own_agent</span></code></a>(sock)</p></td>
 <td><p>The path of the ssh agent at <code class="docutils literal notranslate"><span class="pre">sock</span></code>, resolved, when it is root's own, else <code class="docutils literal notranslate"><span class="pre">None</span></code>: an absolute path whose folder only root can change (<a class="reference internal" href="#hatchway.install.only_root_writes" title="hatchway.install.only_root_writes"><code class="xref py py-func docutils literal notranslate"><span class="pre">only_root_writes()</span></code></a>, every folder above it and the links on the way resolved), and the socket in it root's (not a link): a root-owned socket, which this takes for root's agent.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.schedule_status" title="hatchway.install.schedule_status"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_status</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.schedule_status" title="hatchway.install.schedule_status"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_status</span></code></a>()</p></td>
 <td><p>Who schedules the snapshot, and its state: the whenthen job when there is one.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.schedule_units" title="hatchway.install.schedule_units"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_units</span></code></a>(*[, every, binary, platform, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.schedule_units" title="hatchway.install.schedule_units"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_units</span></code></a>(*[, every, binary, platform, ...])</p></td>
 <td><p>The files that run <code class="docutils literal notranslate"><span class="pre">hatchway</span> <span class="pre">snapshot</span></code> every <code class="docutils literal notranslate"><span class="pre">every</span></code> seconds, for this OS (<code class="docutils literal notranslate"><span class="pre">platform</span></code>) under <code class="docutils literal notranslate"><span class="pre">home</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.schedule_via_whenthen" title="hatchway.install.schedule_via_whenthen"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_via_whenthen</span></code></a>(*[, every, source, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.schedule_via_whenthen" title="hatchway.install.schedule_via_whenthen"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schedule_via_whenthen</span></code></a>(*[, every, source, ...])</p></td>
 <td><p>Register the snapshot as a whenthen job; take over from this package's own OS timer.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.self_test" title="hatchway.install.self_test"><code class="xref py py-obj docutils literal notranslate"><span class="pre">self_test</span></code></a>(*[, settings])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.self_test" title="hatchway.install.self_test"><code class="xref py py-obj docutils literal notranslate"><span class="pre">self_test</span></code></a>(*[, settings])</p></td>
 <td><p>Run the gate as sshd would (empty environment) on one allowed and one forbidden request.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.setup" title="hatchway.install.setup"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setup</span></code></a>(public_key, *, agent[, every, skills, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.setup" title="hatchway.install.setup"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setup</span></code></a>(public_key, *, agent[, every, skills, ...])</p></td>
 <td><p>Everything a machine needs, in order, stopping before the key if the gate fails: config, self-test, authorize, snapshot and its timer, skills.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.whenthen_available" title="hatchway.install.whenthen_available"><code class="xref py py-obj docutils literal notranslate"><span class="pre">whenthen_available</span></code></a>(*[, python])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.whenthen_available" title="hatchway.install.whenthen_available"><code class="xref py py-obj docutils literal notranslate"><span class="pre">whenthen_available</span></code></a>(*[, python])</p></td>
 <td><p>True when <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">whenthen</span> <span class="pre">--help</span></code> works under the interpreter this package runs in.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.whenthen_env" title="hatchway.install.whenthen_env"><code class="xref py py-obj docutils literal notranslate"><span class="pre">whenthen_env</span></code></a>(*[, euid])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.whenthen_env" title="hatchway.install.whenthen_env"><code class="xref py py-obj docutils literal notranslate"><span class="pre">whenthen_env</span></code></a>(*[, euid])</p></td>
 <td><p>The environment whenthen runs in: the caller's (<code class="docutils literal notranslate"><span class="pre">None</span></code>), but as root <a class="reference internal" href="#hatchway.install.root_env" title="hatchway.install.root_env"><code class="xref py py-func docutils literal notranslate"><span class="pre">root_env()</span></code></a>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.install.write_config" title="hatchway.install.write_config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">write_config</span></code></a>(*[, tools, profile, settings])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.install.write_config" title="hatchway.install.write_config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">write_config</span></code></a>(*[, tools, profile, settings])</p></td>
 <td><p>Write <code class="docutils literal notranslate"><span class="pre">config.toml</span></code> with <code class="docutils literal notranslate"><span class="pre">path</span></code> set to where <code class="docutils literal notranslate"><span class="pre">tools</span></code> live, unless one exists.</p></td>
 </tr>
 </tbody>
@@ -620,6 +635,52 @@ changed. Lines that are not the gate’s are ignored.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="hatchway.install.foreign_python_code">
+<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">foreign_python_code</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">executable</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">prefix</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">modules</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">packages</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">('hatchway',)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_site</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">standard</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">finders</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#foreign_python_code"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.foreign_python_code" title="Link to this definition">#</a></dt>
+<dd><p>What another user could change of the Python this process is, and so of what root
+runs when it runs <code class="docutils literal notranslate"><span class="pre">sys.executable</span></code> (#162):</p>
+<ul class="simple">
+<li><p>the interpreter (a script is refused, as <code class="xref py py-func docutils literal notranslate"><span class="pre">_roots_own_script()</span></code> refuses one) and its
+venv’s <code class="docutils literal notranslate"><span class="pre">pyvenv.cfg</span></code>, its <code class="docutils literal notranslate"><span class="pre">home</span></code>, and every place Python looks for its own library
+in, from <code class="docutils literal notranslate"><span class="pre">home</span></code> and from the interpreter (<code class="xref py py-func docutils literal notranslate"><span class="pre">_library_places()</span></code>);</p></li>
+<li><p>every entry of <code class="docutils literal notranslate"><span class="pre">sys.path</span></code> and every site-packages folder, there or not yet (only root
+may be able to make one): the interpreter’s own library and site-packages folders one level deep (an installer
+writes their files as root), of any other entry (a checkout a <code class="docutils literal notranslate"><span class="pre">.pth</span></code> line
+adds) and of what a link there names, all that can be imported from it
+(<code class="xref py py-func docutils literal notranslate"><span class="pre">_importable()</span></code>), every file and folder below;</p></li>
+<li><p>every folder a <code class="docutils literal notranslate"><span class="pre">.pth</span></code> file names, there or not: <code class="docutils literal notranslate"><span class="pre">site</span></code> leaves a missing one off
+<code class="docutils literal notranslate"><span class="pre">sys.path</span></code>, and whoever can make it runs code in the next Python (#167);</p></li>
+<li><p>the user site (<code class="docutils literal notranslate"><span class="pre">~/.local/lib/pythonX.Y/site-packages</span></code>), there or not, on or off here,
+except in a venv that never reads one (<code class="xref py py-func docutils literal notranslate"><span class="pre">_user_site()</span></code>);</p></li>
+<li><p>every module already imported: its file, and its <code class="docutils literal notranslate"><span class="pre">.pyc</span></code> or the <code class="docutils literal notranslate"><span class="pre">__pycache__</span></code> it
+would go in;</p></li>
+<li><p>every place an editable install sends imports (<code class="xref py py-func docutils literal notranslate"><span class="pre">_editable_targets()</span></code>), and where
+<code class="docutils literal notranslate"><span class="pre">packages</span></code> are imported from, every file and folder below;</p></li>
+<li><p>an import finder there from the start whose targets it cannot read
+(<code class="xref py py-func docutils literal notranslate"><span class="pre">_unknown_finders()</span></code>): named, and <code class="docutils literal notranslate"><span class="pre">packages</span></code> are then not looked up, since asking
+such a finder can run its code.</p></li>
+</ul>
+<p>Not covered: below an entry of the interpreter’s own library and site-packages (the
+standard library’s sub-packages, a dependency’s own files: an installer run as root
+writes them as root’s), for a module neither imported yet nor in <code class="docutils literal notranslate"><span class="pre">packages</span></code>; and a
+missing folder that an <code class="docutils literal notranslate"><span class="pre">import</span></code> line of a <code class="docutils literal notranslate"><span class="pre">.pth</span></code> file would add; and, in a process
+started without the user site, what an <code class="docutils literal notranslate"><span class="pre">import</span></code> line there would add to a script’s own
+Python (one hatchway starts is started without it too). Each argument left
+out is this process’s own; <code class="docutils literal notranslate"><span class="pre">user_site=&quot;&quot;</span></code> leaves the user site out, <code class="docutils literal notranslate"><span class="pre">modules=()</span></code> the
+imported modules.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">foreign_python_code</span><span class="p">(</span><span class="n">executable</span><span class="o">=</span><span class="s2">"relative/python"</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="s2">"none"</span><span class="p">,</span> <span class="n">path</span><span class="o">=</span><span class="p">[],</span> <span class="n">modules</span><span class="o">=</span><span class="p">[],</span>
+<span class="gp">... </span>                    <span class="n">packages</span><span class="o">=</span><span class="p">[],</span> <span class="n">user_site</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">standard</span><span class="o">=</span><span class="p">[],</span> <span class="n">finders</span><span class="o">=</span><span class="p">[])</span>
+<span class="go">['the interpreter relative/python']</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="hatchway.install.from_warning">
 <span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">from_warning</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">from_</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#from_warning"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.from_warning" title="Link to this definition">#</a></dt>
 <dd><p>Why a <code class="docutils literal notranslate"><span class="pre">from=</span></code> value is wider than one machine, or <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> when it is not.</p>
@@ -643,13 +704,28 @@ changed. Lines that are not the gate’s are ignored.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="hatchway.install.has_acl">
+<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">has_acl</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">follow</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#has_acl"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.has_acl" title="Link to this definition">#</a></dt>
+<dd><p>Whether <code class="docutils literal notranslate"><span class="pre">path</span></code> carries an access list that may let another user write it beyond
+its mode bits (#162). On macOS, any ACL counts. On Linux a POSIX ACL’s grants show in
+the group bits through its mask, which the mode check reads, so there is nothing more.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="hatchway.install.hatchway_bin">
 <span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">hatchway_bin</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">euid</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#hatchway_bin"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.hatchway_bin" title="Link to this definition">#</a></dt>
 <dd><p>The absolute path of this install’s <code class="docutils literal notranslate"><span class="pre">hatchway</span></code> script, for the forced command.</p>
 <p>As root, the forced command, the schedule and the connector’s service run it as root, so
 only a script no one else can change is given (#154, <code class="xref py py-func docutils literal notranslate"><span class="pre">_roots_own_script()</span></code>), by its
 resolved path, so a link re-pointed later changes nothing. Else a <code class="xref py py-class docutils literal notranslate"><span class="pre">RootRefusal</span></code>.
-What that interpreter goes on to import is not checked here.</p>
+It must run this process’s own venv’s Python, whose imports are checked too
+(<a class="reference internal" href="#hatchway.install.refuse_foreign_python" title="hatchway.install.refuse_foreign_python"><code class="xref py py-func docutils literal notranslate"><span class="pre">refuse_foreign_python()</span></code></a>): another venv’s imports cannot be told from its files
+without running it (#166 review), so a script run by another Python is passed over.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
@@ -714,6 +790,36 @@ may be, when it is sticky, as <code class="docutils literal notranslate"><span c
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="hatchway.install.python_command">
+<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">python_command</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">euid</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#python_command"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.python_command" title="Link to this definition">#</a></dt>
+<dd><p>How hatchway starts another Python of this interpreter: <code class="docutils literal notranslate"><span class="pre">-P</span></code> (never the current
+folder on <code class="docutils literal notranslate"><span class="pre">sys.path</span></code>), and as root also <code class="docutils literal notranslate"><span class="pre">-E</span></code>, and <code class="docutils literal notranslate"><span class="pre">-s</span></code> when this process has no user
+site: the check of what root’s Python imports (<a class="reference internal" href="#hatchway.install.foreign_python_code" title="hatchway.install.foreign_python_code"><code class="xref py py-func docutils literal notranslate"><span class="pre">foreign_python_code()</span></code></a>) cannot see a
+<code class="docutils literal notranslate"><span class="pre">PYTHONPATH</span></code> this process ignored (<code class="docutils literal notranslate"><span class="pre">-I</span></code>), nor what an editable install in a user site
+it did not read would import, and a child would use both (#167).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.install.python_start_files">
+<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">python_start_files</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">folders</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#python_start_files"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.python_start_files" title="Link to this definition">#</a></dt>
+<dd><p>What decides, besides <code class="docutils literal notranslate"><span class="pre">sys.path</span></code> itself, where a new Python of this interpreter
+imports from: its venv’s <code class="docutils literal notranslate"><span class="pre">pyvenv.cfg</span></code>, each <code class="docutils literal notranslate"><span class="pre">.pth</span></code> file of its site folders, and each
+module such a file imports from that folder (an editable install’s finder holds the map to
+its checkout), with their bytes (<code class="docutils literal notranslate"><span class="pre">None</span></code>: not there). A process that lives on compares
+it with what it was when it was checked (<a class="reference internal" href="#hatchway.install.refuse_foreign_python" title="hatchway.install.refuse_foreign_python"><code class="xref py py-func docutils literal notranslate"><span class="pre">refuse_foreign_python()</span></code></a>, <code class="docutils literal notranslate"><span class="pre">since</span></code>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytes" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytes</span></code></a> | <span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="hatchway.install.refuse_foreign_environment">
 <span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">refuse_foreign_environment</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">euid</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#refuse_foreign_environment"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.refuse_foreign_environment" title="Link to this definition">#</a></dt>
 <dd><p>As root, a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> (a refusal) when the environment may be another user’s.</p>
@@ -728,6 +834,21 @@ here: <a class="reference internal" href="#hatchway.install.root_environment" ti
 them. The refusal stops what would follow, not what already ran. The defence is an
 environment reset before Python starts: <code class="docutils literal notranslate"><span class="pre">sudo</span></code> (whose <code class="docutils literal notranslate"><span class="pre">env_reset</span></code> drops them,
 without <code class="docutils literal notranslate"><span class="pre">-E</span></code> or an <code class="docutils literal notranslate"><span class="pre">env_keep</span></code> for them) or <code class="docutils literal notranslate"><span class="pre">su</span> <span class="pre">-</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.install.refuse_foreign_python">
+<span class="sig-prename descclassname"><span class="pre">hatchway.install.</span></span><span class="sig-name descname"><span class="pre">refuse_foreign_python</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">euid</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">packages</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">('hatchway',)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">found</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">since</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">seen</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/install.html#refuse_foreign_python"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.install.refuse_foreign_python" title="Link to this definition">#</a></dt>
+<dd><p>As root, a <code class="xref py py-class docutils literal notranslate"><span class="pre">RootRefusal</span></code> when another user could change the Python that root
+runs (<a class="reference internal" href="#hatchway.install.foreign_python_code" title="hatchway.install.foreign_python_code"><code class="xref py py-func docutils literal notranslate"><span class="pre">foreign_python_code()</span></code></a>, given <code class="docutils literal notranslate"><span class="pre">seen</span></code>); nothing as anyone else.</p>
+<p>A process that lives on gives <code class="docutils literal notranslate"><span class="pre">since</span></code>, the <a class="reference internal" href="#hatchway.install.python_start_files" title="hatchway.install.python_start_files"><code class="xref py py-func docutils literal notranslate"><span class="pre">python_start_files()</span></code></a> of its first
+check: its own <code class="docutils literal notranslate"><span class="pre">sys.path</span></code> and finders are those it started with, and a Python it starts
+after an install reads the new ones, so a change there is refused (#167).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
@@ -1000,13 +1121,18 @@ systemd clock folder: as root, neither may be another user’s.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.WHENTHEN_INTENT"><code class="docutils literal notranslate"><span class="pre">WHENTHEN_INTENT</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.authorize"><code class="docutils literal notranslate"><span class="pre">authorize()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.check_keys"><code class="docutils literal notranslate"><span class="pre">check_keys()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.foreign_python_code"><code class="docutils literal notranslate"><span class="pre">foreign_python_code()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.from_warning"><code class="docutils literal notranslate"><span class="pre">from_warning()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.has_acl"><code class="docutils literal notranslate"><span class="pre">has_acl()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.hatchway_bin"><code class="docutils literal notranslate"><span class="pre">hatchway_bin()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.install_schedule"><code class="docutils literal notranslate"><span class="pre">install_schedule()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.install_skills"><code class="docutils literal notranslate"><span class="pre">install_skills()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.key_line"><code class="docutils literal notranslate"><span class="pre">key_line()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.only_root_writes"><code class="docutils literal notranslate"><span class="pre">only_root_writes()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.python_command"><code class="docutils literal notranslate"><span class="pre">python_command()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.python_start_files"><code class="docutils literal notranslate"><span class="pre">python_start_files()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.refuse_foreign_environment"><code class="docutils literal notranslate"><span class="pre">refuse_foreign_environment()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.refuse_foreign_python"><code class="docutils literal notranslate"><span class="pre">refuse_foreign_python()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.refuse_whenthen_as_root"><code class="docutils literal notranslate"><span class="pre">refuse_whenthen_as_root()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.resolve_from"><code class="docutils literal notranslate"><span class="pre">resolve_from()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.install.revoke"><code class="docutils literal notranslate"><span class="pre">revoke()</span></code></a></li>

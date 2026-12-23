@@ -1,6 +1,6 @@
 # About this build
 
-This documentation was built on **2026-12-23 16:46 UTC** from commit 291e788 on branch main, for **hatchway 0.0.115** (from pyproject.toml).
+This documentation was built on **2026-12-23 18:29 UTC** from commit d8e3472 on branch main, for **hatchway 0.0.116** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -9,7 +9,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 291e788e7742b20397e6a930c190c8a19358e586 |
+| Commit              | d8e34720fc7d9ac45823847059336459f6eec175 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -20,15 +20,15 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 51384864538                                                                   |
+| Run          | 51406660856                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 291e788e7742b20397e6a930c190c8a19358e586 (in the history of the built commit) |
+| Event commit | d8e34720fc7d9ac45823847059336459f6eec175 (in the history of the built commit) |
 
 ## Tools
 
 |          |         |
 |----------|---------|
-| epythet  | 0.2.30  |
+| epythet  | 0.2.32  |
 | Sphinx   | 9.1.1   |
 | docutils | 0.22.4  |
 | Python   | 3.12.16 |
@@ -47,14 +47,14 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.115, the same as the documented version.
+Latest release: 0.0.116, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 291e788e7742b20397e6a930c190c8a19358e586
-pip install "epythet==0.2.30"
+git checkout d8e34720fc7d9ac45823847059336459f6eec175
+pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
 
