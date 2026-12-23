@@ -124,7 +124,7 @@ def middleware(allow: Allow, *, settings: Settings, token_getter=None):
                     "agent": "connector",
                     "request": f"{context.method}",
                     "decision": "refused",
-                    "why": "identity not allowed",
+                    "reason": "identity not allowed",
                     "provider": allow.provider,
                 },
                 settings=settings,

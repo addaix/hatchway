@@ -28,6 +28,7 @@ holding any of their credentials. Building the server needs ``fastmcp``
 
 from __future__ import annotations
 
+import errno
 import inspect
 import keyword
 import logging
@@ -35,7 +36,6 @@ import os
 import re
 import shlex
 import subprocess
-import sys
 import time
 import traceback
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -50,6 +50,8 @@ from hatchway.policy import tool_name as policy_tool_name
 
 #: how many characters of a command's output one tool call returns; the rest is paged
 DFLT_MAX_CHARS = 6000
+#: The words a tagged server's instructions offer for a client's tool search (:func:`tagged`).
+DFLT_TAG_WORDS = ("session", "repo", "issue", "reminder", "pile", "handoff", "message")
 TZ_ENV = "HATCHWAY_TZ"  # the reader's zone (IANA): UTC times in answers are shown in it
 #: the classes served by default: reading only
 DFLT_CLASSES = ("read",)
@@ -137,7 +139,8 @@ def confirm_question(rule: Rule, words: Sequence[str]) -> str:
     >>> confirm_question(p.rules[0], ["ol", "done", "x" * 70])[-16:]
     '...(+10 chars) ?'
     """
-    hidden = {rule.stdin} if rule.stdin else set()
+    # every spelling of the flag: the call is built with another than ``stdin`` may name
+    hidden = {n for v in rule.value_flags if rule.stdin in v.names for n in v.names}
     shown, prev = [], ""
     for i, w in enumerate(words):
         if i < len(rule.match):
@@ -256,20 +259,38 @@ class Result:
 Runner = Callable[[str], Result]
 
 
+def _not_sent(e: Exception) -> Result:
+    """The refusal for a request that could not be sent at all, with nothing of this machine."""
+    long = getattr(e, "errno", None) == errno.E2BIG
+    why = "it is too long" if long else type(e).__name__
+    return Result(REFUSED, "", f"hatchway: refused: the request could not be sent: {why}\n")
+
+
+#: How the gate's own "busy" starts (:func:`hatchway.gate.gate`): it ran nothing.
+BUSY_LINE = "hatchway: busy:"
+
+
 def _run_gate(argv: Sequence[str], *, env=None, timeout: float, busy_retries: int) -> Result:
     for attempt in range(busy_retries + 1):
         try:
             p = subprocess.run(  # noqa: PLW1510
                 list(argv),
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
+                errors="replace",
                 stdin=subprocess.DEVNULL,
                 timeout=timeout,
                 env=env,
             )
         except subprocess.TimeoutExpired:
             return Result(124, "", f"no answer after {timeout:.0f}s")
-        if p.returncode != BUSY or attempt == busy_retries:
+        except (OSError, ValueError) as e:  # too long, a NUL, a character with no encoding
+            return _not_sent(e)
+        # a command's own exit 75 is not the gate's: it ran, so it is never sent again
+        busy = p.returncode == BUSY and any(
+            line.startswith(BUSY_LINE) for line in p.stderr.splitlines()
+        )
+        if not busy or attempt == busy_retries:
             return Result(p.returncode, p.stdout, p.stderr)
         time.sleep(0.5 * (attempt + 1))  # one call at a time per agent: wait our turn
     raise AssertionError("unreachable")
@@ -299,16 +320,19 @@ def local_runner(
         loaded = load_settings()
         return loaded.busy_wait + loaded.timeout + GATE_MARGIN_S
 
-    from hatchway.install import refuse_foreign_python
+    from hatchway import jobs
+    from hatchway.install import python_command, python_start_files, refuse_foreign_python
 
+    started = python_start_files() if jobs.effective_uid() == 0 else None
     refuse_foreign_python()  # as root, the gate runs this interpreter as root (#162)
-    argv = [sys.executable, "-P", "-m", "hatchway", "gate", "--agent", agent]
+    argv = [*python_command(), "-m", "hatchway", "gate", "--agent", agent]
     if profile:
         argv += ["--profile", profile]
 
     def run(request: str) -> Result:
         try:  # again at each call: this server lives on, and what it imports can change
-            refuse_foreign_python(modules=())  # the gate imports none of this server's
+            # the gate imports none of this server's modules, and reads its own .pth files
+            refuse_foreign_python(modules=(), since=started)
         except ValueError as e:  # RootRefusal
             return Result(126, "", f"hatchway: refused: {e}")
         env = {
@@ -331,7 +355,13 @@ def local_runner(
             env[CLASS_ENV] = klass
         if mode := _EXPECT_MODE.get():
             env[MODE_ENV] = mode
-        return _run_gate(argv, env=env, timeout=wait(), busy_retries=busy_retries)
+        try:
+            limit = wait()
+        except Exception as e:  # noqa: BLE001 - the gate would refuse it for the same reason
+            _log.warning("local_runner: config.toml does not load (%s)", type(e).__name__)
+            why = "this machine's config.toml does not load"
+            return Result(REFUSED, "", f"hatchway: refused: {why}\n")
+        return _run_gate(argv, env=env, timeout=limit, busy_retries=busy_retries)
 
     return run
 
@@ -468,27 +498,34 @@ def routed_runner(default: Runner, routes: Mapping[str, Runner]) -> Runner:
     return _composite(run)
 
 
+#: What ssh says when a connection that was open is lost: the command may have run.
+#: ("Connection to HOST port N timed out" is not one: that is a banner that never came.)
+#: Looked for anywhere: a command's last line may have no end of its own.
+IN_SESSION = re.compile(
+    r"client_loop:|read from remote host|timeout, server |connection to \S+ closed"
+)
+#: What ssh says when it did not reach the far side at all.
+NOT_REACHED = re.compile(
+    r"ssh: connect\b|ssh: could not resolve |(?:kex|ssh)_exchange_identification"
+    r"|connection (?:closed|reset) by |connection timed out during banner exchange"
+    r"|connection to \S+ port \d+ timed out"
+)
+#: Said of a shared connection's socket: ssh then connects without it.
+_CONTROL_SOCKET = re.compile(r"control socket connect\(.*")
+
+
 def unreachable(result: Result) -> bool:
     """Whether ``result`` is ssh failing to connect, as opposed to the far side answering.
 
     Only then is it safe to ask someone else: the request never reached the gate, so it
     ran nowhere. A timeout is not that (the command may have run), and neither is a
-    remote command that happened to exit 255.
+    remote command that happened to exit 255, or a connection lost once it was open.
     """
-    err = result.err.lower()
-    return result.status == UNREACHABLE and any(
-        s in err
-        for s in (
-            "ssh: connect",
-            "connection refused",
-            "connection closed",
-            "connection reset",
-            "connection timed out",
-            "kex_exchange",
-            "could not resolve",
-            "no route to host",
-            "operation timed out",
-        )
+    err = _CONTROL_SOCKET.sub("", result.err.lower())
+    return (
+        result.status == UNREACHABLE
+        and not IN_SESSION.search(err)
+        and bool(NOT_REACHED.search(err))
     )
 
 
@@ -1028,7 +1065,15 @@ def probe_then_send(
         if len(yes) == 1 and not others:
             (name,) = yes
             if send_deadline is None:  # the runner's own timeout: nothing left running
-                return runners[name](request)
+                try:
+                    return runners[name](request)
+                except Exception as e:  # noqa: BLE001 - an answer, never the raise itself
+                    return Result(
+                        1,
+                        "",
+                        f"[{name}] sending failed ({type(e).__name__}): it may have run "
+                        "there; check before sending it again\n",
+                    )
             result = _gather({name: runners[name]}, request, deadline=send_deadline)[name]
             if result.status == LATE:
                 return Result(
@@ -1385,6 +1430,7 @@ def mk_server(
     name: str | None = None,
     instructions: str | None = None,
     tag: str | None = None,
+    tag_words: Iterable[str] = DFLT_TAG_WORDS,
     timezone: str | None = None,
     confirmer: Confirmer | None = None,
     **server_kwargs,
@@ -1404,7 +1450,9 @@ def mk_server(
     ``tag`` is the name the client knows this connector by. When given, every tool's
     description starts with it and the instructions say to search for it
     (:func:`tagged`): a client that holds many tools offers some only through a tool
-    search, which then finds all of these by one word.
+    search, which then finds all of these by one word. ``tag_words`` are the example words
+    the instructions offer for that search; give your own when the default ones name tools
+    this server does not have.
     """
     from fastmcp import FastMCP
 
@@ -1437,7 +1485,8 @@ def mk_server(
         confirmer=confirmer,
     )
     if tag:
-        instructions, tools = tagged(tag, instructions, tools)
+        instructions, tools = tagged(tag, instructions, tools, words=tag_words)
+    _keep_arguments_out_of_the_log()
     server = FastMCP(
         name or f"hatchway-{profile.name or 'profile'}",
         instructions=instructions,
@@ -1448,19 +1497,60 @@ def mk_server(
     return server
 
 
+class _ArgumentsOutOfTheLog(logging.Filter):
+    """Drops the values from FastMCP's "Invalid arguments" line.
+
+    FastMCP logs a refused call with every value it was given, so a misnamed argument puts
+    a message or a name in the server's log, past the gate and its ``withhold``. What stays
+    is what a fix needs: the tool, the argument and the kind of mistake.
+
+    >>> bad = [{"type": "missing_argument", "loc": ("text",), "msg": "...", "input": "a secret"}]
+    >>> record = logging.LogRecord("x", 30, "", 0, "Invalid arguments for tool %r: %s", ("f", bad), None)
+    >>> _ArgumentsOutOfTheLog().filter(record), record.getMessage()
+    (True, "Invalid arguments for tool 'f': text (missing_argument)")
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if str(record.msg).startswith("Invalid arguments"):
+            tool, detail = (*(record.args or ()), "", "")[:2]
+            if isinstance(detail, (list, tuple)):
+                said = ", ".join(
+                    f"{'.'.join(map(str, e.get('loc', ())))} ({e.get('type', 'invalid')})"
+                    for e in detail
+                )
+            else:
+                said = "detail withheld"
+            record.msg, record.args = "Invalid arguments for tool %r: %s", (tool, said)
+        return True
+
+
+def _keep_arguments_out_of_the_log(logger_name: str = "fastmcp.server.server") -> None:
+    logger = logging.getLogger(logger_name)
+    if not any(isinstance(f, _ArgumentsOutOfTheLog) for f in logger.filters):
+        logger.addFilter(_ArgumentsOutOfTheLog())
+
+
 def tagged(
-    tag: str, instructions: str, tools: Iterable[Callable]
+    tag: str,
+    instructions: str,
+    tools: Iterable[Callable],
+    *,
+    words: Iterable[str] = DFLT_TAG_WORDS,
 ) -> tuple[str, list[Callable]]:
     """``instructions`` and ``tools`` marked with the connector's name ``tag``.
 
     Each tool's description starts with ``"<tag>: "``, and the instructions end with how
     to find a tool the client has not loaded: search its tools for ``tag`` and a word.
+    ``words`` are the words offered. Name what this server has: a word it lacks sends the
+    client's search to some other connector's tools.
 
     >>> def f(): "Read one file."
     >>> text, (g,) = tagged("Fleet", "Tools.", [f])
     >>> g.__doc__
     'Fleet: Read one file.'
     >>> text.endswith("(session, repo, issue, reminder, pile, handoff, message).")
+    True
+    >>> tagged("Voice", "", [], words=["style", "note"])[0].endswith("(style, note).")
     True
     """
     tag = " ".join(str(tag).split())
@@ -1470,8 +1560,7 @@ def tagged(
         tool.__doc__ = f"{tag}: {tool.__doc__ or ''}".rstrip()
     hint = (
         f"If a {tag} tool you need is not in your tool list, search your tools for "
-        f"'{tag}' and a word for what you need (session, repo, issue, reminder, pile, "
-        "handoff, message)."
+        f"'{tag}' and a word for what you need ({', '.join(words)})."
     )
     return (f"{instructions.rstrip()}\n{hint}" if instructions else hint), list(tools)
 

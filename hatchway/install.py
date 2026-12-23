@@ -6,6 +6,7 @@ Every function here is idempotent, backs a file up before changing it (into
 
 from __future__ import annotations
 
+import codecs
 import errno
 import importlib.util
 import ipaddress
@@ -17,7 +18,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -162,14 +163,27 @@ _EXEC_LINE = re.compile(
 )
 
 
-#: a path that ends in a byte bash, as ``sh`` in a GB18030 locale, reads as the start of a
-#: four-byte character with the digit after it: it swallows the quote or space that ends
-#: the path, so sh runs something other than the path checked
-_SWALLOWS_ITS_END = re.compile(rb"[\x81-\xfe][0-9]\Z")
+#: a path with a byte above ASCII in its last three: bash, as ``sh`` in a locale whose
+#: characters take up to four bytes (GB18030: ``\x81``-``\xfe`` and a digit; EUC-TW:
+#: ``\x8e`` and a byte above ``\xa0``), can read it as the start of a character that goes
+#: on past the path: it swallows the quote or space that ends the path, so sh runs
+#: something other than the path checked (#165). pip and uv paths end in ``/bin/python``.
+#: (TCVN5712-1, which glibc does not list, can change bytes inside a quoted path; not
+#: covered.)
+_SWALLOWS_ITS_END = re.compile(rb"[\x80-\xff][\x00-\xff]{0,2}\Z")
+
+#: a control byte anywhere in the path: bash keeps ``\x01`` and ``\x7f`` as its own escape
+#: bytes, and drops ``\x01`` after the start of an unfinished multibyte character (GB18030
+#: ``\x8e7\x01``, EUC-TW ``\x8e\xa1\x01``) mid-path: it runs another folder than the one
+#: checked (#169 review). No installer writes one. Only where ``sh`` is bash (Fedora, RHEL,
+#: Arch); Debian's dash ignores the locale. ``_EXEC_LINE`` already keeps them out of a bare
+#: path, so this matters for the quoted forms.
+_CONTROL_BYTE = re.compile(rb"[\x00-\x1f\x7f]")
 
 #: the bytes of a script's start Linux reads for its ``#!`` line: 256 since Linux 5.1, 128
-#: before (``BINPRM_BUF_SIZE``). A longer line can fail to start (``ENOEXEC``), and a shell
-#: then runs the file as a shell script. pip and uv write a line longer than 127 bytes as
+#: before (``BINPRM_BUF_SIZE``). A longer line fails to start (``ENOEXEC``) since 5.0, and a
+#: shell then runs the file as a shell script; before 5.0 it is cut short, so another
+#: interpreter than the one written runs. Either way the bound keeps the line whole. pip and uv write a line longer than 127 bytes as
 #: their ``/bin/sh`` wrapper, so the older bound costs no install of theirs.
 _KERNEL_SHEBANG_BYTES = 128
 
@@ -218,7 +232,7 @@ def _script_interpreter(first: bytes, second: bytes) -> list[Path] | None:
     if not m:
         return None
     raw = m[1][1:-1] if m[1][:1] in b"'\"" else m[1]
-    if _SWALLOWS_ITS_END.search(raw):
+    if _SWALLOWS_ITS_END.search(raw) or _CONTROL_BYTE.search(raw):
         return None
     inner = Path(os.fsdecode(raw))
     return [named, inner] if inner.is_absolute() else None
@@ -276,6 +290,7 @@ class _Verdicts:
 
     def __init__(self) -> None:
         self._folders: dict[Path, bool] = {}
+        self._walked: set[Path] = set()  # resolved folders walked in full (links make cycles)
 
     def folder(self, place: Path) -> bool:
         if place not in self._folders:
@@ -293,8 +308,16 @@ class _Verdicts:
 
     def below(self, folder: Path, *, deep: bool) -> list[Path]:
         """What in ``folder`` is not root's alone: its entries, or with ``deep`` every file and
-        folder below it (``__pycache__`` too: a ``.pyc`` is what runs)."""
+        folder below it (``__pycache__`` too: a ``.pyc`` is what runs). A link to a folder is
+        followed, and what it names is walked in full, ``deep`` or not: what an installer
+        wrote is in the folder itself, not behind a link. A folder is walked in full once per
+        check, so what is wrong in it is named once."""
         found: list[Path] = []
+        if deep:
+            real = Path(os.path.realpath(folder))
+            if real in self._walked:
+                return []
+            self._walked.add(real)
         try:
             entries = list(os.scandir(folder))
         except OSError:
@@ -308,9 +331,12 @@ class _Verdicts:
                     theirs = os.lstat(here).st_uid not in ROOT_OWNERS
                 except OSError:
                     theirs = True
-                to_a_file = os.path.exists(here) and not os.path.isdir(here)
+                to_a_folder = os.path.isdir(here)
+                to_a_file = os.path.exists(here) and not to_a_folder
                 if theirs or not (self.place(here) if to_a_file else self.folder(here)):
                     found.append(here)
+                elif to_a_folder:
+                    found += self.below(here, deep=True)
             elif not _roots_alone(here):
                 found.append(here)
             elif deep and entry.is_dir(follow_symlinks=False):
@@ -356,6 +382,120 @@ def _editable_targets(modules: Iterable[object]) -> list[str]:
     return found
 
 
+#: the import finders whose targets hatchway knows, by module and class: Python's own, which
+#: read ``sys.path``; setuptools' (:func:`_editable_targets` reads its editable maps, the
+#: namespace ones among them); hatchling's and pdm's ``editables``; and those that find
+#: nothing of their own: they rename or patch modules found on ``sys.path`` (distutils, six,
+#: setuptools' vendored ones, virtualenv, wrapt, pytest), or find only distributions'
+#: metadata (importlib_metadata)
+_KNOWN_FINDERS = re.compile(
+    r"_frozen_importlib(_external)?\.\w+"
+    r"|__editable__\w+_finder\._Editable(Namespace)?Finder"
+    r"|editables\.redirector\.RedirectingFinder"
+    r"|_distutils_hack\.DistutilsMetaFinder"
+    r"|([\w.]+\.)?six\._SixMetaPathImporter"
+    r"|([\w.]+\.)?importlib_metadata\.MetadataPathFinder"
+    r"|(setuptools|pkg_resources)\.extern\.VendorImporter"
+    r"|wrapt\.importer\.ImportHookFinder"
+    r"|_virtualenv\._Finder"
+    r"|_pytest\.assertion\.rewrite\.AssertionRewritingHook"
+)
+
+
+def _unknown_finders(finders: Iterable[object]) -> list[str]:
+    """The import finders (``sys.meta_path``) hatchway does not know the targets of. An
+    editable install of meson-python, scikit-build-core or maturin adds one that imports
+    from (and may build in) a checkout named nowhere else (#167)."""
+    names = []
+    for finder in finders:
+        kind = finder if isinstance(finder, type) else type(finder)
+        name = f"{kind.__module__}.{kind.__qualname__}"
+        if not _KNOWN_FINDERS.fullmatch(name):
+            names.append(name)
+    return names
+
+
+def _site_folders(user_site: str) -> list[Path]:
+    """The folders whose ``.pth`` files Python reads as it starts, there or not: this
+    interpreter's site-packages, and ``user_site`` (on or off here: a child may have it)."""
+    import site
+    import sysconfig
+
+    folders = [sysconfig.get_paths().get(n) for n in ("purelib", "platlib")]
+    try:
+        folders += site.getsitepackages()
+    except AttributeError:  # an old virtualenv's site module
+        pass
+    folders.append(user_site)
+    return [Path(f) for f in dict.fromkeys(folders) if f]
+
+
+#: what the ``site`` module reads in a site folder (``.start``: Python 3.15)
+_START_SUFFIXES = (".pth", ".start")
+_PTH_IMPORT = re.compile(r"import[ \t]+([\w., \t]+)")
+
+
+def _start_files(folder: Path) -> list[Path]:
+    """The ``.pth`` files of ``folder`` (and ``.start`` ones), in the order they are read."""
+    try:
+        names = sorted(n for n in os.listdir(folder) if n.endswith(_START_SUFFIXES))
+    except OSError:
+        return []
+    return [folder / n for n in names]
+
+
+def _pth_lines(file: Path) -> list[str]:
+    """The lines of a ``.pth`` file that mean something, a path's bytes kept as they are."""
+    try:
+        raw = file.read_bytes()
+    except OSError:  # one that cannot be read adds nothing (its folder is checked)
+        return []
+    lines = os.fsdecode(raw.removeprefix(codecs.BOM_UTF8)).splitlines()
+    return [n for line in lines if (n := line.rstrip()) and not n.startswith("#")]
+
+
+def _pth_places(folders: Iterable[Path]) -> list[Path]:
+    """What the ``.pth`` files of site ``folders`` put on ``sys.path``, there or not: ``site``
+    leaves out a folder that is missing as Python starts, and it may be made later (#167). No
+    ``import`` line is run."""
+    return [
+        Path(os.path.abspath(folder / line))
+        for folder in folders
+        for file in _start_files(folder)
+        if file.suffix == ".pth"
+        for line in _pth_lines(file)
+        if not line.startswith(("import ", "import\t")) and "\0" not in line
+    ]
+
+
+def python_start_files(folders: Iterable[Path] | None = None) -> dict[str, bytes | None]:
+    """What decides, besides ``sys.path`` itself, where a new Python of this interpreter
+    imports from: its venv's ``pyvenv.cfg``, each ``.pth`` file of its site folders, and each
+    module such a file imports from that folder (an editable install's finder holds the map to
+    its checkout), with their bytes (``None``: not there). A process that lives on compares
+    it with what it was when it was checked (:func:`refuse_foreign_python`, ``since``)."""
+    import site
+
+    if folders is None:
+        folders = _site_folders(site.getusersitepackages())
+    files = [Path(sys.prefix) / "pyvenv.cfg"]
+    for folder in folders:
+        for file in _start_files(folder):
+            files.append(file)
+            for line in _pth_lines(file):
+                if named := _PTH_IMPORT.match(line):
+                    for module in re.split(r"[, \t]+", named[1].strip(", \t")):
+                        stem = folder.joinpath(*module.split("."))
+                        files += [stem.with_name(stem.name + ".py"), stem / "__init__.py"]
+    found: dict[str, bytes | None] = {}
+    for file in files:
+        try:
+            found[str(file)] = file.read_bytes()
+        except OSError:
+            found[str(file)] = None
+    return found
+
+
 def foreign_python_code(
     *,
     executable: str | None = None,
@@ -366,6 +506,7 @@ def foreign_python_code(
     trees: Iterable[str] = (),
     user_site: str | None = None,
     standard: Iterable[str | os.PathLike[str]] | None = None,
+    finders: Iterable[object] | None = None,
 ) -> list[str]:
     """What another user could change of the Python this process is, and so of what root
     runs when it runs ``sys.executable`` (#162):
@@ -374,19 +515,25 @@ def foreign_python_code(
       venv's ``pyvenv.cfg`` (its ``home`` and ``include-system-site-packages``);
     - every entry of ``sys.path``, there or not yet (only root may be able to make one): the
       interpreter's own library and site-packages folders one level deep (an installer
-      writes their files as root), any other entry (a checkout a ``.pth`` line adds) every
-      file and folder below;
+      writes their files as root), any other entry (a checkout a ``.pth`` line adds), and
+      what a link there names, every file and folder below;
+    - every folder a ``.pth`` file names, there or not: ``site`` leaves a missing one off
+      ``sys.path``, and whoever can make it runs code in the next Python (#167);
     - the user site (``~/.local/lib/pythonX.Y/site-packages``), there or not, on or off here
       (a child started without ``-s`` reads it);
     - every module already imported: its file, and its ``.pyc`` or the ``__pycache__`` it
       would go in;
     - every place an editable install sends imports (:func:`_editable_targets`), and where
-      ``packages`` are imported from, every file and folder below, as ``trees``.
+      ``packages`` are imported from, every file and folder below, as ``trees``;
+    - an import finder whose targets it cannot read (:func:`_unknown_finders`): named, and
+      ``packages`` are then not looked up, since asking such a finder can run its code.
 
-    Not covered: below an entry of the interpreter's own site-packages (a dependency's own
-    files, which an installer run as root writes as root's), for a module neither imported
-    yet nor in ``packages``. Each argument left out is this process's own;
-    ``user_site=""`` leaves the user site out, ``modules=()`` the imported modules.
+    Not covered: below an entry of the interpreter's own library and site-packages (the
+    standard library's sub-packages, a dependency's own files: an installer run as root
+    writes them as root's), for a module neither imported yet nor in ``packages``; and a
+    missing folder that an ``import`` line of a ``.pth`` file would add. Each argument left
+    out is this process's own; ``user_site=""`` leaves the user site out, ``modules=()`` the
+    imported modules.
 
     >>> foreign_python_code(executable="relative/python", path=[], modules=[], packages=[],
     ...                     user_site="", standard=[])
@@ -407,7 +554,9 @@ def foreign_python_code(
     entries = [Path(e or os.getcwd()) for e in (sys.path if path is None else path)]
     if user_site is None:
         user_site = site.getusersitepackages()
-    for where in [*entries, *([Path(user_site)] if user_site else [])]:
+    users = [Path(user_site)] if user_site else []
+    sites = _site_folders(user_site) if standard is None else [*usual, *users]
+    for where in dict.fromkeys([*entries, *users, *_pth_places(sites)]):
         where = where if where.is_absolute() else Path.cwd() / where
         if not seen.place(where):
             found.append(f"{where} on sys.path")
@@ -420,7 +569,9 @@ def foreign_python_code(
             if isinstance(place, str) and os.path.isabs(place) and not seen.place(Path(place)):
                 found.append(f"{place} (imported)")
     places = [Path(t) for t in [*trees, *_editable_targets(imported)] if os.path.isabs(t)]
-    for name in packages:
+    unknown = _unknown_finders(sys.meta_path if finders is None else finders)
+    found += [f"what the import finder {name} finds" for name in unknown]
+    for name in () if unknown else packages:
         try:
             spec = importlib.util.find_spec(name)
         except (ImportError, ValueError):
@@ -444,12 +595,23 @@ def refuse_foreign_python(
     euid: Callable[[], int] | None = None,
     packages: Iterable[str] = ("hatchway",),
     found: Callable[..., list[str]] | None = None,
+    since: Mapping[str, bytes | None] | None = None,
     **seen: Any,
 ) -> None:
     """As root, a :class:`RootRefusal` when another user could change the Python that root
-    runs (:func:`foreign_python_code`, given ``seen``); nothing as anyone else."""
+    runs (:func:`foreign_python_code`, given ``seen``); nothing as anyone else.
+
+    A process that lives on gives ``since``, the :func:`python_start_files` of its first
+    check: its own ``sys.path`` and finders are those it started with, and a Python it starts
+    after an install reads the new ones, so a change there is refused (#167)."""
     if (euid or jobs.effective_uid)() != 0:
         return
+    if since is not None and (now := python_start_files()) != since:
+        changed = sorted(k for k in {*now, *since} if now.get(k) != since.get(k))
+        raise RootRefusal(
+            f"what Python loads as it starts has changed since this process did "
+            f"({', '.join(changed[:_NAMED_AT_MOST])}): start it again, so it is checked"
+        )
     theirs = (found or foreign_python_code)(packages=packages, **seen)
     if not theirs:
         return
@@ -462,13 +624,27 @@ def refuse_foreign_python(
     )
 
 
+def _venv_of(python: Path) -> Path | None:
+    """The folder of the ``pyvenv.cfg`` Python would read when started as ``python``, resolved:
+    beside it or one above, by the path as written (Python does not resolve a link to
+    ``bin`` first), or ``None`` when it is no venv's."""
+    for folder in (python.parent, python.parent.parent):
+        if os.path.lexists(folder / "pyvenv.cfg"):
+            return folder.resolve(strict=True)
+    return None
+
+
 def _same_venv(a: Path, b: Path) -> bool:
-    """Whether interpreters ``a`` and ``b`` are one venv's: the same folder, resolved, holding
-    links to the same file. A venv's ``bin/python`` links to the base interpreter, so the
-    file alone would make every venv on that base look like this one."""
+    """Whether interpreters ``a`` and ``b``, started by these paths, are one venv's: the same
+    ``pyvenv.cfg`` (:func:`_venv_of`; two venvs may share one ``bin`` through a link, #167),
+    the same folder, resolved, and links to the same file. A venv's ``bin/python`` links to
+    the base interpreter, so the file alone would make every venv on that base look like
+    this one."""
     try:
-        return a.parent.resolve(strict=True) == b.parent.resolve(strict=True) and (
-            a.resolve(strict=True) == b.resolve(strict=True)
+        return (
+            _venv_of(a) == _venv_of(b)
+            and a.parent.resolve(strict=True) == b.parent.resolve(strict=True)
+            and a.resolve(strict=True) == b.resolve(strict=True)
         )
     except (OSError, RuntimeError, ValueError):
         return False
@@ -1010,6 +1186,15 @@ def root_environment(*, euid: Callable[[], int] | None = None) -> None:
     os.environ.update(clean)
 
 
+def python_command(*, euid: Callable[[], int] | None = None) -> list[str]:
+    """How hatchway starts another Python of this interpreter: ``-P`` (never the current
+    folder on ``sys.path``), and as root ``-E`` too: the check of what root's Python imports
+    (:func:`foreign_python_code`) cannot see a ``PYTHONPATH`` when this process ignored it
+    (``-I``), and a child would read it (#167). The user site stays: it is checked."""
+    flags = ["-E", "-P"] if (euid or jobs.effective_uid)() == 0 else ["-P"]
+    return [sys.executable, *flags]
+
+
 def whenthen_available(*, python: str | None = None) -> bool:
     """True when ``python -m whenthen --help`` works under the interpreter this package runs in.
 
@@ -1021,7 +1206,7 @@ def whenthen_available(*, python: str | None = None) -> bool:
         refuse_foreign_python(packages=("hatchway", "whenthen"))
     try:
         r = subprocess.run(
-            [python or sys.executable, "-P", "-m", "whenthen", "--help"],
+            [python or sys.executable, *python_command()[1:], "-m", "whenthen", "--help"],
             capture_output=True,
             env=whenthen_env(),
             timeout=60,
@@ -1036,7 +1221,7 @@ def _whenthen(*args: str) -> tuple[int, dict | list | str]:
     refuse_whenthen_as_root()
     refuse_foreign_python(packages=("hatchway", "whenthen"))
     r = subprocess.run(
-        [sys.executable, "-P", "-m", "whenthen", *args],
+        [*python_command(), "-m", "whenthen", *args],
         capture_output=True,
         env=whenthen_env(),
         text=True,
@@ -1105,14 +1290,17 @@ def _argv(command) -> list | None:
 def _intent_differs(listed: dict, bundled: dict) -> bool:
     """Whether the intent whenthen lists differs from the bundled file, in what its listing
     shows: the command (as words), and each of the phrases, the description, the
-    parameters' names and the folder it runs in that the listing carries (whenthen's
-    ``intents`` lists no ``cwd`` yet: until it does, another folder is not seen).
+    parameters' names and the folder it runs in, each where the listing carries it
+    (whenthen lists ``cwd`` since addaix/whenthen#141; an older whenthen lists none, and
+    then another folder is not seen).
 
     >>> same = {"command": "{python} -m x", "phrases": ["a"], "description": "d"}
     >>> _intent_differs({**same, "command": "'{python}' -m x", "params": {}}, same)
     False
     >>> _intent_differs({**same, "params": {"n": "required"}}, same)
     True
+    >>> _intent_differs({**same, "cwd": None}, same), _intent_differs({**same, "cwd": "/x"}, same)
+    (False, True)
     """
     command = bundled.get("command") or bundled.get("argv")
     fields = re.findall(r"\{(\w+)\??\}", " ".join(_argv(command) or []))

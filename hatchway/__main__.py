@@ -318,7 +318,10 @@ def main(argv: list[str] | None = None) -> int:
         help="a span back from now (30m, 24h, 7d, 2w) or a date (2026-12-01); default 7d",
     )
     window.add_argument("--all", action="store_true", help="the whole log")
-    au.add_argument("--out", help="write the page here (mode 0600) instead of to stdout")
+    au.add_argument(
+        "--out",
+        help="write the page to this regular file (mode 0600); - or nothing: stdout",
+    )
 
     m = sub.add_parser("mcp", help="serve the profile as MCP tools (needs hatchway[mcp])")
     m.add_argument("--profile")
@@ -384,6 +387,11 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as e:
             print(f"hatchway: {e}", file=sys.stderr)
             return 2
+    if args.cmd == "gate":  # it reads the settings itself: one it cannot read is a refusal
+        from hatchway.gate import gate, utf8_output
+
+        utf8_output()
+        return gate(args.request, agent=args.agent, profile=args.profile)
     settings = load_settings()
     try:
         return _command(args, ap, settings)
@@ -435,10 +443,6 @@ def _command(args, ap, settings) -> int:
         else:
             server.run()
         return 0
-    if args.cmd == "gate":
-        from hatchway.gate import gate
-
-        return gate(args.request, agent=args.agent, profile=args.profile, settings=settings)
     if args.cmd in ("check", "help"):
         from hatchway.policy import decide, describe
 
@@ -647,18 +651,33 @@ def _command(args, ap, settings) -> int:
     if args.cmd == "audit":
         from pathlib import Path
 
-        from hatchway.audit import DFLT_SINCE, audit_page, parse_since, read_calls, write_page
+        from hatchway.audit import (
+            DFLT_SINCE,
+            audit_page,
+            out_refusal,
+            parse_since,
+            read_calls,
+            write_page,
+        )
 
         try:
-            since = None if args.all else parse_since(args.since or DFLT_SINCE)
+            since = (
+                None
+                if args.all
+                else parse_since(DFLT_SINCE if args.since is None else args.since)
+            )
         except ValueError as e:
             ap.error(str(e))
         records, unreadable = read_calls(settings.data_dir / "calls.jsonl", since=since)
         page = audit_page(records, since=since, unreadable=unreadable)
-        if args.out:
+        if args.out and args.out != "-":
             out = Path(args.out).expanduser()
             if not out.parent.is_dir() or out.is_dir():
                 ap.error(f"--out {args.out}: give a file in a folder that exists")
+            # a FIFO, a device or a link to one (/dev/stdout) would be replaced by the
+            # page, as root a 0600 file: only a regular file is (#142)
+            if why := out_refusal(out):
+                ap.error(f"--out {args.out}: {why} (give - for stdout)")
             try:
                 _print(str(write_page(out, page)))
             except OSError as e:

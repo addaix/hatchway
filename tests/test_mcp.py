@@ -160,6 +160,48 @@ def test_a_tag_marks_every_tool_and_says_what_to_search_for(claude_ai):
     assert "search your tools" not in (untagged.instructions or "")
 
 
+def test_the_words_offered_for_the_search_are_the_server_s_own(claude_ai):
+    pytest.importorskip("fastmcp")
+    from hatchway.mcp import mk_server
+
+    server = mk_server(
+        claude_ai,
+        runner=lambda r: Result(0, "ok", ""),
+        tag="Voice",
+        tag_words=("style", "note"),
+    )
+    assert server.instructions.endswith("(style, note).")
+    assert "message)" not in server.instructions
+
+
+def test_a_refused_call_s_values_are_not_in_the_server_s_log(claude_ai):
+    fastmcp = pytest.importorskip("fastmcp")
+    import logging
+
+    from hatchway.mcp import mk_server
+
+    server = mk_server(
+        claude_ai, runner=lambda r: Result(0, "ok", ""), classes=("read", "handoff")
+    )
+    seen = []
+    handler = logging.Handler()
+    handler.emit = lambda record: seen.append(record.getMessage())
+    logger = logging.getLogger("fastmcp.server.server")
+    logger.addHandler(handler)
+
+    async def go():
+        async with fastmcp.Client(server) as c:
+            name = (await c.list_tools())[0].name
+            await c.call_tool(name, {"wrong_name": "PRIVATE WORDS"}, raise_on_error=False)
+
+    try:
+        asyncio.run(go())
+    finally:
+        logger.removeHandler(handler)
+    assert any("Invalid arguments" in line and "wrong_name" in line for line in seen)
+    assert not any("PRIVATE WORDS" in line for line in seen)
+
+
 def test_routing_and_fallback():
     from hatchway.mcp import UNREACHABLE, routed_runner, with_fallback
 
