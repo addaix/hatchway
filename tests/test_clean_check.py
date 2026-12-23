@@ -2,6 +2,7 @@
 and whatever moves is judged at the next call: the real check, over folders of the test's own."""
 
 import os
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -28,18 +29,17 @@ def world(monkeypatch, tmp_path):
     python = root / "bin" / "python"
     python.write_bytes(b"\x7fELF")
     python.chmod(0o755)
+    (root / "venv.txt").write_text(f"home = {root}/bin\n")
+    (root / "pyvenv.cfg").symlink_to(root / "venv.txt")
     path = [root / "app", root / "link", root / "gone" / "yet"]
+    names = {"executable": str(python), "prefix": str(root)}
     checks = []
     real, places = install.foreign_python_code, install._library_places
 
     def check(**given):
         checks.append(given)
         ours = [e for e in sys.path if e.startswith(str(tmp_path))]
-        here = {
-            "executable": str(python),
-            "prefix": str(root),
-            "path": [*map(str, path), *ours],
-        }
+        here = {**names, "path": [*map(str, path), *ours]}
         off = {"modules": (), "packages": (), "user_site": "", "standard": [], "finders": []}
         return real(**{**given, **here, **off})
 
@@ -54,7 +54,7 @@ def world(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(install, "_CTIME_GRAIN_NS", -(10**18))
     monkeypatch.setattr(mcp, "_run_gate", lambda argv, **kw: mcp.Result(0, "ran", ""))
-    return SimpleNamespace(root=root, path=path, checks=checks, tmp=tmp_path)
+    return SimpleNamespace(root=root, path=path, names=names, checks=checks, tmp=tmp_path)
 
 
 def _weak(folder: Path) -> Path:
@@ -67,7 +67,7 @@ def test_a_clean_check_stands_while_nothing_has_moved(world):
     run = mcp.local_runner(timeout=5)
     (world.root / "beside.txt").write_text("a folder above may get and lose what it likes")
     assert [run("x").out for _ in range(5)] == ["ran"] * 5
-    assert len(world.checks) == 1  # as the server was built
+    assert len(world.checks) == 2  # both as the server was built
 
 
 def _file_mode(w):
@@ -123,6 +123,14 @@ def _link_that_was_no_module_names_a_folder(w):
     _weak(w.root / "plain")
 
 
+def _interpreter_a_script(w):
+    (w.root / "bin/python").write_text("#!/bin/sh\n")
+
+
+def _venv_home_moved(w):
+    (w.root / "venv.txt").write_text(f"home = {_weak(w.tmp / 'theirs')}\n")
+
+
 def _new_entry(w):
     sys.path.append(str(_weak(w.tmp / "added")))
 
@@ -137,6 +145,7 @@ def _library_made(w):
         _file_mode, _folder_mode, _parent_mode, _link_target_mode, _link_re_pointed,
         _new_weak_file, _new_weak_file_at_the_top, _file_replaced, _missing_folder_made,
         _missing_folders_parent_made, _link_that_was_no_module_names_a_folder, _new_entry, _library_made,
+        _interpreter_a_script, _venv_home_moved,
     ],
 )  # fmt: skip
 def test_what_another_user_could_change_is_refused_at_the_next_call(
@@ -157,7 +166,7 @@ def test_a_change_only_root_could_make_is_checked_once_and_passes(world):
     with open(file, "r+", encoding="utf-8") as f:
         f.write("y")
     os.utime(file, ns=(was.st_atime_ns, was.st_mtime_ns))
-    assert [run("x").out for _ in range(3)] == ["ran"] * 3 and len(world.checks) == 2
+    assert [run("x").out for _ in range(3)] == ["ran"] * 3 and len(world.checks) == 3
 
 
 def test_a_fault_put_right_passes_again(world):
@@ -166,7 +175,7 @@ def test_a_fault_put_right_passes_again(world):
     file.chmod(0o666)
     assert run("x").status == 126
     file.chmod(0o644)
-    assert run("x").out == run("x").out == "ran" and len(world.checks) == 3
+    assert run("x").out == run("x").out == "ran" and len(world.checks) == 4
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="the access lists of macOS")
@@ -183,7 +192,7 @@ def test_a_check_as_young_as_the_files_it_read_never_stands(world, monkeypatch):
     """A second change within one tick of the file system's clock would not show."""
     monkeypatch.setattr(install, "_CTIME_GRAIN_NS", 3600 * 10**9)
     run = mcp.local_runner(timeout=5)
-    assert run("x").out == run("x").out == "ran" and len(world.checks) == 3
+    assert run("x").out == run("x").out == "ran" and len(world.checks) == 4
 
 
 def test_a_folder_that_is_gone_or_a_loop_of_links_ends(tmp_path):
@@ -196,3 +205,164 @@ def test_a_folder_that_is_gone_or_a_loop_of_links_ends(tmp_path):
     assert seen.same()
     (tmp_path / "none").mkdir()
     assert not seen.same()
+
+
+def _swap(monkeypatch, link, target):
+    """Make ``link`` anew, with the inode number of the old one: ext4 often gives it again."""
+    lstat, number = os.lstat, os.lstat(link).st_ino
+    link.unlink()
+    link.symlink_to(target)
+
+    def same_number(path, **kw):
+        st = lstat(path, **kw)
+        if os.fspath(path) != str(link):
+            return st
+        return _With(st, st_ino=number)
+
+    monkeypatch.setattr(os, "lstat", same_number)
+
+
+class _With:
+    """A ``stat`` result with some of its fields changed."""
+
+    def __init__(self, st, **changed):
+        self._st = st
+        self.__dict__.update(changed)
+
+    def __getattr__(self, name):
+        return getattr(self._st, name)
+
+
+@pytest.mark.parametrize("which", ["interpreter", "along the chain", "an empty folder"])
+def test_a_link_made_anew_with_the_old_ones_number_is_seen(world, monkeypatch, which):
+    root, theirs = world.root, _weak(world.tmp / "theirs")
+    (theirs / "python").write_bytes(b"\x7fELF")
+    (root / "bin/python3").symlink_to(root / "bin/python")
+    (root / "bin/python3.1").symlink_to("python3")
+    _weak(root / "none").chmod(0o755)
+    (root / "empty").symlink_to(root / "none")
+    world.path.append(root / "empty")
+    world.names["executable"] = str(root / "bin/python3.1")
+    run = mcp.local_runner(timeout=5)
+    assert run("x").out == "ran" and len(world.checks) == 2
+    link, target = {
+        "interpreter": ("bin/python3.1", theirs / "python"),
+        "along the chain": ("bin/python3", theirs / "python"),
+        "an empty folder": ("empty", theirs),
+    }[which]
+    _swap(monkeypatch, root / link, target)
+    assert run("x").status == run("x").status == 126
+
+
+def test_a_start_file_edited_behind_a_link_is_refused_while_the_rest_stands(world):
+    """No folder and no link moves: only what the ``.pth`` file says."""
+    says = world.root / "elsewhere/says.txt"
+    says.write_text("")
+    (world.root / "app/x.pth").symlink_to(says)
+    run = mcp.local_runner(timeout=5)
+    assert run("x").out == "ran" and len(world.checks) == 2
+    says.write_text(f"{world.root}/linked\n")
+    out = run("x")
+    assert out.status == 126 and "start it again" in out.err
+    assert len(world.checks) == 2  # the record stood
+
+
+FACTS = {"st_dev": -1, "st_ino": -1, "st_mode": stat.S_IFDIR | 0o711, "st_uid": 12345}
+
+
+@pytest.mark.parametrize("kind", ["way", "whole"])
+@pytest.mark.parametrize("fact", FACTS)
+def test_each_fact_is_compared(tmp_path, monkeypatch, kind, fact):
+    seen, lstat = install._Seen(), os.lstat
+    getattr(seen, kind)(tmp_path)
+    assert seen.same()
+
+    def other(path, **kw):
+        st = lstat(path, **kw)
+        return _With(st, **{fact: FACTS[fact]}) if os.fspath(path) == str(tmp_path) else st
+
+    monkeypatch.setattr(os, "lstat", other)
+    assert not seen.same()
+
+
+def test_where_python_would_look_is_compared(tmp_path, monkeypatch):
+    for owner, name, value in (
+        (sys, "path", [*sys.path, "/x"]),
+        (sys, "executable", "/x"),
+        (sys, "prefix", "/x"),
+        (sys, "base_prefix", "/x"),
+        (install, "_user_site", lambda: "/x"),
+        (install, "_standard_folders", lambda: {Path("/x")}),
+        (install, "ROOT_OWNERS", frozenset({0, 12345})),
+    ):
+        seen = install._Seen()
+        with monkeypatch.context() as m:
+            m.setattr(owner, name, value)
+            assert not seen.same(), name
+        assert seen.same()
+    monkeypatch.chdir(tmp_path)
+    assert not seen.same()
+
+
+def _kept(seen):
+    clean = install.CleanCheck()
+    clean.keep("asked", seen)
+    return clean.stands("asked")
+
+
+def _noted(folder):
+    seen = install._Seen()
+    seen.way(folder)
+    seen.whole(folder / "file")
+    return seen
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(install, "ROOT_OWNERS", frozenset({0, os.getuid()}))
+    monkeypatch.setattr(install, "_CTIME_GRAIN_NS", -(10**18))
+    (tmp_path / "d").mkdir()
+    (tmp_path / "d/file").write_text("")
+    return tmp_path / "d"
+
+
+def test_a_place_that_cannot_be_looked_at_never_stands(folder):
+    assert _kept(_noted(folder))
+    for place in (folder / ("x" * 300), "/a\0b"):  # a name too long, a NUL
+        for note in ("way", "whole"):
+            seen = _noted(folder)
+            getattr(seen, note)(place)
+            assert not _kept(seen)
+
+
+def test_a_folder_closed_only_while_it_was_judged_never_stands(folder):
+    folder.chmod(0o777)
+    seen = _noted(folder)
+    folder.chmod(0o755)
+    folder.chmod(0o777)
+    assert seen.same() and not _kept(seen)
+
+
+def test_a_link_led_elsewhere_only_while_it_was_judged_never_stands(folder, tmp_path):
+    link = tmp_path / "link"
+    link.symlink_to("d")
+    seen = _noted(link)
+    os.link(link, tmp_path / "other", follow_symlinks=False)  # its change time moves
+    assert seen.same() and not _kept(seen)
+
+
+def test_a_busy_folder_above_does_not_keep_a_check_from_standing(folder, tmp_path):
+    seen = _noted(folder)
+    (tmp_path / "new").write_text("")
+    assert _kept(seen)
+
+
+def test_a_check_stands_for_its_own_question_only(world):
+    clean, since = install.CleanCheck(), install.python_start_files()
+    for given in ({"modules": ()}, {"modules": (), "path": ["/x"]}, {"packages": ("other",)}):
+        before = len(world.checks)
+        for _ in range(2):
+            install.refuse_foreign_python(since=since, clean=clean, **given)
+        assert len(world.checks) == before + 1
+    with pytest.raises(TypeError, match="since"):
+        install.refuse_foreign_python(clean=clean)

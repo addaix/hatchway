@@ -339,18 +339,21 @@ def local_runner(
     )
 
     started = python_start_files() if jobs.effective_uid() == 0 else None
-    clean = CleanCheck()
-    refuse_foreign_python(
-        clean=clean
-    )  # as root, the gate runs this interpreter as root (#162)
+    refuse_foreign_python()  # as root, the gate runs this interpreter as root (#162)
+    clean = None if started is None else CleanCheck()
+
+    def check() -> None:
+        # the gate imports none of this server's modules, and reads its own .pth files
+        refuse_foreign_python(modules=(), since=started, clean=clean)
+
+    check()  # now too, so that the first call is as quick as the next
     argv = [*python_command(), "-m", "hatchway", "gate", "--agent", agent]
     if profile:
         argv += ["--profile", profile]
 
     def run(request: str) -> Result:
         try:  # again at each call: this server lives on, and what it imports can change
-            # the gate imports none of this server's modules, and reads its own .pth files
-            refuse_foreign_python(modules=(), since=started, clean=clean)
+            check()
         except ValueError as e:  # RootRefusal
             return Result(126, "", f"hatchway: refused: {e}")
         env = {
