@@ -260,28 +260,22 @@ def test_an_editable_finder_re_pointed_after_the_server_started_is_refused(serve
     )
 
 
-def test_a_slow_clean_check_stands_for_a_while_and_a_start_file_never_waits(
+def test_a_check_that_noted_nothing_never_stands_and_a_start_file_never_waits(
     server, monkeypatch
 ):
     packages, ran = server
-    clock, theirs, checks = [100.0], [], []
-    monkeypatch.setattr(mcp.time, "monotonic", lambda: clock[0])
-
-    def check(**kw):
-        checks.append(kw)
-        clock[0] += 5  # seconds
-        return list(theirs)
-
-    monkeypatch.setattr(install, "foreign_python_code", check)
+    theirs, checks = [], []
+    monkeypatch.setattr(
+        install, "foreign_python_code", lambda **kw: checks.append(kw) or list(theirs)
+    )
     run = mcp.local_runner(timeout=5)
-    assert run("x").out == run("x").out == "ran" and len(checks) == 2  # building, first call
+    assert run("x").out == run("x").out == "ran" and len(checks) == 3  # building, two calls
     (packages / "new.pth").write_text("/home/u/checkout\n")
     assert run("x").status == 126
     (packages / "new.pth").unlink()
     theirs.append("/home/u/site")
-    clock[0] += 50
     assert run("x").status == run("x").status == 126  # a refusal never stands: asked again
-    assert len(checks) == 4 and len(ran) == 2
+    assert len(checks) == 5 and len(ran) == 2
 
 
 def test_every_module_an_import_line_names_and_each_pyvenv_cfg_is_a_start_file(
