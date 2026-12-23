@@ -336,15 +336,20 @@ def test_a_place_that_cannot_be_looked_at_never_stands(folder):
 
 
 @pytest.mark.parametrize("mode", [0o777, 0o1777])
-@pytest.mark.parametrize("to", ["", "missing", "link/x", "sub/.."])
+@pytest.mark.parametrize(
+    "to",
+    ["{d}", "{d}/missing", "{d}/link/x", "{d}/sub/..", "{d}/file", "{above}/to-file"],
+)
 def test_a_folder_closed_only_while_it_was_judged_never_stands(folder, mode, to):
-    """As the place itself, the folder of a missing one, of a link, or one left by ``..``."""
+    """As the place itself, the folder of a missing one, of a link, of a file (which a link
+    elsewhere may name), or one left by ``..``."""
+    (folder.parent / "to-file").symlink_to("d/file")
     (folder / "sub").mkdir()
     (folder / "link").symlink_to("/")
-    judged = folder / "sub" if to == "sub/.." else folder
+    judged = folder / "sub" if to.endswith("..") else folder
     judged.chmod(mode)
     seen = install._Seen()
-    seen.way(f"{folder}/{to}")
+    seen.way(to.format(d=folder, above=folder.parent))
     seen.whole(folder / "file")
     judged.chmod(0o755)
     judged.chmod(mode)
@@ -395,27 +400,37 @@ def test_a_loop_of_links_is_a_place_where_nothing_is(folder):
     assert not seen.same()
 
 
+@pytest.mark.parametrize("links", [1, 2])
 def test_a_start_file_that_says_another_thing_while_it_is_checked_never_stands(
-    world, monkeypatch
+    world, monkeypatch, links
 ):
     """Behind a link, so that no folder of ``sys.path`` moves: harmless as it is read, and what
-    it said before (and says after) by the time the check is done."""
-    says = world.root / "elsewhere/says.txt"
+    it said before (and says after) by the time the check is done. Of two links, the one
+    between leads elsewhere meanwhile."""
+    root = world.root
+    says, none, between = (root / "elsewhere" / n for n in ("says.txt", "none.txt", "between"))
     says.write_text(f"{_weak(world.tmp / 'theirs')}\n")
-    (world.root / "app/x.pth").symlink_to(says)
+    none.write_text("")
+    between.symlink_to(says)
+    (root / "app/x.pth").symlink_to(says if links == 1 else between)
     since, places = install.python_start_files(), install._pth_places
-    before = says.read_text()
+
+    def lead(to):
+        between.unlink()
+        between.symlink_to(to)
 
     def other_meanwhile(folders):
-        says.write_text("")
+        before = says.read_text()
+        says.write_text("") if links == 1 else lead(none)
         try:
             return places(folders)
         finally:
-            says.write_text(before)
+            says.write_text(before) if links == 1 else lead(says)
 
-    world.names["standard"] = [str(world.root / "app")]
+    world.names["standard"] = [str(root / "app")]
     clean, ask = install.CleanCheck(), {"modules": (), "since": since}
-    monkeypatch.setattr(install, "_CTIME_GRAIN_NS", 0)  # younger than the check: it moved
+    if links == 1:
+        monkeypatch.setattr(install, "_CTIME_GRAIN_NS", 0)  # younger than the check: it moved
     with monkeypatch.context() as m:
         m.setattr(install, "_pth_places", other_meanwhile)
         install.refuse_foreign_python(clean=clean, **ask)

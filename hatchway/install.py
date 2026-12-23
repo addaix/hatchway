@@ -338,8 +338,9 @@ class _Seen:
 
     def way(self, place: str | os.PathLike[str]) -> None:
         """Note each step to ``place``, as written, and to what each link on the way names. The
-        last one there is judged as a place, and so is a folder that holds a link or is left
-        by ``..``; the others are only passed through."""
+        last one there is judged as a place, and so is a folder that holds it when it is a
+        file, that holds a link, or that is left by ``..``; the others are only passed
+        through."""
         here = ""
         try:
             for part in Path(place).parts:
@@ -355,6 +356,10 @@ class _Seen:
                 if step is None:
                     return  # nothing there: nothing below it either
             self.judged.add(here)
+            if step is not None and not stat.S_ISDIR(step[0][2]):
+                self.judged.add(
+                    above
+                )  # whoever can write a file's folder can replace the file
         except (OSError, ValueError):  # not ours to read, a name too long, a NUL in it
             self.blind = True
 
@@ -877,6 +882,7 @@ def foreign_python_code(
     sites = _site_folders(user_site) if standard is None else [*usual, *users]
     if seen is not None:
         for file in (f for folder in sites for f in _start_files(folder)):
+            verdicts.look(file)
             seen.whole(file)  # its lines are read, through a link too
             seen.whole(os.path.realpath(file))
     for where in dict.fromkeys([*entries, *sites, *users, *_pth_places(sites)]):
