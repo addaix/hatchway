@@ -1,5 +1,7 @@
 """A status of 255 is ssh's alone, and what a config or a refused call says (#181)."""
 
+import errno
+import json
 import logging
 import sys
 
@@ -7,35 +9,54 @@ import pytest
 
 from hatchway import mcp
 from hatchway.config import MAX_TIMEOUT, Settings
-from hatchway.gate import run_decision
-from hatchway.mcp import Result, mk_tools, unreachable, with_fallback
-from hatchway.policy import Decision, Profile
+from hatchway.gate import gate
+from hatchway.mcp import (
+    Result,
+    first_to_accept,
+    mk_tools,
+    probe_then_send,
+    unreachable,
+    with_fallback,
+)
+from hatchway.policy import Profile
 
 
 def _run(tmp_path, code):
+    """(what the gate leaves with, what its log says) for a command running ``code``."""
     settings = Settings(config_dir=tmp_path / "c", data_dir=tmp_path / "d")
-    decision = Decision(True, "allowed", argv=(sys.executable, "-c", code))
-    return run_decision(decision, settings=settings, out=lambda text: None)
+    rule = {"match": ["x"], "argv": [sys.executable, "-c", code]}
+    status = gate("x", profile=Profile.from_dict({"rule": [rule]}), settings=settings)
+    lines = [json.loads(x) for f in (tmp_path / "d").rglob("*.jsonl") for x in f.open()]
+    return status, next(x["status"] for x in lines if x.get("phase") == "end")
 
 
 @pytest.mark.parametrize(
-    "code, status",
+    "code, status, logged",
     [
-        ("import sys; sys.exit(255)", 254),
-        ("import os; os.kill(os.getpid(), 1)", 254),  # ended by SIGHUP: -1 leaves as 255 too
-        ("import sys; sys.exit(254)", 254),
-        ("import sys; sys.exit(7)", 7),
-        ("import os; os.kill(os.getpid(), 9)", -9),
-        ("", 0),
+        ("import sys; sys.exit(255)", 254, 255),
+        ("import os; os.kill(os.getpid(), 1)", 254, -1),  # SIGHUP: -1 leaves as 255 too
+        ("import sys; sys.exit(254)", 254, 254),
+        ("import sys; sys.exit(7)", 7, 7),
+        ("import os; os.kill(os.getpid(), 9)", -9, -9),
+        ("pass", 0, 0),
     ],
 )
-def test_a_commands_own_255_is_never_the_gates(tmp_path, code, status):
-    assert _run(tmp_path, code) == status
+def test_a_commands_own_255_is_never_the_gates(tmp_path, code, status, logged):
+    assert _run(tmp_path, code) == (status, logged)
+
+
+def test_254_is_no_way_to_say_not_here(tmp_path):
+    """A machine whose command lost its own ssh is one that could not answer."""
+    lost = lambda r: Result(254, "", "Connection to inner closed by remote host")
+    with pytest.raises(ValueError, match="none_status=254"):
+        first_to_accept({"a": lost, "b": lost}, none_status=254)
+    assert first_to_accept({"a": lost, "b": lost}, none_status=3)("x").status == 254
 
 
 def test_a_far_command_that_lost_its_own_connection_is_not_run_twice(tmp_path):
     """The far gate ran a command that ends with 255 and says ``reset by peer``."""
-    far = Result(_run(tmp_path, "import sys; sys.exit(255)"), "", "Connection reset by peer")
+    status, _ = _run(tmp_path, "import sys; sys.exit(255)")
+    far = Result(status, "", "Connection reset by peer")
     ran = []
     run = with_fallback(lambda r: far, lambda r: ran.append(r) or Result(0, "again", ""))
     assert run("x") == far and not ran
@@ -74,6 +95,24 @@ def test_a_string_where_a_list_is_meant_is_refused(d):
         Settings.from_mapping(d)
 
 
+@pytest.mark.parametrize("bad", [["ab"], "ab", 5])
+def test_roots_must_be_a_table(bad):
+    with pytest.raises(ValueError, match=r"\[roots\] must be a table"):
+        Settings.from_mapping({"roots": bad})
+
+
+def test_a_refused_timeout_is_shown_as_it_was_written():
+    with pytest.raises(ValueError, match="not '120'"):
+        Settings.from_mapping({"timeout": "120"})
+
+
+def test_a_request_too_long_to_send_leaves_a_line_without_it(caplog):
+    with caplog.at_level(logging.WARNING, logger=mcp._log.name):
+        got = mcp._not_sent(OSError(errno.E2BIG, "secret-5"))
+    assert got.status == mcp.REFUSED
+    assert caplog.messages == ["a request was not sent to the gate: it is too long"]
+
+
 PROFILE = {
     "classes": {"w": {"mcp": "flag"}, "c": {"mcp": "confirm"}},
     "rule": [
@@ -89,7 +128,7 @@ PROFILE = {
     "tool, given, said",
     [
         ("say", {"name": "secret-5"}, "its class is not served over MCP"),
-        ("ask", {"name": "secret-5"}, "no person said yes"),
+        ("ask", {"name": "secret-5"}, "it was not confirmed"),
         ("gh_view", {"args": ["secret-5"]}, "its values make another command"),
     ],
 )
@@ -110,3 +149,22 @@ def test_a_call_the_server_refuses_itself_leaves_a_line_without_its_values(
         assert call(**given).startswith("refused: ")
     assert not ran
     assert caplog.messages == [f"refused {tool} to auth=abc, before the gate: {said}"]
+
+
+def test_a_probe_refused_here_leaves_a_line_without_its_words(caplog):
+    profile = Profile.from_dict(PROFILE)
+    asked = []
+    run = probe_then_send(
+        {"a": lambda r: asked.append(r) or Result(0, "", "")},
+        probe=lambda request: "gh view secret-5",  # a longer rule than the probe's
+        probe_match=("gh", "view"),
+        profile=profile,
+        none_status=3,
+        flags_present=list,
+    )
+    with caplog.at_level(logging.WARNING, logger=mcp._log.name):
+        assert run("say x").status == mcp.REFUSED
+    assert not asked
+    assert caplog.messages == [
+        "a probe of ['gh', 'view'] was refused, before any gate: its words are another rule's"
+    ]

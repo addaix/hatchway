@@ -60,7 +60,7 @@ from hatchway.tree import Tree, trees_from_config
 
 DFLT_PROFILE = "claude-fleet"
 DFLT_TIMEOUT = 120
-#: The most seconds a ``timeout`` may name (a day): a longer one overflows the system's timers.
+#: The most seconds a ``timeout`` may name (a day): far under what overflows the system's timers.
 MAX_TIMEOUT = 86_400
 #: Seconds a concurrent call queues on the per-agent lock before it is answered ``busy``.
 DFLT_BUSY_WAIT = 30
@@ -102,7 +102,7 @@ def _bounded(key: str, value, ceiling: float, *, floor: float = 0) -> float:
         or not floor <= value <= ceiling
     ):
         raise ValueError(
-            f"{key} must be a number from {floor:.12g} to {ceiling:.12g}, not {value}"
+            f"{key} must be a number from {floor:.12g} to {ceiling:.12g}, not {value!r:.60}"
         )
     return float(value)
 
@@ -139,7 +139,7 @@ class Settings:
             busy_queue=int(
                 _bounded("busy_queue", d.get("busy_queue", DFLT_BUSY_QUEUE), MAX_BUSY_QUEUE)
             ),
-            roots=dict(d.get("roots", {})),
+            roots=_table("[roots]", d.get("roots", {})),
             dispatch_roots=_strings(
                 "[dispatch] roots", d.get("dispatch", {}).get("roots", [])
             ),
@@ -172,6 +172,15 @@ class Settings:
         return frozenset(
             p.name for p in d.iterdir() if p.is_file() and p.name.startswith("allow-")
         )
+
+
+def _table(key: str, value) -> dict:
+    # dict() reads a list of two-letter strings as pairs: ["ab"] would name a root "a"
+    if not isinstance(value, Mapping):
+        raise ValueError(  # noqa: TRY004 - what every bad setting raises
+            f"{key} must be a table, got {value!r:.60}"
+        )
+    return dict(value)
 
 
 def _strings(key: str, value) -> list[str]:

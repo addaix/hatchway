@@ -45,7 +45,14 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from hatchway.config import DFLT_BUSY_WAIT, DFLT_TIMEOUT, Settings, load_profile, load_settings
-from hatchway.gate import CLASS_ENV, EXPECT_ENV, MODE_ENV, mark_request, printable
+from hatchway.gate import (
+    CLASS_ENV,
+    COMMAND_SAID_255,
+    EXPECT_ENV,
+    MODE_ENV,
+    mark_request,
+    printable,
+)
 from hatchway.policy import Profile, Rule, effective_mcp_mode, flag_names
 from hatchway.policy import tool_name as policy_tool_name
 
@@ -264,6 +271,7 @@ def _not_sent(e: Exception) -> Result:
     """The refusal for a request that could not be sent at all, with nothing of this machine."""
     long = getattr(e, "errno", None) == errno.E2BIG
     why = "it is too long" if long else type(e).__name__
+    _log.warning("a request was not sent to the gate: %s", why)
     return Result(REFUSED, "", f"hatchway: refused: the request could not be sent: {why}\n")
 
 
@@ -511,8 +519,9 @@ def unreachable(result: Result) -> bool:
     Only then is it safe to ask someone else: the request never reached the gate, so it
     ran nowhere. A timeout is not that (the command may have run), and neither is a
     connection lost once it was open. A gate never answers 255 for its command
-    (:data:`hatchway.gate.COMMAND_SAID_255`); one older than that may, so what ssh printed is
-    read too.
+    (:data:`hatchway.gate.COMMAND_SAID_255`); one older than that may, and if its command's
+    own ssh printed one of these lines, the request is taken for one that ran nowhere: update
+    every gate before the server that asks them.
     """
     err = _CONTROL_SOCKET.sub("", result.err.lower())
     return (
@@ -630,9 +639,12 @@ def _is_refusal(result: Result) -> bool:
 #: exit statuses that already mean something on the way to a machine, never a command's own
 #: "not here": ok, a part that raised or failed (1), a usage error (2, as argparse exits on
 #: a machine running another version), busy, late or timed out, refused, a command that is
-#: not installed (127, as the gate says), unreachable. It must hold every status the gate
+#: not installed (127, as the gate says), a command that ended as ssh does (254, the same),
+#: unreachable. It must hold every status the gate
 #: (``run_decision``) and the runners can produce on their own.
-RESERVED_STATUSES = frozenset({0, 1, 2, BUSY, LATE, REFUSED, 127, UNREACHABLE})
+RESERVED_STATUSES = frozenset(
+    {0, 1, 2, BUSY, LATE, REFUSED, 127, COMMAND_SAID_255, UNREACHABLE}
+)
 
 
 def _check_combinator_args(runners: Mapping[str, Runner], none_status: int) -> None:
@@ -648,7 +660,7 @@ def _check_combinator_args(runners: Mapping[str, Runner], none_status: int) -> N
     if none_status in RESERVED_STATUSES:
         raise ValueError(
             f"none_status={none_status} also means something else on the way (ok, failed, "
-            f"usage, busy, late, refused, not installed or unreachable: "
+            f"usage, busy, late, refused, not installed, ended by 255 or unreachable: "
             f"{sorted(RESERVED_STATUSES)}), so a machine "
             "that could not answer would read as 'not here': give the command's own status"
         )
@@ -993,29 +1005,32 @@ def probe_then_send(
         except _OperatorFailed as failed:
             return failed.result
 
+    def refused(what: str, why: str) -> Result:
+        # no machine is asked, so no gate logs it: the kind goes to this server's log, and
+        # nothing of the request
+        _log.warning("a probe of %s was refused, before any gate: %s", list(rule.match), what)
+        return Result(REFUSED, "", f"hatchway: refused: {why}\n")
+
     def _run(request: str) -> Result:
         # checked here as a tool's own call is (mk_tool), before any machine is asked: the
         # words must be the probe rule's (not a longer rule), and its class served over MCP;
         # a runner without a marker carries neither to the machine
         asked = _operators_call("the probe", probe, request)
         if not isinstance(asked, str):
-            return Result(
-                REFUSED,
-                "",
-                f"hatchway: refused: the probe gave {type(asked).__name__}, not a request\n",
+            return refused(
+                "it is no request", f"the probe gave {type(asked).__name__}, not a request"
             )
         try:
             words = shlex.split(asked)
         except ValueError:
             words = []
         if profile.rule_for(words) is not rule:
-            return Result(
-                REFUSED,
-                "",
-                f"hatchway: refused: the probe {asked[:80]!r} is not {list(rule.match)}\n",
+            return refused(
+                "its words are another rule's",
+                f"the probe {asked[:80]!r} is not {list(rule.match)}",
             )
         if why := refuse(rule):
-            return Result(REFUSED, "", f"hatchway: refused: the probe: {why}\n")
+            return refused("its class is not served over MCP", f"the probe: {why}")
         # _gather copies these into each probe part: the probe's own rule, class and mode,
         # not the request's
         token, klass = _EXPECT.set(probe_rule), _EXPECT_CLASS.set(rule.klass)
@@ -1316,7 +1331,7 @@ def mk_tool(
                 "use that command's own tool",
             )
         if confirm is not None and (why := confirm(rule, words)):
-            return refused("no person said yes", why)
+            return refused("it was not confirmed", why)
         token, expected = _CLIENT.set(client_label()), _EXPECT.set(rule.match)
         klass, served = _EXPECT_CLASS.set(rule.klass), _EXPECT_MODE.set(mode)
         try:
