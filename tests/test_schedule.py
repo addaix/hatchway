@@ -149,6 +149,8 @@ def test_as_root_whenthen_runs_with_roots_own_minimal_environment(monkeypatch):
     monkeypatch.setenv("PATH", "/home/someone/bin:/usr/bin")
     monkeypatch.setenv("XDG_CONFIG_HOME", "/home/someone/.config")
     monkeypatch.setenv("PYTHONPATH", "/home/someone/lib")
+    # the Python that runs the tests is not root's: whether it may run is another test's
+    monkeypatch.setattr(install, "refuse_foreign_python", lambda **k: None)
     envs = []
     monkeypatch.setattr(
         install.subprocess,
@@ -1132,13 +1134,13 @@ def test_as_root_what_another_user_can_add_or_swap_later_is_named(monkeypatch, t
     (mapped / "sub" / "m.py").write_text("")
     (mapped / "sub" / "m.py").chmod(0o666)
     finder = type(sys)("__editable___dep_finder")
-    finder.MAPPING = {"dep2": str(mapped)}
+    finder.MAPPING = {"dep1": str(pkg), "dep2": str(mapped)}
     module = type(sys)("m")
     module.__file__ = str(tmp_path / "pkg" / "__init__.py")
     module.__cached__ = str(weak / "__pycache__" / "m.pyc")  # not there yet
     found = install.foreign_python_code(
         executable=str(python), prefix=str(tmp_path), path=[str(weak / "lib"), str(checkout)],
-        modules=[module, finder], packages=[], trees=[str(pkg)], user_site=str(weak / "site"),
+        modules=[module, finder], packages=[], user_site=str(weak / "site"),
         standard=[],
     )  # fmt: skip
     assert found == [

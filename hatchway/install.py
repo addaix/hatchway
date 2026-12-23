@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import codecs
 import errno
+import importlib.machinery
 import importlib.util
 import ipaddress
 import json
@@ -290,7 +291,9 @@ class _Verdicts:
 
     def __init__(self) -> None:
         self._folders: dict[Path, bool] = {}
-        self._walked: set[Path] = set()  # resolved folders walked in full (links make cycles)
+        self._walked: set[tuple[int, int]] = (
+            set()
+        )  # folders walked in full (links make cycles)
 
     def folder(self, place: Path) -> bool:
         if place not in self._folders:
@@ -303,23 +306,32 @@ class _Verdicts:
         if os.path.isdir(place) or not os.path.lexists(place):
             return self.folder(place)  # a missing one: its nearest folder that is there
         if os.path.islink(place):  # judged by the link, then by what it names
-            return _roots_own_file(place) is not None
+            if os.path.exists(place):
+                return _roots_own_file(place) is not None
+            return _links_only_root_changes(place) and self.folder(
+                Path(os.path.realpath(place))
+            )
         return self.folder(place.parent) and _roots_alone(place)
 
-    def below(self, folder: Path, *, deep: bool) -> list[Path]:
+    def below(
+        self, folder: Path, *, deep: bool, only: Callable[[os.DirEntry], bool] | None = None
+    ) -> list[Path]:
         """What in ``folder`` is not root's alone: its entries, or with ``deep`` every file and
         folder below it (``__pycache__`` too: a ``.pyc`` is what runs). A link to a folder is
         followed, and what it names is walked in full, ``deep`` or not: what an installer
         wrote is in the folder itself, not behind a link. A folder is walked in full once per
-        check, so what is wrong in it is named once."""
+        check, so what is wrong in it is named once. ``only`` picks among its own entries."""
         found: list[Path] = []
-        if deep:
-            real = Path(os.path.realpath(folder))
-            if real in self._walked:
+        if deep and only is None:
+            try:
+                it = os.stat(folder)
+            except OSError:
+                return [folder]
+            if (it.st_dev, it.st_ino) in self._walked:
                 return []
-            self._walked.add(real)
+            self._walked.add((it.st_dev, it.st_ino))
         try:
-            entries = list(os.scandir(folder))
+            entries = [e for e in os.scandir(folder) if only is None or only(e)]
         except OSError:
             return [folder]
         for entry in entries:
@@ -332,8 +344,7 @@ class _Verdicts:
                 except OSError:
                     theirs = True
                 to_a_folder = os.path.isdir(here)
-                to_a_file = os.path.exists(here) and not to_a_folder
-                if theirs or not (self.place(here) if to_a_file else self.folder(here)):
+                if theirs or not (self.folder(here) if to_a_folder else self.place(here)):
                     found.append(here)
                 elif to_a_folder:
                     found += self.below(here, deep=True)
@@ -342,6 +353,24 @@ class _Verdicts:
             elif deep and entry.is_dir(follow_symlinks=False):
                 found += self.below(here, deep=True)
         return found
+
+
+def _importable(entry: os.DirEntry) -> bool:
+    """Whether an entry of a ``sys.path`` folder is one Python would read from there: a module,
+    a package (or namespace) folder, a distribution's metadata (its entry points are) or a
+    ``.pth`` file. A checkout's ``.git`` or ``.venv`` and a ``bin``'s other programs are not.
+
+    >>> from types import SimpleNamespace as E
+    >>> [_importable(E(name=n, is_file=lambda: "." in n)) for n in ("x.py", "pkg", "x.pth")]
+    [True, True, True]
+    >>> [_importable(E(name=n, is_file=lambda: False)) for n in (".git", "p-1.dist-info")]
+    [False, True]
+    """
+    read = (*importlib.machinery.all_suffixes(), ".dist-info", ".egg-info", *_START_SUFFIXES)
+    return entry.name.endswith(read) or (
+        entry.name.isidentifier()
+        and not entry.is_file()  # a dangling link may be a folder later
+    )
 
 
 def _standard_folders() -> set[Path]:
@@ -382,12 +411,26 @@ def _editable_targets(modules: Iterable[object]) -> list[str]:
     return found
 
 
+def _target_places(target: str) -> list[Path]:
+    """What an editable install's ``target`` may run: a package is its whole folder, also when
+    its ``__init__.py`` is what is named, and a single module is often named without its
+    suffix, so each file it may be is looked for."""
+    place = Path(target)
+    if place.stem == "__init__":
+        return [place.parent]
+    files = [place.with_name(place.name + x) for x in importlib.machinery.all_suffixes()]
+    files = [f for f in (place, *files) if os.path.lexists(f)] or [place]
+    cached = [importlib.util.cache_from_source(f) for f in files if f.suffix == ".py"]
+    return [*files, *map(Path, cached)]
+
+
 #: the import finders whose targets hatchway knows, by module and class: Python's own, which
 #: read ``sys.path``; setuptools' (:func:`_editable_targets` reads its editable maps, the
 #: namespace ones among them); hatchling's and pdm's ``editables``; and those that find
 #: nothing of their own: they rename or patch modules found on ``sys.path`` (distutils, six,
 #: setuptools' vendored ones, virtualenv, wrapt, pytest), or find only distributions'
-#: metadata (importlib_metadata)
+#: metadata (importlib_metadata), or rename a package's own modules (key_value, which
+#: fastmcp loads)
 _KNOWN_FINDERS = re.compile(
     r"_frozen_importlib(_external)?\.\w+"
     r"|__editable__\w+_finder\._Editable(Namespace)?Finder"
@@ -397,9 +440,17 @@ _KNOWN_FINDERS = re.compile(
     r"|([\w.]+\.)?importlib_metadata\.MetadataPathFinder"
     r"|(setuptools|pkg_resources)\.extern\.VendorImporter"
     r"|wrapt\.importer\.ImportHookFinder"
+    r"|key_value\._DeprecatedModuleFinder"
     r"|_virtualenv\._Finder"
     r"|_pytest\.assertion\.rewrite\.AssertionRewritingHook"
 )
+
+
+#: The import finders there were when hatchway was first imported: those a ``.pth`` file
+#: installs, which any Python of this interpreter starts with, are among them. One added later
+#: is the work of a module this process imported, which is checked as such: many packages add
+#: one to rename their own modules, and none decides what another Python imports.
+_FINDERS_AT_START = tuple(sys.meta_path)
 
 
 def _unknown_finders(finders: Iterable[object]) -> list[str]:
@@ -432,7 +483,11 @@ def _site_folders(user_site: str) -> list[Path]:
 
 #: what the ``site`` module reads in a site folder (``.start``: Python 3.15)
 _START_SUFFIXES = (".pth", ".start")
-_PTH_IMPORT = re.compile(r"import[ \t]+([\w., \t]+)")
+_PTH_CODE = ("import ", "import\t")  # how a line that ``site`` runs starts
+#: the modules an ``import`` line of a ``.pth`` file names, anywhere in it (it is a line of code)
+_PTH_IMPORT = re.compile(
+    r"""\b(?:import|from)[ \t]+([\w., \t]+)|__import__\(\s*['"]([\w.]+)['"]"""
+)
 
 
 def _start_files(folder: Path) -> list[Path]:
@@ -464,8 +519,39 @@ def _pth_places(folders: Iterable[Path]) -> list[Path]:
         for file in _start_files(folder)
         if file.suffix == ".pth"
         for line in _pth_lines(file)
-        if not line.startswith(("import ", "import\t")) and "\0" not in line
+        if not line.startswith(_PTH_CODE) and "\0" not in line
     ]
+
+
+def _venv_configs(executable: str, prefix: str) -> list[Path]:
+    """The ``pyvenv.cfg`` files Python may read, the one beside ``executable`` first."""
+    folders = dict.fromkeys((os.path.dirname(executable), prefix))
+    return [Path(f) / "pyvenv.cfg" for f in folders]
+
+
+def _home_places(config: Path) -> list[Path]:
+    """Where the ``home`` a ``pyvenv.cfg`` names sends Python for its own library: that folder,
+    then ``lib/pythonX.Y`` in it and in each folder above, until the library is found. Those
+    not there yet count: whoever makes one first gives root its ``os`` module."""
+    import sysconfig
+
+    try:
+        lines = os.fsdecode(config.read_bytes()).splitlines()
+    except OSError:
+        return []
+    named = (line.partition("=") for line in lines)
+    home = next((v.strip() for k, eq, v in named if eq and k.strip().lower() == "home"), "")
+    if not home:
+        return []
+    version = Path(sysconfig.get_paths()["stdlib"]).name
+    places, wanted = [Path(home)], {"os.py", "lib-dynload"}
+    for folder in (Path(home), *Path(home).parents):
+        for library in (folder / lib / version for lib in ("lib", "lib64")):
+            places.append(library)
+            wanted -= {name for name in wanted if (library / name).exists()}
+        if not wanted:
+            break
+    return places
 
 
 def python_start_files(folders: Iterable[Path] | None = None) -> dict[str, bytes | None]:
@@ -478,13 +564,15 @@ def python_start_files(folders: Iterable[Path] | None = None) -> dict[str, bytes
 
     if folders is None:
         folders = _site_folders(site.getusersitepackages())
-    files = [Path(sys.prefix) / "pyvenv.cfg"]
+    files = _venv_configs(sys.executable, sys.prefix)
     for folder in folders:
         for file in _start_files(folder):
             files.append(file)
             for line in _pth_lines(file):
-                if named := _PTH_IMPORT.match(line):
-                    for module in re.split(r"[, \t]+", named[1].strip(", \t")):
+                if not line.startswith(_PTH_CODE):
+                    continue
+                for named in _PTH_IMPORT.finditer(line):
+                    for module in re.findall(r"[\w.]*\w", named[1] or named[2]):
                         stem = folder.joinpath(*module.split("."))
                         files += [stem.with_name(stem.name + ".py"), stem / "__init__.py"]
     found: dict[str, bytes | None] = {}
@@ -503,7 +591,6 @@ def foreign_python_code(
     path: Iterable[str] | None = None,
     modules: Iterable[object] | None = None,
     packages: Iterable[str] = ("hatchway",),
-    trees: Iterable[str] = (),
     user_site: str | None = None,
     standard: Iterable[str | os.PathLike[str]] | None = None,
     finders: Iterable[object] | None = None,
@@ -512,11 +599,13 @@ def foreign_python_code(
     runs when it runs ``sys.executable`` (#162):
 
     - the interpreter (a script is refused, as :func:`_roots_own_script` refuses one) and its
-      venv's ``pyvenv.cfg`` (its ``home`` and ``include-system-site-packages``);
-    - every entry of ``sys.path``, there or not yet (only root may be able to make one): the
-      interpreter's own library and site-packages folders one level deep (an installer
-      writes their files as root), any other entry (a checkout a ``.pth`` line adds), and
-      what a link there names, every file and folder below;
+      venv's ``pyvenv.cfg``, and where its ``home`` sends Python for its own library
+      (:func:`_home_places`);
+    - every entry of ``sys.path`` and every site-packages folder, there or not yet (only root
+      may be able to make one): the interpreter's own library and site-packages folders one level deep (an installer
+      writes their files as root), of any other entry (a checkout a ``.pth`` line
+      adds) and of what a link there names, all that can be imported from it
+      (:func:`_importable`), every file and folder below;
     - every folder a ``.pth`` file names, there or not: ``site`` leaves a missing one off
       ``sys.path``, and whoever can make it runs code in the next Python (#167);
     - the user site (``~/.local/lib/pythonX.Y/site-packages``), there or not, on or off here
@@ -524,9 +613,10 @@ def foreign_python_code(
     - every module already imported: its file, and its ``.pyc`` or the ``__pycache__`` it
       would go in;
     - every place an editable install sends imports (:func:`_editable_targets`), and where
-      ``packages`` are imported from, every file and folder below, as ``trees``;
-    - an import finder whose targets it cannot read (:func:`_unknown_finders`): named, and
-      ``packages`` are then not looked up, since asking such a finder can run its code.
+      ``packages`` are imported from, every file and folder below;
+    - an import finder there from the start whose targets it cannot read
+      (:func:`_unknown_finders`): named, and ``packages`` are then not looked up, since asking
+      such a finder can run its code.
 
     Not covered: below an entry of the interpreter's own library and site-packages (the
     standard library's sub-packages, a dependency's own files: an installer run as root
@@ -535,8 +625,8 @@ def foreign_python_code(
     out is this process's own; ``user_site=""`` leaves the user site out, ``modules=()`` the
     imported modules.
 
-    >>> foreign_python_code(executable="relative/python", path=[], modules=[], packages=[],
-    ...                     user_site="", standard=[])
+    >>> foreign_python_code(executable="relative/python", prefix="none", path=[], modules=[],
+    ...                     packages=[], user_site="", standard=[], finders=[])
     ['the interpreter relative/python']
     """
     import site
@@ -547,29 +637,37 @@ def foreign_python_code(
     mine = _roots_own_file(Path(interpreter)) if os.path.isabs(interpreter) else None
     if mine is None or _is_a_script(mine):
         found.append(f"the interpreter {interpreter}")
-    cfg = Path(prefix or sys.prefix) / "pyvenv.cfg"
-    if os.path.lexists(cfg) and not seen.place(cfg):
-        found.append(str(cfg))
+    for cfg in _venv_configs(interpreter, prefix or sys.prefix):
+        if os.path.lexists(cfg) and not seen.place(cfg):
+            found.append(str(cfg))
+        found += [
+            f"{place} (from the home of {cfg})"
+            for place in _home_places(cfg)
+            if not place.is_absolute() or not seen.place(place)
+        ]
     usual = _standard_folders() if standard is None else {Path(s) for s in standard}
     entries = [Path(e or os.getcwd()) for e in (sys.path if path is None else path)]
     if user_site is None:
         user_site = site.getusersitepackages()
     users = [Path(user_site)] if user_site else []
     sites = _site_folders(user_site) if standard is None else [*usual, *users]
-    for where in dict.fromkeys([*entries, *users, *_pth_places(sites)]):
+    for where in dict.fromkeys([*entries, *sites, *users, *_pth_places(sites)]):
         where = where if where.is_absolute() else Path.cwd() / where
         if not seen.place(where):
             found.append(f"{where} on sys.path")
         elif os.path.isdir(where):
-            deep = where.resolve() not in usual
-            found += [f"{p} (in {where}, on sys.path)" for p in seen.below(where, deep=deep)]
+            shallow = where.resolve() in usual
+            theirs = seen.below(where, deep=not shallow, only=None if shallow else _importable)
+            found += [f"{p} (in {where}, on sys.path)" for p in theirs]
     imported = list(sys.modules.values()) if modules is None else list(modules)
     for m in imported:
         for place in (getattr(m, "__file__", None), getattr(m, "__cached__", None)):
             if isinstance(place, str) and os.path.isabs(place) and not seen.place(Path(place)):
                 found.append(f"{place} (imported)")
-    places = [Path(t) for t in [*trees, *_editable_targets(imported)] if os.path.isabs(t)]
-    unknown = _unknown_finders(sys.meta_path if finders is None else finders)
+    places = [
+        p for t in _editable_targets(imported) if os.path.isabs(t) for p in _target_places(t)
+    ]
+    unknown = _unknown_finders(_FINDERS_AT_START if finders is None else finders)
     found += [f"what the import finder {name} finds" for name in unknown]
     for name in () if unknown else packages:
         try:
@@ -625,12 +723,13 @@ def refuse_foreign_python(
 
 
 def _venv_of(python: Path) -> Path | None:
-    """The folder of the ``pyvenv.cfg`` Python would read when started as ``python``, resolved:
-    beside it or one above, by the path as written (Python does not resolve a link to
-    ``bin`` first), or ``None`` when it is no venv's."""
-    for folder in (python.parent, python.parent.parent):
-        if os.path.lexists(folder / "pyvenv.cfg"):
-            return folder.resolve(strict=True)
+    """The folder of the venv Python runs in when started as ``python``, resolved, or ``None``
+    when it is no venv's. A ``pyvenv.cfg`` beside it or one above makes it one, and the venv is
+    the folder above ``bin`` either way, by the path as written (Python does not resolve a
+    link to ``bin`` first)."""
+    above = python.parent.parent
+    if any(os.path.lexists(f / "pyvenv.cfg") for f in (python.parent, above)):
+        return above.resolve(strict=True)
     return None
 
 
