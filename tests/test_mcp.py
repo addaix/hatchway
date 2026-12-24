@@ -180,7 +180,9 @@ def logged():
     import logging
 
     lines, handler = [], logging.Handler()
-    handler.emit = lambda record: lines.append(f"{record.name}: {record.getMessage()}")
+    handler.emit = lambda record: lines.append(  # with its traceback
+        f"{record.name}: {logging.Formatter().format(record)}"
+    )
     loggers = [logging.getLogger(), logging.getLogger("fastmcp")]  # it does not pass its lines on
     for logger in loggers:
         logger.addHandler(handler)
@@ -189,11 +191,11 @@ def logged():
         logger.removeHandler(handler)
 
 
-def _posted(server, **params) -> str:
-    """The answer to a ``tools/call`` with these ``params``, sent over HTTP as they are."""
+def _posted(server, message=None, **params) -> str:
+    """The answer to a ``tools/call`` with these ``params``, or to a ``message``, sent over HTTP as they are."""
     from starlette.testclient import TestClient
 
-    call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params}
+    call = message or {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params}
     accept = {"accept": "application/json, text/event-stream"}
     app = server.http_app(stateless_http=True, json_response=True)
     with TestClient(app, base_url="http://127.0.0.1") as client:
@@ -248,6 +250,81 @@ def test_what_a_call_that_cannot_be_read_holds_is_not_in_the_log(notes, logged, 
     assert not any("PRIVATE" in line for line in logged)
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        {"jsonrpc": "2.0", "id": "PRIVATE", "result": {}},
+        {"jsonrpc": "2.0", "id": 77, "result": {"x": "PRIVATE"}},
+        {"jsonrpc": "2.0", "id": 77, "error": {"code": 1, "message": "PRIVATE"}},
+    ],
+)
+def test_an_answer_to_nothing_that_was_asked_is_logged_without_what_it_holds(notes, logged, message):
+    _posted(notes(), message)
+    assert any("detail withheld" in line for line in logged)
+    assert not any("PRIVATE" in line for line in logged)
+
+
+def test_the_mistakes_in_a_traceback_are_named_without_the_values(notes, logged):
+    import logging
+
+    class Wrong(ValueError):
+        def errors(self):
+            return [{"type": "string_type", "loc": ("title",), "input": "PRIVATE"}]
+
+    notes()
+    log = logging.getLogger("fastmcp.server.server")
+    for error in (Wrong("PRIVATE"), ValueError("PRIVATE")):
+        try:
+            raise error
+        except ValueError:
+            log.exception("Error validating tool 'post_handoff'")
+    start = "fastmcp.server.server: Invalid arguments for tool 'post_handoff': "
+    assert logged == [start + "title (string_type)", start + "detail withheld"]
+
+
+def test_a_message_the_event_stream_cannot_read_is_logged_without_it(notes, logged):
+    import logging
+
+    notes()
+    log = logging.getLogger("mcp.server.sse")
+    try:
+        raise ValueError("PRIVATE")
+    except ValueError:
+        log.exception("Failed to parse message")
+        log.exception("Something else")
+    first, second = [line for line in logged if line.startswith("mcp.server.sse")]
+    assert first == "mcp.server.sse: Failed to parse message: detail withheld"
+    assert "ValueError" in second, "any other line keeps its traceback"
+
+
+def test_a_line_that_is_not_the_library_s_is_logged_as_it_is(notes, logged):
+    import logging
+
+    class Odd:
+        def __str__(self):
+            return "Failed to validate request"
+
+    notes()
+    logging.warning("Invalid arguments for %s: %s", "my-tool", ["--foo"])
+    logging.warning("Failed to validate request signature of %s", "a page")
+    logging.warning(Odd())
+    assert logged == [
+        "root: Invalid arguments for my-tool: ['--foo']",
+        "root: Failed to validate request signature of a page",
+        "root: Failed to validate request",
+    ]
+
+
+@pytest.mark.parametrize("args", [(), ("f",), ("f", 3), ("f", ["PRIVATE"]), ({"PRIVATE": 1},)])
+def test_a_refused_call_logged_in_another_shape_holds_no_detail(notes, logged, args):
+    import logging
+
+    notes()
+    logging.getLogger("fastmcp.server.server").warning("Invalid arguments PRIVATE", *args)
+    (line,) = logged
+    assert "detail withheld" in line and "PRIVATE" not in line
+
+
 @pytest.mark.parametrize("logger", ["fastmcp.server.mixins.mcp_operations", "sse_starlette.sse"])
 def test_a_server_says_that_a_log_at_debug_holds_what_its_profile_withholds(notes, caplog, logger):
     def said(*classes):
@@ -258,6 +335,8 @@ def test_a_server_says_that_a_log_at_debug_holds_what_its_profile_withholds(note
     assert said("read", "handoff") == [], "not at the default level"
     with caplog.at_level("DEBUG", logger=logger):
         (line,) = said("read", "handoff")
+        notes(c for c in ("read", "handoff"))
+        assert len(caplog.records) == 2, "whatever kind of iterable the classes are"
         assert logger in line and "post_handoff" in line
         assert said("read") == [], "no rule offered keeps anything out of the log"
 
