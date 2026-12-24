@@ -760,6 +760,30 @@ def _library_places(start: Path) -> list[Path]:
     ]
 
 
+@functools.cache  # what a process has loaded stays
+def _shared_library_folders() -> tuple[Path, ...]:
+    """The folders of the shared ``libpython`` this process runs, from which Python also looks
+    for its own library; none when the interpreter holds it itself. On Linux the kernel says
+    which file is mapped; elsewhere, and besides, where this Python was built to have it.
+    (Nothing is imported to ask: this is part of a check of what may be imported.)"""
+    import sysconfig
+
+    name = sysconfig.get_config_var("INSTSONAME") or ""
+    if ".a" == os.path.splitext(name)[1]:  # a static library is part of the interpreter
+        name = ""
+    built = [sysconfig.get_config_var(v) for v in ("LIBDIR", "PYTHONFRAMEWORKPREFIX")]
+    found = [Path(f, name).parent for f in built if f and name and Path(f, name).exists()]
+    try:
+        maps = os.fsdecode(Path("/proc/self/maps").read_bytes()).splitlines()
+    except OSError:  # not Linux
+        maps = []
+    for line in maps:
+        file = line[line.find("/") :].removesuffix(" (deleted)") if "/" in line else ""
+        if os.path.basename(file).startswith("libpython"):
+            found.append(Path(file).parent)
+    return tuple(dict.fromkeys(found))
+
+
 def _user_site() -> str:
     """The user site a Python of this interpreter may read, on or off in this process (``""``
     in a venv that leaves the system's packages out: it never reads one)."""
@@ -815,7 +839,8 @@ def foreign_python_code(
 
     - the interpreter (a script is refused, as :func:`_roots_own_script` refuses one) and its
       venv's ``pyvenv.cfg``, its ``home``, and every place Python looks for its own library
-      in, from ``home`` and from the interpreter (:func:`_library_places`);
+      in, from ``home``, from the interpreter and, for this process's own, from the folder
+      of its shared library (:func:`_library_places`, :func:`_shared_library_folders`);
     - every entry of ``sys.path`` and every site-packages folder, there or not yet (only root
       may be able to make one): the interpreter's own library and site-packages folders one level deep (an installer
       writes their files as root), of any other entry (a checkout a ``.pth`` line
@@ -834,8 +859,9 @@ def foreign_python_code(
       such a finder can run its code.
 
     Not covered: below an entry of the interpreter's own library and site-packages (the
-    standard library's sub-packages, a dependency's own files: an installer run as root
-    writes them as root's), for a module neither imported yet nor in ``packages``; and a
+    standard library's sub-packages, a dependency's own files), for a module neither imported
+    yet nor in ``packages``: they are taken to be root's, as an installer run as root writes
+    them, unless it is told to link them from a cache (uv's ``--link-mode hardlink``); and a
     missing folder that an ``import`` line of a ``.pth`` file would add; and, in a process
     started without the user site, what an ``import`` line there would add to a script's own
     Python (one hatchway starts is started without it too). Each argument left
@@ -865,9 +891,11 @@ def foreign_python_code(
             seen.whole(os.path.realpath(cfg))
         if (home := _home_of(cfg)) is not None:
             starts.append(home)
-    for start in dict.fromkeys(starts):
+    shared = _shared_library_folders() if executable is None else ()
+    for start in dict.fromkeys([*starts, *shared]):
         if not start.is_absolute() or not verdicts.place(start):
-            found.append(f"{start} (the home of this Python)")
+            what = "the home" if start in starts else "the folder of the shared library"
+            found.append(f"{start} ({what} of this Python)")
             continue
         found += [
             f"{place} (where Python looks for its library)"
@@ -969,7 +997,13 @@ def refuse_foreign_python(
             return
         clean.drop()
         given["seen"] = _Seen()
-    theirs = (found or foreign_python_code)(packages=packages, **given)
+    try:
+        theirs = (found or foreign_python_code)(packages=packages, **given)
+    except OSError as e:  # a file or link that went away between two looks at it
+        raise RootRefusal(
+            "as root, hatchway runs only Python no other user can change, and files changed "
+            f"while they were looked at ({type(e).__name__}: {e}): try again"
+        ) from e
     if not theirs:
         if clean is not None:
             clean.keep(asked, given["seen"])
@@ -1563,6 +1597,11 @@ def python_command(*, euid: Callable[[], int] | None = None) -> list[str]:
     return [sys.executable, *flags]
 
 
+#: What a run of whenthen imports that is walked in full before root runs it: this package,
+#: whenthen, and the command-line package it is built on.
+_WHENTHEN_IMPORTS = ("hatchway", "whenthen", "cw")
+
+
 def whenthen_available(*, python: str | None = None) -> bool:
     """True when ``python -m whenthen --help`` works under the interpreter this package runs in.
 
@@ -1571,7 +1610,7 @@ def whenthen_available(*, python: str | None = None) -> bool:
     """
     refuse_whenthen_as_root()
     if python is None:  # another interpreter is the caller's to vouch for
-        refuse_foreign_python(packages=("hatchway", "whenthen"))
+        refuse_foreign_python(packages=_WHENTHEN_IMPORTS)
     try:
         r = subprocess.run(
             [python or sys.executable, *python_command()[1:], "-m", "whenthen", "--help"],
@@ -1587,7 +1626,7 @@ def whenthen_available(*, python: str | None = None) -> bool:
 
 def _whenthen(*args: str) -> tuple[int, dict | list | str]:
     refuse_whenthen_as_root()
-    refuse_foreign_python(packages=("hatchway", "whenthen"))
+    refuse_foreign_python(packages=_WHENTHEN_IMPORTS)
     r = subprocess.run(
         [*python_command(), "-m", "whenthen", *args],
         capture_output=True,

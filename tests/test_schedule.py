@@ -1084,7 +1084,7 @@ def test_as_root_whenthen_is_not_run_from_a_python_another_user_can_change(monke
     monkeypatch.setattr(install.subprocess, "run", lambda *a, **k: pytest.fail("ran"))
     with pytest.raises(install.RootRefusal, match="/home/u/whenthen"):
         install.whenthen_available() if call == "available" else install._whenthen("list")
-    assert asked == [{"packages": ("hatchway", "whenthen")}]
+    assert asked == [{"packages": ("hatchway", "whenthen", "cw")}]
 
 
 def test_as_root_a_file_or_folder_with_a_macos_acl_is_not_roots_alone(monkeypatch, tmp_path):
