@@ -151,12 +151,12 @@ def test_a_tag_marks_every_tool_and_says_what_to_search_for(claude_ai):
 
     async def go():
         async with fastmcp.Client(server) as c:
-            return await c.list_tools(), c.initialize_result
+            told = getattr(c, "instructions", None)  # where FastMCP 4 has them
+            return await c.list_tools(), told or c.initialize_result.instructions
 
-    tools, init = asyncio.run(go())
+    tools, instructions = asyncio.run(go())
     assert tools and all(t.description.startswith("Fleet: ") for t in tools)
-    init = init or server  # FastMCP 4 may keep no answer to read them from
-    assert "search your tools for 'Fleet'" in init.instructions
+    assert "search your tools for 'Fleet'" in instructions
     untagged = mk_server(claude_ai, runner=lambda r: Result(0, "ok", ""))
     assert "search your tools" not in (untagged.instructions or "")
 
@@ -318,6 +318,15 @@ def test_a_tool_that_is_not_there_is_logged_without_its_name(notes, logged):
     log.warning("Tool '%s' not listed, no validation will be performed", "PRIVATE")
     # some versions of FastMCP drop the line
     assert logged in ([], ["mcp.server.lowlevel.server: Tool: detail withheld"])
+
+
+def test_a_request_that_is_not_one_is_logged_without_its_id(notes, logged):
+    import logging
+
+    notes()
+    log = logging.getLogger("mcp.server.stdio")
+    log.warning("Rejected malformed request (id %r): %s", "PRIVATE", "Invalid request")
+    assert logged == ["mcp.server.stdio: Rejected malformed request: detail withheld"]
 
 
 def test_a_message_the_event_stream_cannot_read_is_logged_without_it(notes, logged):

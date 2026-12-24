@@ -1556,6 +1556,7 @@ _UNREAD_MESSAGE = {
         r"Received exception from stream|Tool(?= .* not listed)", re.DOTALL
     ),
     "mcp.server.sse": re.compile("Failed to parse message"),
+    "mcp.server.stdio": re.compile("Rejected malformed request"),
 }
 _LIBRARY_ON_ROOT = "mcp/shared/session.py"
 #: The loggers that write arguments, or answers, at DEBUG.
