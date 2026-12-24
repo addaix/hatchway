@@ -155,6 +155,7 @@ def test_a_tag_marks_every_tool_and_says_what_to_search_for(claude_ai):
 
     tools, init = asyncio.run(go())
     assert tools and all(t.description.startswith("Fleet: ") for t in tools)
+    init = init or server  # FastMCP 4 may keep no answer to read them from
     assert "search your tools for 'Fleet'" in init.instructions
     untagged = mk_server(claude_ai, runner=lambda r: Result(0, "ok", ""))
     assert "search your tools" not in (untagged.instructions or "")
@@ -189,6 +190,12 @@ def logged():
     yield lines
     for logger in loggers:
         logger.removeHandler(handler)
+
+
+def _fastmcp_version() -> int:
+    from importlib.metadata import version
+
+    return int(version("fastmcp").partition(".")[0])
 
 
 def _posted(server, message=None, **params) -> str:
@@ -228,8 +235,10 @@ def test_a_refused_call_s_values_are_not_in_the_server_s_log(notes, logged):
 
     asyncio.run(go())
     (line,) = [line for line in logged if "Invalid arguments" in line]
-    assert "'post_handoff'" in line and "title (string_type)" in line
-    assert "name withheld (unexpected_keyword_argument)" in line and "wrong_name" not in line
+    assert "'post_handoff'" in line and "string_type" in line
+    assert "unexpected_keyword_argument" in line and "wrong_name" not in line
+    if _fastmcp_version() < 4:  # from then on it says the kinds of mistake alone
+        assert "title (string_type)" in line and "name withheld (unexpected" in line
     assert not any("PRIVATE WORDS" in line for line in logged)
 
 
@@ -246,7 +255,8 @@ def test_a_refused_call_s_values_are_not_in_the_server_s_log(notes, logged):
 def test_what_a_call_that_cannot_be_read_holds_is_not_in_the_log(notes, logged, params):
     answer = _posted(notes(), **params)
     assert "error" in answer.lower()
-    assert [line for line in logged if "detail withheld" in line or "Invalid arguments" in line]
+    if _fastmcp_version() < 4:  # from then on such a message is not logged
+        assert any("detail withheld" in line or "Invalid arguments" in line for line in logged)
     assert not any("PRIVATE" in line for line in logged)
 
 
@@ -260,7 +270,8 @@ def test_what_a_call_that_cannot_be_read_holds_is_not_in_the_log(notes, logged, 
 )
 def test_an_answer_to_nothing_that_was_asked_is_logged_without_what_it_holds(notes, logged, message):
     _posted(notes(), message)
-    assert any("detail withheld" in line for line in logged)
+    if _fastmcp_version() < 4:
+        assert any("detail withheld" in line for line in logged)
     assert not any("PRIVATE" in line for line in logged)
 
 
@@ -273,13 +284,40 @@ def test_the_mistakes_in_a_traceback_are_named_without_the_values(notes, logged)
 
     notes()
     log = logging.getLogger("fastmcp.server.server")
-    for error in (Wrong("PRIVATE"), ValueError("PRIVATE")):
+    class Odd(ValueError):
+        errors = ["PRIVATE"]
+
+    class Broken(ValueError):
+        def errors(self):
+            raise TypeError("PRIVATE")
+
+    for error in (Wrong("PRIVATE"), ValueError("PRIVATE"), Odd("PRIVATE"), Broken("PRIVATE")):
         try:
             raise error
         except ValueError:
             log.exception("Error validating tool 'post_handoff'")
     start = "fastmcp.server.server: Invalid arguments for tool 'post_handoff': "
-    assert logged == [start + "title (string_type)", start + "detail withheld"]
+    assert logged == [start + "title (string_type)", *[start + "detail withheld"] * 3]
+
+
+def test_the_kinds_of_mistake_alone_are_said_as_they_are(notes, logged):
+    import logging
+
+    notes()
+    log = logging.getLogger("fastmcp.server.server")
+    detail = {"error_count": 1, "error_types": ["string_type"], "input": "PRIVATE"}
+    log.warning("Invalid arguments for tool %r: %s", "post_handoff", detail)
+    assert logged == ["fastmcp.server.server: Invalid arguments for tool 'post_handoff': string_type"]
+
+
+def test_a_tool_that_is_not_there_is_logged_without_its_name(notes, logged):
+    import logging
+
+    notes()
+    log = logging.getLogger("mcp.server.lowlevel.server")
+    log.warning("Tool '%s' not listed, no validation will be performed", "PRIVATE")
+    # some versions of FastMCP drop the line
+    assert logged in ([], ["mcp.server.lowlevel.server: Tool: detail withheld"])
 
 
 def test_a_message_the_event_stream_cannot_read_is_logged_without_it(notes, logged):

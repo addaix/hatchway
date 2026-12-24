@@ -1542,7 +1542,7 @@ def mk_server(
 
 #: The logger FastMCP writes a refused call on.
 _CALLS_LOG = "fastmcp.server.server"
-#: The same line in the first versions of FastMCP 3, whose traceback has the mistakes.
+#: The same line before FastMCP 3.3, whose traceback has the mistakes.
 _INVALID_IN_A_TRACEBACK = re.compile(
     r"Error validating tool (['\"]?)(?P<tool>.*)\1$", re.DOTALL
 )
@@ -1552,7 +1552,9 @@ _UNREAD_MESSAGE = {
     None: re.compile(
         r"Failed to validate (?:request|notification)|Message that failed validation|Response ID"
     ),
-    "mcp.server.lowlevel.server": re.compile("Received exception from stream"),
+    "mcp.server.lowlevel.server": re.compile(
+        r"Received exception from stream|Tool(?= .* not listed)", re.DOTALL
+    ),
     "mcp.server.sse": re.compile("Failed to parse message"),
 }
 _LIBRARY_ON_ROOT = "mcp/shared/session.py"
@@ -1561,6 +1563,7 @@ _LOGS_ALL_AT_DEBUG = (
     "fastmcp.server.server",
     "fastmcp.server.mixins.mcp_operations",
     "mcp.server.sse",
+    "mcp.server.streamable_http",
     "sse_starlette.sse",
 )
 
@@ -1594,12 +1597,18 @@ class _ArgumentsOutOfTheLog(logging.Filter):
         return ".".join([str(loc[0]), *inside])
 
     def _mistakes(self, tool: str, detail: object) -> str:
-        """The mistakes FastMCP found, each with its place; nothing else of ``detail``."""
+        """The mistakes FastMCP found, each with its place when it says it (not from version 4
+        on); nothing else of ``detail``, which may be the error that has them."""
         try:
-            found = [
-                f"{self._place(tool, e.get('loc', ()))} ({e.get('type', 'invalid')})"
-                for e in detail
-            ]
+            if callable(errors := getattr(detail, "errors", None)):
+                detail = errors()
+            if isinstance(detail, Mapping):
+                found = [str(kind) for kind in detail["error_types"]]
+            else:
+                found = [
+                    f"{self._place(tool, e.get('loc', ()))} ({e.get('type', 'invalid')})"
+                    for e in detail
+                ]
         except Exception:  # noqa: BLE001 - another shape, in another version
             found = []
         return ", ".join(found) or "detail withheld"
@@ -1615,9 +1624,8 @@ class _ArgumentsOutOfTheLog(logging.Filter):
                 record.msg = "Invalid arguments for tool %r: %s"
                 record.args = (tool, said)
             elif unread := _INVALID_IN_A_TRACEBACK.match(record.msg):
-                error = (record.exc_info or (None, None))[1]
-                detail = getattr(error, "errors", tuple)()
                 tool = unread["tool"]
+                detail = record.exc_info[1] if isinstance(record.exc_info, tuple) else None
                 record.msg = "Invalid arguments for tool %r: %s"
                 record.args = (tool, self._mistakes(tool, detail))
                 record.exc_info = record.exc_text = None  # its text quotes the values
