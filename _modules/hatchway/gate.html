@@ -1252,14 +1252,15 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">MODE_ENV</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">is_private</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether what a rule is given stays out of every log: it withholds it (``withhold``), or takes a body of text (``stdin``)."""</span>
+    <span class="k">return</span> <span class="n">rule</span><span class="o">.</span><span class="n">withhold</span> <span class="ow">or</span> <span class="nb">bool</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">stdin</span><span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_private_rule</span><span class="p">(</span><span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">decision</span><span class="p">:</span> <span class="n">Decision</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Rule</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""The rule that keeps this request's arguments out of the log, because it withholds</span>
-<span class="sd">    them (``withhold``) or takes a body of text (``stdin``): the rule that decided it, else (a</span>
+<span class="w">    </span><span class="sd">"""The rule that keeps this request's arguments out of the log (:func:`is_private`): the rule that decided it, else (a</span>
 <span class="sd">    refusal before any rule was found: too long, a stray quote, a marker word this gate cannot</span>
 <span class="sd">    read) any such rule whose words the request starts with."""</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">is_private</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">Rule</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">rule</span><span class="o">.</span><span class="n">withhold</span> <span class="ow">or</span> <span class="nb">bool</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">stdin</span><span class="p">)</span>
 
     <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">rule</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">decision</span><span class="o">.</span><span class="n">rule</span> <span class="k">if</span> <span class="n">is_private</span><span class="p">(</span><span class="n">decision</span><span class="o">.</span><span class="n">rule</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>

@@ -763,6 +763,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">COMMAND_SAID_255</span><span class="p">,</span>
     <span class="n">EXPECT_ENV</span><span class="p">,</span>
     <span class="n">MODE_ENV</span><span class="p">,</span>
+    <span class="n">is_private</span><span class="p">,</span>
     <span class="n">mark_request</span><span class="p">,</span>
     <span class="n">printable</span><span class="p">,</span>
 <span class="p">)</span>
@@ -2290,6 +2291,7 @@ window.runMermaid = runMermaid;</script>
         <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.clock</span><span class="w"> </span><span class="kn">import</span> <span class="n">zone</span>
 
         <span class="n">zone</span><span class="p">(</span><span class="n">timezone</span><span class="p">)</span>  <span class="c1"># an unknown name fails at start, not on the first answer</span>
+    <span class="n">classes</span> <span class="o">=</span> <span class="n">classes</span> <span class="k">if</span> <span class="n">classes</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">classes</span><span class="p">)</span>  <span class="c1"># read twice</span>
     <span class="n">tools</span> <span class="o">=</span> <span class="n">mk_tools</span><span class="p">(</span>
         <span class="n">profile</span><span class="p">,</span>
         <span class="n">runner</span><span class="o">=</span><span class="n">runner</span><span class="p">,</span>
@@ -2302,7 +2304,8 @@ window.runMermaid = runMermaid;</script>
     <span class="p">)</span>
     <span class="k">if</span> <span class="n">tag</span><span class="p">:</span>
         <span class="n">instructions</span><span class="p">,</span> <span class="n">tools</span> <span class="o">=</span> <span class="n">tagged</span><span class="p">(</span><span class="n">tag</span><span class="p">,</span> <span class="n">instructions</span><span class="p">,</span> <span class="n">tools</span><span class="p">,</span> <span class="n">words</span><span class="o">=</span><span class="n">tag_words</span><span class="p">)</span>
-    <span class="n">_keep_arguments_out_of_the_log</span><span class="p">()</span>
+    <span class="n">_keep_arguments_out_of_the_log</span><span class="p">(</span><span class="n">tools</span><span class="p">)</span>
+    <span class="n">_warn_of_logs_at_debug</span><span class="p">(</span><span class="n">_served</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">classes</span><span class="p">))</span>
     <span class="n">server</span> <span class="o">=</span> <span class="n">FastMCP</span><span class="p">(</span>
         <span class="n">name</span> <span class="ow">or</span> <span class="sa">f</span><span class="s2">"hatchway-</span><span class="si">{</span><span class="n">profile</span><span class="o">.</span><span class="n">name</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'profile'</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
         <span class="n">instructions</span><span class="o">=</span><span class="n">instructions</span><span class="p">,</span>
@@ -2314,37 +2317,134 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<span class="c1">#: The logger FastMCP writes a refused call on.</span>
+<span class="n">_CALLS_LOG</span> <span class="o">=</span> <span class="s2">"fastmcp.server.server"</span>
+<span class="c1">#: The same line before FastMCP 3.3, whose traceback has the mistakes.</span>
+<span class="n">_INVALID_IN_A_TRACEBACK</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">r</span><span class="s2">"Error validating tool (['</span><span class="se">\"</span><span class="s2">]?)(?P&lt;tool&gt;.*)\1$"</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">DOTALL</span>
+<span class="p">)</span>
+<span class="c1">#: How the MCP library's lines about a message it cannot read start, by logger (``None``: the</span>
+<span class="c1">#: root logger, on which only the lines of :data:`_LIBRARY_ON_ROOT` are its own).</span>
+<span class="n">_UNREAD_MESSAGE</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="kc">None</span><span class="p">:</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+        <span class="sa">r</span><span class="s2">"Failed to validate (?:request|notification)|Message that failed validation|Response ID"</span>
+    <span class="p">),</span>
+    <span class="s2">"mcp.server.lowlevel.server"</span><span class="p">:</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+        <span class="sa">r</span><span class="s2">"Received exception from stream|Tool(?= .* not listed)"</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">DOTALL</span>
+    <span class="p">),</span>
+    <span class="s2">"mcp.server.sse"</span><span class="p">:</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="s2">"Failed to parse message"</span><span class="p">),</span>
+    <span class="s2">"mcp.server.stdio"</span><span class="p">:</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="s2">"Rejected malformed request"</span><span class="p">),</span>
+<span class="p">}</span>
+<span class="n">_LIBRARY_ON_ROOT</span> <span class="o">=</span> <span class="s2">"mcp/shared/session.py"</span>
+<span class="c1">#: The loggers that write arguments, or answers, at DEBUG.</span>
+<span class="n">_LOGS_ALL_AT_DEBUG</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"fastmcp.server.server"</span><span class="p">,</span>
+    <span class="s2">"fastmcp.server.mixins.mcp_operations"</span><span class="p">,</span>
+    <span class="s2">"mcp.server.sse"</span><span class="p">,</span>
+    <span class="s2">"mcp.server.streamable_http"</span><span class="p">,</span>
+    <span class="s2">"sse_starlette.sse"</span><span class="p">,</span>
+<span class="p">)</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">_ArgumentsOutOfTheLog</span><span class="p">(</span><span class="n">logging</span><span class="o">.</span><span class="n">Filter</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Drops the values from FastMCP's "Invalid arguments" line.</span>
+<span class="w">    </span><span class="sd">"""Keeps the lines FastMCP and the MCP library log about a call they refuse to what a fix needs.</span>
 
-<span class="sd">    FastMCP logs a refused call with every value it was given, so a misnamed argument puts</span>
-<span class="sd">    a message or a name in the server's log, past the gate and its ``withhold``. What stays</span>
-<span class="sd">    is what a fix needs: the tool, the argument and the kind of mistake.</span>
+<span class="sd">    That is the tool, the argument and the kind of mistake, or that a message could not be</span>
+<span class="sd">    read. An argument is named only when a tool built here has it (``arguments``: its names,</span>
+<span class="sd">    by tool). A line that is not one of the library's own passes as it is.</span>
 
-<span class="sd">    &gt;&gt;&gt; bad = [{"type": "missing_argument", "loc": ("text",), "msg": "...", "input": "a secret"}]</span>
-<span class="sd">    &gt;&gt;&gt; record = logging.LogRecord("x", 30, "", 0, "Invalid arguments for tool %r: %s", ("f", bad), None)</span>
+<span class="sd">    &gt;&gt;&gt; bad = [{"type": "missing_argument", "loc": ("text",), "msg": "...", "input": "a word"},</span>
+<span class="sd">    ...        {"type": "unexpected_keyword_argument", "loc": ("a word",), "input": 1}]</span>
+<span class="sd">    &gt;&gt;&gt; record = logging.LogRecord(_CALLS_LOG, 30, "", 0, "Invalid arguments for tool %r: %s", ("f", bad), None)</span>
+<span class="sd">    &gt;&gt;&gt; _ArgumentsOutOfTheLog({"f": {"text"}}).filter(record), record.getMessage()</span>
+<span class="sd">    (True, "Invalid arguments for tool 'f': text (missing_argument), name withheld (unexpected_keyword_argument)")</span>
+<span class="sd">    &gt;&gt;&gt; record = logging.LogRecord("root", 30, _LIBRARY_ON_ROOT, 0, "Failed to validate request: a word", (), None)</span>
 <span class="sd">    &gt;&gt;&gt; _ArgumentsOutOfTheLog().filter(record), record.getMessage()</span>
-<span class="sd">    (True, "Invalid arguments for tool 'f': text (missing_argument)")</span>
+<span class="sd">    (True, 'Failed to validate request: detail withheld')</span>
 <span class="sd">    """</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">filter</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="n">logging</span><span class="o">.</span><span class="n">LogRecord</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-        <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">msg</span><span class="p">)</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"Invalid arguments"</span><span class="p">):</span>
-            <span class="n">tool</span><span class="p">,</span> <span class="n">detail</span> <span class="o">=</span> <span class="p">(</span><span class="o">*</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">args</span> <span class="ow">or</span> <span class="p">()),</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">""</span><span class="p">)[:</span><span class="mi">2</span><span class="p">]</span>
-            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">detail</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)):</span>
-                <span class="n">said</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
-                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">'.'</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">str</span><span class="p">,</span><span class="w"> </span><span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'loc'</span><span class="p">,</span><span class="w"> </span><span class="p">())))</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'type'</span><span class="p">,</span><span class="w"> </span><span class="s1">'invalid'</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span>
-                    <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">detail</span>
-                <span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">arguments</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">arguments</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">arguments</span> <span class="ow">or</span> <span class="p">{})</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_place</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">tool</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">loc</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Where in the arguments of ``tool`` a mistake is, without the names it does not have."""</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">loc</span> <span class="ow">or</span> <span class="n">loc</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">arguments</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">tool</span><span class="p">,</span> <span class="p">()):</span>
+            <span class="k">return</span> <span class="s2">"name withheld"</span>
+        <span class="n">inside</span> <span class="o">=</span> <span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">at</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">at</span><span class="p">,</span> <span class="nb">int</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"..."</span> <span class="k">for</span> <span class="n">at</span> <span class="ow">in</span> <span class="n">loc</span><span class="p">[</span><span class="mi">1</span><span class="p">:])</span>
+        <span class="k">return</span> <span class="s2">"."</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="nb">str</span><span class="p">(</span><span class="n">loc</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="o">*</span><span class="n">inside</span><span class="p">])</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_mistakes</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">tool</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">detail</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The mistakes FastMCP found, each with its place when it says it (not from version 4</span>
+<span class="sd">        on); nothing else of ``detail``, which may be the error that has them."""</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">callable</span><span class="p">(</span><span class="n">errors</span> <span class="o">:=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">detail</span><span class="p">,</span> <span class="s2">"errors"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)):</span>
+                <span class="n">detail</span> <span class="o">=</span> <span class="n">errors</span><span class="p">()</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">detail</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">):</span>
+                <span class="n">found</span> <span class="o">=</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">kind</span><span class="p">)</span> <span class="k">for</span> <span class="n">kind</span> <span class="ow">in</span> <span class="n">detail</span><span class="p">[</span><span class="s2">"error_types"</span><span class="p">]]</span>
             <span class="k">else</span><span class="p">:</span>
-                <span class="n">said</span> <span class="o">=</span> <span class="s2">"detail withheld"</span>
-            <span class="n">record</span><span class="o">.</span><span class="n">msg</span><span class="p">,</span> <span class="n">record</span><span class="o">.</span><span class="n">args</span> <span class="o">=</span> <span class="s2">"Invalid arguments for tool </span><span class="si">%r</span><span class="s2">: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="p">(</span><span class="n">tool</span><span class="p">,</span> <span class="n">said</span><span class="p">)</span>
+                <span class="n">found</span> <span class="o">=</span> <span class="p">[</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_place</span><span class="p">(</span><span class="n">tool</span><span class="p">,</span><span class="w"> </span><span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'loc'</span><span class="p">,</span><span class="w"> </span><span class="p">()))</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'type'</span><span class="p">,</span><span class="w"> </span><span class="s1">'invalid'</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span>
+                    <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">detail</span>
+                <span class="p">]</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - another shape, in another version</span>
+            <span class="n">found</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">return</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">found</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"detail withheld"</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">filter</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="n">logging</span><span class="o">.</span><span class="n">LogRecord</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">msg</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">True</span>
+        <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="n">_CALLS_LOG</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">msg</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"Invalid arguments"</span><span class="p">):</span>
+                <span class="n">args</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">args</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">args</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)</span> <span class="k">else</span> <span class="p">()</span>
+                <span class="n">tool</span><span class="p">,</span> <span class="n">detail</span> <span class="o">=</span> <span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="kc">None</span><span class="p">)[:</span><span class="mi">2</span><span class="p">]</span> <span class="k">if</span> <span class="n">args</span> <span class="k">else</span> <span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+                <span class="n">said</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mistakes</span><span class="p">(</span><span class="n">tool</span><span class="p">,</span> <span class="n">detail</span><span class="p">)</span>
+                <span class="n">record</span><span class="o">.</span><span class="n">msg</span> <span class="o">=</span> <span class="s2">"Invalid arguments for tool </span><span class="si">%r</span><span class="s2">: </span><span class="si">%s</span><span class="s2">"</span>
+                <span class="n">record</span><span class="o">.</span><span class="n">args</span> <span class="o">=</span> <span class="p">(</span><span class="n">tool</span><span class="p">,</span> <span class="n">said</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="n">unread</span> <span class="o">:=</span> <span class="n">_INVALID_IN_A_TRACEBACK</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">msg</span><span class="p">):</span>
+                <span class="n">tool</span> <span class="o">=</span> <span class="n">unread</span><span class="p">[</span><span class="s2">"tool"</span><span class="p">]</span>
+                <span class="n">detail</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">exc_info</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">exc_info</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+                <span class="n">record</span><span class="o">.</span><span class="n">msg</span> <span class="o">=</span> <span class="s2">"Invalid arguments for tool </span><span class="si">%r</span><span class="s2">: </span><span class="si">%s</span><span class="s2">"</span>
+                <span class="n">record</span><span class="o">.</span><span class="n">args</span> <span class="o">=</span> <span class="p">(</span><span class="n">tool</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mistakes</span><span class="p">(</span><span class="n">tool</span><span class="p">,</span> <span class="n">detail</span><span class="p">))</span>
+                <span class="n">record</span><span class="o">.</span><span class="n">exc_info</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">exc_text</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># its text quotes the values</span>
+            <span class="k">return</span> <span class="kc">True</span>
+        <span class="n">on_root</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">()</span><span class="o">.</span><span class="n">name</span>
+        <span class="n">source</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">pathname</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"</span><span class="se">\\</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"/"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">on_root</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">source</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="n">_LIBRARY_ON_ROOT</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">True</span>
+        <span class="n">lines</span> <span class="o">=</span> <span class="n">_UNREAD_MESSAGE</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="kc">None</span> <span class="k">if</span> <span class="n">on_root</span> <span class="k">else</span> <span class="n">record</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">lines</span> <span class="ow">and</span> <span class="p">(</span><span class="n">unread</span> <span class="o">:=</span> <span class="n">lines</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">msg</span><span class="p">)):</span>
+            <span class="n">record</span><span class="o">.</span><span class="n">msg</span><span class="p">,</span> <span class="n">record</span><span class="o">.</span><span class="n">args</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">unread</span><span class="o">.</span><span class="n">group</span><span class="p">()</span><span class="si">}</span><span class="s2">: detail withheld"</span><span class="p">,</span> <span class="p">()</span>
+            <span class="n">record</span><span class="o">.</span><span class="n">exc_info</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">exc_text</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># its text quotes the message</span>
         <span class="k">return</span> <span class="kc">True</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_keep_arguments_out_of_the_log</span><span class="p">(</span><span class="n">logger_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"fastmcp.server.server"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="n">logger_name</span><span class="p">)</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">_ArgumentsOutOfTheLog</span><span class="p">)</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">logger</span><span class="o">.</span><span class="n">filters</span><span class="p">):</span>
-        <span class="n">logger</span><span class="o">.</span><span class="n">addFilter</span><span class="p">(</span><span class="n">_ArgumentsOutOfTheLog</span><span class="p">())</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_keep_arguments_out_of_the_log</span><span class="p">(</span><span class="n">tools</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Callable</span><span class="p">]</span> <span class="o">=</span> <span class="p">())</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Put the filter on the loggers that write such lines, once for the process, and tell it the arguments of ``tools``."""</span>
+    <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="n">_CALLS_LOG</span><span class="p">,</span> <span class="o">*</span><span class="n">_UNREAD_MESSAGE</span><span class="p">):</span>
+        <span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+        <span class="n">found</span> <span class="o">=</span> <span class="p">[</span><span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">logger</span><span class="o">.</span><span class="n">filters</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">_ArgumentsOutOfTheLog</span><span class="p">)]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">found</span><span class="p">:</span>
+            <span class="n">found</span> <span class="o">=</span> <span class="p">[</span><span class="n">_ArgumentsOutOfTheLog</span><span class="p">()]</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">addFilter</span><span class="p">(</span><span class="n">found</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+        <span class="k">for</span> <span class="n">tool</span> <span class="ow">in</span> <span class="n">tools</span> <span class="k">if</span> <span class="n">name</span> <span class="o">==</span> <span class="n">_CALLS_LOG</span> <span class="k">else</span> <span class="p">():</span>
+            <span class="n">names</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">inspect</span><span class="o">.</span><span class="n">signature</span><span class="p">(</span><span class="n">tool</span><span class="p">)</span><span class="o">.</span><span class="n">parameters</span><span class="p">)</span>
+            <span class="n">found</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">arguments</span><span class="p">[</span><span class="n">tool</span><span class="o">.</span><span class="vm">__name__</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="n">found</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">arguments</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">tool</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="nb">set</span><span class="p">())</span> <span class="o">|</span> <span class="n">names</span>
+            <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_warn_of_logs_at_debug</span><span class="p">(</span><span class="n">rules</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Rule</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Say so when a logger that writes arguments or answers at DEBUG is at that level, and one of ``rules`` keeps its own out of the log (:func:`hatchway.gate.is_private`)."""</span>
+    <span class="n">loud</span> <span class="o">=</span> <span class="p">[</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">_LOGS_ALL_AT_DEBUG</span> <span class="k">if</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="o">.</span><span class="n">isEnabledFor</span><span class="p">(</span><span class="n">logging</span><span class="o">.</span><span class="n">DEBUG</span><span class="p">)]</span>
+    <span class="n">private</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">tool_name</span><span class="p">(</span><span class="n">rule</span><span class="p">)</span> <span class="k">for</span> <span class="n">rule</span> <span class="ow">in</span> <span class="n">rules</span> <span class="k">if</span> <span class="n">is_private</span><span class="p">(</span><span class="n">rule</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">loud</span> <span class="ow">and</span> <span class="n">private</span><span class="p">:</span>
+        <span class="n">_log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+            <span class="s2">"at DEBUG, </span><span class="si">%s</span><span class="s2"> log arguments or answers, those of </span><span class="si">%s</span><span class="s2"> included, which this "</span>
+            <span class="s2">"profile keeps out of the log: set them to INFO"</span><span class="p">,</span>
+            <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">loud</span><span class="p">),</span>
+            <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">private</span><span class="p">),</span>
+        <span class="p">)</span>
 
 
 <div class="viewcode-block" id="tagged">
