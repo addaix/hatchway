@@ -49,6 +49,7 @@ from hatchway.gate import (
     COMMAND_SAID_255,
     EXPECT_ENV,
     MODE_ENV,
+    is_private,
     mark_request,
     printable,
 )
@@ -1526,7 +1527,8 @@ def mk_server(
     )
     if tag:
         instructions, tools = tagged(tag, instructions, tools, words=tag_words)
-    _keep_arguments_out_of_the_log()
+    _keep_arguments_out_of_the_log(tools)
+    _warn_of_logs_at_debug(_served(profile, classes))
     server = FastMCP(
         name or f"hatchway-{profile.name or 'profile'}",
         instructions=instructions,
@@ -1537,37 +1539,93 @@ def mk_server(
     return server
 
 
+#: How the MCP library's lines about a message it cannot read start: on the root logger, and
+#: each goes on with what was sent.
+_UNREAD_MESSAGE = re.compile(
+    r"Failed to validate (?:request|notification)|Message that failed validation"
+)
+#: The loggers that write every argument, or every answer, at DEBUG.
+_LOGS_ALL_AT_DEBUG = (
+    "fastmcp.server.server",
+    "fastmcp.server.mixins.mcp_operations",
+    "mcp.server.sse",
+    "sse_starlette.sse",
+)
+
+
 class _ArgumentsOutOfTheLog(logging.Filter):
-    """Drops the values from FastMCP's "Invalid arguments" line.
+    """Drops what a caller sent from the lines FastMCP and the MCP library log about a call they refuse.
 
-    FastMCP logs a refused call with every value it was given, so a misnamed argument puts
+    Both log a refused call with every value it was given, so a misnamed argument puts
     a message or a name in the server's log, past the gate and its ``withhold``. What stays
-    is what a fix needs: the tool, the argument and the kind of mistake.
+    is what a fix needs: the tool, the argument and the kind of mistake. An argument is named
+    only when the tool has it (``arguments``: its names, by tool), as any other name is the
+    caller's own words.
 
-    >>> bad = [{"type": "missing_argument", "loc": ("text",), "msg": "...", "input": "a secret"}]
+    >>> bad = [{"type": "missing_argument", "loc": ("text",), "msg": "...", "input": "a secret"},
+    ...        {"type": "unexpected_keyword_argument", "loc": ("a secret",), "input": 1}]
     >>> record = logging.LogRecord("x", 30, "", 0, "Invalid arguments for tool %r: %s", ("f", bad), None)
+    >>> _ArgumentsOutOfTheLog({"f": {"text"}}).filter(record), record.getMessage()
+    (True, "Invalid arguments for tool 'f': text (missing_argument), name withheld (unexpected_keyword_argument)")
+    >>> record = logging.LogRecord("root", 30, "", 0, "Failed to validate request: a secret", (), None)
     >>> _ArgumentsOutOfTheLog().filter(record), record.getMessage()
-    (True, "Invalid arguments for tool 'f': text (missing_argument)")
+    (True, 'Failed to validate request: detail withheld')
     """
 
+    def __init__(self, arguments: Mapping[str, set[str]] | None = None) -> None:
+        super().__init__()
+        self.arguments = dict(arguments or {})
+
+    def _place(self, tool: str, loc: Sequence) -> str:
+        """Where in the arguments of ``tool`` a mistake is, without the names it does not have."""
+        if not loc or loc[0] not in self.arguments.get(tool, ()):
+            return "name withheld"
+        inside = (str(at) if isinstance(at, int) else "..." for at in loc[1:])
+        return ".".join([str(loc[0]), *inside])
+
     def filter(self, record: logging.LogRecord) -> bool:
-        if str(record.msg).startswith("Invalid arguments"):
+        message = str(record.msg)
+        if message.startswith("Invalid arguments"):
             tool, detail = (*(record.args or ()), "", "")[:2]
             if isinstance(detail, (list, tuple)):
                 said = ", ".join(
-                    f"{'.'.join(map(str, e.get('loc', ())))} ({e.get('type', 'invalid')})"
+                    f"{self._place(tool, e.get('loc', ()))} ({e.get('type', 'invalid')})"
                     for e in detail
                 )
             else:
                 said = "detail withheld"
             record.msg, record.args = "Invalid arguments for tool %r: %s", (tool, said)
+        elif unread := _UNREAD_MESSAGE.match(message):
+            record.msg, record.args = f"{unread.group()}: detail withheld", ()
         return True
 
 
-def _keep_arguments_out_of_the_log(logger_name: str = "fastmcp.server.server") -> None:
-    logger = logging.getLogger(logger_name)
-    if not any(isinstance(f, _ArgumentsOutOfTheLog) for f in logger.filters):
-        logger.addFilter(_ArgumentsOutOfTheLog())
+def _keep_arguments_out_of_the_log(tools: Iterable[Callable] = ()) -> None:
+    """Put the filter on the loggers that write such lines, once for the process, and tell it the arguments of ``tools``."""
+    for name in ("fastmcp.server.server", None):  # None: the root logger
+        logger = logging.getLogger(name)
+        found = [f for f in logger.filters if isinstance(f, _ArgumentsOutOfTheLog)]
+        if not found:
+            found = [_ArgumentsOutOfTheLog()]
+            logger.addFilter(found[0])
+        for tool in tools:
+            names = set(inspect.signature(tool).parameters)
+            found[0].arguments[tool.__name__] = (
+                found[0].arguments.get(tool.__name__, set()) | names
+            )
+
+
+def _warn_of_logs_at_debug(rules: Iterable[Rule]) -> None:
+    """Say so when a logger that writes every argument at DEBUG is at that level, and one of ``rules`` keeps its own out of the log (:func:`hatchway.gate.is_private`)."""
+    loud = [n for n in _LOGS_ALL_AT_DEBUG if logging.getLogger(n).isEnabledFor(logging.DEBUG)]
+    private = sorted(tool_name(rule) for rule in rules if is_private(rule))
+    if loud and private:
+        _log.warning(
+            "at DEBUG, %s log every argument and answer, those of %s included, which this "
+            "profile keeps out of the log: set them to INFO",
+            ", ".join(loud),
+            ", ".join(private),
+        )
 
 
 def tagged(
