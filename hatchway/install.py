@@ -761,8 +761,10 @@ def _library_places(start: Path) -> list[Path]:
     ]
 
 
-def _mapped_libpythons(maps: str) -> list[Path]:
-    """The shared libraries of this version of Python in the text of ``/proc/self/maps``.
+def _mapped_libpythons(maps: str, built: Iterable[Path] = ()) -> list[Path]:
+    """The shared libraries of this version of Python in the text of ``/proc/self/maps``: each
+    by the name it has there, links followed, and each of ``built`` that is one of the files
+    mapped, whatever the name it leads to, or whose file was given a longer name since.
 
     >>> ours = f"/opt/a b/libpython3.{sys.version_info[1]}.so.1.0"
     >>> lines = [ours, f"{ours} (deleted)", "/opt/x/libpython_clang.so", "[heap]"]
@@ -770,25 +772,30 @@ def _mapped_libpythons(maps: str) -> list[Path]:
     True
     """
     ours = re.compile(rf"libpython3(?:\.{sys.version_info[1]}[a-z]*)?\.so[\d.]*")
-    files = (
-        line[line.find("/") :].removesuffix(" (deleted)")
-        for line in maps.splitlines()
-        if "/" in line
-    )
-    return [Path(f) for f in dict.fromkeys(files) if ours.fullmatch(os.path.basename(f))]
+    lines = [line for line in maps.split("\n") if "/" in line]
+    files = {line[line.find("/") :].removesuffix(" (deleted)"): None for line in lines}
+    names = [os.path.basename(f) for f in files]
+    found = [Path(f) for f in files if ours.fullmatch(os.path.basename(f))]
+    found += [
+        b
+        for b in built
+        if os.path.realpath(b) in files or any(n.startswith(b.name) for n in names)
+    ]
+    return list(dict.fromkeys(found))
 
 
 @functools.cache  # what a process has loaded stays
 def _shared_libraries() -> tuple[Path, ...]:
-    """The shared ``libpython`` of this process: what the kernel says is mapped (Linux; by its
-    resolved name) or, where that cannot be read, the one this Python was built to have. None
-    when the interpreter holds it itself. From its folder too Python may look for its own
-    library: a framework build does, and others from 3.14. It is checked whatever the
-    version."""
+    """The shared ``libpython`` of this process: what the kernel says is mapped (Linux) or,
+    where that cannot be read, the one this Python was built to have. None when the
+    interpreter holds it itself. From its folder too Python may look for its own library: a
+    framework build does, and others from 3.14. It is checked whatever the version."""
+    built = _built_libpythons()
     try:
-        return tuple(_mapped_libpythons(os.fsdecode(Path("/proc/self/maps").read_bytes())))
+        maps = os.fsdecode(Path("/proc/self/maps").read_bytes())
     except OSError:  # not Linux
-        return tuple(_built_libpythons())
+        return tuple(built)
+    return tuple(_mapped_libpythons(maps, built))
 
 
 def _built_libpythons() -> list[Path]:

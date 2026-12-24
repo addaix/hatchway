@@ -384,10 +384,34 @@ def test_the_shared_library_is_the_one_this_process_runs(monkeypatch):
     if Path("/proc/self/maps").exists():  # none is mapped when the interpreter holds it
         maps = Path("/proc/self/maps").read_text()
         assert bool(install._shared_libraries()) == ("/libpython3." in maps)
-        assert install._shared_libraries() == tuple(install._mapped_libpythons(maps))
+        assert install._shared_libraries() == tuple(install._mapped_libpythons(maps, built))
     else:
         assert install._shared_libraries() == tuple(built)
     install._shared_libraries.cache_clear()
+
+
+def _maps(*files) -> str:
+    return "\n".join(f"7f0-7f1 r-xp 00000000 08:01 42    {f}" for f in files)
+
+
+def test_the_name_a_library_was_built_to_have_counts_when_it_leads_to_one_that_is_mapped(tmp_path):
+    tmp_path = tmp_path.resolve()
+    ours = f"libpython3.{sys.version_info[1]}.so.1.0"
+    (tmp_path / "lib").mkdir()
+    built = tmp_path / "lib" / ours
+    for real in (tmp_path / ours, tmp_path / "another-name.so"):
+        real.write_bytes(b"")
+        built.symlink_to(real)
+        assert built in install._mapped_libpythons(_maps(real), [built])
+        assert built not in install._mapped_libpythons(_maps("/usr/lib/libc.so.6"), [built])
+        built.unlink()
+    built.write_bytes(b"")  # another file, where the one that is mapped was
+    assert install._mapped_libpythons(_maps(f"{built}.bak"), [built]) == [built]
+
+
+def test_only_a_newline_ends_a_line_of_what_is_mapped():
+    file = f"/opt/a\u2028b/libpython3.{sys.version_info[1]}.so.1.0"
+    assert install._mapped_libpythons(_maps(file)) == [Path(file)]
 
 
 def test_the_library_this_python_was_built_to_have_is_a_file_that_is_there():
