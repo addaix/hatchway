@@ -538,14 +538,15 @@ def _mode_from_env() -> str:
     return os.environ.get(MODE_ENV, "").strip()
 
 
+def is_private(rule: Rule) -> bool:
+    """Whether what a rule is given stays out of every log: it withholds it (``withhold``), or takes a body of text (``stdin``)."""
+    return rule.withhold or bool(rule.stdin)
+
+
 def _private_rule(profile: Profile, request: str, decision: Decision) -> Rule | None:
-    """The rule that keeps this request's arguments out of the log, because it withholds
-    them (``withhold``) or takes a body of text (``stdin``): the rule that decided it, else (a
+    """The rule that keeps this request's arguments out of the log (:func:`is_private`): the rule that decided it, else (a
     refusal before any rule was found: too long, a stray quote, a marker word this gate cannot
     read) any such rule whose words the request starts with."""
-
-    def is_private(rule: Rule) -> bool:
-        return rule.withhold or bool(rule.stdin)
 
     if decision.rule is not None:
         return decision.rule if is_private(decision.rule) else None

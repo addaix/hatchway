@@ -151,11 +151,12 @@ def test_a_tag_marks_every_tool_and_says_what_to_search_for(claude_ai):
 
     async def go():
         async with fastmcp.Client(server) as c:
-            return await c.list_tools(), c.initialize_result
+            told = getattr(c, "instructions", None)  # where FastMCP 4 has them
+            return await c.list_tools(), told or c.initialize_result.instructions
 
-    tools, init = asyncio.run(go())
+    tools, instructions = asyncio.run(go())
     assert tools and all(t.description.startswith("Fleet: ") for t in tools)
-    assert "search your tools for 'Fleet'" in init.instructions
+    assert "search your tools for 'Fleet'" in instructions
     untagged = mk_server(claude_ai, runner=lambda r: Result(0, "ok", ""))
     assert "search your tools" not in (untagged.instructions or "")
 
@@ -174,32 +175,217 @@ def test_the_words_offered_for_the_search_are_the_server_s_own(claude_ai):
     assert "message)" not in server.instructions
 
 
-def test_a_refused_call_s_values_are_not_in_the_server_s_log(claude_ai):
-    fastmcp = pytest.importorskip("fastmcp")
+@pytest.fixture
+def logged():
+    """Every line logged during a test, at the levels a server has by default (not at DEBUG)."""
     import logging
 
+    lines, handler = [], logging.Handler()
+    handler.emit = lambda record: lines.append(  # with its traceback
+        f"{record.name}: {logging.Formatter().format(record)}"
+    )
+    loggers = [logging.getLogger(), logging.getLogger("fastmcp")]  # it does not pass its lines on
+    for logger in loggers:
+        logger.addHandler(handler)
+    yield lines
+    for logger in loggers:
+        logger.removeHandler(handler)
+
+
+def _fastmcp_version() -> int:
+    from importlib.metadata import version
+
+    return int(version("fastmcp").partition(".")[0])
+
+
+def _posted(server, message=None, **params) -> str:
+    """The answer to a ``tools/call`` with these ``params``, or to a ``message``, sent over HTTP as they are."""
+    from starlette.testclient import TestClient
+
+    call = message or {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params}
+    accept = {"accept": "application/json, text/event-stream"}
+    app = server.http_app(stateless_http=True, json_response=True)
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        return client.post("/mcp", json=call, headers=accept).text
+
+
+@pytest.fixture
+def notes(claude_ai):
+    """A server that offers the sample's ``post_handoff``, whose text goes to stdin."""
+    pytest.importorskip("fastmcp")
     from hatchway.mcp import mk_server
 
-    server = mk_server(
-        claude_ai, runner=lambda r: Result(0, "ok", ""), classes=("read", "handoff")
+    return lambda classes=("read", "handoff"): mk_server(
+        claude_ai, runner=lambda r: Result(0, "ok", ""), classes=classes
     )
-    seen = []
-    handler = logging.Handler()
-    handler.emit = lambda record: seen.append(record.getMessage())
-    logger = logging.getLogger("fastmcp.server.server")
-    logger.addHandler(handler)
+
+
+def test_a_refused_call_s_values_are_not_in_the_server_s_log(notes, logged):
+    import fastmcp
+
+    server = notes()
 
     async def go():
         async with fastmcp.Client(server) as c:
-            name = (await c.list_tools())[0].name
-            await c.call_tool(name, {"wrong_name": "PRIVATE WORDS"}, raise_on_error=False)
+            await c.call_tool(
+                "post_handoff",
+                {"title": ["PRIVATE WORDS"], "wrong_name": "PRIVATE WORDS"},
+                raise_on_error=False,
+            )
 
+    asyncio.run(go())
+    (line,) = [line for line in logged if "Invalid arguments" in line]
+    assert "'post_handoff'" in line and "string_type" in line
+    assert "unexpected_keyword_argument" in line and "wrong_name" not in line
+    if _fastmcp_version() < 4:  # from then on it says the kinds of mistake alone
+        assert "title (string_type)" in line and "name withheld (unexpected" in line
+    assert not any("PRIVATE WORDS" in line for line in logged)
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"name": "post_handoff", "arguments": "PRIVATE"},
+        {"name": "post_handoff", "arguments": ["PRIVATE"]},
+        {"arguments": {"text": "PRIVATE"}},
+        {"name": "post_handoff", "arguments": {"PRIVATE": 1}},
+        {"name": "post_handoff", "arguments": {"title": {"PRIVATE": 1}}},
+    ],
+)
+def test_what_a_call_that_cannot_be_read_holds_is_not_in_the_log(notes, logged, params):
+    answer = _posted(notes(), **params)
+    assert "error" in answer.lower()
+    if _fastmcp_version() < 4:  # from then on such a message is not logged
+        assert any("detail withheld" in line or "Invalid arguments" in line for line in logged)
+    assert not any("PRIVATE" in line for line in logged)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        {"jsonrpc": "2.0", "id": "PRIVATE", "result": {}},
+        {"jsonrpc": "2.0", "id": 77, "result": {"x": "PRIVATE"}},
+        {"jsonrpc": "2.0", "id": 77, "error": {"code": 1, "message": "PRIVATE"}},
+    ],
+)
+def test_an_answer_to_nothing_that_was_asked_is_logged_without_what_it_holds(notes, logged, message):
+    _posted(notes(), message)
+    if _fastmcp_version() < 4:
+        assert any("detail withheld" in line for line in logged)
+    assert not any("PRIVATE" in line for line in logged)
+
+
+def test_the_mistakes_in_a_traceback_are_named_without_the_values(notes, logged):
+    import logging
+
+    class Wrong(ValueError):
+        def errors(self):
+            return [{"type": "string_type", "loc": ("title",), "input": "PRIVATE"}]
+
+    notes()
+    log = logging.getLogger("fastmcp.server.server")
+    class Odd(ValueError):
+        errors = ["PRIVATE"]
+
+    class Broken(ValueError):
+        def errors(self):
+            raise TypeError("PRIVATE")
+
+    for error in (Wrong("PRIVATE"), ValueError("PRIVATE"), Odd("PRIVATE"), Broken("PRIVATE")):
+        try:
+            raise error
+        except ValueError:
+            log.exception("Error validating tool 'post_handoff'")
+    start = "fastmcp.server.server: Invalid arguments for tool 'post_handoff': "
+    assert logged == [start + "title (string_type)", *[start + "detail withheld"] * 3]
+
+
+def test_the_kinds_of_mistake_alone_are_said_as_they_are(notes, logged):
+    import logging
+
+    notes()
+    log = logging.getLogger("fastmcp.server.server")
+    detail = {"error_count": 1, "error_types": ["string_type"], "input": "PRIVATE"}
+    log.warning("Invalid arguments for tool %r: %s", "post_handoff", detail)
+    assert logged == ["fastmcp.server.server: Invalid arguments for tool 'post_handoff': string_type"]
+
+
+def test_a_tool_that_is_not_there_is_logged_without_its_name(notes, logged):
+    import logging
+
+    notes()
+    log = logging.getLogger("mcp.server.lowlevel.server")
+    log.warning("Tool '%s' not listed, no validation will be performed", "PRIVATE")
+    # some versions of FastMCP drop the line
+    assert logged in ([], ["mcp.server.lowlevel.server: Tool: detail withheld"])
+
+
+def test_a_request_that_is_not_one_is_logged_without_its_id(notes, logged):
+    import logging
+
+    notes()
+    log = logging.getLogger("mcp.server.stdio")
+    log.warning("Rejected malformed request (id %r): %s", "PRIVATE", "Invalid request")
+    assert logged == ["mcp.server.stdio: Rejected malformed request: detail withheld"]
+
+
+def test_a_message_the_event_stream_cannot_read_is_logged_without_it(notes, logged):
+    import logging
+
+    notes()
+    log = logging.getLogger("mcp.server.sse")
     try:
-        asyncio.run(go())
-    finally:
-        logger.removeHandler(handler)
-    assert any("Invalid arguments" in line and "wrong_name" in line for line in seen)
-    assert not any("PRIVATE WORDS" in line for line in seen)
+        raise ValueError("PRIVATE")
+    except ValueError:
+        log.exception("Failed to parse message")
+        log.exception("Something else")
+    first, second = [line for line in logged if line.startswith("mcp.server.sse")]
+    assert first == "mcp.server.sse: Failed to parse message: detail withheld"
+    assert "ValueError" in second, "any other line keeps its traceback"
+
+
+def test_a_line_that_is_not_the_library_s_is_logged_as_it_is(notes, logged):
+    import logging
+
+    class Odd:
+        def __str__(self):
+            return "Failed to validate request"
+
+    notes()
+    logging.warning("Invalid arguments for %s: %s", "my-tool", ["--foo"])
+    logging.warning("Failed to validate request signature of %s", "a page")
+    logging.warning(Odd())
+    assert logged == [
+        "root: Invalid arguments for my-tool: ['--foo']",
+        "root: Failed to validate request signature of a page",
+        "root: Failed to validate request",
+    ]
+
+
+@pytest.mark.parametrize("args", [(), ("f",), ("f", 3), ("f", ["PRIVATE"]), ({"PRIVATE": 1},)])
+def test_a_refused_call_logged_in_another_shape_holds_no_detail(notes, logged, args):
+    import logging
+
+    notes()
+    logging.getLogger("fastmcp.server.server").warning("Invalid arguments PRIVATE", *args)
+    (line,) = logged
+    assert "detail withheld" in line and "PRIVATE" not in line
+
+
+@pytest.mark.parametrize("logger", ["fastmcp.server.mixins.mcp_operations", "sse_starlette.sse"])
+def test_a_server_says_that_a_log_at_debug_holds_what_its_profile_withholds(notes, caplog, logger):
+    def said(*classes):
+        caplog.clear()
+        notes(classes)
+        return [r.getMessage() for r in caplog.records if r.name == "hatchway.mcp"]
+
+    assert said("read", "handoff") == [], "not at the default level"
+    with caplog.at_level("DEBUG", logger=logger):
+        (line,) = said("read", "handoff")
+        notes(c for c in ("read", "handoff"))
+        assert len(caplog.records) == 2, "whatever kind of iterable the classes are"
+        assert logger in line and "post_handoff" in line
+        assert said("read") == [], "no rule offered keeps anything out of the log"
 
 
 def test_routing_and_fallback():
