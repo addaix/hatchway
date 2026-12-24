@@ -7,6 +7,7 @@ Every function here is idempotent, backs a file up before changing it (into
 from __future__ import annotations
 
 import codecs
+import contextlib
 import errno
 import functools
 import importlib.machinery
@@ -22,7 +23,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from copy import copy
 from datetime import datetime
 from pathlib import Path
@@ -760,28 +761,42 @@ def _library_places(start: Path) -> list[Path]:
     ]
 
 
+def _mapped_libpythons(maps: str) -> list[Path]:
+    """The shared libraries of this version of Python in the text of ``/proc/self/maps``.
+
+    >>> ours = f"/opt/a b/libpython3.{sys.version_info[1]}.so.1.0"
+    >>> lines = [ours, f"{ours} (deleted)", "/opt/x/libpython_clang.so", "[heap]"]
+    >>> _mapped_libpythons(chr(10).join(f"7f0-7f1 r-xp 0 08:01 42   {at}" for at in lines)) == [Path(ours)]
+    True
+    """
+    ours = re.compile(rf"libpython3(?:\.{sys.version_info[1]}[a-z]*)?\.so[\d.]*")
+    files = (
+        line[line.find("/") :].removesuffix(" (deleted)")
+        for line in maps.splitlines()
+        if "/" in line
+    )
+    return [Path(f) for f in dict.fromkeys(files) if ours.fullmatch(os.path.basename(f))]
+
+
 @functools.cache  # what a process has loaded stays
-def _shared_library_folders() -> tuple[Path, ...]:
-    """The folders of the shared ``libpython`` this process runs, from which Python also looks
-    for its own library; none when the interpreter holds it itself. On Linux the kernel says
-    which file is mapped; elsewhere, and besides, where this Python was built to have it.
-    (Nothing is imported to ask: this is part of a check of what may be imported.)"""
+def _shared_libraries() -> tuple[Path, ...]:
+    """The shared ``libpython`` of this process: what the kernel says is mapped (Linux; by its
+    resolved name), and the one this Python was built to have, where there is one. None when
+    neither is there: the interpreter then holds it itself. From its folder too Python may
+    look for its own library: a framework build does, and others from 3.14. It is checked
+    whatever the version."""
     import sysconfig
 
     name = sysconfig.get_config_var("INSTSONAME") or ""
-    if ".a" == os.path.splitext(name)[1]:  # a static library is part of the interpreter
+    if name.endswith(".a"):  # a static library is part of the interpreter
         name = ""
     built = [sysconfig.get_config_var(v) for v in ("LIBDIR", "PYTHONFRAMEWORKPREFIX")]
-    found = [Path(f, name).parent for f in built if f and name and Path(f, name).exists()]
+    files = [Path(f, name) for f in built if f and name and os.path.isabs(f)]
     try:
-        maps = os.fsdecode(Path("/proc/self/maps").read_bytes()).splitlines()
+        maps = os.fsdecode(Path("/proc/self/maps").read_bytes())
     except OSError:  # not Linux
-        maps = []
-    for line in maps:
-        file = line[line.find("/") :].removesuffix(" (deleted)") if "/" in line else ""
-        if os.path.basename(file).startswith("libpython"):
-            found.append(Path(file).parent)
-    return tuple(dict.fromkeys(found))
+        maps = ""
+    return tuple(dict.fromkeys([*filter(os.path.exists, files), *_mapped_libpythons(maps)]))
 
 
 def _user_site() -> str:
@@ -839,8 +854,9 @@ def foreign_python_code(
 
     - the interpreter (a script is refused, as :func:`_roots_own_script` refuses one) and its
       venv's ``pyvenv.cfg``, its ``home``, and every place Python looks for its own library
-      in, from ``home``, from the interpreter and, for this process's own, from the folder
-      of its shared library (:func:`_library_places`, :func:`_shared_library_folders`);
+      in, from ``home`` and from the interpreter (:func:`_library_places`);
+    - for this process's own interpreter, its shared library, and the same places from there
+      (:func:`_shared_libraries`);
     - every entry of ``sys.path`` and every site-packages folder, there or not yet (only root
       may be able to make one): the interpreter's own library and site-packages folders one level deep (an installer
       writes their files as root), of any other entry (a checkout a ``.pth`` line
@@ -861,7 +877,8 @@ def foreign_python_code(
     Not covered: below an entry of the interpreter's own library and site-packages (the
     standard library's sub-packages, a dependency's own files), for a module neither imported
     yet nor in ``packages``: they are taken to be root's, as an installer run as root writes
-    them, unless it is told to link them from a cache (uv's ``--link-mode hardlink``); and a
+    its own copies (one told to link them from a cache, as uv's ``--link-mode hardlink``
+    does, needs a cache only root can write); and a
     missing folder that an ``import`` line of a ``.pth`` file would add; and, in a process
     started without the user site, what an ``import`` line there would add to a script's own
     Python (one hatchway starts is started without it too). Each argument left
@@ -891,8 +908,13 @@ def foreign_python_code(
             seen.whole(os.path.realpath(cfg))
         if (home := _home_of(cfg)) is not None:
             starts.append(home)
-    shared = _shared_library_folders() if executable is None else ()
-    for start in dict.fromkeys([*starts, *shared]):
+    shared = _shared_libraries() if executable is None else ()
+    found += [
+        f"{file} (the shared library of this Python)"
+        for file in shared
+        if not verdicts.place(file)
+    ]
+    for start in dict.fromkeys([*starts, *(file.parent for file in shared)]):
         if not start.is_absolute() or not verdicts.place(start):
             what = "the home" if start in starts else "the folder of the shared library"
             found.append(f"{start} ({what} of this Python)")
@@ -956,6 +978,22 @@ def foreign_python_code(
     return list(dict.fromkeys(found))
 
 
+@contextlib.contextmanager
+def _refusing_when_files_move() -> Iterator[None]:
+    """A :class:`RootRefusal` in place of the error of a look at files that goes wrong: one
+    went away between two looks at it, or cannot be looked at."""
+    try:
+        yield
+    except RootRefusal:
+        raise
+    except (OSError, RuntimeError, ValueError) as e:  # RuntimeError: links in a circle
+        raise RootRefusal(
+            "as root, hatchway runs only Python no other user can change, and files changed "
+            f"while they were looked at ({type(e).__name__}: {e}): try again; if it says so "
+            "again, start it from a folder that is there, and look at the path it names"
+        ) from e
+
+
 def refuse_foreign_python(
     *,
     euid: Callable[[], int] | None = None,
@@ -980,41 +1018,36 @@ def refuse_foreign_python(
         raise TypeError("clean needs since, and modules=()")
     if (euid or jobs.effective_uid)() != 0:
         return
-    if since is not None and (now := python_start_files()) != since:
-        changed = sorted(k for k in {*now, *since} if now.get(k) != since.get(k))
-        raise RootRefusal(
-            f"what Python loads as it starts has changed since this process did "
-            f"({', '.join(changed[:_NAMED_AT_MOST])}): start it again, so it is checked"
+    with _refusing_when_files_move():
+        if since is not None and (now := python_start_files()) != since:
+            changed = sorted(k for k in {*now, *since} if now.get(k) != since.get(k))
+            raise RootRefusal(
+                f"what Python loads as it starts has changed since this process did "
+                f"({', '.join(changed[:_NAMED_AT_MOST])}): start it again, so it is checked"
+            )
+        packages = tuple(packages)
+        asked = (
+            found,
+            packages,
+            {k: copy(v) if isinstance(v, (list, set)) else v for k, v in given.items()},
         )
-    packages = tuple(packages)
-    asked = (
-        found,
-        packages,
-        {k: copy(v) if isinstance(v, (list, set)) else v for k, v in given.items()},
-    )
-    if clean is not None:
-        if clean.stands(asked):
-            return
-        clean.drop()
-        given["seen"] = _Seen()
-    try:
-        theirs = (found or foreign_python_code)(packages=packages, **given)
-    except OSError as e:  # a file or link that went away between two looks at it
-        raise RootRefusal(
-            "as root, hatchway runs only Python no other user can change, and files changed "
-            f"while they were looked at ({type(e).__name__}: {e}): try again"
-        ) from e
-    if not theirs:
         if clean is not None:
-            clean.keep(asked, given["seen"])
-        return
-    more = len(theirs) - _NAMED_AT_MOST
-    named = "; ".join(theirs[:_NAMED_AT_MOST]) + (f"; and {more} more" if more > 0 else "")
-    raise RootRefusal(
-        "as root, hatchway runs only Python no other user can change, and another user can "
-        f"change {named}: install hatchway (and what it imports) where only root writes, "
-        "or run this as that user"
-    )
+            if clean.stands(asked):
+                return
+            clean.drop()
+            given["seen"] = _Seen()
+        theirs = (found or foreign_python_code)(packages=packages, **given)
+        if not theirs:
+            if clean is not None:
+                clean.keep(asked, given["seen"])
+            return
+        more = len(theirs) - _NAMED_AT_MOST
+        named = "; ".join(theirs[:_NAMED_AT_MOST]) + (f"; and {more} more" if more > 0 else "")
+        raise RootRefusal(
+            "as root, hatchway runs only Python no other user can change, and another user can "
+            f"change {named}: install hatchway (and what it imports) where only root writes, "
+            "or run this as that user"
+        )
 
 
 def _venv_of(python: Path) -> Path | None:

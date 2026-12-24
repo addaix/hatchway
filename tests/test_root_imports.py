@@ -342,11 +342,15 @@ def test_every_place_getpath_searches_is_a_library_place():
         assert Path(folder, "lib64", version.replace(".", "") + ".zip") in places
 
 
-def test_python_also_looks_for_its_library_from_the_folder_of_its_shared_one(tmp_path, monkeypatch):
+def test_python_also_looks_for_its_library_from_the_folder_of_its_shared_one(
+    tmp_path, monkeypatch
+):
     python = tmp_path / "rootpy" / "python"
     shared, version = tmp_path / "opt" / "shared", Path(os.__file__).parent.name
     shared.mkdir(parents=True)
-    monkeypatch.setattr(install, "_shared_library_folders", lambda: (shared,))
+    library = shared / "libpython3.so"
+    library.write_bytes(b"")
+    monkeypatch.setattr(install, "_shared_libraries", lambda: (library,))
     given = {"prefix": str(tmp_path), "path": [], "modules": [], "packages": [],
              "user_site": "", "standard": [], "finders": []}  # fmt: skip
 
@@ -355,31 +359,44 @@ def test_python_also_looks_for_its_library_from_the_folder_of_its_shared_one(tmp
         python.write_bytes(b"\x7fELF")
         python.chmod(0o755)
         monkeypatch.setattr(sys, "executable", str(python))
-        return [f for f in install.foreign_python_code(**given, **kw) if str(shared.parent) in f]
+        return [
+            f for f in install.foreign_python_code(**given, **kw) if str(shared.parent) in f
+        ]
 
     assert found() == []
     _weak(shared / "lib")
     names = (version, version.replace(".", "") + ".zip")
-    assert found() == [f"{shared / 'lib' / n} (where Python looks for its library)" for n in names]
+    assert found() == [
+        f"{shared / 'lib' / n} (where Python looks for its library)" for n in names
+    ]
     assert found(executable=str(python)) == [], "another interpreter has a library of its own"
+    library.chmod(0o666)
+    assert f"{library} (the shared library of this Python)" in found()
+    library.chmod(0o644)
     _weak(shared)
-    assert found() == [f"{shared} (the folder of the shared library of this Python)"]
+    assert f"{shared} (the folder of the shared library of this Python)" in found()
 
 
-def test_the_folder_of_the_shared_library_is_the_one_this_process_runs():
+def test_the_shared_library_is_the_one_this_process_runs():
     import sysconfig
 
-    folders = install._shared_library_folders()
+    files = install._shared_libraries()
+    assert all(
+        f.is_absolute() and f.name.startswith("libpython") or "ramework" in str(f)
+        for f in files
+    )
     if sysconfig.get_config_var("Py_ENABLE_SHARED") and Path("/proc/self/maps").exists():
-        assert any(any(f.glob("libpython*")) for f in folders)
-    assert all(f.is_absolute() for f in folders)
+        mapped = install._mapped_libpythons(Path("/proc/self/maps").read_text())
+        assert mapped and set(mapped) <= set(files)
 
 
 # ------------------------------------------------------------------ files that change meanwhile
 
 
 @pytest.mark.parametrize("error", [FileNotFoundError, NotADirectoryError, PermissionError])
-def test_a_file_that_goes_away_while_it_is_looked_at_is_a_refusal(tmp_path, monkeypatch, error):
+def test_a_file_that_goes_away_while_it_is_looked_at_is_a_refusal(
+    tmp_path, monkeypatch, error
+):
     real = Path.resolve
 
     def gone(path, strict=False):
@@ -390,10 +407,39 @@ def test_a_file_that_goes_away_while_it_is_looked_at_is_a_refusal(tmp_path, monk
     monkeypatch.setattr(Path, "resolve", gone)
     given = {"prefix": str(tmp_path), "path": [str(tmp_path)], "modules": (), "packages": (),
              "user_site": "", "standard": [], "finders": []}  # fmt: skip
-    with pytest.raises(install.RootRefusal, match="changed while they were looked at.*try again"):
+    with pytest.raises(
+        install.RootRefusal, match="changed while they were looked at.*try again"
+    ):
         install.refuse_foreign_python(**given)
     monkeypatch.setattr(install.jobs, "effective_uid", lambda: 1000)
     install.refuse_foreign_python(**given)
+
+
+@pytest.mark.parametrize(
+    "error", [FileNotFoundError(2, "gone"), RuntimeError("a loop"), ValueError("NUL")]
+)
+@pytest.mark.parametrize("at", ["stands", "keep", "_Seen", "python_start_files", "found"])
+def test_the_same_at_every_step_of_a_check_that_is_kept(monkeypatch, at, error):
+    def fail(*args, **kw):
+        raise error
+
+    clean, since = install.CleanCheck(), install.python_start_files()
+    given = {"found": lambda **kw: [], "modules": (), "clean": clean, "since": since}
+    if at == "found":
+        given["found"] = fail
+    else:
+        monkeypatch.setattr(clean if at in ("stands", "keep") else install, at, fail)
+    with pytest.raises(install.RootRefusal, match="try again"):
+        install.refuse_foreign_python(**given)
+    assert clean._kept is None
+
+
+def test_a_refusal_is_told_as_it_is(monkeypatch):
+    def refuse(**kw):
+        raise install.RootRefusal("for a reason")
+
+    with pytest.raises(install.RootRefusal, match="^for a reason$"):
+        install.refuse_foreign_python(found=refuse)
 
 
 # ------------------------------------------------------------------ what an editable maps to
