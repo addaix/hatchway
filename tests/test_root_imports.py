@@ -377,13 +377,21 @@ def test_python_also_looks_for_its_library_from_the_folder_of_its_shared_one(
     assert f"{shared} (the folder of the shared library of this Python)" in found()
 
 
-def test_the_shared_library_is_the_one_this_process_runs():
-    files = install._shared_libraries()
-    assert all(f.is_absolute() and f.exists() for f in files)
+def test_the_shared_library_is_the_one_this_process_runs(monkeypatch):
+    install._shared_libraries.cache_clear()
+    built = [Path("/opt/py/lib/libpython3.so")]
+    monkeypatch.setattr(install, "_built_libpythons", lambda: built)
     if Path("/proc/self/maps").exists():  # none is mapped when the interpreter holds it
         maps = Path("/proc/self/maps").read_text()
-        mapped = install._mapped_libpythons(maps)
-        assert set(mapped) <= set(files) and bool(mapped) == ("/libpython3." in maps)
+        assert bool(install._shared_libraries()) == ("/libpython3." in maps)
+        assert install._shared_libraries() == tuple(install._mapped_libpythons(maps))
+    else:
+        assert install._shared_libraries() == tuple(built)
+    install._shared_libraries.cache_clear()
+
+
+def test_the_library_this_python_was_built_to_have_is_a_file_that_is_there():
+    assert all(f.is_absolute() and f.is_file() for f in install._built_libpythons())
 
 
 # ------------------------------------------------------------------ files that change meanwhile
@@ -428,6 +436,15 @@ def test_the_same_at_every_step_of_a_check_that_is_kept(monkeypatch, at, error):
     with pytest.raises(install.RootRefusal, match="try again"):
         install.refuse_foreign_python(**given)
     assert clean._kept is None
+
+
+@pytest.mark.parametrize("error", [NotImplementedError, RecursionError, KeyError])
+def test_an_error_of_the_check_itself_is_not_told_as_one_of_files(error):
+    def fail(**kw):
+        raise error("a bug")
+
+    with pytest.raises(error):
+        install.refuse_foreign_python(found=fail)
 
 
 def test_a_refusal_is_told_as_it_is(monkeypatch):

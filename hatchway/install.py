@@ -781,22 +781,26 @@ def _mapped_libpythons(maps: str) -> list[Path]:
 @functools.cache  # what a process has loaded stays
 def _shared_libraries() -> tuple[Path, ...]:
     """The shared ``libpython`` of this process: what the kernel says is mapped (Linux; by its
-    resolved name), and the one this Python was built to have, where there is one. None when
-    neither is there: the interpreter then holds it itself. From its folder too Python may
-    look for its own library: a framework build does, and others from 3.14. It is checked
-    whatever the version."""
+    resolved name) or, where that cannot be read, the one this Python was built to have. None
+    when the interpreter holds it itself. From its folder too Python may look for its own
+    library: a framework build does, and others from 3.14. It is checked whatever the
+    version."""
+    try:
+        return tuple(_mapped_libpythons(os.fsdecode(Path("/proc/self/maps").read_bytes())))
+    except OSError:  # not Linux
+        return tuple(_built_libpythons())
+
+
+def _built_libpythons() -> list[Path]:
+    """Where this Python was built to have a shared library, if one is there."""
     import sysconfig
 
     name = sysconfig.get_config_var("INSTSONAME") or ""
-    if name.endswith(".a"):  # a static library is part of the interpreter
-        name = ""
+    if not name or name.endswith(".a"):  # a static library is part of the interpreter
+        return []
     built = [sysconfig.get_config_var(v) for v in ("LIBDIR", "PYTHONFRAMEWORKPREFIX")]
-    files = [Path(f, name) for f in built if f and name and os.path.isabs(f)]
-    try:
-        maps = os.fsdecode(Path("/proc/self/maps").read_bytes())
-    except OSError:  # not Linux
-        maps = ""
-    return tuple(dict.fromkeys([*filter(os.path.exists, files), *_mapped_libpythons(maps)]))
+    files = [Path(f, name) for f in built if f and os.path.isabs(f)]
+    return [f for f in dict.fromkeys(files) if f.exists()]
 
 
 def _user_site() -> str:
@@ -984,13 +988,13 @@ def _refusing_when_files_move() -> Iterator[None]:
     went away between two looks at it, or cannot be looked at."""
     try:
         yield
-    except RootRefusal:
+    except (RootRefusal, NotImplementedError, RecursionError):  # not about files
         raise
     except (OSError, RuntimeError, ValueError) as e:  # RuntimeError: links in a circle
         raise RootRefusal(
             "as root, hatchway runs only Python no other user can change, and files changed "
-            f"while they were looked at ({type(e).__name__}: {e}): try again; if it says so "
-            "again, start it from a folder that is there, and look at the path it names"
+            "while they were looked at, or could not be looked at "
+            f"({type(e).__name__}: {e}): try again; if it says so again, start it from a folder that is there, and look at the path it names"
         ) from e
 
 
