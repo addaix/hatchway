@@ -378,16 +378,12 @@ def test_python_also_looks_for_its_library_from_the_folder_of_its_shared_one(
 
 
 def test_the_shared_library_is_the_one_this_process_runs():
-    import sysconfig
-
     files = install._shared_libraries()
-    assert all(
-        f.is_absolute() and f.name.startswith("libpython") or "ramework" in str(f)
-        for f in files
-    )
-    if sysconfig.get_config_var("Py_ENABLE_SHARED") and Path("/proc/self/maps").exists():
-        mapped = install._mapped_libpythons(Path("/proc/self/maps").read_text())
-        assert mapped and set(mapped) <= set(files)
+    assert all(f.is_absolute() and f.exists() for f in files)
+    if Path("/proc/self/maps").exists():  # none is mapped when the interpreter holds it
+        maps = Path("/proc/self/maps").read_text()
+        mapped = install._mapped_libpythons(maps)
+        assert set(mapped) <= set(files) and bool(mapped) == ("/libpython3." in maps)
 
 
 # ------------------------------------------------------------------ files that change meanwhile
