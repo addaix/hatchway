@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=e7715e22"></script>
+    <script src="../_static/documentation_options.js?v=69b21de1"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.118" />
+  <meta name="docsearch:version" content="0.0.120" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -664,6 +664,8 @@ runs when it runs <code class="docutils literal notranslate"><span class="pre">s
 <li><p>the interpreter (a script is refused, as <code class="xref py py-func docutils literal notranslate"><span class="pre">_roots_own_script()</span></code> refuses one) and its
 venv’s <code class="docutils literal notranslate"><span class="pre">pyvenv.cfg</span></code>, its <code class="docutils literal notranslate"><span class="pre">home</span></code>, and every place Python looks for its own library
 in, from <code class="docutils literal notranslate"><span class="pre">home</span></code> and from the interpreter (<code class="xref py py-func docutils literal notranslate"><span class="pre">_library_places()</span></code>);</p></li>
+<li><p>for this process’s own interpreter, its shared library, and the same places from there
+(<code class="xref py py-func docutils literal notranslate"><span class="pre">_shared_libraries()</span></code>);</p></li>
 <li><p>every entry of <code class="docutils literal notranslate"><span class="pre">sys.path</span></code> and every site-packages folder, there or not yet (only root
 may be able to make one): the interpreter’s own library and site-packages folders one level deep (an installer
 writes their files as root), of any other entry (a checkout a <code class="docutils literal notranslate"><span class="pre">.pth</span></code> line
@@ -682,8 +684,10 @@ would go in;</p></li>
 such a finder can run its code.</p></li>
 </ul>
 <p>Not covered: below an entry of the interpreter’s own library and site-packages (the
-standard library’s sub-packages, a dependency’s own files: an installer run as root
-writes them as root’s), for a module neither imported yet nor in <code class="docutils literal notranslate"><span class="pre">packages</span></code>; and a
+standard library’s sub-packages, a dependency’s own files), for a module neither imported
+yet nor in <code class="docutils literal notranslate"><span class="pre">packages</span></code>: they are taken to be root’s, as an installer run as root writes
+its own copies (one told to link them from a cache, as uv’s <code class="docutils literal notranslate"><span class="pre">--link-mode</span> <span class="pre">hardlink</span></code>
+does, needs a cache only root can write); and a
 missing folder that an <code class="docutils literal notranslate"><span class="pre">import</span></code> line of a <code class="docutils literal notranslate"><span class="pre">.pth</span></code> file would add; and, in a process
 started without the user site, what an <code class="docutils literal notranslate"><span class="pre">import</span></code> line there would add to a script’s own
 Python (one hatchway starts is started without it too). Each argument left

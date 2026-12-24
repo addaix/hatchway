@@ -149,6 +149,8 @@ runs when it runs `sys.executable` (#162):
 - the interpreter (a script is refused, as `_roots_own_script()` refuses one) and its
   venv’s `pyvenv.cfg`, its `home`, and every place Python looks for its own library
   in, from `home` and from the interpreter (`_library_places()`);
+- for this process’s own interpreter, its shared library, and the same places from there
+  (`_shared_libraries()`);
 - every entry of `sys.path` and every site-packages folder, there or not yet (only root
   may be able to make one): the interpreter’s own library and site-packages folders one level deep (an installer
   writes their files as root), of any other entry (a checkout a `.pth` line
@@ -167,8 +169,10 @@ runs when it runs `sys.executable` (#162):
   such a finder can run its code.
 
 Not covered: below an entry of the interpreter’s own library and site-packages (the
-standard library’s sub-packages, a dependency’s own files: an installer run as root
-writes them as root’s), for a module neither imported yet nor in `packages`; and a
+standard library’s sub-packages, a dependency’s own files), for a module neither imported
+yet nor in `packages`: they are taken to be root’s, as an installer run as root writes
+its own copies (one told to link them from a cache, as uv’s `--link-mode hardlink`
+does, needs a cache only root can write); and a
 missing folder that an `import` line of a `.pth` file would add; and, in a process
 started without the user site, what an `import` line there would add to a script’s own
 Python (one hatchway starts is started without it too). Each argument left
