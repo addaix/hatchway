@@ -184,7 +184,10 @@ def logged():
     handler.emit = lambda record: lines.append(  # with its traceback
         f"{record.name}: {logging.Formatter().format(record)}"
     )
-    loggers = [logging.getLogger(), logging.getLogger("fastmcp")]  # it does not pass its lines on
+    loggers = [
+        logging.getLogger(),
+        logging.getLogger("fastmcp"),
+    ]  # it does not pass its lines on
     for logger in loggers:
         logger.addHandler(handler)
     yield lines
@@ -268,7 +271,9 @@ def test_what_a_call_that_cannot_be_read_holds_is_not_in_the_log(notes, logged, 
         {"jsonrpc": "2.0", "id": 77, "error": {"code": 1, "message": "PRIVATE"}},
     ],
 )
-def test_an_answer_to_nothing_that_was_asked_is_logged_without_what_it_holds(notes, logged, message):
+def test_an_answer_to_nothing_that_was_asked_is_logged_without_what_it_holds(
+    notes, logged, message
+):
     _posted(notes(), message)
     if _fastmcp_version() < 4:
         assert any("detail withheld" in line for line in logged)
@@ -284,6 +289,7 @@ def test_the_mistakes_in_a_traceback_are_named_without_the_values(notes, logged)
 
     notes()
     log = logging.getLogger("fastmcp.server.server")
+
     class Odd(ValueError):
         errors = ["PRIVATE"]
 
@@ -307,7 +313,9 @@ def test_the_kinds_of_mistake_alone_are_said_as_they_are(notes, logged):
     log = logging.getLogger("fastmcp.server.server")
     detail = {"error_count": 1, "error_types": ["string_type"], "input": "PRIVATE"}
     log.warning("Invalid arguments for tool %r: %s", "post_handoff", detail)
-    assert logged == ["fastmcp.server.server: Invalid arguments for tool 'post_handoff': string_type"]
+    assert logged == [
+        "fastmcp.server.server: Invalid arguments for tool 'post_handoff': string_type"
+    ]
 
 
 def test_a_tool_that_is_not_there_is_logged_without_its_name(notes, logged):
@@ -372,8 +380,12 @@ def test_a_refused_call_logged_in_another_shape_holds_no_detail(notes, logged, a
     assert "detail withheld" in line and "PRIVATE" not in line
 
 
-@pytest.mark.parametrize("logger", ["fastmcp.server.mixins.mcp_operations", "sse_starlette.sse"])
-def test_a_server_says_that_a_log_at_debug_holds_what_its_profile_withholds(notes, caplog, logger):
+@pytest.mark.parametrize(
+    "logger", ["fastmcp.server.mixins.mcp_operations", "sse_starlette.sse"]
+)
+def test_a_server_says_that_a_log_at_debug_holds_what_its_profile_withholds(
+    notes, caplog, logger
+):
     def said(*classes):
         caplog.clear()
         notes(classes)
