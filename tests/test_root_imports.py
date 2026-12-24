@@ -394,7 +394,9 @@ def _maps(*files) -> str:
     return "\n".join(f"7f0-7f1 r-xp 00000000 08:01 42    {f}" for f in files)
 
 
-def test_the_name_a_library_was_built_to_have_counts_when_it_leads_to_one_that_is_mapped(tmp_path):
+def test_the_name_a_library_was_built_to_have_counts_when_it_leads_to_one_that_is_mapped(
+    tmp_path,
+):
     tmp_path = tmp_path.resolve()
     ours = f"libpython3.{sys.version_info[1]}.so.1.0"
     (tmp_path / "lib").mkdir()
