@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=cdca99f8"></script>
+    <script src="../_static/documentation_options.js?v=fa321392"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.121" />
+  <meta name="docsearch:version" content="0.0.122" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -400,8 +400,10 @@
   <section id="module-hatchway.jobs">
 <span id="hatchway-jobs"></span><h1>hatchway.jobs<a class="headerlink" href="#module-hatchway.jobs" title="Link to this heading">#</a></h1>
 <p>Write a per-user launchd agent or systemd user unit and load it: the one place that does.</p>
-<p><code class="docutils literal notranslate"><span class="pre">hatchway.tunnel</span></code> (an ssh tunnel that must stay up) and <code class="docutils literal notranslate"><span class="pre">hatchway.install</span></code> (the snapshot
-timer) each render their own unit files; loading them is the same job. Everything that touches
+<p><code class="docutils literal notranslate"><span class="pre">hatchway.tunnel</span></code> (an ssh tunnel that must stay up), <code class="docutils literal notranslate"><span class="pre">hatchway.install</span></code> (the snapshot
+timer) and <code class="docutils literal notranslate"><span class="pre">hatchway.connector</span></code> (the server claude.ai reaches) each say what their unit files
+hold; writing a command into one (<a class="reference internal" href="#hatchway.jobs.launchd_plist" title="hatchway.jobs.launchd_plist"><code class="xref py py-func docutils literal notranslate"><span class="pre">launchd_plist()</span></code></a>, <a class="reference internal" href="#hatchway.jobs.systemd_exec" title="hatchway.jobs.systemd_exec"><code class="xref py py-func docutils literal notranslate"><span class="pre">systemd_exec()</span></code></a>) and loading it
+(<a class="reference internal" href="#hatchway.jobs.load_user_job" title="hatchway.jobs.load_user_job"><code class="xref py py-func docutils literal notranslate"><span class="pre">load_user_job()</span></code></a>) is the same job. Everything that touches
 the system goes through the keyword arguments <code class="docutils literal notranslate"><span class="pre">platform</span></code>, <code class="docutils literal notranslate"><span class="pre">run</span></code>, <code class="docutils literal notranslate"><span class="pre">which</span></code> and <code class="docutils literal notranslate"><span class="pre">uid</span></code>,
 so a test asserts on the commands and the files without a real <code class="docutils literal notranslate"><span class="pre">launchctl</span></code> or <code class="docutils literal notranslate"><span class="pre">systemctl</span></code>.</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">calls</span> <span class="o">=</span> <span class="p">[]</span>
@@ -421,17 +423,23 @@ so a test asserts on the commands and the files without a real <code class="docu
 <tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.jobs.effective_uid" title="hatchway.jobs.effective_uid"><code class="xref py py-obj docutils literal notranslate"><span class="pre">effective_uid</span></code></a>()</p></td>
 <td><p>This process's effective user id (-1 where there is none, as on Windows).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.jobs.load_user_job" title="hatchway.jobs.load_user_job"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_user_job</span></code></a>(name, units, *[, unit, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.jobs.launchd_plist" title="hatchway.jobs.launchd_plist"><code class="xref py py-obj docutils literal notranslate"><span class="pre">launchd_plist</span></code></a>(label, argv, **keys)</p></td>
+<td><p>The launchd agent <code class="docutils literal notranslate"><span class="pre">label</span></code> that runs <code class="docutils literal notranslate"><span class="pre">argv</span></code> (no shell), with <code class="docutils literal notranslate"><span class="pre">keys</span></code> as launchd names them.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.jobs.load_user_job" title="hatchway.jobs.load_user_job"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_user_job</span></code></a>(name, units, *[, unit, ...])</p></td>
 <td><p>Write <code class="docutils literal notranslate"><span class="pre">units</span></code> (path -&gt; text, each replaced atomically, mode 0600) and load the job; say how, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when nothing here can.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.jobs.refuse_foreign_home" title="hatchway.jobs.refuse_foreign_home"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_foreign_home</span></code></a>([home, euid])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.jobs.refuse_foreign_home" title="hatchway.jobs.refuse_foreign_home"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_foreign_home</span></code></a>([home, euid])</p></td>
 <td><p>As root, a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> (a refusal) unless <code class="docutils literal notranslate"><span class="pre">home</span></code> (default <code class="docutils literal notranslate"><span class="pre">HOME</span></code>) is root's own home.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.jobs.refuse_steerable_path" title="hatchway.jobs.refuse_steerable_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_steerable_path</span></code></a>(path)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.jobs.refuse_steerable_path" title="hatchway.jobs.refuse_steerable_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_steerable_path</span></code></a>(path)</p></td>
 <td><p>A <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> (a refusal) when a user other than root could change where a write to <code class="docutils literal notranslate"><span class="pre">path</span></code> lands.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.jobs.refuse_steerable_units" title="hatchway.jobs.refuse_steerable_units"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_steerable_units</span></code></a>(paths, *[, euid])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.jobs.refuse_steerable_units" title="hatchway.jobs.refuse_steerable_units"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_steerable_units</span></code></a>(paths, *[, euid])</p></td>
 <td><p>As root (<code class="docutils literal notranslate"><span class="pre">euid()</span></code>, default <a class="reference internal" href="#hatchway.jobs.effective_uid" title="hatchway.jobs.effective_uid"><code class="xref py py-func docutils literal notranslate"><span class="pre">effective_uid()</span></code></a>, is 0), <a class="reference internal" href="#hatchway.jobs.refuse_steerable_path" title="hatchway.jobs.refuse_steerable_path"><code class="xref py py-func docutils literal notranslate"><span class="pre">refuse_steerable_path()</span></code></a> each of <code class="docutils literal notranslate"><span class="pre">paths</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.jobs.systemd_exec" title="hatchway.jobs.systemd_exec"><code class="xref py py-obj docutils literal notranslate"><span class="pre">systemd_exec</span></code></a>(argv)</p></td>
+<td><p>The value of <code class="docutils literal notranslate"><span class="pre">ExecStart</span></code> that runs <code class="docutils literal notranslate"><span class="pre">argv</span></code> as it is.</p></td>
 </tr>
 </tbody>
 </table>
@@ -443,6 +451,28 @@ so a test asserts on the commands and the files without a real <code class="docu
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.jobs.launchd_plist">
+<span class="sig-prename descclassname"><span class="pre">hatchway.jobs.</span></span><span class="sig-name descname"><span class="pre">launchd_plist</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">label</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">argv</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">keys</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/jobs.html#launchd_plist"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.jobs.launchd_plist" title="Link to this definition">#</a></dt>
+<dd><p>The launchd agent <code class="docutils literal notranslate"><span class="pre">label</span></code> that runs <code class="docutils literal notranslate"><span class="pre">argv</span></code> (no shell), with <code class="docutils literal notranslate"><span class="pre">keys</span></code> as launchd names them.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">launchd_plist</span><span class="p">(</span><span class="s2">"a.b"</span><span class="p">,</span> <span class="p">[</span><span class="s2">"/bin/x"</span><span class="p">,</span> <span class="s2">"R&amp;D"</span><span class="p">],</span> <span class="n">RunAtLoad</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">StartInterval</span><span class="o">=</span><span class="mi">5</span><span class="p">))</span>
+<span class="go">&lt;?xml version="1.0" encoding="UTF-8"?&gt;</span>
+<span class="go">&lt;!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"&gt;</span>
+<span class="go">&lt;plist version="1.0"&gt;&lt;dict&gt;</span>
+<span class="go">  &lt;key&gt;Label&lt;/key&gt;&lt;string&gt;a.b&lt;/string&gt;</span>
+<span class="go">  &lt;key&gt;ProgramArguments&lt;/key&gt;&lt;array&gt;&lt;string&gt;/bin/x&lt;/string&gt;&lt;string&gt;R&amp;amp;D&lt;/string&gt;&lt;/array&gt;</span>
+<span class="go">  &lt;key&gt;RunAtLoad&lt;/key&gt;&lt;true/&gt;</span>
+<span class="go">  &lt;key&gt;StartInterval&lt;/key&gt;&lt;integer&gt;5&lt;/integer&gt;</span>
+<span class="go">&lt;/dict&gt;&lt;/plist&gt;</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -516,6 +546,22 @@ install (before its dry run) and removal, the snapshot timer’s install, and
 </dl>
 </dd></dl>
 
+<dl class="py function">
+<dt class="sig sig-object py" id="hatchway.jobs.systemd_exec">
+<span class="sig-prename descclassname"><span class="pre">hatchway.jobs.</span></span><span class="sig-name descname"><span class="pre">systemd_exec</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">argv</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/jobs.html#systemd_exec"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.jobs.systemd_exec" title="Link to this definition">#</a></dt>
+<dd><p>The value of <code class="docutils literal notranslate"><span class="pre">ExecStart</span></code> that runs <code class="docutils literal notranslate"><span class="pre">argv</span></code> as it is.</p>
+<p>In the program’s own path systemd substitutes no <code class="docutils literal notranslate"><span class="pre">$</span></code>, so there it stays single.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">systemd_exec</span><span class="p">([</span><span class="s2">"/opt/a$b/x"</span><span class="p">,</span> <span class="s2">"--name"</span><span class="p">,</span> <span class="s2">"50</span><span class="si">% o</span><span class="s2">f $HOME"</span><span class="p">])</span>
+<span class="go">'/opt/a$b/x --name "50%% of $$HOME"'</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
 </section>
 
 
@@ -566,10 +612,12 @@ install (before its dry run) and removal, the snapshot timer’s install, and
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.jobs.effective_uid"><code class="docutils literal notranslate"><span class="pre">effective_uid()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.jobs.launchd_plist"><code class="docutils literal notranslate"><span class="pre">launchd_plist()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.jobs.load_user_job"><code class="docutils literal notranslate"><span class="pre">load_user_job()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.jobs.refuse_foreign_home"><code class="docutils literal notranslate"><span class="pre">refuse_foreign_home()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.jobs.refuse_steerable_path"><code class="docutils literal notranslate"><span class="pre">refuse_steerable_path()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.jobs.refuse_steerable_units"><code class="docutils literal notranslate"><span class="pre">refuse_steerable_units()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.jobs.systemd_exec"><code class="docutils literal notranslate"><span class="pre">systemd_exec()</span></code></a></li>
 </ul>
   </nav></div>
 

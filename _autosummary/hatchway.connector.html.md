@@ -31,7 +31,7 @@ from `connector.json` in the config folder, written by `hatchway connector --set
 
 ### Functions
 
-| [`connector_units`](#hatchway.connector.connector_units)(argv, \*, log[, home])             | The file that keeps `argv` running: a launchd agent (macOS) or a systemd user unit (Linux).                                                                                  |
+| [`connector_units`](#hatchway.connector.connector_units)(argv, \*, log[, home, platform])   | The file that keeps `argv` running: a launchd agent (macOS) or a systemd user unit (Linux).                                                                                  |
 |-----------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | [`credentials`](#hatchway.connector.credentials)(settings, \*[, environ])               | The OAuth app's `(client_id, client_secret)`: the environment first, else the config file.                                                                                   |
 | [`funnel_line`](#hatchway.connector.funnel_line)([port])                                | The line that publishes the local port on the machine's own HTTPS name (Tailscale Funnel).                                                                                   |
@@ -71,7 +71,7 @@ importing this module needs no optional dependency.
 
 the identity providers, and the claim that names the one person
 
-### hatchway.connector.connector_units(argv, `*`, log, home=None)
+### hatchway.connector.connector_units(argv, `*`, log, home=None, platform=None)
 
 The file that keeps `argv` running: a launchd agent (macOS) or a systemd user unit (Linux).
 

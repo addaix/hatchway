@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=cdca99f8"></script>
+    <script src="../../_static/documentation_options.js?v=fa321392"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.121" />
+  <meta name="docsearch:version" content="0.0.122" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -752,6 +752,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">Settings</span><span class="p">,</span> <span class="n">load_profile</span><span class="p">,</span> <span class="n">load_settings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.gate</span><span class="w"> </span><span class="kn">import</span> <span class="n">_private_dir</span><span class="p">,</span> <span class="n">log_call</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.jobs</span><span class="w"> </span><span class="kn">import</span> <span class="n">launchd_plist</span><span class="p">,</span> <span class="n">systemd_exec</span>
 
 <span class="c1">#: the identity providers, and the claim that names the one person</span>
 <span class="n">PROVIDERS</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"github"</span><span class="p">:</span> <span class="s2">"login"</span><span class="p">,</span> <span class="s2">"google"</span><span class="p">:</span> <span class="s2">"email"</span><span class="p">}</span>
@@ -1033,31 +1034,31 @@ window.runMermaid = runMermaid;</script>
 
 <div class="viewcode-block" id="connector_units">
 <a class="viewcode-back" href="../../_autosummary/hatchway.connector.html#hatchway.connector.connector_units">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">connector_units</span><span class="p">(</span><span class="n">argv</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">log</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">home</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">connector_units</span><span class="p">(</span>
+    <span class="n">argv</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">log</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
+    <span class="n">home</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">platform</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""The file that keeps ``argv`` running: a launchd agent (macOS) or a systemd user unit (Linux)."""</span>
     <span class="n">home</span> <span class="o">=</span> <span class="n">home</span> <span class="ow">or</span> <span class="n">Path</span><span class="o">.</span><span class="n">home</span><span class="p">()</span>
-    <span class="k">if</span> <span class="n">sys</span><span class="o">.</span><span class="n">platform</span> <span class="o">==</span> <span class="s2">"darwin"</span><span class="p">:</span>
-        <span class="n">args</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"&lt;string&gt;</span><span class="si">{</span><span class="n">a</span><span class="si">}</span><span class="s2">&lt;/string&gt;"</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">argv</span><span class="p">)</span>
-        <span class="n">plist</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"""&lt;?xml version="1.0" encoding="UTF-8"?&gt;</span>
-<span class="s2">&lt;!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"&gt;</span>
-<span class="s2">&lt;plist version="1.0"&gt;&lt;dict&gt;</span>
-<span class="s2">  &lt;key&gt;Label&lt;/key&gt;&lt;string&gt;</span><span class="si">{</span><span class="n">LAUNCHD_LABEL</span><span class="si">}</span><span class="s2">&lt;/string&gt;</span>
-<span class="s2">  &lt;key&gt;ProgramArguments&lt;/key&gt;&lt;array&gt;</span><span class="si">{</span><span class="n">args</span><span class="si">}</span><span class="s2">&lt;/array&gt;</span>
-<span class="s2">  &lt;key&gt;RunAtLoad&lt;/key&gt;&lt;true/&gt;</span>
-<span class="s2">  &lt;key&gt;KeepAlive&lt;/key&gt;&lt;true/&gt;</span>
-<span class="s2">  &lt;key&gt;StandardOutPath&lt;/key&gt;&lt;string&gt;</span><span class="si">{</span><span class="n">log</span><span class="si">}</span><span class="s2">&lt;/string&gt;</span>
-<span class="s2">  &lt;key&gt;StandardErrorPath&lt;/key&gt;&lt;string&gt;</span><span class="si">{</span><span class="n">log</span><span class="si">}</span><span class="s2">&lt;/string&gt;</span>
-<span class="s2">&lt;/dict&gt;&lt;/plist&gt;</span>
-<span class="s2">"""</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">platform</span> <span class="ow">or</span> <span class="n">sys</span><span class="o">.</span><span class="n">platform</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"darwin"</span><span class="p">:</span>
+        <span class="n">plist</span> <span class="o">=</span> <span class="n">launchd_plist</span><span class="p">(</span>
+            <span class="n">LAUNCHD_LABEL</span><span class="p">,</span>
+            <span class="n">argv</span><span class="p">,</span>
+            <span class="n">RunAtLoad</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="n">KeepAlive</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="n">StandardOutPath</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">log</span><span class="p">),</span>
+            <span class="n">StandardErrorPath</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">log</span><span class="p">),</span>
+        <span class="p">)</span>
         <span class="k">return</span> <span class="p">{</span><span class="nb">str</span><span class="p">(</span><span class="n">home</span> <span class="o">/</span> <span class="s2">"Library"</span> <span class="o">/</span> <span class="s2">"LaunchAgents"</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">LAUNCHD_LABEL</span><span class="si">}</span><span class="s2">.plist"</span><span class="p">):</span> <span class="n">plist</span><span class="p">}</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">shlex</span>
-
     <span class="n">unit</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"""[Unit]</span>
 <span class="s2">Description=hatchway connector (a profile served to claude.ai, one identity)</span>
 <span class="s2">After=network-online.target</span>
 
 <span class="s2">[Service]</span>
-<span class="s2">ExecStart=</span><span class="si">{</span><span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">shlex</span><span class="o">.</span><span class="n">quote</span><span class="p">(</span><span class="n">a</span><span class="p">)</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">argv</span><span class="p">)</span><span class="si">}</span>
+<span class="s2">ExecStart=</span><span class="si">{</span><span class="n">systemd_exec</span><span class="p">(</span><span class="n">argv</span><span class="p">)</span><span class="si">}</span>
 <span class="s2">Restart=on-failure</span>
 <span class="s2">RestartSec=5</span>
 

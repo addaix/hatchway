@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=cdca99f8"></script>
+    <script src="../_static/documentation_options.js?v=fa321392"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.121" />
+  <meta name="docsearch:version" content="0.0.122" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -432,7 +432,7 @@ from <code class="docutils literal notranslate"><span class="pre">connector.json
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.connector.connector_units" title="hatchway.connector.connector_units"><code class="xref py py-obj docutils literal notranslate"><span class="pre">connector_units</span></code></a>(argv, *, log[, home])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.connector.connector_units" title="hatchway.connector.connector_units"><code class="xref py py-obj docutils literal notranslate"><span class="pre">connector_units</span></code></a>(argv, *, log[, home, platform])</p></td>
 <td><p>The file that keeps <code class="docutils literal notranslate"><span class="pre">argv</span></code> running: a launchd agent (macOS) or a systemd user unit (Linux).</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.connector.credentials" title="hatchway.connector.credentials"><code class="xref py py-obj docutils literal notranslate"><span class="pre">credentials</span></code></a>(settings, *[, environ])</p></td>
@@ -512,7 +512,7 @@ importing this module needs no optional dependency.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="hatchway.connector.connector_units">
-<span class="sig-prename descclassname"><span class="pre">hatchway.connector.</span></span><span class="sig-name descname"><span class="pre">connector_units</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">argv</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">log</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">home</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/connector.html#connector_units"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.connector.connector_units" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">hatchway.connector.</span></span><span class="sig-name descname"><span class="pre">connector_units</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">argv</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">log</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">home</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">platform</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hatchway/connector.html#connector_units"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.connector.connector_units" title="Link to this definition">#</a></dt>
 <dd><p>The file that keeps <code class="docutils literal notranslate"><span class="pre">argv</span></code> running: a launchd agent (macOS) or a systemd user unit (Linux).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>

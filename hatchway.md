@@ -1,4 +1,4 @@
-> built 2026-12-25 22:14 UTC from 2ea8f4a (main) · hatchway 0.0.121. Details: build_info.json
+> built 2026-12-25 22:40 UTC from 95c8d32 (main) · hatchway 0.0.122. Details: build_info.json
 
 # index.html.md
 
@@ -188,7 +188,7 @@ hatchway connector --set-credentials                       # the OAuth app's cli
 hatchway connector --profile claude-ai-summaries --allow github:<login> --public-url https://<machine>.<tailnet>.ts.net
 tailscale funnel --bg 8799                                 # public HTTPS; TLS ends on this machine
 hatchway connector ... --check                             # prints the tunnel line, tests that the URL answers
-hatchway connector ... --install                           # keep it running (launchd agent or systemd user unit)
+hatchway connector ... --install                           # keep it running (launchd agent or systemd user unit); again: restart it as told now
 ```
 
 It needs the `connector` extra (FastMCP 3 and `cryptography`). FastMCP’s OAuth proxy (GitHub or Google; client registration, consent screen, tokens in an encrypted store) does the protocol; hatchway adds an allowlist of **exactly one identity**, checked on every request. Anyone else who signs in is refused and the refusal is written to `calls.jsonl`. The tunnel stays outside hatchway. The OAuth app is created once by hand (GitHub: Settings, Developer settings, OAuth Apps; callback URL `<public-url>/auth/callback`). `claude-ai-summaries` (also from bosun-fleet) is `claude-ai` without `session_turns` and `session_ledger`, the tools that quote a session’s own words; a profile can take tools away from the one it extends with `drop = [...]`.
@@ -1237,7 +1237,7 @@ from `connector.json` in the config folder, written by `hatchway connector --set
 
 ### Functions
 
-| [`connector_units`](_autosummary/hatchway.connector.html.md#hatchway.connector.connector_units)(argv, \*, log[, home])             | The file that keeps `argv` running: a launchd agent (macOS) or a systemd user unit (Linux).                                                                                  |
+| [`connector_units`](_autosummary/hatchway.connector.html.md#hatchway.connector.connector_units)(argv, \*, log[, home, platform])   | The file that keeps `argv` running: a launchd agent (macOS) or a systemd user unit (Linux).                                                                                  |
 |-----------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | [`credentials`](_autosummary/hatchway.connector.html.md#hatchway.connector.credentials)(settings, \*[, environ])               | The OAuth app's `(client_id, client_secret)`: the environment first, else the config file.                                                                                   |
 | [`funnel_line`](_autosummary/hatchway.connector.html.md#hatchway.connector.funnel_line)([port])                                | The line that publishes the local port on the machine's own HTTPS name (Tailscale Funnel).                                                                                   |
@@ -1277,7 +1277,7 @@ importing this module needs no optional dependency.
 
 the identity providers, and the claim that names the one person
 
-### hatchway.connector.connector_units(argv, `*`, log, home=None)
+### hatchway.connector.connector_units(argv, `*`, log, home=None, platform=None)
 
 The file that keeps `argv` running: a launchd agent (macOS) or a systemd user unit (Linux).
 
@@ -1875,8 +1875,10 @@ Write `config.toml` with `path` set to where `tools` live, unless one exists.
 
 Write a per-user launchd agent or systemd user unit and load it: the one place that does.
 
-`hatchway.tunnel` (an ssh tunnel that must stay up) and `hatchway.install` (the snapshot
-timer) each render their own unit files; loading them is the same job. Everything that touches
+`hatchway.tunnel` (an ssh tunnel that must stay up), `hatchway.install` (the snapshot
+timer) and `hatchway.connector` (the server claude.ai reaches) each say what their unit files
+hold; writing a command into one ([`launchd_plist()`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.launchd_plist), [`systemd_exec()`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.systemd_exec)) and loading it
+([`load_user_job()`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.load_user_job)) is the same job. Everything that touches
 the system goes through the keyword arguments `platform`, `run`, `which` and `uid`,
 so a test asserts on the commands and the files without a real `launchctl` or `systemctl`.
 
@@ -1896,10 +1898,12 @@ so a test asserts on the commands and the files without a real `launchctl` or `s
 
 | [`effective_uid`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.effective_uid)()                             | This process's effective user id (-1 where there is none, as on Windows).                                                                                                                     |
 |----------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`launchd_plist`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.launchd_plist)(label, argv, \*\*keys)        | The launchd agent `label` that runs `argv` (no shell), with `keys` as launchd names them.                                                                                                     |
 | [`load_user_job`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.load_user_job)(name, units, \*[, unit, ...]) | Write `units` (path -> text, each replaced atomically, mode 0600) and load the job; say how, or `None` when nothing here can.                                                                 |
 | [`refuse_foreign_home`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.refuse_foreign_home)([home, euid])           | As root, a `ValueError` (a refusal) unless `home` (default `HOME`) is root's own home.                                                                                                        |
 | [`refuse_steerable_path`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.refuse_steerable_path)(path)                 | A `ValueError` (a refusal) when a user other than root could change where a write to `path` lands.                                                                                            |
 | [`refuse_steerable_units`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.refuse_steerable_units)(paths, \*[, euid])   | As root (`euid()`, default [`effective_uid()`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.effective_uid), is 0), [`refuse_steerable_path()`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.refuse_steerable_path) each of `paths`. |
+| [`systemd_exec`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.systemd_exec)(argv)                          | The value of `ExecStart` that runs `argv` as it is.                                                                                                                                           |
 
 ### hatchway.jobs.effective_uid()
 
@@ -1907,6 +1911,25 @@ This process’s effective user id (-1 where there is none, as on Windows).
 
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
+
+### hatchway.jobs.launchd_plist(label, argv, \*\*keys)
+
+The launchd agent `label` that runs `argv` (no shell), with `keys` as launchd names them.
+
+```pycon
+>>> print(launchd_plist("a.b", ["/bin/x", "R&D"], RunAtLoad=True, StartInterval=5))
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>a.b</string>
+  <key>ProgramArguments</key><array><string>/bin/x</string><string>R&amp;D</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>StartInterval</key><integer>5</integer>
+</dict></plist>
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 ### hatchway.jobs.load_user_job(name, units, \*, unit='', restart=False, platform=None, run=<function run>, which=<function which>, uid=<built-in function getuid>, euid=None)
 
@@ -1966,6 +1989,20 @@ install (before its dry run) and removal, the snapshot timer’s install, and
 
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### hatchway.jobs.systemd_exec(argv)
+
+The value of `ExecStart` that runs `argv` as it is.
+
+In the program’s own path systemd substitutes no `$`, so there it stays single.
+
+```pycon
+>>> systemd_exec(["/opt/a$b/x", "--name", "50% of $HOME"])
+'/opt/a$b/x --name "50%% of $$HOME"'
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 
 # _autosummary/hatchway.mcp.html.md
@@ -3457,16 +3494,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-25 22:14 UTC** from commit 2ea8f4a on branch main, for **hatchway 0.0.121** (from pyproject.toml).
+This documentation was built on **2026-12-25 22:40 UTC** from commit 95c8d32 on branch main, for **hatchway 0.0.122** (from pyproject.toml).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.122) is behind the latest release on PyPI (0.0.123): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 2ea8f4aad81a018e38e2e40ccca4525e2e36c900 |
+| Commit              | 95c8d32a41351bed99fd40ed900cf577f46e4325 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -3477,9 +3516,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 51855357857                                                                   |
+| Run          | 51858557166                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 2ea8f4aad81a018e38e2e40ccca4525e2e36c900 (in the history of the built commit) |
+| Event commit | 95c8d32a41351bed99fd40ed900cf577f46e4325 (in the history of the built commit) |
 
 ## Tools
 
@@ -3504,13 +3543,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.121, the same as the documented version.
+Latest release: 0.0.123, newer than the documented version (0.0.122).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 2ea8f4aad81a018e38e2e40ccca4525e2e36c900
+git checkout 95c8d32a41351bed99fd40ed900cf577f46e4325
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

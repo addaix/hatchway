@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=cdca99f8"></script>
+    <script src="_static/documentation_options.js?v=fa321392"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.121" />
+  <meta name="docsearch:version" content="0.0.122" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -535,7 +535,7 @@ hatchway<span class="w"> </span>mcp<span class="w"> </span>--profile<span class=
 hatchway<span class="w"> </span>connector<span class="w"> </span>--profile<span class="w"> </span>claude-ai-summaries<span class="w"> </span>--allow<span class="w"> </span>github:&lt;login&gt;<span class="w"> </span>--public-url<span class="w"> </span>https://&lt;machine&gt;.&lt;tailnet&gt;.ts.net
 tailscale<span class="w"> </span>funnel<span class="w"> </span>--bg<span class="w"> </span><span class="m">8799</span><span class="w">                                 </span><span class="c1"># public HTTPS; TLS ends on this machine</span>
 hatchway<span class="w"> </span>connector<span class="w"> </span>...<span class="w"> </span>--check<span class="w">                             </span><span class="c1"># prints the tunnel line, tests that the URL answers</span>
-hatchway<span class="w"> </span>connector<span class="w"> </span>...<span class="w"> </span>--install<span class="w">                           </span><span class="c1"># keep it running (launchd agent or systemd user unit)</span>
+hatchway<span class="w"> </span>connector<span class="w"> </span>...<span class="w"> </span>--install<span class="w">                           </span><span class="c1"># keep it running (launchd agent or systemd user unit); again: restart it as told now</span>
 </pre></div>
 </div>
 <p>It needs the <code class="docutils literal notranslate"><span class="pre">connector</span></code> extra (FastMCP 3 and <code class="docutils literal notranslate"><span class="pre">cryptography</span></code>). FastMCP’s OAuth proxy (GitHub or Google; client registration, consent screen, tokens in an encrypted store) does the protocol; hatchway adds an allowlist of <strong>exactly one identity</strong>, checked on every request. Anyone else who signs in is refused and the refusal is written to <code class="docutils literal notranslate"><span class="pre">calls.jsonl</span></code>. The tunnel stays outside hatchway. The OAuth app is created once by hand (GitHub: Settings, Developer settings, OAuth Apps; callback URL <code class="docutils literal notranslate"><span class="pre">&lt;public-url&gt;/auth/callback</span></code>). <code class="docutils literal notranslate"><span class="pre">claude-ai-summaries</span></code> (also from bosun-fleet) is <code class="docutils literal notranslate"><span class="pre">claude-ai</span></code> without <code class="docutils literal notranslate"><span class="pre">session_turns</span></code> and <code class="docutils literal notranslate"><span class="pre">session_ledger</span></code>, the tools that quote a session’s own words; a profile can take tools away from the one it extends with <code class="docutils literal notranslate"><span class="pre">drop</span> <span class="pre">=</span> <span class="pre">[...]</span></code>.</p>
@@ -545,7 +545,7 @@ hatchway<span class="w"> </span>connector<span class="w"> </span>...<span class=
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-25 22:14 UTC from <a href="https://github.com/addaix/hatchway/commit/2ea8f4aad81a018e38e2e40ccca4525e2e36c900">2ea8f4a</a> (main) · hatchway 0.0.121 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-25 22:40 UTC from <a href="https://github.com/addaix/hatchway/commit/95c8d32a41351bed99fd40ed900cf577f46e4325">95c8d32</a> (main) · hatchway 0.0.122 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               

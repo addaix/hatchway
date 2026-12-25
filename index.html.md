@@ -184,7 +184,7 @@ hatchway connector --set-credentials                       # the OAuth app's cli
 hatchway connector --profile claude-ai-summaries --allow github:<login> --public-url https://<machine>.<tailnet>.ts.net
 tailscale funnel --bg 8799                                 # public HTTPS; TLS ends on this machine
 hatchway connector ... --check                             # prints the tunnel line, tests that the URL answers
-hatchway connector ... --install                           # keep it running (launchd agent or systemd user unit)
+hatchway connector ... --install                           # keep it running (launchd agent or systemd user unit); again: restart it as told now
 ```
 
 It needs the `connector` extra (FastMCP 3 and `cryptography`). FastMCP’s OAuth proxy (GitHub or Google; client registration, consent screen, tokens in an encrypted store) does the protocol; hatchway adds an allowlist of **exactly one identity**, checked on every request. Anyone else who signs in is refused and the refusal is written to `calls.jsonl`. The tunnel stays outside hatchway. The OAuth app is created once by hand (GitHub: Settings, Developer settings, OAuth Apps; callback URL `<public-url>/auth/callback`). `claude-ai-summaries` (also from bosun-fleet) is `claude-ai` without `session_turns` and `session_ledger`, the tools that quote a session’s own words; a profile can take tools away from the one it extends with `drop = [...]`.
