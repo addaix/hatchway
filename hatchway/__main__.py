@@ -27,7 +27,7 @@ import shlex
 import subprocess
 import sys
 
-from hatchway.config import ProfileError, RootRefusal, load_profile, load_settings
+from hatchway.config import ProfileError, RootRefusal, load_profile
 
 _FROM_REQUIRED = (
     "hatchway: say where the agent connects from: --from <its address> "
@@ -387,12 +387,16 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as e:
             print(f"hatchway: {e}", file=sys.stderr)
             return 2
-    if args.cmd == "gate":  # it reads the settings itself: one it cannot read is a refusal
-        from hatchway.gate import gate, utf8_output
+    from hatchway.gate import gate, settings_or_refusal, utf8_output
 
+    if args.cmd == "gate":  # it reads the settings itself: one it cannot read is a refusal
         utf8_output()
         return gate(args.request, agent=args.agent, profile=args.profile)
-    settings = load_settings()
+    settings, unread = settings_or_refusal()
+    if unread:
+        where = settings.config_dir / "config.toml"
+        print(f"hatchway: {where} does not load: {unread}", file=sys.stderr)
+        return 2
     try:
         return _command(args, ap, settings)
     except (ProfileError, RootRefusal) as e:  # one line, not a traceback: refused at load,
@@ -530,7 +534,7 @@ def _command(args, ap, settings) -> int:
             print(f"hatchway: {error}", file=sys.stderr)
             return 2
         _print(res)
-        return 0
+        return 1 if "error" in res else 0  # nothing runs the snapshot as asked
     if args.cmd == "tunnel":
         from hatchway import tunnel
 
