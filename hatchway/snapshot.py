@@ -15,13 +15,15 @@ import contextlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
 from hatchway.config import Settings, load_profile, load_settings
-from hatchway.gate import command_env
+from hatchway.gate import run_command
 from hatchway.policy import Profile, decide
 
 
@@ -64,21 +66,47 @@ def write_atomic(path: Path, text: str) -> None:
         raise
 
 
-def _run(argv, settings: Settings) -> tuple[int, str]:
+class _Ended(BaseException):
+    """A signal that ends this process came while a command was running."""
+
+
+@contextlib.contextmanager
+def _ending_with_its_command():
+    """While this lasts, a signal that ends this process ends the command it runs first.
+
+    A command has a process group of its own (:func:`hatchway.gate.run_command`), so one sent
+    to this process's group, by a scheduler's time limit or a closed terminal, does not reach
+    it. A signal this process ignores (``nohup``) or handles itself is left as it is.
+    """
+    if threading.current_thread() is not threading.main_thread():  # signals are its alone
+        yield
+        return
+
+    ended = None
+
+    def end(signum, _frame):
+        nonlocal ended
+        if ended is None:  # a second one must not cut short the stopping of the command
+            ended = signum
+            raise _Ended
+
+    ours = [
+        n
+        for n in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
+        if signal.getsignal(n) is signal.SIG_DFL
+    ]
     try:
-        p = subprocess.run(  # noqa: PLW1510
-            list(argv),
-            env=command_env(settings),
-            capture_output=True,
-            text=True,
-            stdin=subprocess.DEVNULL,
-            timeout=settings.timeout,
-        )
-        return p.returncode, p.stdout if p.returncode == 0 else p.stdout + p.stderr
-    except FileNotFoundError:
-        return 127, f"{argv[0]} is not installed\n"
-    except subprocess.TimeoutExpired:
-        return 124, f"stopped after {settings.timeout}s\n"
+        for n in ours:
+            signal.signal(n, end)
+        yield
+    except _Ended:  # the command is stopped by now
+        pass
+    finally:
+        for n in ours:
+            signal.signal(n, signal.SIG_DFL)
+    if ended is not None:  # as if it had not been caught: whoever sent it sees it so
+        os.kill(os.getpid(), ended)
+        raise _Ended
 
 
 def snapshot(
@@ -111,10 +139,12 @@ def snapshot(
                 "skipped": d.reason or "not a read command",
             }
             continue
-        status, text = _run(d.argv, settings)
+        with _ending_with_its_command():
+            ran = run_command(d, settings=settings)
+        text = ran.out if ran.status == 0 else ran.out + ran.err
         stamp = datetime.now(UTC).isoformat(timespec="seconds")
         write_atomic(out / name, text)
-        index["files"][name] = {"request": request, "status": status, "made": stamp}
+        index["files"][name] = {"request": request, "status": ran.status, "made": stamp}
     # A file the profile no longer lists would be served stale forever: drop it.
     keep = set(index["files"]) | {"index.json"}
     index["pruned"] = sorted(
