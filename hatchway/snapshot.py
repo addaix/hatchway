@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from hatchway.config import Settings, load_profile, load_settings
-from hatchway.gate import command_env
+from hatchway.gate import run_command
 from hatchway.policy import Profile, decide
 
 
@@ -64,23 +64,6 @@ def write_atomic(path: Path, text: str) -> None:
         raise
 
 
-def _run(argv, settings: Settings) -> tuple[int, str]:
-    try:
-        p = subprocess.run(  # noqa: PLW1510
-            list(argv),
-            env=command_env(settings),
-            capture_output=True,
-            text=True,
-            stdin=subprocess.DEVNULL,
-            timeout=settings.timeout,
-        )
-        return p.returncode, p.stdout if p.returncode == 0 else p.stdout + p.stderr
-    except FileNotFoundError:
-        return 127, f"{argv[0]} is not installed\n"
-    except subprocess.TimeoutExpired:
-        return 124, f"stopped after {settings.timeout}s\n"
-
-
 def snapshot(
     *, profile: str | Profile | None = None, settings: Settings | None = None
 ) -> dict:
@@ -111,10 +94,11 @@ def snapshot(
                 "skipped": d.reason or "not a read command",
             }
             continue
-        status, text = _run(d.argv, settings)
+        ran = run_command(d, settings=settings)
+        text = ran.out if ran.status == 0 else ran.out + ran.err
         stamp = datetime.now(UTC).isoformat(timespec="seconds")
         write_atomic(out / name, text)
-        index["files"][name] = {"request": request, "status": status, "made": stamp}
+        index["files"][name] = {"request": request, "status": ran.status, "made": stamp}
     # A file the profile no longer lists would be served stale forever: drop it.
     keep = set(index["files"]) | {"index.json"}
     index["pruned"] = sorted(

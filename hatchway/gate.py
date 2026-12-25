@@ -12,6 +12,7 @@ refuses with a reason on stderr and exit status 126.
 
 from __future__ import annotations
 
+import contextlib
 import fcntl
 import io
 import json
@@ -272,8 +273,12 @@ def _decoded(raw: bytes) -> str:
 KILLED_WAIT_S = 2
 
 
-def _let_go(proc: subprocess.Popen) -> None:
-    """Take in a killed command, closing its pipes when something else still holds them."""
+def _stop_command(proc: subprocess.Popen) -> None:
+    """Kill the command and its process group, and take it in, closing its pipes when
+    something else still holds them."""
+    # the group may be gone, or (macOS) hold only the command, dead and not yet taken in
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(proc.pid, signal.SIGKILL)
     try:
         proc.communicate(timeout=KILLED_WAIT_S)
     except subprocess.TimeoutExpired:
@@ -283,6 +288,49 @@ def _let_go(proc: subprocess.Popen) -> None:
                     pipe.close()
                 except OSError:  # what was still to be written to it has nowhere to go
                     pass
+
+
+class Ran(NamedTuple):
+    """How a command ended: its status and what it wrote."""
+
+    status: int
+    out: str
+    err: str
+
+
+def run_command(decision: Decision, *, settings: Settings) -> Ran:
+    """Run an allowed decision's command, with no shell, and wait for it at most
+    ``settings.timeout`` seconds.
+
+    It always answers: a command that is not here, cannot be run or was stopped has a status
+    of the gate's own and one line in ``err``, and its output is text whatever its bytes.
+    """
+    command = decision.argv[0]
+    try:
+        # Its own process group, so a timeout stops the grandchildren (gh, claude) too.
+        proc = subprocess.Popen(
+            list(decision.argv),
+            env=command_env(settings),
+            stdin=subprocess.DEVNULL if decision.stdin is None else subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+        )
+    except FileNotFoundError:
+        return Ran(127, "", f"hatchway: {command!r} is not installed on this machine\n")
+    except (OSError, ValueError) as e:
+        why = type(e).__name__
+        return Ran(127, "", f"hatchway: {command!r} cannot be run on this machine ({why})\n")
+    try:
+        given = None if decision.stdin is None else _encoded(decision.stdin)
+        raw_out, raw_err = proc.communicate(input=given, timeout=settings.timeout)
+    except subprocess.TimeoutExpired:
+        _stop_command(proc)
+        return Ran(TIMED_OUT, "", f"hatchway: stopped after {settings.timeout}s\n")
+    except BaseException:  # Ctrl-C reaches this process only: the command has its own group
+        _stop_command(proc)
+        raise
+    return Ran(proc.returncode, _decoded(raw_out), _decoded(raw_err))
 
 
 def run_decision(
@@ -311,41 +359,14 @@ def run_decision(
         return 0
     if decision.reason.startswith("tree-"):
         return _run_tree(decision, settings=settings, out=out)
+    ran = run_command(decision, settings=settings)
     try:
-        # Its own process group, so a timeout stops the grandchildren (gh, claude) too.
-        proc = subprocess.Popen(
-            list(decision.argv),
-            env=command_env(settings),
-            stdin=subprocess.DEVNULL if decision.stdin is None else subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            start_new_session=True,
-        )
-    except FileNotFoundError:
-        sys.stderr.write(f"hatchway: {decision.argv[0]!r} is not installed on this machine\n")
-        return 127
-    except (OSError, ValueError) as e:
-        sys.stderr.write(
-            f"hatchway: {decision.argv[0]!r} cannot be run on this machine "
-            f"({type(e).__name__})\n"
-        )
-        return 127
-    try:
-        given = None if decision.stdin is None else _encoded(decision.stdin)
-        raw_out, raw_err = proc.communicate(input=given, timeout=settings.timeout)
-    except subprocess.TimeoutExpired:
-        os.killpg(proc.pid, signal.SIGKILL)
-        _let_go(proc)
-        sys.stderr.write(f"hatchway: stopped after {settings.timeout}s\n")
-        return TIMED_OUT
-    stdout, stderr = _decoded(raw_out), _decoded(raw_err)
-    try:
-        out(stdout)
-        if stderr:
-            sys.stderr.write(stderr)
+        out(ran.out)
+        if ran.err:
+            sys.stderr.write(ran.err)
     except BrokenPipeError:
         pass  # the agent hung up; the command already ran and is logged
-    return proc.returncode
+    return ran.status
 
 
 def _answered(status: int) -> int:
