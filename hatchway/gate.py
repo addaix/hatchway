@@ -579,7 +579,7 @@ def clipped(text: str, limit: int) -> str:
     return text if len(text) <= limit else f"{text[:limit]}...(+{len(text) - limit} chars)"
 
 
-def _settings_or_refusal() -> tuple[Settings, str]:
+def settings_or_refusal() -> tuple[Settings, str]:
     """This machine's settings, and why its ``config.toml`` cannot be read (``""``: it can);
     then the settings are the defaults, only to say where the log is."""
     try:
@@ -600,7 +600,7 @@ def gate(
     """Decide and run one request. ``request`` defaults to ``$SSH_ORIGINAL_COMMAND``."""
     unread = ""
     if settings is None:
-        settings, unread = _settings_or_refusal()
+        settings, unread = settings_or_refusal()
     if request is None:
         request = os.environ.get("SSH_ORIGINAL_COMMAND", "")
     mark = parse_mark(request)
