@@ -88,3 +88,35 @@ def _required(tool):
         for n, p in inspect.signature(tool).parameters.items()
         if p.default is inspect.Parameter.empty
     }
+
+
+NEW_YORK = "America/New_York"
+
+
+@pytest.mark.parametrize(
+    "zone, written",
+    [
+        (PARIS, "2026-02-30 10:00 UTC"),  # no such day
+        (PARIS, "2026-02-30T10:00 UTC"),
+        (PARIS, "2026-13-01T10:00:00Z"),
+        (PARIS, "2026-12-04T10:61:00Z"),
+        (PARIS, "2016-12-31T23:59:60Z"),  # a leap second
+        (PARIS, "0000-00-00 00:00:00 UTC"),
+        (PARIS, "24:00 UTC"),
+        (PARIS, "10:61 UTC"),
+        (PARIS, "9999-12-31T23:59:59Z"),  # past the last year there, in Paris
+        (NEW_YORK, "0001-01-01T00:00:00Z"),  # before the first one, in New York
+    ],
+)
+def test_a_time_that_cannot_be_placed_stays_as_written(zone, written):
+    assert localize(f"until {written}.", zone, now=NOW) == f"until {written}."
+    both = localize(f"until {written}, made 2026-12-04T18:24:02Z", zone, now=NOW)
+    head, line = both.split("\n")
+    assert head.startswith(f"(times in {zone}; now ")
+    assert line.startswith(f"until {written}, made 2026-12-04 ") and "18:24" not in line
+
+
+def test_a_tool_answers_when_its_output_holds_a_time_that_cannot_be_placed():
+    rule = Rule.from_dict({"match": ["ol"], "argv": ["ol"], "tool": "ol"})
+    out = mk_tool(rule, runner=lambda r: Result(0, "due 2026-02-30 10:00 UTC", ""), tz=PARIS)()
+    assert out == "due 2026-02-30 10:00 UTC"

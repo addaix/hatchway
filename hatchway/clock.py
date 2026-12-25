@@ -5,9 +5,9 @@ that speaks those to a person compares them with the person's own clock, and get
 wrong by the offset: "16:18 UTC" was read as an hour ago in Paris when it was six
 minutes. :func:`localize` rewrites every time that is marked as UTC into the given zone
 and names the zone, and leaves everything else alone (an id that embeds a compact
-timestamp, a time with no zone, a time already in another zone). When it rewrote any,
-it adds one first line with the zone and the current time, so "how long ago" can be
-worked out from the answer itself.
+timestamp, a time with no zone, a time already in another zone, a date that does not
+exist). When it rewrote any, it adds one first line with the zone and the current time,
+so "how long ago" can be worked out from the answer itself.
 """
 
 from __future__ import annotations
@@ -18,12 +18,14 @@ from datetime import UTC, datetime, timedelta, tzinfo
 __all__ = ["localize", "zone"]
 
 # 2026-12-04T18:17:31Z, 2026-12-04T18:17:31.123+00:00, 2026-12-04 18:17 UTC
-_ISO = re.compile(
+_ISO = (
     r"\b(?P<date>\d{4}-\d{2}-\d{2})[T ](?P<h>\d{2}):(?P<m>\d{2})(?::(?P<s>\d{2})(?:\.\d+)?)?"
     r"(?:Z|[+-]00:?00|\s?UTC)(?![\w+-])"
 )
 # 18:17 UTC, 18:17:31 UTC (no date: taken as the UTC date of `now`)
-_BARE = re.compile(r"(?<![\d:-])(?P<h>\d{1,2}):(?P<m>\d{2})(?::\d{2})?\s?UTC(?![\w+-])")
+_BARE = r"(?<![\d:-])(?P<bare_h>\d{1,2}):(?P<bare_m>\d{2})(?::\d{2})?\s?UTC(?![\w+-])"
+# in one pass: the hours of a dated time left as written are never read as a time with no date
+_TIME = re.compile(f"{_ISO}|{_BARE}")
 
 
 def zone(name: str | tzinfo | None) -> tzinfo | None:
@@ -77,14 +79,19 @@ def localize(text: str, tz: str | tzinfo | None, *, now: datetime | None = None)
 
     def iso(m: re.Match) -> str:
         nonlocal hits
+        try:
+            when = datetime.fromisoformat(
+                f"{m['date']}T{m['h']}:{m['m']}:{m['s'] or '00'}+00:00"
+            )
+            local = when.astimezone(tz)
+        except (ValueError, OverflowError):  # no such day, or beyond the years there are
+            return m.group(0)
         hits += 1
-        when = datetime.fromisoformat(f"{m['date']}T{m['h']}:{m['m']}:{m['s'] or '00'}+00:00")
-        local = when.astimezone(tz)
         return f"{local:%Y-%m-%d %H:%M} {_label(tz, when)}"
 
     def bare(m: re.Match) -> str:
         nonlocal hits
-        h, mi = int(m["h"]), int(m["m"])
+        h, mi = int(m["bare_h"]), int(m["bare_m"])
         if h > 23 or mi > 59:
             return m.group(0)
         hits += 1
@@ -94,7 +101,7 @@ def localize(text: str, tz: str | tzinfo | None, *, now: datetime | None = None)
             when -= timedelta(days=1)
         return f"{when.astimezone(tz):%H:%M} {_label(tz, when)}"
 
-    out = _BARE.sub(bare, _ISO.sub(iso, text))
+    out = _TIME.sub(lambda m: iso(m) if m["date"] else bare(m), text)
     if not hits:
         return text
     here = now.astimezone(tz)
