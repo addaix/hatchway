@@ -420,16 +420,25 @@ files exist, which directories dispatch may use), so it is tested without a shel
 <p class="rubric">Module Attributes</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.PROFILE_KEYS" title="hatchway.policy.PROFILE_KEYS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PROFILE_KEYS</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.MAX_REQUEST_CHARS" title="hatchway.policy.MAX_REQUEST_CHARS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_REQUEST_CHARS</span></code></a></p></td>
+<td><p>the whole request, less the text of a rule's <code class="docutils literal notranslate"><span class="pre">stdin</span></code> flag.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.policy.MAX_STDIN_CHARS" title="hatchway.policy.MAX_STDIN_CHARS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_STDIN_CHARS</span></code></a></p></td>
+<td><p>it never becomes an argument of the command.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.MAX_REQUEST_BYTES" title="hatchway.policy.MAX_REQUEST_BYTES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_REQUEST_BYTES</span></code></a></p></td>
+<td><p>The longest request in bytes, quoted and encoded as it is sent.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.policy.PROFILE_KEYS" title="hatchway.policy.PROFILE_KEYS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PROFILE_KEYS</span></code></a></p></td>
 <td><p>The keys each table of a profile may carry.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.policy.EXTENDING_KEYS" title="hatchway.policy.EXTENDING_KEYS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">EXTENDING_KEYS</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.EXTENDING_KEYS" title="hatchway.policy.EXTENDING_KEYS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">EXTENDING_KEYS</span></code></a></p></td>
 <td><p>The keys only a profile <em>file</em> carries, resolved away before the profile is built.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.NARROW_KEYS" title="hatchway.policy.NARROW_KEYS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NARROW_KEYS</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.policy.NARROW_KEYS" title="hatchway.policy.NARROW_KEYS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NARROW_KEYS</span></code></a></p></td>
 <td><p>the rule it names and the two kinds of pattern.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#hatchway.policy.MCP_MODES" title="hatchway.policy.MCP_MODES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MCP_MODES</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.policy.MCP_MODES" title="hatchway.policy.MCP_MODES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MCP_MODES</span></code></a></p></td>
 <td><p>How a class that is not <code class="docutils literal notranslate"><span class="pre">read</span></code> may be reached over MCP (<code class="docutils literal notranslate"><span class="pre">[classes.NAME]</span> <span class="pre">mcp</span> <span class="pre">=</span> <span class="pre">...</span></code>): <code class="docutils literal notranslate"><span class="pre">flag</span></code> (the default: only while the file <code class="docutils literal notranslate"><span class="pre">allow-mcp-NAME</span></code> exists in the config folder), <code class="docutils literal notranslate"><span class="pre">on</span></code> (the profile says the class is safe without anyone present: reversible, audited), <code class="docutils literal notranslate"><span class="pre">confirm</span></code> (asked of a person at each call, through an injected confirmer: fails closed when none is wired), <code class="docutils literal notranslate"><span class="pre">off</span></code> (never over MCP).</p></td>
 </tr>
 </tbody>
@@ -545,6 +554,36 @@ whose words may be private</p>
 <dt class="sig sig-object py" id="hatchway.policy.EXTENDING_KEYS">
 <span class="sig-prename descclassname"><span class="pre">hatchway.policy.</span></span><span class="sig-name descname"><span class="pre">EXTENDING_KEYS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">frozenset({'drop',</span> <span class="pre">'extends',</span> <span class="pre">'narrow'})</span></span><a class="headerlink" href="#hatchway.policy.EXTENDING_KEYS" title="Link to this definition">#</a></dt>
 <dd><p>The keys only a profile <em>file</em> carries, resolved away before the profile is built.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.policy.MAX_REQUEST_BYTES">
+<span class="sig-prename descclassname"><span class="pre">hatchway.policy.</span></span><span class="sig-name descname"><span class="pre">MAX_REQUEST_BYTES</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">120000</span></span><a class="headerlink" href="#hatchway.policy.MAX_REQUEST_BYTES" title="Link to this definition">#</a></dt>
+<dd><p>The longest request in bytes, quoted and encoded as it is sent. Over SSH a request is one
+argument, then one environment string, and Linux refuses either over 128 KiB; the rest is
+room for the variable’s name and a marker word (<code class="xref py py-func docutils literal notranslate"><span class="pre">hatchway.gate.mark_request()</span></code>).</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.policy.MAX_REQUEST_CHARS">
+<span class="sig-prename descclassname"><span class="pre">hatchway.policy.</span></span><span class="sig-name descname"><span class="pre">MAX_REQUEST_CHARS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">8192</span></span><a class="headerlink" href="#hatchway.policy.MAX_REQUEST_CHARS" title="Link to this definition">#</a></dt>
+<dd><p>the whole request, less the text of a rule’s <code class="docutils literal notranslate"><span class="pre">stdin</span></code> flag.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The longest command line</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hatchway.policy.MAX_STDIN_CHARS">
+<span class="sig-prename descclassname"><span class="pre">hatchway.policy.</span></span><span class="sig-name descname"><span class="pre">MAX_STDIN_CHARS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">32000</span></span><a class="headerlink" href="#hatchway.policy.MAX_STDIN_CHARS" title="Link to this definition">#</a></dt>
+<dd><p>it never becomes an argument of the command.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The longest text for a rule’s <code class="docutils literal notranslate"><span class="pre">stdin</span></code> flag</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py data">
@@ -1001,6 +1040,9 @@ name the operator reads in one place finds the same rule in another.</p>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.DuplicateFlagName"><code class="docutils literal notranslate"><span class="pre">DuplicateFlagName</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.EXTENDING_KEYS"><code class="docutils literal notranslate"><span class="pre">EXTENDING_KEYS</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.MAX_REQUEST_BYTES"><code class="docutils literal notranslate"><span class="pre">MAX_REQUEST_BYTES</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.MAX_REQUEST_CHARS"><code class="docutils literal notranslate"><span class="pre">MAX_REQUEST_CHARS</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.MAX_STDIN_CHARS"><code class="docutils literal notranslate"><span class="pre">MAX_STDIN_CHARS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.MCP_MODES"><code class="docutils literal notranslate"><span class="pre">MCP_MODES</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.NARROW_KEYS"><code class="docutils literal notranslate"><span class="pre">NARROW_KEYS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.policy.PROFILE_KEYS"><code class="docutils literal notranslate"><span class="pre">PROFILE_KEYS</span></code></a></li>

@@ -8,6 +8,9 @@ hatchway.policy
 
    .. autosummary::
    
+      MAX_REQUEST_CHARS
+      MAX_STDIN_CHARS
+      MAX_REQUEST_BYTES
       PROFILE_KEYS
       EXTENDING_KEYS
       NARROW_KEYS

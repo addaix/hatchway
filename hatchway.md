@@ -1,4 +1,4 @@
-> built 2026-12-24 08:13 UTC from e1981d4 (main) · hatchway 0.0.120. Details: build_info.json
+> built 2026-12-25 10:49 UTC from 674b55f (main) · hatchway 0.0.120. Details: build_info.json
 
 # index.html.md
 
@@ -70,6 +70,8 @@ runner = routed_runner(server, {"crowsnest": with_fallback(laptop, server)})
 runner = routed_runner(server, {"crowsnest": fan_out({"laptop": laptop, "server": server})})
 app = mk_server("claude-ai", runner=runner, auth=..., classes=("read", "handoff")).http_app()
 ```
+
+**How long a request may be.** The command line has at most 8,192 characters. A text a rule sends to standard input (`stdin = "--text"`) has its own maximum, 32,000 characters, and the whole request stays under 120,000 bytes, what one SSH command carries on Linux with room for the marker. A refusal says which of these it met, the maximum, and what to do instead.
 
 The *runner* is the seam: `local_runner` runs the gate on this machine; `ssh_runner` sends the request to a key whose forced command is the gate, so a server process running as its own account reaches tools it holds no credentials for. `pinned_ssh_runner` is `ssh_runner` as a connector on a server should use it: the far host’s key checked against a pinned `known_hosts`, no prompt, a stalled far end dropped in about ten seconds, and an optional `port` for the reverse tunnel a machine keeps to the server. `routed_runner` sends a request to the runner of the longest leading words it matches (`"crowsnest"`, `"crowsnest intent"`); `with_fallback` asks a second machine only when the first cannot be reached; `fan_out` asks several machines in parallel and merges their answers, each line tagged with its machine, and names on its own line any machine that did not answer, so a partial list never reads as a whole one. Use it for reads only: a request that changes something goes to one runner. Two more combinators are for a request only one machine can carry out: `first_to_accept` (reads) asks every machine at once and answers with the first that accepts (exit 0), else names each machine and why; `probe_then_send` (writes) first asks every machine a read-only probe, sends the request only when exactly one said yes and every other was checked (it answered the command’s own “not here” status), and otherwise sends nothing and says which machines said what (it takes the server’s `profile` and the `classes` it offers, as `mk_tools` does, and refuses when built a probe rule of a class the server does not offer; it checks the probe before any machine is asked as a tool’s own call is checked: its words must be the probe rule’s, and the rule’s class served over MCP; a probe function that raises or gives no text is a refusal; with `ssh_runner(mark=True)` or a local runner each machine’s gate checks the probe’s rule, class and mode too). Both take the exit statuses that mean “not here” and “refused” as arguments, since they belong to the command. A rule with `withhold = true` keeps its arguments out of the gate’s log (search words, a conversation’s reference naming the person written to): the log keeps the rule’s words and the request’s length, and a refusal’s reason with the arguments masked. The MCP server’s own log says of a call it refuses which tool, which of the tool’s arguments and what kind of mistake, and of a message it cannot read only that. At DEBUG its libraries log arguments and answers: the server warns at start when they are at that level and a rule it serves has `withhold` or `stdin`. A rule’s `reply` (a template over `{out}`, the command’s output) shapes a successful answer for these transports, as `post_handoff` does to return a line to paste into Claude Code. Authentication is the job of whoever serves it on a network (`auth=` goes to `FastMCP`). Only the classes you name are offered (default: `read`). Long answers are paged: every tool takes `offset`, and the answer says where to resume. `tag=` (CLI `--tag`) is the name the client knows the connector by: every tool’s description starts with it and the instructions say to search for it, because a client holding many tools may offer some only through a tool search.
 
@@ -2646,11 +2648,14 @@ False
 
 ### Module Attributes
 
-| [`PROFILE_KEYS`](_autosummary/hatchway.policy.html.md#hatchway.policy.PROFILE_KEYS)   | The keys each table of a profile may carry.                                                                                                                                                                                                                                                                                                                                                             |
-|-----------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [`EXTENDING_KEYS`](_autosummary/hatchway.policy.html.md#hatchway.policy.EXTENDING_KEYS) | The keys only a profile *file* carries, resolved away before the profile is built.                                                                                                                                                                                                                                                                                                                      |
-| [`NARROW_KEYS`](_autosummary/hatchway.policy.html.md#hatchway.policy.NARROW_KEYS)    | the rule it names and the two kinds of pattern.                                                                                                                                                                                                                                                                                                                                                         |
-| [`MCP_MODES`](_autosummary/hatchway.policy.html.md#hatchway.policy.MCP_MODES)      | How a class that is not `read` may be reached over MCP (`[classes.NAME] mcp = ...`): `flag` (the default: only while the file `allow-mcp-NAME` exists in the config folder), `on` (the profile says the class is safe without anyone present: reversible, audited), `confirm` (asked of a person at each call, through an injected confirmer: fails closed when none is wired), `off` (never over MCP). |
+| [`MAX_REQUEST_CHARS`](_autosummary/hatchway.policy.html.md#hatchway.policy.MAX_REQUEST_CHARS)   | the whole request, less the text of a rule's `stdin` flag.                                                                                                                                                                                                                                                                                                                                              |
+|----------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`MAX_STDIN_CHARS`](_autosummary/hatchway.policy.html.md#hatchway.policy.MAX_STDIN_CHARS)     | it never becomes an argument of the command.                                                                                                                                                                                                                                                                                                                                                            |
+| [`MAX_REQUEST_BYTES`](_autosummary/hatchway.policy.html.md#hatchway.policy.MAX_REQUEST_BYTES)   | The longest request in bytes, quoted and encoded as it is sent.                                                                                                                                                                                                                                                                                                                                         |
+| [`PROFILE_KEYS`](_autosummary/hatchway.policy.html.md#hatchway.policy.PROFILE_KEYS)        | The keys each table of a profile may carry.                                                                                                                                                                                                                                                                                                                                                             |
+| [`EXTENDING_KEYS`](_autosummary/hatchway.policy.html.md#hatchway.policy.EXTENDING_KEYS)      | The keys only a profile *file* carries, resolved away before the profile is built.                                                                                                                                                                                                                                                                                                                      |
+| [`NARROW_KEYS`](_autosummary/hatchway.policy.html.md#hatchway.policy.NARROW_KEYS)         | the rule it names and the two kinds of pattern.                                                                                                                                                                                                                                                                                                                                                         |
+| [`MCP_MODES`](_autosummary/hatchway.policy.html.md#hatchway.policy.MCP_MODES)           | How a class that is not `read` may be reached over MCP (`[classes.NAME] mcp = ...`): `flag` (the default: only while the file `allow-mcp-NAME` exists in the config folder), `on` (the profile says the class is safe without anyone present: reversible, audited), `confirm` (asked of a person at each call, through an injected confirmer: fails closed when none is wired), `off` (never over MCP). |
 
 ### Functions
 
@@ -2709,6 +2714,26 @@ A rule names the same flag twice (see [`duplicate_flag_names()`](_autosummary/ha
 ### hatchway.policy.EXTENDING_KEYS *= frozenset({'drop', 'extends', 'narrow'})*
 
 The keys only a profile *file* carries, resolved away before the profile is built.
+
+### hatchway.policy.MAX_REQUEST_BYTES *= 120000*
+
+The longest request in bytes, quoted and encoded as it is sent. Over SSH a request is one
+argument, then one environment string, and Linux refuses either over 128 KiB; the rest is
+room for the variable’s name and a marker word (`hatchway.gate.mark_request()`).
+
+### hatchway.policy.MAX_REQUEST_CHARS *= 8192*
+
+the whole request, less the text of a rule’s `stdin` flag.
+
+* **Type:**
+  The longest command line
+
+### hatchway.policy.MAX_STDIN_CHARS *= 32000*
+
+it never becomes an argument of the command.
+
+* **Type:**
+  The longest text for a rule’s `stdin` flag
 
 ### hatchway.policy.MCP_MODES *= ('on', 'confirm', 'flag', 'off')*
 
@@ -3432,18 +3457,20 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-24 08:13 UTC** from commit e1981d4 on branch main, for **hatchway 0.0.120** (from pyproject.toml).
+This documentation was built on **2026-12-25 10:49 UTC** from commit 674b55f on branch main, for **hatchway 0.0.120** (from pyproject.toml).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.120) is behind the latest release on PyPI (0.0.121): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | e1981d43160c9c7c173f2b511654635db8ebd1da |
+| Commit              | 674b55fe389cb4e796ca7806f7fd2c4d1b8b801d |
 | Branch              | main                                     |
-| Tags at this commit | 0.0.120                                  |
+| Tags at this commit | none                                     |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/hatchway       |
 
@@ -3452,9 +3479,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 51542665276                                                                   |
+| Run          | 51772795704                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 1c8597bcc2c510aa2781eff13fc04793721e75f2 (in the history of the built commit) |
+| Event commit | 674b55fe389cb4e796ca7806f7fd2c4d1b8b801d (in the history of the built commit) |
 
 ## Tools
 
@@ -3479,13 +3506,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.120, the same as the documented version.
+Latest release: 0.0.121, newer than the documented version (0.0.120).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout e1981d43160c9c7c173f2b511654635db8ebd1da
+git checkout 674b55fe389cb4e796ca7806f7fd2c4d1b8b801d
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

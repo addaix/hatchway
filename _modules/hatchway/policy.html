@@ -746,7 +746,14 @@ window.runMermaid = runMermaid;</script>
 
 <span class="n">DFLT_POSITIONAL_PATTERN</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}"</span>
 <span class="n">DFLT_FILE_PATTERN</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"[A-Za-z0-9][A-Za-z0-9._-]{0,127}"</span>
+<span class="c1">#: The longest command line: the whole request, less the text of a rule's ``stdin`` flag.</span>
 <span class="n">MAX_REQUEST_CHARS</span> <span class="o">=</span> <span class="mi">8192</span>
+<span class="c1">#: The longest text for a rule's ``stdin`` flag: it never becomes an argument of the command.</span>
+<span class="n">MAX_STDIN_CHARS</span> <span class="o">=</span> <span class="mi">32_000</span>
+<span class="c1">#: The longest request in bytes, quoted and encoded as it is sent. Over SSH a request is one</span>
+<span class="c1">#: argument, then one environment string, and Linux refuses either over 128 KiB; the rest is</span>
+<span class="c1">#: room for the variable's name and a marker word (:func:`hatchway.gate.mark_request`).</span>
+<span class="n">MAX_REQUEST_BYTES</span> <span class="o">=</span> <span class="mi">120_000</span>
 <span class="c1"># Characters a shell would treat specially. The gate never uses a shell, but a request</span>
 <span class="c1"># carrying any of them is not one a well-behaved agent sends, so it is refused outright</span>
 <span class="c1"># rather than quoted through: refusing is easier to audit than reasoning about quoting.</span>
@@ -1435,6 +1442,32 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="s2">"; allowed: "</span> <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">names</span><span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_too_long</span><span class="p">(</span><span class="n">what</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``what`` is over which length, in words nobody can read as a limit on how many requests</span>
+<span class="sd">    may be sent, and what to do instead. It quotes nothing of the request.</span>
+
+<span class="sd">    &gt;&gt;&gt; _too_long("--text has 40000 characters and the most is 32000")[:62]</span>
+<span class="sd">    'too long: --text has 40000 characters and the most is 32000. T'</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"too long: </span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2">. This is about length, not about how many requests were sent. "</span>
+        <span class="s2">"Nothing was run: send something shorter, or send it in parts, or put the long text in "</span>
+        <span class="s2">"a document and send its link"</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_long_line</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">_too_long</span><span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"the request has </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">request</span><span class="p">)</span><span class="si">}</span><span class="s2"> characters and the most is </span><span class="si">{</span><span class="n">MAX_REQUEST_CHARS</span><span class="si">}</span><span class="s2">"</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_takes_text</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether ``request`` starts with the words of a rule that takes a text on standard input."""</span>
+    <span class="n">words</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">request</span><span class="p">[:</span><span class="n">MAX_REQUEST_CHARS</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">())</span>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">stdin</span> <span class="ow">and</span> <span class="n">words</span><span class="p">[:</span> <span class="nb">len</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">match</span><span class="p">)]</span> <span class="o">==</span> <span class="n">r</span><span class="o">.</span><span class="n">match</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">profile</span><span class="o">.</span><span class="n">rules</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="decide">
 <a class="viewcode-back" href="../../_autosummary/hatchway.policy.html#hatchway.decide">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">decide</span><span class="p">(</span>
@@ -1488,8 +1521,18 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">expect</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>  <span class="c1"># a string would be read as its characters</span>
         <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"expect is a rule's match: a sequence of words, not a string"</span><span class="p">)</span>
     <span class="n">expect</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">expect</span><span class="p">)</span>  <span class="c1"># once: a generator is not used up by the check and the reason</span>
-    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">request</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">MAX_REQUEST_CHARS</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">[:</span><span class="mi">200</span><span class="p">],</span> <span class="s2">"request too long"</span><span class="p">)</span>
+    <span class="c1"># Before anything reads it: what one SSH command cannot carry. A lone surrogate has no</span>
+    <span class="c1"># encoding, and is counted rather than raised on.</span>
+    <span class="n">size</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="s2">"surrogatepass"</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">size</span> <span class="o">&gt;</span> <span class="n">MAX_REQUEST_BYTES</span><span class="p">:</span>
+        <span class="n">why</span> <span class="o">=</span> <span class="n">_too_long</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"the whole request is </span><span class="si">{</span><span class="n">size</span><span class="si">}</span><span class="s2"> bytes and the most is </span><span class="si">{</span><span class="n">MAX_REQUEST_BYTES</span><span class="si">}</span><span class="s2">"</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">[:</span><span class="mi">200</span><span class="p">],</span> <span class="n">why</span><span class="p">)</span>
+    <span class="c1"># Splitting a long word takes time that grows with its square: a long request is split only</span>
+    <span class="c1"># when its first words are those of a rule that takes a text.</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">request</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">MAX_REQUEST_CHARS</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_takes_text</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">profile</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">[:</span><span class="mi">200</span><span class="p">],</span> <span class="n">_long_line</span><span class="p">(</span><span class="n">request</span><span class="p">))</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">tokens</span> <span class="o">=</span> <span class="n">shlex</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
@@ -1499,6 +1542,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">rule</span> <span class="o">=</span> <span class="n">profile</span><span class="o">.</span><span class="n">rule_for</span><span class="p">(</span><span class="n">tokens</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">rule</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"no rule allows </span><span class="si">{</span><span class="s1">' '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tokens</span><span class="p">[:</span><span class="mi">2</span><span class="p">])[:</span><span class="mi">60</span><span class="p">]</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,</span> <span class="n">quotes</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">rule</span><span class="o">.</span><span class="n">stdin</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">request</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">MAX_REQUEST_CHARS</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">[:</span><span class="mi">200</span><span class="p">],</span> <span class="n">_long_line</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="n">rule</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">expect</span> <span class="ow">and</span> <span class="n">expect</span> <span class="o">!=</span> <span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">:</span>
         <span class="c1"># the reason goes back to the caller: it names the tool's rule, never this profile's</span>
         <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span>
@@ -1546,14 +1591,30 @@ window.runMermaid = runMermaid;</script>
         <span class="p">)</span>
     <span class="n">extras</span><span class="p">,</span> <span class="n">positional</span><span class="p">,</span> <span class="n">stdin</span><span class="p">,</span> <span class="n">given</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[],</span> <span class="kc">None</span><span class="p">,</span> <span class="nb">set</span><span class="p">()</span>
     <span class="n">rest</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">tokens</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">)</span> <span class="p">:])</span>
+    <span class="c1"># What a ``stdin`` rule is given besides its text is held to the command line's cap, word by</span>
+    <span class="c1"># word, before any pattern reads the word.</span>
+    <span class="n">line</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">match</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">over</span><span class="p">(</span><span class="n">word</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="k">nonlocal</span> <span class="n">line</span>
+        <span class="n">line</span> <span class="o">+=</span> <span class="mi">1</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">word</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">line</span> <span class="o">&lt;=</span> <span class="n">MAX_REQUEST_CHARS</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s2">""</span>
+        <span class="k">return</span> <span class="n">_too_long</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"the request without </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">stdin</span><span class="si">}</span><span class="s2"> is over the most, </span><span class="si">{</span><span class="n">MAX_REQUEST_CHARS</span><span class="si">}</span><span class="s2"> characters"</span>
+        <span class="p">)</span>
+
     <span class="k">while</span> <span class="n">rest</span><span class="p">:</span>
         <span class="n">tok</span> <span class="o">=</span> <span class="n">rest</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">tok</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"-"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">tok</span> <span class="o">!=</span> <span class="s2">"-"</span><span class="p">:</span>
             <span class="n">name</span><span class="p">,</span> <span class="n">eq</span><span class="p">,</span> <span class="n">inline</span> <span class="o">=</span> <span class="n">tok</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"="</span><span class="p">)</span>
+            <span class="n">vf</span> <span class="o">=</span> <span class="n">rule</span><span class="o">.</span><span class="n">value_flag</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+            <span class="n">to_stdin</span> <span class="o">=</span> <span class="n">vf</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">bool</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">stdin</span><span class="p">)</span> <span class="ow">and</span> <span class="n">rule</span><span class="o">.</span><span class="n">stdin</span> <span class="ow">in</span> <span class="n">vf</span><span class="o">.</span><span class="n">names</span>
+            <span class="k">if</span> <span class="n">why</span> <span class="o">:=</span> <span class="n">over</span><span class="p">(</span><span class="n">name</span> <span class="k">if</span> <span class="n">to_stdin</span> <span class="k">else</span> <span class="n">tok</span><span class="p">):</span>
+                <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">why</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">rule</span><span class="o">.</span><span class="n">flags</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">eq</span><span class="p">:</span>
                 <span class="n">extras</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
                 <span class="k">continue</span>
-            <span class="n">vf</span> <span class="o">=</span> <span class="n">rule</span><span class="o">.</span><span class="n">value_flag</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">vf</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span>
                     <span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"flag </span><span class="si">{</span><span class="n">name</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> is not allowed here"</span><span class="p">,</span> <span class="n">rule</span><span class="p">,</span> <span class="n">quotes</span><span class="o">=</span><span class="kc">True</span>
@@ -1566,7 +1627,13 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">value</span> <span class="o">=</span> <span class="n">rest</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
             <span class="k">else</span><span class="p">:</span>
                 <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"flag </span><span class="si">{</span><span class="n">name</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> needs a value"</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
-            <span class="n">to_stdin</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">stdin</span><span class="p">)</span> <span class="ow">and</span> <span class="n">rule</span><span class="o">.</span><span class="n">stdin</span> <span class="ow">in</span> <span class="n">vf</span><span class="o">.</span><span class="n">names</span>
+            <span class="k">if</span> <span class="n">to_stdin</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">MAX_STDIN_CHARS</span><span class="p">:</span>
+                <span class="n">why</span> <span class="o">=</span> <span class="n">_too_long</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">stdin</span><span class="si">}</span><span class="s2"> has </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="si">}</span><span class="s2"> characters and the most is </span><span class="si">{</span><span class="n">MAX_STDIN_CHARS</span><span class="si">}</span><span class="s2">"</span>
+                <span class="p">)</span>
+                <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">why</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">to_stdin</span> <span class="ow">or</span> <span class="n">eq</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span><span class="n">why</span> <span class="o">:=</span> <span class="n">over</span><span class="p">(</span><span class="n">value</span><span class="p">)):</span>
+                <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">why</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
             <span class="c1"># A value written to stdin is never read as an option, so it may start with '-'</span>
             <span class="c1"># (a markdown list); it still may not carry a NUL byte.</span>
             <span class="n">problem</span> <span class="o">=</span> <span class="p">(</span>
@@ -1588,6 +1655,8 @@ window.runMermaid = runMermaid;</script>
                 <span class="k">continue</span>
             <span class="n">extras</span> <span class="o">+=</span> <span class="p">[</span><span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">]</span>
             <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">why</span> <span class="o">:=</span> <span class="n">over</span><span class="p">(</span><span class="n">tok</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">why</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"tree"</span> <span class="ow">and</span> <span class="n">tok</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"$"</span><span class="p">):</span>
             <span class="n">tok</span> <span class="o">=</span> <span class="n">tok</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>  <span class="c1"># `$PP/x` names the root PP: the one place a `$` means nothing else</span>
         <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">c</span> <span class="ow">in</span> <span class="n">_SHELL_META</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">tok</span><span class="p">):</span>

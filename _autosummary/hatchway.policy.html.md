@@ -23,11 +23,14 @@ False
 
 ### Module Attributes
 
-| [`PROFILE_KEYS`](#hatchway.policy.PROFILE_KEYS)   | The keys each table of a profile may carry.                                                                                                                                                                                                                                                                                                                                                             |
-|-----------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [`EXTENDING_KEYS`](#hatchway.policy.EXTENDING_KEYS) | The keys only a profile *file* carries, resolved away before the profile is built.                                                                                                                                                                                                                                                                                                                      |
-| [`NARROW_KEYS`](#hatchway.policy.NARROW_KEYS)    | the rule it names and the two kinds of pattern.                                                                                                                                                                                                                                                                                                                                                         |
-| [`MCP_MODES`](#hatchway.policy.MCP_MODES)      | How a class that is not `read` may be reached over MCP (`[classes.NAME] mcp = ...`): `flag` (the default: only while the file `allow-mcp-NAME` exists in the config folder), `on` (the profile says the class is safe without anyone present: reversible, audited), `confirm` (asked of a person at each call, through an injected confirmer: fails closed when none is wired), `off` (never over MCP). |
+| [`MAX_REQUEST_CHARS`](#hatchway.policy.MAX_REQUEST_CHARS)   | the whole request, less the text of a rule's `stdin` flag.                                                                                                                                                                                                                                                                                                                                              |
+|----------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`MAX_STDIN_CHARS`](#hatchway.policy.MAX_STDIN_CHARS)     | it never becomes an argument of the command.                                                                                                                                                                                                                                                                                                                                                            |
+| [`MAX_REQUEST_BYTES`](#hatchway.policy.MAX_REQUEST_BYTES)   | The longest request in bytes, quoted and encoded as it is sent.                                                                                                                                                                                                                                                                                                                                         |
+| [`PROFILE_KEYS`](#hatchway.policy.PROFILE_KEYS)        | The keys each table of a profile may carry.                                                                                                                                                                                                                                                                                                                                                             |
+| [`EXTENDING_KEYS`](#hatchway.policy.EXTENDING_KEYS)      | The keys only a profile *file* carries, resolved away before the profile is built.                                                                                                                                                                                                                                                                                                                      |
+| [`NARROW_KEYS`](#hatchway.policy.NARROW_KEYS)         | the rule it names and the two kinds of pattern.                                                                                                                                                                                                                                                                                                                                                         |
+| [`MCP_MODES`](#hatchway.policy.MCP_MODES)           | How a class that is not `read` may be reached over MCP (`[classes.NAME] mcp = ...`): `flag` (the default: only while the file `allow-mcp-NAME` exists in the config folder), `on` (the profile says the class is safe without anyone present: reversible, audited), `confirm` (asked of a person at each call, through an injected confirmer: fails closed when none is wired), `off` (never over MCP). |
 
 ### Functions
 
@@ -86,6 +89,26 @@ A rule names the same flag twice (see [`duplicate_flag_names()`](#hatchway.polic
 ### hatchway.policy.EXTENDING_KEYS *= frozenset({'drop', 'extends', 'narrow'})*
 
 The keys only a profile *file* carries, resolved away before the profile is built.
+
+### hatchway.policy.MAX_REQUEST_BYTES *= 120000*
+
+The longest request in bytes, quoted and encoded as it is sent. Over SSH a request is one
+argument, then one environment string, and Linux refuses either over 128 KiB; the rest is
+room for the variable’s name and a marker word (`hatchway.gate.mark_request()`).
+
+### hatchway.policy.MAX_REQUEST_CHARS *= 8192*
+
+the whole request, less the text of a rule’s `stdin` flag.
+
+* **Type:**
+  The longest command line
+
+### hatchway.policy.MAX_STDIN_CHARS *= 32000*
+
+it never becomes an argument of the command.
+
+* **Type:**
+  The longest text for a rule’s `stdin` flag
 
 ### hatchway.policy.MCP_MODES *= ('on', 'confirm', 'flag', 'off')*
 
