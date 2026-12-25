@@ -274,6 +274,11 @@ def _not_sent(e: Exception) -> Result:
     long = getattr(e, "errno", None) == errno.E2BIG
     why = "it is too long" if long else type(e).__name__
     _log.warning("a request was not sent to the gate: %s", why)
+    if long:
+        why += (
+            ". This is about length, not about how many requests were sent: send something "
+            "shorter, or send it in parts, or put the long text in a document and send its link"
+        )
     return Result(REFUSED, "", f"hatchway: refused: the request could not be sent: {why}\n")
 
 

@@ -56,7 +56,7 @@ def cli(box, request, profile, **env):
 
 def test_a_too_long_note_is_not_logged(box):
     p = Profile.from_dict({"rule": [STDIN_RULE]})
-    assert gate(shlex.join(["note", "add", "--text", SECRET + "x" * 9000]), profile=p) == 126
+    assert gate(shlex.join(["note", "add", "--text", SECRET + "x" * 33_000]), profile=p) == 126
     assert SECRET not in json.dumps(log_of(box))
 
 

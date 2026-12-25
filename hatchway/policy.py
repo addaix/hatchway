@@ -32,7 +32,14 @@ from hatchway.tree import DFLT_TREE, DFLT_TREE_PATTERN, Tree, locate
 
 DFLT_POSITIONAL_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}"
 DFLT_FILE_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
+#: The longest command line: the whole request, less the text of a rule's ``stdin`` flag.
 MAX_REQUEST_CHARS = 8192
+#: The longest text for a rule's ``stdin`` flag: it never becomes an argument of the command.
+MAX_STDIN_CHARS = 32_000
+#: The longest request in bytes, quoted and encoded as it is sent. Over SSH a request is one
+#: argument, then one environment string, and Linux refuses either over 128 KiB; the rest is
+#: room for the variable's name and a marker word (:func:`hatchway.gate.mark_request`).
+MAX_REQUEST_BYTES = 120_000
 # Characters a shell would treat specially. The gate never uses a shell, but a request
 # carrying any of them is not one a well-behaved agent sends, so it is refused outright
 # rather than quoted through: refusing is easier to audit than reasoning about quoting.
@@ -664,6 +671,32 @@ def _did_you_mean(tok: str, pattern: str, also: Sequence[str] = ()) -> str:
     return "; allowed: " + ", ".join(names)
 
 
+def _too_long(what: str) -> str:
+    """``what`` is over which length, in words nobody can read as a limit on how many requests
+    may be sent, and what to do instead. It quotes nothing of the request.
+
+    >>> _too_long("--text has 40000 characters and the most is 32000")[:62]
+    'too long: --text has 40000 characters and the most is 32000. T'
+    """
+    return (
+        f"too long: {what}. This is about length, not about how many requests were sent. "
+        "Nothing was run: send something shorter, or send it in parts, or put the long text in "
+        "a document and send its link"
+    )
+
+
+def _long_line(request: str) -> str:
+    return _too_long(
+        f"the request has {len(request)} characters and the most is {MAX_REQUEST_CHARS}"
+    )
+
+
+def _takes_text(request: str, profile: Profile) -> bool:
+    """Whether ``request`` starts with the words of a rule that takes a text on standard input."""
+    words = tuple(request[:MAX_REQUEST_CHARS].split())
+    return any(r.stdin and words[: len(r.match)] == r.match for r in profile.rules)
+
+
 def decide(
     request: str,
     profile: Profile,
@@ -715,8 +748,18 @@ def decide(
     if isinstance(expect, str):  # a string would be read as its characters
         raise TypeError("expect is a rule's match: a sequence of words, not a string")
     expect = tuple(expect)  # once: a generator is not used up by the check and the reason
-    if len(request) > MAX_REQUEST_CHARS:
-        return _refuse(request[:200], "request too long")
+    # Before anything reads it: what one SSH command cannot carry. A lone surrogate has no
+    # encoding, and is counted rather than raised on.
+    size = len(request.encode("utf-8", "surrogatepass"))
+    if size > MAX_REQUEST_BYTES:
+        why = _too_long(
+            f"the whole request is {size} bytes and the most is {MAX_REQUEST_BYTES}"
+        )
+        return _refuse(request[:200], why)
+    # Splitting a long word takes time that grows with its square: a long request is split only
+    # when its first words are those of a rule that takes a text.
+    if len(request) > MAX_REQUEST_CHARS and not _takes_text(request, profile):
+        return _refuse(request[:200], _long_line(request))
     try:
         tokens = shlex.split(request)
     except ValueError as e:
@@ -726,6 +769,8 @@ def decide(
     rule = profile.rule_for(tokens)
     if rule is None:
         return _refuse(request, f"no rule allows {' '.join(tokens[:2])[:60]!r}", quotes=True)
+    if not rule.stdin and len(request) > MAX_REQUEST_CHARS:
+        return _refuse(request[:200], _long_line(request), rule)
     if expect and expect != rule.match:
         # the reason goes back to the caller: it names the tool's rule, never this profile's
         return _refuse(
@@ -773,14 +818,30 @@ def decide(
         )
     extras, positional, stdin, given = [], [], None, set()
     rest = list(tokens[len(rule.match) :])
+    # What a ``stdin`` rule is given besides its text is held to the command line's cap, word by
+    # word, before any pattern reads the word.
+    line = len(" ".join(rule.match))
+
+    def over(word: str) -> str:
+        nonlocal line
+        line += 1 + len(word)
+        if line <= MAX_REQUEST_CHARS:
+            return ""
+        return _too_long(
+            f"the request without {rule.stdin} is over the most, {MAX_REQUEST_CHARS} characters"
+        )
+
     while rest:
         tok = rest.pop(0)
         if tok.startswith("-") and tok != "-":
             name, eq, inline = tok.partition("=")
+            vf = rule.value_flag(name)
+            to_stdin = vf is not None and bool(rule.stdin) and rule.stdin in vf.names
+            if why := over(name if to_stdin else tok):
+                return _refuse(request, why, rule)
             if name in rule.flags and not eq:
                 extras.append(name)
                 continue
-            vf = rule.value_flag(name)
             if vf is None:
                 return _refuse(
                     request, f"flag {name[:40]!r} is not allowed here", rule, quotes=True
@@ -793,7 +854,13 @@ def decide(
                 value = rest.pop(0)
             else:
                 return _refuse(request, f"flag {name[:40]!r} needs a value", rule)
-            to_stdin = bool(rule.stdin) and rule.stdin in vf.names
+            if to_stdin and len(value) > MAX_STDIN_CHARS:
+                why = _too_long(
+                    f"{rule.stdin} has {len(value)} characters and the most is {MAX_STDIN_CHARS}"
+                )
+                return _refuse(request, why, rule)
+            if not (to_stdin or eq) and (why := over(value)):
+                return _refuse(request, why, rule)
             # A value written to stdin is never read as an option, so it may start with '-'
             # (a markdown list); it still may not carry a NUL byte.
             problem = (
@@ -815,6 +882,8 @@ def decide(
                 continue
             extras += [name, value]
             continue
+        if why := over(tok):
+            return _refuse(request, why, rule)
         if rule.kind == "tree" and tok.startswith("$"):
             tok = tok[1:]  # `$PP/x` names the root PP: the one place a `$` means nothing else
         if any(c in _SHELL_META for c in tok):
