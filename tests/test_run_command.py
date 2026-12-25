@@ -50,7 +50,7 @@ def test_a_command_that_left_a_child_behind_is_answered_and_logged(
 
     monkeypatch.setattr(g.os, "killpg", killpg)
     monkeypatch.setattr(g, "KILLED_WAIT_S", 0.1)
-    status, lines = _gate(tmp_path, "sh", "-c", "sleep 4 & exit 0", timeout=1)
+    status, lines = _gate(tmp_path, "sh", "-c", "sleep 2 & exit 0", timeout=1)
     assert status == g.TIMED_OUT and sent == [signal.SIGKILL]
     assert capsys.readouterr().err == "hatchway: stopped after 1s\n"
     assert [(x["phase"], x.get("status")) for x in lines] == [("start", None), ("end", 124)]
@@ -152,7 +152,7 @@ def test_a_command_that_cannot_be_stopped_is_not_said_to_be(tmp_path, monkeypatc
 
     monkeypatch.setattr(g.os, "killpg", killpg)
     monkeypatch.setattr(g, "KILLED_WAIT_S", 0.1)
-    status, lines = _gate(tmp_path, "sleep", "3", timeout=1)
+    status, lines = _gate(tmp_path, "sleep", "2", timeout=1)
     assert status == g.TIMED_OUT and lines[-1]["phase"] == "end"
     assert capsys.readouterr().err == "hatchway: it cannot be stopped; given up after 1s\n"
 
@@ -182,6 +182,26 @@ def test_a_snapshot_that_is_ended_ends_its_command(tmp_path, signum):
     p = subprocess.Popen([sys.executable, "-c", code], env=env, start_new_session=True)
     status, gone = _send_once_running(p, pid_file, lambda: os.killpg(p.pid, signum))
     assert status == -signum and gone  # ended by it, as if nothing had caught it
+
+
+def test_a_second_signal_does_not_cut_the_stopping_short(monkeypatch):
+    s = sys.modules["hatchway.snapshot"]
+    sent, stopped = [], []
+    monkeypatch.setattr(s.os, "kill", lambda pid, signum: sent.append((pid, signum)))
+    before = [(n, signal.signal(n, signal.SIG_DFL)) for n in (signal.SIGHUP, signal.SIGTERM)]
+    try:
+        with pytest.raises(s._Ended), s._ending_with_its_command():
+            try:
+                signal.raise_signal(signal.SIGHUP)
+            except s._Ended:  # where run_command stops the command
+                signal.raise_signal(signal.SIGTERM)
+                stopped.append(True)
+                raise
+        assert signal.getsignal(signal.SIGTERM) is signal.SIG_DFL
+    finally:
+        for n, handler in before:
+            signal.signal(n, handler)
+    assert stopped == [True] and sent == [(os.getpid(), signal.SIGHUP)]
 
 
 def test_a_signal_the_process_ignores_or_handles_is_left_to_it():

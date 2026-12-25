@@ -69,10 +69,6 @@ def write_atomic(path: Path, text: str) -> None:
 class _Ended(BaseException):
     """A signal that ends this process came while a command was running."""
 
-    def __init__(self, signum: int):
-        super().__init__(signum)
-        self.signum = signum
-
 
 @contextlib.contextmanager
 def _ending_with_its_command():
@@ -86,27 +82,31 @@ def _ending_with_its_command():
         yield
         return
 
+    ended = None
+
     def end(signum, _frame):
-        raise _Ended(signum)
+        nonlocal ended
+        if ended is None:  # a second one must not cut short the stopping of the command
+            ended = signum
+            raise _Ended
 
     ours = [
         n
         for n in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
         if signal.getsignal(n) is signal.SIG_DFL
     ]
-    ended = None
     try:
         for n in ours:
             signal.signal(n, end)
         yield
-    except _Ended as e:  # the command is stopped by now
-        ended = e
+    except _Ended:  # the command is stopped by now
+        pass
     finally:
         for n in ours:
             signal.signal(n, signal.SIG_DFL)
     if ended is not None:  # as if it had not been caught: whoever sent it sees it so
-        os.kill(os.getpid(), ended.signum)
-        raise ended
+        os.kill(os.getpid(), ended)
+        raise _Ended
 
 
 def snapshot(
