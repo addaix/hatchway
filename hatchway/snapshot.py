@@ -15,8 +15,10 @@ import contextlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -64,6 +66,49 @@ def write_atomic(path: Path, text: str) -> None:
         raise
 
 
+class _Ended(BaseException):
+    """A signal that ends this process came while a command was running."""
+
+    def __init__(self, signum: int):
+        super().__init__(signum)
+        self.signum = signum
+
+
+@contextlib.contextmanager
+def _ending_with_its_command():
+    """While this lasts, a signal that ends this process ends the command it runs first.
+
+    A command has a process group of its own (:func:`hatchway.gate.run_command`), so one sent
+    to this process's group, by a scheduler's time limit or a closed terminal, does not reach
+    it. A signal this process ignores (``nohup``) or handles itself is left as it is.
+    """
+    if threading.current_thread() is not threading.main_thread():  # signals are its alone
+        yield
+        return
+
+    def end(signum, _frame):
+        raise _Ended(signum)
+
+    ours = [
+        n
+        for n in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
+        if signal.getsignal(n) is signal.SIG_DFL
+    ]
+    ended = None
+    try:
+        for n in ours:
+            signal.signal(n, end)
+        yield
+    except _Ended as e:  # the command is stopped by now
+        ended = e
+    finally:
+        for n in ours:
+            signal.signal(n, signal.SIG_DFL)
+    if ended is not None:  # as if it had not been caught: whoever sent it sees it so
+        os.kill(os.getpid(), ended.signum)
+        raise ended
+
+
 def snapshot(
     *, profile: str | Profile | None = None, settings: Settings | None = None
 ) -> dict:
@@ -94,7 +139,8 @@ def snapshot(
                 "skipped": d.reason or "not a read command",
             }
             continue
-        ran = run_command(d, settings=settings)
+        with _ending_with_its_command():
+            ran = run_command(d, settings=settings)
         text = ran.out if ran.status == 0 else ran.out + ran.err
         stamp = datetime.now(UTC).isoformat(timespec="seconds")
         write_atomic(out / name, text)

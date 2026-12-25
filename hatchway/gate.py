@@ -326,7 +326,8 @@ def run_command(decision: Decision, *, settings: Settings) -> Ran:
         raw_out, raw_err = proc.communicate(input=given, timeout=settings.timeout)
     except subprocess.TimeoutExpired:
         _stop_command(proc)
-        return Ran(TIMED_OUT, "", f"hatchway: stopped after {settings.timeout}s\n")
+        said = "stopped" if proc.poll() is not None else "it cannot be stopped; given up"
+        return Ran(TIMED_OUT, "", f"hatchway: {said} after {settings.timeout}s\n")
     except BaseException:  # Ctrl-C reaches this process only: the command has its own group
         _stop_command(proc)
         raise

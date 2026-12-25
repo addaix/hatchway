@@ -109,7 +109,8 @@ def test_an_interrupted_wait_stops_the_command(tmp_path):
     """The command has its own process group, so Ctrl-C does not reach it by itself."""
     pid_file = tmp_path / "pid"
     code = (
-        "import sys; from pathlib import Path\n"
+        "import signal, sys; from pathlib import Path\n"
+        "signal.signal(signal.SIGINT, signal.default_int_handler)\n"  # a shell's `&` ignores it
         "from hatchway.gate import run_command; from hatchway.config import Settings\n"
         "from hatchway.policy import Decision\n"
         "d = Decision(True, 'x', 'allowed', None, ('sh', '-c', sys.argv[1]))\n"
@@ -128,3 +129,62 @@ def test_an_interrupted_wait_stops_the_command(tmp_path):
     p.send_signal(signal.SIGINT)
     assert p.wait(timeout=20) != 0
     assert _ends(int(pid_file.read_text()))
+
+
+def test_a_command_that_cannot_be_stopped_is_not_said_to_be(tmp_path, monkeypatch, capsys):
+    def killpg(pid, sig):
+        raise PermissionError
+
+    monkeypatch.setattr(g.os, "killpg", killpg)
+    monkeypatch.setattr(g, "KILLED_WAIT_S", 0.1)
+    status, lines = _gate(tmp_path, "sleep", "3", timeout=1)
+    assert status == g.TIMED_OUT and lines[-1]["phase"] == "end"
+    assert capsys.readouterr().err == "hatchway: it cannot be stopped; given up after 1s\n"
+
+
+@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGHUP])
+def test_a_snapshot_that_is_ended_ends_its_command(tmp_path, signum):
+    """As a scheduler's time limit or a closed terminal does: a signal to its whole group."""
+    pid_file = tmp_path / "pid"
+    (tmp_path / "cfg" / "profiles").mkdir(parents=True)
+    script = f"echo $$ > {pid_file}.new; mv {pid_file}.new {pid_file}; exec sleep 30"
+    (tmp_path / "cfg" / "profiles" / "p.toml").write_text(
+        f'[[rule]]\nmatch = ["x"]\nargv = ["sh", "-c", "{script}"]\n'
+        '[[snapshot]]\nrequest = "x"\nfile = "x.txt"\n'
+    )
+    env = {
+        **os.environ,
+        "HOME": str(tmp_path),
+        "HATCHWAY_CONFIG_DIR": str(tmp_path / "cfg"),
+        "HATCHWAY_DATA_DIR": str(tmp_path / "data"),
+        "PYTHONPATH": os.pathsep.join(sys.path),
+    }
+    code = (
+        "import sys; from hatchway.snapshot import snapshot\n"
+        "import signal; signal.signal(signal.SIGHUP, signal.SIG_DFL)\n"  # CI may ignore it
+        "snapshot(profile='p')\n"
+    )
+    p = subprocess.Popen([sys.executable, "-c", code], env=env, start_new_session=True)
+    until = time.monotonic() + 20
+    while not pid_file.exists() and time.monotonic() < until:
+        time.sleep(0.05)
+    os.killpg(p.pid, signum)
+    assert p.wait(timeout=20) == -signum  # ended by it, as if nothing had caught it
+    assert _ends(int(pid_file.read_text()))
+
+
+def test_a_signal_the_process_ignores_or_handles_is_left_to_it():
+    from hatchway.snapshot import _ending_with_its_command
+
+    def mine(signum, frame):
+        pass
+
+    before = signal.signal(signal.SIGHUP, signal.SIG_IGN), signal.signal(signal.SIGTERM, mine)
+    try:
+        with _ending_with_its_command():
+            assert signal.getsignal(signal.SIGHUP) is signal.SIG_IGN
+            assert signal.getsignal(signal.SIGTERM) is mine
+        assert signal.getsignal(signal.SIGTERM) is mine
+    finally:
+        signal.signal(signal.SIGHUP, before[0])
+        signal.signal(signal.SIGTERM, before[1])
