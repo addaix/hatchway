@@ -2,6 +2,7 @@
 
 import json
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -36,6 +37,16 @@ def test_schedule_leaves_with_whether_it_was_installed(
     assert json.loads(capsys.readouterr().out) == result
 
 
+def test_a_schedule_nothing_runs_is_not_an_installed_one(box, monkeypatch, capsys):
+    monkeypatch.setenv("PATH", str(box / "nothing"))
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(install, "hatchway_bin", lambda: "/opt/hatchway")
+    assert main(["schedule", "--no-whenthen"]) == 1
+    said = json.loads(capsys.readouterr().out)
+    assert "add to cron: */5 * * * * /opt/hatchway snapshot" in said["loaded"]
+    assert all(Path(f).is_file() for f in said["files"])
+
+
 @pytest.mark.parametrize(
     "config, why",
     [
@@ -43,7 +54,9 @@ def test_schedule_leaves_with_whether_it_was_installed(
         (b"timeout = 0\n", "timeout must be a number from 1"),
         (b'path = "/opt/bin"\n', "path must be a list of strings, got '/opt/bin'"),
         (b'[dispatch]\nroots = "/srv"\n', "[dispatch] roots must be a list of strings"),
-        (b'mcp = "flag"\n', "AttributeError"),
+        (b'mcp = "flag"\n', "[mcp] must be a table, got 'flag'"),
+        (b"profile = 5\n", "profile must be a string, got 5"),
+        (b"[snapshot]\nto = 5\n", "[snapshot] to must be a string, got 5"),
         (b'profile = "caf\xe9"\n', "UnicodeDecodeError"),
     ],
 )

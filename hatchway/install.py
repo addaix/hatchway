@@ -1912,7 +1912,12 @@ def install_schedule(
         which=which,
     )
     if loaded is None:
-        loaded = f"no launchd or systemd: add to cron: */{max(every // 60, 1)} * * * * {hatchway_bin()} snapshot"
+        cron = f"*/{max(every // 60, 1)} * * * * {hatchway_bin()} snapshot"
+        return {
+            "files": list(units),
+            "loaded": f"no launchd or systemd: add to cron: {cron}",
+            "error": "nothing on this machine runs it yet",
+        }
     return {"files": list(units), "loaded": loaded}
 
 

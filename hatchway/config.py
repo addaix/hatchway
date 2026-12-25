@@ -130,7 +130,7 @@ class Settings:
     @classmethod
     def from_mapping(cls, d: Mapping, **overrides) -> Settings:
         s = cls(
-            profile=d.get("profile", DFLT_PROFILE),
+            profile=_string("profile", d.get("profile", DFLT_PROFILE)),
             path=_strings("path", d.get("path", [])),
             timeout=int(
                 _bounded("timeout", d.get("timeout", DFLT_TIMEOUT), MAX_TIMEOUT, floor=1)
@@ -145,8 +145,10 @@ class Settings:
                 _table("[dispatch]", d.get("dispatch", {})).get("roots", []),
             ),
             trees=trees_from_config(d.get("trees", {})),
-            snapshot_to=d.get("snapshot", {}).get("to", ""),
-            mcp_default=_mcp_default(d.get("mcp", {}).get("default", "on")),
+            snapshot_to=_string(
+                "[snapshot] to", _table("[snapshot]", d.get("snapshot", {})).get("to", "")
+            ),
+            mcp_default=_mcp_default(_table("[mcp]", d.get("mcp", {})).get("default", "on")),
         )
         for k, v in overrides.items():
             if v is not None:
@@ -182,6 +184,14 @@ def _table(key: str, value) -> dict:
             f"{key} must be a table, got {value!r:.60}"
         )
     return dict(value)
+
+
+def _string(key: str, value) -> str:
+    if not isinstance(value, str):
+        raise ValueError(  # noqa: TRY004 - what every bad setting raises
+            f"{key} must be a string, got {value!r:.60}"
+        )
+    return value
 
 
 def _strings(key: str, value) -> list[str]:
