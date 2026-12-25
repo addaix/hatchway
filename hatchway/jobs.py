@@ -1,7 +1,9 @@
 """Write a per-user launchd agent or systemd user unit and load it: the one place that does.
 
-``hatchway.tunnel`` (an ssh tunnel that must stay up) and ``hatchway.install`` (the snapshot
-timer) each render their own unit files; loading them is the same job. Everything that touches
+``hatchway.tunnel`` (an ssh tunnel that must stay up), ``hatchway.install`` (the snapshot
+timer) and ``hatchway.connector`` (the server claude.ai reaches) each say what their unit files
+hold; writing a command into one (:func:`launchd_plist`, :func:`systemd_exec`) and loading it
+(:func:`load_user_job`) is the same job. Everything that touches
 the system goes through the keyword arguments ``platform``, ``run``, ``which`` and ``uid``,
 so a test asserts on the commands and the files without a real ``launchctl`` or ``systemctl``.
 
@@ -19,20 +21,84 @@ so a test asserts on the commands and the files without a real ``launchctl`` or 
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import stat
 import subprocess
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 __all__ = [
     "effective_uid",
+    "launchd_plist",
     "load_user_job",
     "refuse_foreign_home",
     "refuse_steerable_path",
     "refuse_steerable_units",
+    "systemd_exec",
 ]
+
+
+def _xml(text: str) -> str:
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _plist_value(value: bool | int | str) -> str:
+    if isinstance(value, bool):
+        return f"<{str(value).lower()}/>"
+    if isinstance(value, int):
+        return f"<integer>{value}</integer>"
+    return f"<string>{_xml(value)}</string>"
+
+
+def launchd_plist(label: str, argv: Sequence[str], **keys: bool | int | str) -> str:
+    """The launchd agent ``label`` that runs ``argv`` (no shell), with ``keys`` as launchd names them.
+
+    >>> print(launchd_plist("a.b", ["/bin/x", "R&D"], RunAtLoad=True, StartInterval=5))
+    <?xml version="1.0" encoding="UTF-8"?>
+    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+    <plist version="1.0"><dict>
+      <key>Label</key><string>a.b</string>
+      <key>ProgramArguments</key><array><string>/bin/x</string><string>R&amp;D</string></array>
+      <key>RunAtLoad</key><true/>
+      <key>StartInterval</key><integer>5</integer>
+    </dict></plist>
+    <BLANKLINE>
+    """
+    args = "".join(_plist_value(str(a)) for a in argv)
+    rows = "".join(f"  <key>{k}</key>{_plist_value(v)}\n" for k, v in keys.items())
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key>{_plist_value(label)}
+  <key>ProgramArguments</key><array>{args}</array>
+{rows}</dict></plist>
+"""
+
+
+def quote_systemd(arg: str) -> str:
+    """One ExecStart word: ``%`` and ``$`` are expanded by systemd even inside quotes, so they are doubled.
+
+    >>> quote_systemd('/a b/%h$X"')
+    '"/a b/%%h$$X\\\\""'
+    >>> quote_systemd("-N")
+    '-N'
+    """
+    arg = arg.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%").replace("$", "$$")
+    return f'"{arg}"' if re.search(r"[\s\"'\\]", arg) else arg
+
+
+def systemd_exec(argv: Sequence[str]) -> str:
+    """The value of ``ExecStart`` that runs ``argv`` as it is.
+
+    In the program's own path systemd substitutes no ``$``, so there it stays single.
+
+    >>> systemd_exec(["/opt/a$b/x", "--name", "50% of $HOME"])
+    '/opt/a$b/x --name "50%% of $$HOME"'
+    """
+    program, *args = map(quote_systemd, argv)
+    return " ".join([program.replace("$$", "$"), *args])
 
 
 def load_user_job(

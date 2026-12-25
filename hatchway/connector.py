@@ -38,6 +38,7 @@ from pathlib import Path
 
 from hatchway.config import Settings, load_profile, load_settings
 from hatchway.gate import _private_dir, log_call
+from hatchway.jobs import launchd_plist, systemd_exec
 
 #: the identity providers, and the claim that names the one person
 PROVIDERS: Mapping[str, str] = {"github": "login", "google": "email"}
@@ -275,31 +276,31 @@ def probe(public_url: str, *, timeout: float = 8.0) -> tuple[bool, str]:
     return ok, url if ok else f"{url} answered, but not with OAuth metadata"
 
 
-def connector_units(argv: list[str], *, log: Path, home: Path | None = None) -> dict[str, str]:
+def connector_units(
+    argv: list[str],
+    *,
+    log: Path,
+    home: Path | None = None,
+    platform: str | None = None,
+) -> dict[str, str]:
     """The file that keeps ``argv`` running: a launchd agent (macOS) or a systemd user unit (Linux)."""
     home = home or Path.home()
-    if sys.platform == "darwin":
-        args = "".join(f"<string>{a}</string>" for a in argv)
-        plist = f"""<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>{LAUNCHD_LABEL}</string>
-  <key>ProgramArguments</key><array>{args}</array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>{log}</string>
-  <key>StandardErrorPath</key><string>{log}</string>
-</dict></plist>
-"""
+    if (platform or sys.platform) == "darwin":
+        plist = launchd_plist(
+            LAUNCHD_LABEL,
+            argv,
+            RunAtLoad=True,
+            KeepAlive=True,
+            StandardOutPath=str(log),
+            StandardErrorPath=str(log),
+        )
         return {str(home / "Library" / "LaunchAgents" / f"{LAUNCHD_LABEL}.plist"): plist}
-    import shlex
-
     unit = f"""[Unit]
 Description=hatchway connector (a profile served to claude.ai, one identity)
 After=network-online.target
 
 [Service]
-ExecStart={" ".join(shlex.quote(a) for a in argv)}
+ExecStart={systemd_exec(argv)}
 Restart=on-failure
 RestartSec=5
 
