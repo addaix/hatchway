@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
+import shlex
 import subprocess
 import sys
 
@@ -76,8 +76,7 @@ def _connector(args, ap, settings) -> int:
         [x.strip() for x in args.classes.split(",") if x.strip()] if args.classes else None
     )
     if args.install:
-        import subprocess
-        from pathlib import Path
+        from hatchway.jobs import load_user_job, refuse_steerable_units
 
         run = [
             cn.hatchway_bin_for_service(),
@@ -92,27 +91,28 @@ def _connector(args, ap, settings) -> int:
             str(args.port),
         ] + (["--classes", args.classes] if args.classes else [])
         units = cn.connector_units(run, log=settings.data_dir / "connector.log")
-        for path, text in units.items():
-            print(("would write " if args.dry_run else "wrote ") + path)
+        loaded = None
+        try:
+            refuse_steerable_units(units)  # as root: before the dry run, so it says so too
+            for path in units:
+                print(("would write " if args.dry_run else "writing ") + path)
             if not args.dry_run:
-                Path(path).parent.mkdir(parents=True, exist_ok=True)
-                Path(path).write_text(text)
-        if not args.dry_run:
-            if sys.platform == "darwin":
-                uid = os.getuid()
-                subprocess.run(
-                    ["launchctl", "bootout", f"gui/{uid}/{cn.LAUNCHD_LABEL}"],
-                    capture_output=True,
-                    check=False,
+                loaded = load_user_job(
+                    cn.LAUNCHD_LABEL if sys.platform == "darwin" else cn.SYSTEMD_UNIT,
+                    units,
+                    unit=cn.SYSTEMD_UNIT,
+                    restart=True,  # one that runs already would go on as it was told before
                 )
-                subprocess.run(
-                    ["launchctl", "bootstrap", f"gui/{uid}", next(iter(units))], check=True
-                )
-            else:
-                subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
-                subprocess.run(
-                    ["systemctl", "--user", "enable", "--now", cn.SYSTEMD_UNIT], check=True
-                )
+        except ValueError as e:  # a refusal (as root, a HOME another user can steer)
+            print(f"hatchway: {e}", file=sys.stderr)
+            return 2
+        if not args.dry_run and loaded is None:
+            print(
+                "hatchway: no launchd or systemd here, so nothing runs it yet; keep this "
+                f"running yourself: {shlex.join(run)}",
+                file=sys.stderr,
+            )
+            return 1
         print(f"then publish it: {cn.funnel_line(args.port)}")
         return 0
     server = cn.mk_connector(
@@ -398,6 +398,11 @@ def main(argv: list[str] | None = None) -> int:
     except (ProfileError, RootRefusal) as e:  # one line, not a traceback: refused at load,
         print(f"hatchway: {e}", file=sys.stderr)  # or as root (authorize, setup, connector)
         return 2
+    except subprocess.CalledProcessError as e:  # launchctl, systemctl, rsync: it said why
+        print(
+            f"hatchway: {' '.join(map(str, e.cmd))} failed ({e.returncode})", file=sys.stderr
+        )
+        return 1
 
 
 def _command(args, ap, settings) -> int:
@@ -543,12 +548,6 @@ def _command(args, ap, settings) -> int:
         except ValueError as error:
             print(f"hatchway: {error}", file=sys.stderr)
             return 2
-        except subprocess.CalledProcessError as error:
-            print(
-                f"hatchway: {' '.join(map(str, error.cmd))} failed ({error.returncode})",
-                file=sys.stderr,
-            )
-            return 1
         _print(res)
         if not args.status:
             return 0

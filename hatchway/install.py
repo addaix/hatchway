@@ -32,7 +32,13 @@ from typing import Any
 from hatchway import jobs
 from hatchway._bundled import claude_homes, install_bundled
 from hatchway.config import RootRefusal, Settings, load_profile, load_settings
-from hatchway.jobs import load_user_job, refuse_foreign_home, refuse_steerable_units
+from hatchway.jobs import (
+    launchd_plist,
+    load_user_job,
+    refuse_foreign_home,
+    refuse_steerable_units,
+    systemd_exec,
+)
 
 # Tailscale's address ranges (CGNAT IPv4 and its ULA IPv6): with `from=` set to these,
 # the key is refused from anywhere but the tailnet, even if sshd is reachable otherwise.
@@ -1315,17 +1321,14 @@ def schedule_units(
     log = load_settings().data_dir / "snapshot.log"
     home = Path(home).expanduser() if home else Path.home()
     if (platform or sys.platform) == "darwin":
-        plist = f"""<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>{LAUNCHD_LABEL}</string>
-  <key>ProgramArguments</key><array><string>{binary}</string><string>snapshot</string></array>
-  <key>StartInterval</key><integer>{every}</integer>
-  <key>RunAtLoad</key><true/>
-  <key>StandardOutPath</key><string>{log}</string>
-  <key>StandardErrorPath</key><string>{log}</string>
-</dict></plist>
-"""
+        plist = launchd_plist(
+            LAUNCHD_LABEL,
+            [binary, "snapshot"],
+            StartInterval=every,
+            RunAtLoad=True,
+            StandardOutPath=str(log),
+            StandardErrorPath=str(log),
+        )
         return {str(home / "Library" / "LaunchAgents" / f"{LAUNCHD_LABEL}.plist"): plist}
     unit_dir = home / ".config" / "systemd" / "user"
     service = f"""[Unit]
@@ -1333,7 +1336,7 @@ Description=hatchway snapshot (what an outside agent may read without waiting)
 
 [Service]
 Type=oneshot
-ExecStart={binary} snapshot
+ExecStart={systemd_exec([binary, "snapshot"])}
 """
     timer = f"""[Unit]
 Description=Run the hatchway snapshot every {every}s

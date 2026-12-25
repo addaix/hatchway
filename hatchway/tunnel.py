@@ -35,7 +35,8 @@ from pathlib import Path
 from xml.parsers.expat import ExpatError
 
 from hatchway import jobs
-from hatchway.jobs import load_user_job
+from hatchway.jobs import launchd_plist, load_user_job, systemd_exec
+from hatchway.jobs import quote_systemd as _quote_systemd  # noqa: F401 - its name here before
 
 __all__ = ["install_tunnel", "remove_tunnel", "tunnel_argv", "tunnel_status", "tunnel_units"]
 
@@ -337,7 +338,7 @@ def _read_job_file(path: Path) -> bytes:
 
 
 def _unquote_first_word(exec_start: str) -> str:
-    r"""The first word of an ``ExecStart`` value as :func:`_quote_systemd` writes one, unquoted.
+    r"""The first word of an ``ExecStart`` value as :func:`hatchway.jobs.systemd_exec` writes one, unquoted.
 
     Only the inverse of hatchway's own writer, not systemd's reader: the caller compares the
     unit hatchway would write for it with the one on disk, so a word it misreads only fails
@@ -469,10 +470,6 @@ def tunnel_argv(
     return [ssh, *SSH_OPTIONS, "-R", f"127.0.0.1:{port}:127.0.0.1:{local_port}", server]
 
 
-def _xml(text: str) -> str:
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
 def tunnel_units(
     server: str,
     port: int,
@@ -519,24 +516,15 @@ def tunnel_units(
     home = Path(home).expanduser() if home else Path.home()
     name = label(server, port)
     if darwin:
-        args = "".join(f"<string>{_xml(a)}</string>" for a in argv)
-        plist = f"""<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>{name}</string>
-  <key>ProgramArguments</key><array>{args}</array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>ThrottleInterval</key><integer>{THROTTLE_S}</integer>
-</dict></plist>
-"""
+        plist = launchd_plist(
+            name, argv, RunAtLoad=True, KeepAlive=True, ThrottleInterval=THROTTLE_S
+        )
         return {str(home / "Library" / "LaunchAgents" / f"{name}.plist"): plist}
-    exec_start = " ".join(_quote_systemd(a) for a in argv)
     unit = f"""[Unit]
 Description=hatchway reverse tunnel to {server} (far end 127.0.0.1:{port})
 
 [Service]
-ExecStart={exec_start}
+ExecStart={systemd_exec(argv)}
 Restart=always
 RestartSec={THROTTLE_S}
 
@@ -552,18 +540,6 @@ WantedBy=default.target
 _SYSTEMD_UNSAFE_PATH = re.compile(r"[$\\\"'*?\[\]\x00-\x1f\x7f\ud800-\udfff\ufffe\uffff]")
 #: what no job file takes in a program path: a control character, a byte that is not UTF-8
 _UNSAFE_PATH = re.compile(r"[\x00-\x1f\x7f\ud800-\udfff\ufffe\uffff]")
-
-
-def _quote_systemd(arg: str) -> str:
-    """One ExecStart word: ``%`` and ``$`` are expanded by systemd even inside quotes, so they are doubled.
-
-    >>> _quote_systemd('/a b/%h$X"')
-    '"/a b/%%h$$X\\\\""'
-    >>> _quote_systemd("-N")
-    '-N'
-    """
-    arg = arg.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%").replace("$", "$$")
-    return f'"{arg}"' if re.search(r"[\s\"'\\]", arg) else arg
 
 
 def _platform(platform: str | None) -> str:
