@@ -102,6 +102,8 @@ NEW_YORK = "America/New_York"
         (PARIS, "2026-12-04T10:61:00Z"),
         (PARIS, "2016-12-31T23:59:60Z"),  # a leap second
         (PARIS, "0000-00-00 00:00:00 UTC"),
+        (PARIS, "24:00 UTC"),
+        (PARIS, "10:61 UTC"),
         (PARIS, "9999-12-31T23:59:59Z"),  # past the last year there, in Paris
         (NEW_YORK, "0001-01-01T00:00:00Z"),  # before the first one, in New York
     ],
