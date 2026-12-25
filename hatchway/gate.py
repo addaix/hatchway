@@ -303,7 +303,8 @@ def run_command(decision: Decision, *, settings: Settings) -> Ran:
     ``settings.timeout`` seconds.
 
     It always answers: a command that is not here, cannot be run or was stopped has a status
-    of the gate's own and one line in ``err``, and its output is text whatever its bytes.
+    of the gate's own and one line in ``err``, and its output is text whatever its bytes. An
+    exception that ends the wait (Ctrl-C) stops the command first, then goes on.
     """
     command = decision.argv[0]
     try:
