@@ -79,14 +79,15 @@ def launchd_plist(label: str, argv: Sequence[str], **keys: bool | int | str) -> 
 
 def quote_systemd(arg: str) -> str:
     """One ExecStart word: ``%`` and ``$`` are expanded by systemd even inside quotes, so they are doubled.
+    An empty word, or a ``;`` (which would begin another command), is one only in quotes.
 
     >>> quote_systemd('/a b/%h$X"')
     '"/a b/%%h$$X\\\\""'
-    >>> quote_systemd("-N")
-    '-N'
+    >>> quote_systemd("-N"), quote_systemd(""), quote_systemd(";")
+    ('-N', '""', '";"')
     """
     arg = arg.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%").replace("$", "$$")
-    return f'"{arg}"' if re.search(r"[\s\"'\\]", arg) else arg
+    return f'"{arg}"' if arg in ("", ";") or re.search(r"[\s\"'\\]", arg) else arg
 
 
 def systemd_exec(argv: Sequence[str]) -> str:

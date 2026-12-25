@@ -3,7 +3,6 @@ for launchctl and systemctl first on ``PATH``; and the words of a unit file, esc
 
 import plistlib
 import sys
-from pathlib import Path
 
 import pytest
 
@@ -57,14 +56,15 @@ def test_installing_again_restarts_the_service_with_what_it_is_told_now(box, cap
     assert "--profile beaconry --allow github:octocat " in _unit(box).read_text()
     assert _unit(box).stat().st_mode & 0o777 == 0o600
     out = capsys.readouterr().out
-    assert out.count(f"wrote {_unit(box)}\n") == 2 and "tailscale funnel" in out
+    assert out.count(f"writing {_unit(box)}\n") == 2 and "tailscale funnel" in out
 
 
 def test_on_macos_the_old_agent_is_booted_out_first(box, monkeypatch):
     monkeypatch.setattr(sys, "platform", "darwin")
     assert main(["connector", "--profile", "listening", *ALLOW, "--install"]) == 0
     plist = box / "home/Library/LaunchAgents" / f"{cn.LAUNCHD_LABEL}.plist"
-    assert plistlib.loads(plist.read_bytes())["KeepAlive"] is True
+    agent = plistlib.loads(plist.read_bytes())
+    assert agent["KeepAlive"] is True and agent["RunAtLoad"] is True
     out, in_ = _calls(box)
     assert out.startswith("launchctl bootout gui/") and out.endswith(f"/{cn.LAUNCHD_LABEL}")
     assert in_.startswith("launchctl bootstrap gui/") and in_.endswith(f" {plist}")
@@ -81,7 +81,7 @@ def test_a_supervisor_that_fails_is_one_line_and_an_exit_status(box, capsys):
     assert main(["connector", "--profile", "listening", *ALLOW, "--install"]) == 1
     said = capsys.readouterr()
     assert said.err == "hatchway: systemctl --user daemon-reload failed (5)\n"
-    assert "publish" not in said.out
+    assert said.out == f"writing {_unit(box)}\n"  # it is there, and not loaded
 
 
 def test_without_a_supervisor_it_says_what_to_keep_running(box, monkeypatch, capsys):
@@ -107,7 +107,7 @@ def test_as_root_a_home_another_user_can_steer_is_refused(box, monkeypatch, caps
     assert not _calls(box) and not _unit(box).exists()
 
 
-ODD = ["/opt/a b/x", "R&D <1>", "50% of $HOME", 'say "hi"', "back\\slash", "plain"]
+ODD = ["/opt/a b/x", "R&D <1>", "50% of $HOME", 'say "hi"', "back\\slash", "", ";", "plain"]
 
 
 def test_each_launchd_agent_gives_its_words_as_they_are(tmp_path, monkeypatch):
@@ -130,7 +130,7 @@ def test_each_systemd_unit_gives_its_words_as_they_are(tmp_path):
     ).values()
     line = next(x for x in text.splitlines() if x.startswith("ExecStart="))
     assert line == (
-        'ExecStart="/opt/a b/x" "R&D <1>" "50%% of $$HOME" "say \\"hi\\"" "back\\\\slash" plain'
+        'ExecStart="/opt/a b/x" "R&D <1>" "50%% of $$HOME" "say \\"hi\\"" "back\\\\slash" "" ";" plain'
     )
     service = install.schedule_units(binary="/opt/a b/$x", platform="linux", home=tmp_path)
     text = service[str(tmp_path / ".config/systemd/user/hatchway-snapshot.service")]
@@ -139,6 +139,5 @@ def test_each_systemd_unit_gives_its_words_as_they_are(tmp_path):
 
 def test_the_tunnel_s_unit_is_written_the_same_way(tmp_path):
     (text,) = tunnel.tunnel_units("me@host", 2222, home=tmp_path, platform="linux").values()
-    argv = tunnel.tunnel_argv("me@host", 2222)
-    assert f"\nExecStart={jobs.systemd_exec(argv)}\n" in text
-    assert Path(argv[0]).is_absolute()
+    assert "\nExecStart=/usr/bin/ssh -N -o " in text
+    assert text.count(" -R 127.0.0.1:2222:127.0.0.1:22 me@host\n") == 1

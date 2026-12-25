@@ -94,6 +94,8 @@ def _connector(args, ap, settings) -> int:
         loaded = None
         try:
             refuse_steerable_units(units)  # as root: before the dry run, so it says so too
+            for path in units:
+                print(("would write " if args.dry_run else "writing ") + path)
             if not args.dry_run:
                 loaded = load_user_job(
                     cn.LAUNCHD_LABEL if sys.platform == "darwin" else cn.SYSTEMD_UNIT,
@@ -104,8 +106,6 @@ def _connector(args, ap, settings) -> int:
         except ValueError as e:  # a refusal (as root, a HOME another user can steer)
             print(f"hatchway: {e}", file=sys.stderr)
             return 2
-        for path in units:
-            print(("would write " if args.dry_run else "wrote ") + path)
         if not args.dry_run and loaded is None:
             print(
                 "hatchway: no launchd or systemd here, so nothing runs it yet; keep this "
