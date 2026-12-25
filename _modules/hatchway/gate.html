@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=fa321392"></script>
+    <script src="../../_static/documentation_options.js?v=5e4a978b"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.122" />
+  <meta name="docsearch:version" content="0.0.123" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -726,6 +726,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">contextlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">fcntl</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">io</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
@@ -986,8 +987,12 @@ window.runMermaid = runMermaid;</script>
 <span class="n">KILLED_WAIT_S</span> <span class="o">=</span> <span class="mi">2</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_let_go</span><span class="p">(</span><span class="n">proc</span><span class="p">:</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">Popen</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Take in a killed command, closing its pipes when something else still holds them."""</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_stop_command</span><span class="p">(</span><span class="n">proc</span><span class="p">:</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">Popen</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Kill the command and its process group, and take it in, closing its pipes when</span>
+<span class="sd">    something else still holds them."""</span>
+    <span class="c1"># the group may be gone, or (macOS) hold only the command, dead and not yet taken in</span>
+    <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="ne">ProcessLookupError</span><span class="p">,</span> <span class="ne">PermissionError</span><span class="p">):</span>
+        <span class="n">os</span><span class="o">.</span><span class="n">killpg</span><span class="p">(</span><span class="n">proc</span><span class="o">.</span><span class="n">pid</span><span class="p">,</span> <span class="n">signal</span><span class="o">.</span><span class="n">SIGKILL</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">proc</span><span class="o">.</span><span class="n">communicate</span><span class="p">(</span><span class="n">timeout</span><span class="o">=</span><span class="n">KILLED_WAIT_S</span><span class="p">)</span>
     <span class="k">except</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">TimeoutExpired</span><span class="p">:</span>
@@ -997,6 +1002,51 @@ window.runMermaid = runMermaid;</script>
                     <span class="n">pipe</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
                 <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>  <span class="c1"># what was still to be written to it has nowhere to go</span>
                     <span class="k">pass</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Ran</span><span class="p">(</span><span class="n">NamedTuple</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""How a command ended: its status and what it wrote."""</span>
+
+    <span class="n">status</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="n">out</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">err</span><span class="p">:</span> <span class="nb">str</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">run_command</span><span class="p">(</span><span class="n">decision</span><span class="p">:</span> <span class="n">Decision</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">settings</span><span class="p">:</span> <span class="n">Settings</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Ran</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Run an allowed decision's command, with no shell, and wait for it at most</span>
+<span class="sd">    ``settings.timeout`` seconds.</span>
+
+<span class="sd">    It always answers: a command that is not here, cannot be run or was stopped has a status</span>
+<span class="sd">    of the gate's own and one line in ``err``, and its output is text whatever its bytes. An</span>
+<span class="sd">    exception that ends the wait (Ctrl-C) stops the command first, then goes on.</span>
+<span class="sd">    """</span>
+    <span class="n">command</span> <span class="o">=</span> <span class="n">decision</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="c1"># Its own process group, so a timeout stops the grandchildren (gh, claude) too.</span>
+        <span class="n">proc</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">Popen</span><span class="p">(</span>
+            <span class="nb">list</span><span class="p">(</span><span class="n">decision</span><span class="o">.</span><span class="n">argv</span><span class="p">),</span>
+            <span class="n">env</span><span class="o">=</span><span class="n">command_env</span><span class="p">(</span><span class="n">settings</span><span class="p">),</span>
+            <span class="n">stdin</span><span class="o">=</span><span class="n">subprocess</span><span class="o">.</span><span class="n">DEVNULL</span> <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">stdin</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">PIPE</span><span class="p">,</span>
+            <span class="n">stdout</span><span class="o">=</span><span class="n">subprocess</span><span class="o">.</span><span class="n">PIPE</span><span class="p">,</span>
+            <span class="n">stderr</span><span class="o">=</span><span class="n">subprocess</span><span class="o">.</span><span class="n">PIPE</span><span class="p">,</span>
+            <span class="n">start_new_session</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="ne">FileNotFoundError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">Ran</span><span class="p">(</span><span class="mi">127</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"hatchway: </span><span class="si">{</span><span class="n">command</span><span class="si">!r}</span><span class="s2"> is not installed on this machine</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="n">why</span> <span class="o">=</span> <span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span>
+        <span class="k">return</span> <span class="n">Ran</span><span class="p">(</span><span class="mi">127</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"hatchway: </span><span class="si">{</span><span class="n">command</span><span class="si">!r}</span><span class="s2"> cannot be run on this machine (</span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">)</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">given</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">stdin</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">_encoded</span><span class="p">(</span><span class="n">decision</span><span class="o">.</span><span class="n">stdin</span><span class="p">)</span>
+        <span class="n">raw_out</span><span class="p">,</span> <span class="n">raw_err</span> <span class="o">=</span> <span class="n">proc</span><span class="o">.</span><span class="n">communicate</span><span class="p">(</span><span class="nb">input</span><span class="o">=</span><span class="n">given</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">timeout</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">TimeoutExpired</span><span class="p">:</span>
+        <span class="n">_stop_command</span><span class="p">(</span><span class="n">proc</span><span class="p">)</span>
+        <span class="n">said</span> <span class="o">=</span> <span class="s2">"stopped"</span> <span class="k">if</span> <span class="n">proc</span><span class="o">.</span><span class="n">poll</span><span class="p">()</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">"it cannot be stopped; given up"</span>
+        <span class="k">return</span> <span class="n">Ran</span><span class="p">(</span><span class="n">TIMED_OUT</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"hatchway: </span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2"> after </span><span class="si">{</span><span class="n">settings</span><span class="o">.</span><span class="n">timeout</span><span class="si">}</span><span class="s2">s</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">BaseException</span><span class="p">:</span>  <span class="c1"># Ctrl-C reaches this process only: the command has its own group</span>
+        <span class="n">_stop_command</span><span class="p">(</span><span class="n">proc</span><span class="p">)</span>
+        <span class="k">raise</span>
+    <span class="k">return</span> <span class="n">Ran</span><span class="p">(</span><span class="n">proc</span><span class="o">.</span><span class="n">returncode</span><span class="p">,</span> <span class="n">_decoded</span><span class="p">(</span><span class="n">raw_out</span><span class="p">),</span> <span class="n">_decoded</span><span class="p">(</span><span class="n">raw_err</span><span class="p">))</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">run_decision</span><span class="p">(</span>
@@ -1025,41 +1075,14 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="mi">0</span>
     <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">reason</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"tree-"</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">_run_tree</span><span class="p">(</span><span class="n">decision</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">,</span> <span class="n">out</span><span class="o">=</span><span class="n">out</span><span class="p">)</span>
+    <span class="n">ran</span> <span class="o">=</span> <span class="n">run_command</span><span class="p">(</span><span class="n">decision</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="c1"># Its own process group, so a timeout stops the grandchildren (gh, claude) too.</span>
-        <span class="n">proc</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">Popen</span><span class="p">(</span>
-            <span class="nb">list</span><span class="p">(</span><span class="n">decision</span><span class="o">.</span><span class="n">argv</span><span class="p">),</span>
-            <span class="n">env</span><span class="o">=</span><span class="n">command_env</span><span class="p">(</span><span class="n">settings</span><span class="p">),</span>
-            <span class="n">stdin</span><span class="o">=</span><span class="n">subprocess</span><span class="o">.</span><span class="n">DEVNULL</span> <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">stdin</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">PIPE</span><span class="p">,</span>
-            <span class="n">stdout</span><span class="o">=</span><span class="n">subprocess</span><span class="o">.</span><span class="n">PIPE</span><span class="p">,</span>
-            <span class="n">stderr</span><span class="o">=</span><span class="n">subprocess</span><span class="o">.</span><span class="n">PIPE</span><span class="p">,</span>
-            <span class="n">start_new_session</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-        <span class="p">)</span>
-    <span class="k">except</span> <span class="ne">FileNotFoundError</span><span class="p">:</span>
-        <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="sa">f</span><span class="s2">"hatchway: </span><span class="si">{</span><span class="n">decision</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> is not installed on this machine</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
-        <span class="k">return</span> <span class="mi">127</span>
-    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
-        <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">write</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"hatchway: </span><span class="si">{</span><span class="n">decision</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> cannot be run on this machine "</span>
-            <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">)</span><span class="se">\n</span><span class="s2">"</span>
-        <span class="p">)</span>
-        <span class="k">return</span> <span class="mi">127</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">given</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">stdin</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">_encoded</span><span class="p">(</span><span class="n">decision</span><span class="o">.</span><span class="n">stdin</span><span class="p">)</span>
-        <span class="n">raw_out</span><span class="p">,</span> <span class="n">raw_err</span> <span class="o">=</span> <span class="n">proc</span><span class="o">.</span><span class="n">communicate</span><span class="p">(</span><span class="nb">input</span><span class="o">=</span><span class="n">given</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">timeout</span><span class="p">)</span>
-    <span class="k">except</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">TimeoutExpired</span><span class="p">:</span>
-        <span class="n">os</span><span class="o">.</span><span class="n">killpg</span><span class="p">(</span><span class="n">proc</span><span class="o">.</span><span class="n">pid</span><span class="p">,</span> <span class="n">signal</span><span class="o">.</span><span class="n">SIGKILL</span><span class="p">)</span>
-        <span class="n">_let_go</span><span class="p">(</span><span class="n">proc</span><span class="p">)</span>
-        <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="sa">f</span><span class="s2">"hatchway: stopped after </span><span class="si">{</span><span class="n">settings</span><span class="o">.</span><span class="n">timeout</span><span class="si">}</span><span class="s2">s</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">TIMED_OUT</span>
-    <span class="n">stdout</span><span class="p">,</span> <span class="n">stderr</span> <span class="o">=</span> <span class="n">_decoded</span><span class="p">(</span><span class="n">raw_out</span><span class="p">),</span> <span class="n">_decoded</span><span class="p">(</span><span class="n">raw_err</span><span class="p">)</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">out</span><span class="p">(</span><span class="n">stdout</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">stderr</span><span class="p">:</span>
-            <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">stderr</span><span class="p">)</span>
+        <span class="n">out</span><span class="p">(</span><span class="n">ran</span><span class="o">.</span><span class="n">out</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">ran</span><span class="o">.</span><span class="n">err</span><span class="p">:</span>
+            <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">ran</span><span class="o">.</span><span class="n">err</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">BrokenPipeError</span><span class="p">:</span>
         <span class="k">pass</span>  <span class="c1"># the agent hung up; the command already ran and is logged</span>
-    <span class="k">return</span> <span class="n">proc</span><span class="o">.</span><span class="n">returncode</span>
+    <span class="k">return</span> <span class="n">ran</span><span class="o">.</span><span class="n">status</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_answered</span><span class="p">(</span><span class="n">status</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
