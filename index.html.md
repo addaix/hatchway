@@ -50,7 +50,7 @@ Over MCP a class that is not `read` can be held back by a flag: `[classes.NAME] 
 ```bash
 pip install 'hatchway[mcp]'
 hatchway mcp --profile claude-ai --list                    # the tools, with their signatures
-hatchway mcp --profile claude-ai --http 8799               # serve on 127.0.0.1:8799/mcp
+hatchway mcp --profile claude-ai --http 8799 --no-auth     # serve on 127.0.0.1:8799/mcp, to any process on this machine
 hatchway mcp --profile claude-ai --ssh me@laptop --identity key   # each call through that machine's gate
 ```
 

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=5e4a978b"></script>
+    <script src="../../_static/documentation_options.js?v=95c30746"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.123" />
+  <meta name="docsearch:version" content="0.0.124" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -2703,7 +2703,12 @@ window.runMermaid = runMermaid;</script>
         <span class="n">which</span><span class="o">=</span><span class="n">which</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="k">if</span> <span class="n">loaded</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">loaded</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"no launchd or systemd: add to cron: */</span><span class="si">{</span><span class="nb">max</span><span class="p">(</span><span class="n">every</span><span class="w"> </span><span class="o">//</span><span class="w"> </span><span class="mi">60</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="si">}</span><span class="s2"> * * * * </span><span class="si">{</span><span class="n">hatchway_bin</span><span class="p">()</span><span class="si">}</span><span class="s2"> snapshot"</span>
+        <span class="n">cron</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"*/</span><span class="si">{</span><span class="nb">max</span><span class="p">(</span><span class="n">every</span><span class="w"> </span><span class="o">//</span><span class="w"> </span><span class="mi">60</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="si">}</span><span class="s2"> * * * * </span><span class="si">{</span><span class="n">hatchway_bin</span><span class="p">()</span><span class="si">}</span><span class="s2"> snapshot"</span>
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="s2">"files"</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="n">units</span><span class="p">),</span>
+            <span class="s2">"loaded"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"no launchd or systemd: add to cron: </span><span class="si">{</span><span class="n">cron</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="s2">"error"</span><span class="p">:</span> <span class="s2">"nothing on this machine runs it yet"</span><span class="p">,</span>
+        <span class="p">}</span>
     <span class="k">return</span> <span class="p">{</span><span class="s2">"files"</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="n">units</span><span class="p">),</span> <span class="s2">"loaded"</span><span class="p">:</span> <span class="n">loaded</span><span class="p">}</span></div>
 
 
