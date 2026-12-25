@@ -1,4 +1,4 @@
-> built 2026-12-25 10:49 UTC from 674b55f (main) · hatchway 0.0.120. Details: build_info.json
+> built 2026-12-25 22:14 UTC from 2ea8f4a (main) · hatchway 0.0.121. Details: build_info.json
 
 # index.html.md
 
@@ -908,9 +908,9 @@ that speaks those to a person compares them with the person’s own clock, and g
 wrong by the offset: “16:18 UTC” was read as an hour ago in Paris when it was six
 minutes. [`localize()`](_autosummary/hatchway.clock.html.md#hatchway.clock.localize) rewrites every time that is marked as UTC into the given zone
 and names the zone, and leaves everything else alone (an id that embeds a compact
-timestamp, a time with no zone, a time already in another zone). When it rewrote any,
-it adds one first line with the zone and the current time, so “how long ago” can be
-worked out from the answer itself.
+timestamp, a time with no zone, a time already in another zone, a date that does not
+exist). When it rewrote any, it adds one first line with the zone and the current time,
+so “how long ago” can be worked out from the answer itself.
 
 ### Functions
 
@@ -3457,18 +3457,16 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-25 10:49 UTC** from commit 674b55f on branch main, for **hatchway 0.0.120** (from pyproject.toml).
+This documentation was built on **2026-12-25 22:14 UTC** from commit 2ea8f4a on branch main, for **hatchway 0.0.121** (from pyproject.toml).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.120) is behind the latest release on PyPI (0.0.121): `pip install hatchway` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 674b55fe389cb4e796ca7806f7fd2c4d1b8b801d |
+| Commit              | 2ea8f4aad81a018e38e2e40ccca4525e2e36c900 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -3479,9 +3477,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 51772795704                                                                   |
+| Run          | 51855357857                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 674b55fe389cb4e796ca7806f7fd2c4d1b8b801d (in the history of the built commit) |
+| Event commit | 2ea8f4aad81a018e38e2e40ccca4525e2e36c900 (in the history of the built commit) |
 
 ## Tools
 
@@ -3506,13 +3504,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.121, newer than the documented version (0.0.120).
+Latest release: 0.0.121, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 674b55fe389cb4e796ca7806f7fd2c4d1b8b801d
+git checkout 2ea8f4aad81a018e38e2e40ccca4525e2e36c900
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

@@ -7,9 +7,9 @@ that speaks those to a person compares them with the person’s own clock, and g
 wrong by the offset: “16:18 UTC” was read as an hour ago in Paris when it was six
 minutes. [`localize()`](#hatchway.clock.localize) rewrites every time that is marked as UTC into the given zone
 and names the zone, and leaves everything else alone (an id that embeds a compact
-timestamp, a time with no zone, a time already in another zone). When it rewrote any,
-it adds one first line with the zone and the current time, so “how long ago” can be
-worked out from the answer itself.
+timestamp, a time with no zone, a time already in another zone, a date that does not
+exist). When it rewrote any, it adds one first line with the zone and the current time,
+so “how long ago” can be worked out from the answer itself.
 
 ### Functions
 

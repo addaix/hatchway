@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=69b21de1"></script>
+    <script src="../_static/documentation_options.js?v=cdca99f8"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.120" />
+  <meta name="docsearch:version" content="0.0.121" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -405,9 +405,9 @@ that speaks those to a person compares them with the person’s own clock, and g
 wrong by the offset: “16:18 UTC” was read as an hour ago in Paris when it was six
 minutes. <a class="reference internal" href="#hatchway.clock.localize" title="hatchway.clock.localize"><code class="xref py py-func docutils literal notranslate"><span class="pre">localize()</span></code></a> rewrites every time that is marked as UTC into the given zone
 and names the zone, and leaves everything else alone (an id that embeds a compact
-timestamp, a time with no zone, a time already in another zone). When it rewrote any,
-it adds one first line with the zone and the current time, so “how long ago” can be
-worked out from the answer itself.</p>
+timestamp, a time with no zone, a time already in another zone, a date that does not
+exist). When it rewrote any, it adds one first line with the zone and the current time,
+so “how long ago” can be worked out from the answer itself.</p>
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
