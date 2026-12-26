@@ -125,16 +125,16 @@ def test_a_tool_answers_when_its_output_holds_a_time_that_cannot_be_placed():
 @pytest.mark.parametrize(
     "written, shown",
     [
-        ("2026-12-04, 23:30 UTC", "2026-12-05 00:30 CET"),
-        ("2026-12-04,23:30 UTC", "2026-12-05 00:30 CET"),
-        ("2026-12-04 , 23:30:15 UTC", "2026-12-05 00:30 CET"),
-        ("2026-12-04  23:30 UTC", "2026-12-05 00:30 CET"),
-        ("2026-12-04\t23:30Z", "2026-12-05 00:30 CET"),
+        ("2026-12-04, 23:30 UTC", "2026-12-05, 00:30 CET"),
+        ("2026-12-04,23:30 UTC", "2026-12-05,00:30 CET"),
+        ("2026-12-04 ,  23:30:15 UTC", "2026-12-05 ,  00:30 CET"),
+        ("2026-12-04  23:30 UTC", "2026-12-05  00:30 CET"),
+        ("2026-12-04\t23:30Z", "2026-12-05\t00:30 CET"),
         ("2026-12-04 9:00 UTC", "2026-12-04 10:00 CET"),
-        ("2026-12-04, 9:00 UTC", "2026-12-04 10:00 CET"),
+        ("2026-12-04, 9:00 UTC", "2026-12-04, 10:00 CET"),
     ],
 )
-def test_the_date_beside_a_time_moves_with_it_however_they_are_written(written, shown):
+def test_the_date_beside_a_time_moves_with_it_and_what_parts_them_stays(written, shown):
     assert localize(f"due {written}.", PARIS, now=NOW).splitlines()[1] == f"due {shown}."
 
 

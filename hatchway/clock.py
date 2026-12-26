@@ -19,7 +19,7 @@ __all__ = ["localize", "zone"]
 
 # 2026-12-04T18:17:31Z, 2026-12-04T18:17:31.123+00:00, 2026-12-04 18:17 UTC, 2026-12-04, 9:05 UTC
 _ISO = (
-    r"\b(?P<date>\d{4}-\d{2}-\d{2})(?:T|[ \t]*,[ \t]*|[ \t]+)"
+    r"\b(?P<date>\d{4}-\d{2}-\d{2})(?P<sep>T|[ \t]*,[ \t]*|[ \t]+)"
     r"(?P<h>\d{1,2}):(?P<m>\d{2})(?::(?P<s>\d{2})(?:\.\d+)?)?"
     r"(?:Z|[+-]00:?00|\s?UTC)(?![\w+-])"
 )
@@ -88,7 +88,8 @@ def localize(text: str, tz: str | tzinfo | None, *, now: datetime | None = None)
         except (ValueError, OverflowError):  # no such day, or beyond the years there are
             return m.group(0)
         hits += 1
-        return f"{local:%Y-%m-%d %H:%M} {_label(tz, when)}"
+        between = " " if m["sep"] == "T" else m["sep"]  # a comma may part two columns
+        return f"{local:%Y-%m-%d}{between}{local:%H:%M} {_label(tz, when)}"
 
     def bare(m: re.Match) -> str:
         nonlocal hits
