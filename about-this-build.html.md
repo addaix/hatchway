@@ -1,19 +1,17 @@
 # About this build
 
-This documentation was built on **2026-12-26 03:59 UTC** from commit 6c444d4 on branch main, for **hatchway 0.0.126** (from pyproject.toml).
+This documentation was built on **2026-12-26 04:04 UTC** from commit 95c7fab on branch main, for **hatchway 0.0.128** (from pyproject.toml).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.126) is behind the latest release on PyPI (0.0.127): `pip install hatchway` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 6c444d46ee78c749a2f52af116815024008a1e57 |
+| Commit              | 95c7fab2ecd0a526463a0e5480ae3eb6d3ab3c56 |
 | Branch              | main                                     |
-| Tags at this commit | none                                     |
+| Tags at this commit | 0.0.128                                  |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/hatchway       |
 
@@ -22,9 +20,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 51893368040                                                                   |
+| Run          | 51893869936                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 6c444d46ee78c749a2f52af116815024008a1e57 (in the history of the built commit) |
+| Event commit | 71b8cd58e714ce8499c558c49985134e429276d0 (in the history of the built commit) |
 
 ## Tools
 
@@ -49,13 +47,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.127, newer than the documented version (0.0.126).
+Latest release: 0.0.128, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 6c444d46ee78c749a2f52af116815024008a1e57
+git checkout 95c7fab2ecd0a526463a0e5480ae3eb6d3ab3c56
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
