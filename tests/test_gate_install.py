@@ -4,8 +4,10 @@ authorize keeps every other authorized_keys line and is idempotent."""
 import json
 import os
 import stat
+import sys
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -501,3 +503,30 @@ def test_a_tool_folder_with_any_name_gives_a_config_that_loads(tmp_path, monkeyp
     tools = tuple(f"tool{i}" for i in range(len(folders)))
     assert write_config(tools=tools)["missing"] == []
     assert load_settings().path == list(map(str, folders))
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="a name that is not UTF-8 needs Linux")
+def test_a_tool_folder_that_toml_cannot_name_leaves_no_config(tmp_path, monkeypatch):
+    from hatchway.config import UnitNotWritten
+    from hatchway.install import write_config
+
+    folder = os.fsdecode(os.fsencode(tmp_path) + b"/bin\xff")
+    os.mkdir(folder)
+    tool = Path(folder, "tool")
+    tool.write_text("#!/bin/sh\n")
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", folder)
+    monkeypatch.setenv("HATCHWAY_CONFIG_DIR", str(tmp_path / "cfg"))
+    with pytest.raises(UnitNotWritten, match=r"config\.toml cannot be written: .*bin.udcff"):
+        write_config(tools=("tool",))
+    assert list((tmp_path / "cfg").iterdir()) == []
+
+
+def test_a_config_that_cannot_be_written_is_said(tmp_path, monkeypatch):
+    from hatchway.config import UnitNotWritten
+    from hatchway.install import write_config
+
+    (tmp_path / "file").write_text("")
+    monkeypatch.setenv("HATCHWAY_CONFIG_DIR", str(tmp_path / "file" / "cfg"))
+    with pytest.raises(UnitNotWritten, match=r"config\.toml cannot be written: \w"):
+        write_config(tools=("sh",))

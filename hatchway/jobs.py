@@ -138,8 +138,8 @@ def load_user_job(
         # through a link to its target, as a plain write would, rather than over the link
         try:
             write_atomic(Path(path).resolve(), text)
-        except OSError as e:
-            why = e.strerror or type(e).__name__
+        except (OSError, RuntimeError) as e:  # RuntimeError: a link loop, before 3.13
+            why = getattr(e, "strerror", None) or f"{type(e).__name__}: {e}"
             raise UnitNotWritten(f"{path} cannot be written: {why}") from e
     if (platform or sys.platform) == "darwin":
         domain = f"gui/{uid()}"

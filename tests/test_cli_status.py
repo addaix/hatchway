@@ -112,6 +112,26 @@ def test_a_folder_in_the_home_of_nobody_is_one_line(box, monkeypatch, capsys, va
     assert logged["decision"] == "refused" and variable in logged["reason"]
 
 
+@pytest.mark.parametrize("given", [(), ("CONFIG",), ("DATA",)])
+def test_without_a_home_the_gate_refuses_in_one_line(box, monkeypatch, capsys, given):
+    def nobody(uid):
+        raise KeyError(uid)
+
+    monkeypatch.setattr("pwd.getpwuid", nobody)
+    monkeypatch.delenv("HOME")
+    for one in {"CONFIG", "DATA"} - set(given):
+        monkeypatch.delenv(f"HATCHWAY_{one}_DIR")
+    monkeypatch.chdir(box)
+    before = sorted(box.rglob("*"))
+    assert main(["gate", "--request", "help"]) == 126
+    assert "config.toml does not load" in _one_line(capsys)
+    assert (box / "data" / "calls.jsonl").exists() == ("DATA" in given)
+    if "DATA" not in given:
+        assert sorted(box.rglob("*")) == before
+    assert main(["log"]) == 2
+    assert "is not set, so it is '~/" in _one_line(capsys)
+
+
 def test_a_config_that_is_no_file_is_said(box, capsys):
     path = box / "cfg" / "config.toml"
     path.symlink_to(box / "nowhere.toml")

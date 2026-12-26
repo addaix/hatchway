@@ -87,7 +87,10 @@ def _folder(variable: str, default: str) -> Path:
     try:
         return Path(named).expanduser()
     except RuntimeError as e:  # "~nosuchuser/x": a home that is not there
-        raise ValueError(f"{variable} is {named!r}: {e}") from None
+        said = (
+            f"{variable} is" if variable in os.environ else f"{variable} is not set, so it is"
+        )
+        raise ValueError(f"{said} {named!r}: {e}") from None
 
 
 def config_dir() -> Path:
@@ -593,8 +596,8 @@ class RootRefusal(ValueError):
 
 
 class UnitNotWritten(OSError):
-    """A file of a launchd or systemd job that cannot be written, with its path and why
-    (:func:`hatchway.jobs.load_user_job`). Here for the reason :class:`RootRefusal` is."""
+    """A file of a launchd or systemd job, or the ``config.toml`` of ``setup``, that cannot be
+    written, with its path and why (:func:`hatchway.jobs.load_user_job`). Here for the reason :class:`RootRefusal` is."""
 
 
 @contextlib.contextmanager

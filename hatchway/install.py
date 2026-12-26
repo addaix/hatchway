@@ -1854,6 +1854,9 @@ def schedule_via_whenthen(
     removed = _stop_os_timer()
     code, added = _whenthen(*add)
     if error := _no_answer(code, added):
+        if code == 0 and not _no_answer(*_whenthen("show", WHENTHEN_JOB)):
+            # the job is there all the same: the old timer beside it would run it twice
+            return {"scheduler": "whenthen", "error": error, "restored": False}
         if removed:
             install_schedule(every=every, use_whenthen=False)
         return {"scheduler": "launchd/systemd", "error": error, "restored": bool(removed)}
@@ -1953,6 +1956,14 @@ def install_skills(
 DFLT_TOOLS = ("crowsnest", "ol", "claude", "gh")
 
 
+def _is_utf8(name: str) -> bool:
+    try:
+        name.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def _toml(text: str) -> str:
     """``text`` as a TOML basic string: a JSON one, but for the one character JSON leaves bare.
 
@@ -1968,21 +1979,34 @@ def write_config(
     profile: str = "claude-fleet",
     settings: Settings | None = None,
 ) -> dict:
-    """Write ``config.toml`` with ``path`` set to where ``tools`` live, unless one exists."""
+    """Write ``config.toml`` with ``path`` set to where ``tools`` live, unless one exists.
+    One that cannot be written is a :class:`~hatchway.config.UnitNotWritten`, and none is left."""
+    from hatchway.config import UnitNotWritten
+    from hatchway.snapshot import write_atomic
+
     settings = settings or load_settings()
     path = settings.config_dir / "config.toml"
     if path.exists():
         return {"action": "ok", "path": str(path)}
     dirs = list(dict.fromkeys(str(Path(w).parent) for t in tools if (w := shutil.which(t))))
     missing = [t for t in tools if not shutil.which(t)]
-    path.parent.mkdir(parents=True, exist_ok=True)
     body = (
         f"profile = {_toml(profile)}\n"
         f"# sshd hands a forced command a minimal PATH: where {', '.join(tools)} live\n"
         f"path = [{', '.join(map(_toml, dirs))}]\n"
         f"timeout = 120\n"
     )
-    path.write_text(body, encoding="utf-8")
+    try:
+        write_atomic(path, body)
+    except UnicodeEncodeError:
+        odd = ", ".join(ascii(d) for d in dirs if not _is_utf8(d))
+        raise UnitNotWritten(
+            f"{path} cannot be written: TOML is UTF-8, and this folder's name is not: {odd}"
+        ) from None
+    except OSError as e:
+        raise UnitNotWritten(
+            f"{path} cannot be written: {e.strerror or type(e).__name__}"
+        ) from e
     return {"action": "written", "path": str(path), "path_dirs": dirs, "missing": missing}
 
 

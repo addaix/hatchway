@@ -146,10 +146,14 @@ def test_the_tunnel_s_unit_is_written_the_same_way(tmp_path):
 @pytest.mark.parametrize(
     "command", [["connector", *ALLOW, "--install"], ["schedule", "--no-whenthen"]]
 )
-def test_a_unit_that_cannot_be_written_is_one_line(box, monkeypatch, capsys, command):
+@pytest.mark.parametrize("loop", [False, True])
+def test_a_unit_that_cannot_be_written_is_one_line(box, monkeypatch, capsys, command, loop):
     monkeypatch.setattr(install, "hatchway_bin", lambda: "/opt/hatchway")
     (box / "home").mkdir()
-    (box / "home/.config").write_text("a file where the folder should be")
+    if loop:
+        (box / "home/.config").symlink_to(".config")
+    else:
+        (box / "home/.config").write_text("a file where the folder should be")
     assert main(command) == 1
     said = capsys.readouterr().err.splitlines()
     assert len(said) == 1 and _calls(box) == []
