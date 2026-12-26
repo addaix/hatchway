@@ -320,3 +320,79 @@ def test_a_gate_that_is_ended_ends_its_command(tmp_path, monkeypatch, signum):
     status, gone = _send_once_running(p, pid_file, lambda: os.kill(p.pid, signum))
     assert status == -signum and gone  # ended by it, as if nothing had caught it
     assert _logged(tmp_path)[-1]["status"] == -signum
+
+
+#: a gate whose process is sent SIGTERM by ``{when}``, in a process of its own
+_SIGNALLED = """
+import os, signal, sys
+from pathlib import Path
+import hatchway.gate
+g = sys.modules["hatchway.gate"]
+
+def signalled():
+    os.kill(os.getpid(), signal.SIGTERM)
+
+{when}
+g.gate(sys.argv[1], profile="p")
+"""
+_AS_IT_STARTS = """
+class Popen(g.subprocess.Popen):
+    def __init__(self, *args, **kw):
+        try:
+            super().__init__(*args, **kw)
+            Path("pid").write_text(str(self.pid))
+        finally:
+            signalled()
+
+g.subprocess.Popen = Popen
+"""
+_AS_IT_IS_LOGGED = """
+log_call = g.log_call
+def slowly(record, **kw):
+    if record.get("phase") == "end":
+        signalled()
+    log_call(record, **kw)
+g.log_call = slowly
+"""
+
+
+@pytest.mark.parametrize(
+    "when, argv, ended",
+    [
+        (_AS_IT_STARTS, ["sleep", "30"], -signal.SIGTERM),
+        (_AS_IT_STARTS, ["no-such-command-here"], 127),
+        (_AS_IT_IS_LOGGED, ["true"], 0),
+    ],
+    ids=["as it starts", "as it cannot start", "as it is logged"],
+)
+def test_a_signal_at_any_moment_leaves_no_command_and_one_end_line(
+    tmp_path, monkeypatch, when, argv, ended
+):
+    _slow_profile(tmp_path, monkeypatch, script="")
+    (tmp_path / "cfg" / "profiles" / "p.toml").write_text(
+        f'[[rule]]\nmatch = ["x"]\nargv = {json.dumps(argv)}\n'
+    )
+    code = _SIGNALLED.format(when=when)
+    p = subprocess.run(
+        [sys.executable, "-c", code, "x"],
+        cwd=tmp_path,
+        capture_output=True,
+        timeout=25,
+        check=False,
+    )
+    pid_file = tmp_path / "pid"
+    gone = True
+    if pid_file.exists() and not (gone := _ends(pid := int(pid_file.read_text()))):
+        os.kill(pid, signal.SIGKILL)
+    assert gone and p.returncode == -signal.SIGTERM, p.stderr.decode()
+    assert [r["phase"] for r in _logged(tmp_path)] == ["start", "end"]
+    assert _logged(tmp_path)[-1]["status"] == ended
+
+
+def test_a_wait_cut_short_as_it_began_still_stops_the_command():
+    pipes = {"stdin": subprocess.PIPE, "stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
+    proc = subprocess.Popen(["sleep", "30"], start_new_session=True, **pipes)
+    proc._communication_started = True  # what `communicate` leaves behind when cut there
+    g._stop_command(proc)
+    assert proc.returncode == -signal.SIGKILL
+    assert proc.stdin.closed and proc.stdout.closed and proc.stderr.closed

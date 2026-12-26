@@ -289,8 +289,8 @@ BUSY_LINE = "hatchway: busy:"
 
 
 #: Seconds a gate that is told to end has for it: to stop its command and take it in
-#: (:data:`hatchway.gate.KILLED_WAIT_S`), and a margin.
-GATE_END_S = KILLED_WAIT_S + 3
+#: (at most twice :data:`hatchway.gate.KILLED_WAIT_S`), and a margin.
+GATE_END_S = 2 * KILLED_WAIT_S + 2
 
 
 def _call_gate(argv: Sequence[str], *, env, timeout: float) -> subprocess.CompletedProcess:

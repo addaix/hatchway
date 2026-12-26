@@ -24,6 +24,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
@@ -273,6 +274,82 @@ def _decoded(raw: bytes) -> str:
 KILLED_WAIT_S = 2
 
 
+class _Ended(BaseException):
+    """A signal (``signum``) that ends this process came while a command was running."""
+
+    def __init__(self, signum: int = 0):
+        super().__init__(signum)
+        self.signum = signum
+
+
+@dataclass
+class _Ending:
+    """What :func:`_ending_with_its_command` knows: the signal that came, and whether one is
+    only noted for now."""
+
+    signum: int | None = None
+    held: bool = False
+
+
+#: That of the block the main thread is in, if any.
+_ending: _Ending | None = None
+
+
+def _hold_signals(held: bool = True) -> None:
+    """From here a signal that ends this process is only noted: the command is just starting,
+    so nothing could stop it yet, or the log is being written. ``False`` lets it act again, and
+    raises for one that was noted."""
+    if _ending is None or threading.current_thread() is not threading.main_thread():
+        return
+    _ending.held = held
+    if not held and _ending.signum is not None:
+        raise _Ended(_ending.signum)
+
+
+@contextlib.contextmanager
+def _ending_with_its_command():
+    """While this lasts, a signal that ends this process ends the command it runs first.
+
+    A command has a process group of its own (:func:`run_command`), so one sent to this
+    process's group, by a scheduler's time limit or a closed terminal, does not reach it. A
+    signal this process ignores (``nohup``) or handles itself is left as it is.
+    """
+    global _ending
+    if threading.current_thread() is not threading.main_thread():  # signals are its alone
+        yield
+        return
+
+    now = _Ending()
+
+    def end(signum, _frame):
+        if now.signum is None:  # a second one must not cut short the stopping of the command
+            now.signum = signum
+            if not now.held:
+                raise _Ended(signum)
+
+    ours = [
+        n
+        for n in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
+        if signal.getsignal(n) is signal.SIG_DFL
+    ]
+    before, _ending = _ending, now
+    try:
+        for n in ours:
+            signal.signal(n, end)
+        yield
+        now.held = True  # it is over: one that comes now is acted on below
+    except _Ended:  # the command is stopped by now
+        pass
+    finally:
+        now.held = True
+        _ending = before
+        for n in ours:
+            signal.signal(n, signal.SIG_DFL)
+    if now.signum is not None:  # as if it had not been caught: whoever sent it sees it so
+        os.kill(os.getpid(), now.signum)
+        raise _Ended(now.signum)
+
+
 def _stop_command(proc: subprocess.Popen) -> None:
     """Kill the command and its process group, and take it in, closing its pipes when
     something else still holds them."""
@@ -281,13 +358,16 @@ def _stop_command(proc: subprocess.Popen) -> None:
         os.killpg(proc.pid, signal.SIGKILL)
     try:
         proc.communicate(timeout=KILLED_WAIT_S)
-    except subprocess.TimeoutExpired:
+    except (subprocess.TimeoutExpired, AttributeError):
+        # (AttributeError: the wait for it was cut short as it began, and cannot be taken up)
         for pipe in (proc.stdin, proc.stdout, proc.stderr):
             if pipe is not None:
                 try:
                     pipe.close()
                 except OSError:  # what was still to be written to it has nowhere to go
                     pass
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=KILLED_WAIT_S)
 
 
 class Ran(NamedTuple):
@@ -307,6 +387,7 @@ def run_command(decision: Decision, *, settings: Settings) -> Ran:
     exception that ends the wait (Ctrl-C) stops the command first, then goes on.
     """
     command = decision.argv[0]
+    _hold_signals()  # until `proc` is there to be stopped; for good when it does not start
     try:
         # Its own process group, so a timeout stops the grandchildren (gh, claude) too.
         proc = subprocess.Popen(
@@ -323,6 +404,7 @@ def run_command(decision: Decision, *, settings: Settings) -> Ran:
         why = type(e).__name__
         return Ran(127, "", f"hatchway: {command!r} cannot be run on this machine ({why})\n")
     try:
+        _hold_signals(False)
         given = None if decision.stdin is None else _encoded(decision.stdin)
         raw_out, raw_err = proc.communicate(input=given, timeout=settings.timeout)
     except subprocess.TimeoutExpired:
@@ -333,53 +415,6 @@ def run_command(decision: Decision, *, settings: Settings) -> Ran:
         _stop_command(proc)
         raise
     return Ran(proc.returncode, _decoded(raw_out), _decoded(raw_err))
-
-
-class _Ended(BaseException):
-    """A signal (``signum``) that ends this process came while a command was running."""
-
-    def __init__(self, signum: int = 0):
-        super().__init__(signum)
-        self.signum = signum
-
-
-@contextlib.contextmanager
-def _ending_with_its_command():
-    """While this lasts, a signal that ends this process ends the command it runs first.
-
-    A command has a process group of its own (:func:`run_command`), so one sent
-    to this process's group, by a scheduler's time limit or a closed terminal, does not reach
-    it. A signal this process ignores (``nohup``) or handles itself is left as it is.
-    """
-    if threading.current_thread() is not threading.main_thread():  # signals are its alone
-        yield
-        return
-
-    ended = None
-
-    def end(signum, _frame):
-        nonlocal ended
-        if ended is None:  # a second one must not cut short the stopping of the command
-            ended = signum
-            raise _Ended(signum)
-
-    ours = [
-        n
-        for n in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
-        if signal.getsignal(n) is signal.SIG_DFL
-    ]
-    try:
-        for n in ours:
-            signal.signal(n, end)
-        yield
-    except _Ended:  # the command is stopped by now
-        pass
-    finally:
-        for n in ours:
-            signal.signal(n, signal.SIG_DFL)
-    if ended is not None:  # as if it had not been caught: whoever sent it sees it so
-        os.kill(os.getpid(), ended)
-        raise _Ended(ended)
 
 
 def run_decision(
@@ -834,10 +869,11 @@ def gate(
         with _ending_with_its_command():
             try:
                 status = run_decision(decision, settings=settings)
+                _hold_signals()  # the line below is written whole, and once
             except _Ended as e:
                 log_end(-e.signum)
                 raise
-        log_end(status)
+            log_end(status)
     finally:
         os.close(lock)
     return _answered(status)  # the log keeps the command's own
