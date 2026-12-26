@@ -78,12 +78,27 @@ BUNDLED_PROFILES = Path(__file__).parent / "data" / "profiles"
 PROFILES_ENTRY_POINT_GROUP = "hatchway.profiles"
 
 
+DFLT_CONFIG_DIR = "~/.config/hatchway"
+DFLT_DATA_DIR = "~/.local/share/hatchway"
+
+
+def _folder(variable: str, default: str) -> Path:
+    named = os.environ.get(variable, default)
+    try:
+        return Path(named).expanduser()
+    except RuntimeError as e:  # "~nosuchuser/x": a home that is not there
+        said = (
+            f"{variable} is" if variable in os.environ else f"{variable} is not set, so it is"
+        )
+        raise ValueError(f"{said} {named!r}: {e}") from None
+
+
 def config_dir() -> Path:
-    return Path(os.environ.get("HATCHWAY_CONFIG_DIR", "~/.config/hatchway")).expanduser()
+    return _folder("HATCHWAY_CONFIG_DIR", DFLT_CONFIG_DIR)
 
 
 def data_dir() -> Path:
-    return Path(os.environ.get("HATCHWAY_DATA_DIR", "~/.local/share/hatchway")).expanduser()
+    return _folder("HATCHWAY_DATA_DIR", DFLT_DATA_DIR)
 
 
 def _bounded(key: str, value, ceiling: float, *, floor: float = 0) -> float:
@@ -211,7 +226,11 @@ def load_settings(*, config_file: str | Path | None = None, **overrides) -> Sett
     """Read ``config.toml`` (absent is fine) into :class:`Settings`."""
     cdir = config_dir()
     path = Path(config_file) if config_file else cdir / "config.toml"
-    d = tomllib.loads(path.read_text()) if path.is_file() else {}
+    if path.is_dir():
+        raise ValueError(f"{path.name} is a folder")
+    if path.is_symlink() and not path.exists():
+        raise ValueError(f"{path.name} is a link that leads to no file")
+    d = tomllib.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     return Settings.from_mapping(d, config_dir=cdir, data_dir=data_dir(), **overrides)
 
 
@@ -574,6 +593,11 @@ class RootRefusal(ValueError):
     (:func:`hatchway.install.hatchway_bin`): the CLI prints it as one line, as it does a
     :class:`ProfileError`. Here, beside it, so the CLI catches it without importing the
     installer on the gate's path."""
+
+
+class UnitNotWritten(OSError):
+    """A file of a launchd or systemd job, or the ``config.toml`` of ``setup``, that cannot be
+    written, with its path and why (:func:`hatchway.jobs.load_user_job`). Here for the reason :class:`RootRefusal` is."""
 
 
 @contextlib.contextmanager

@@ -30,6 +30,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 from hatchway.config import (
+    DFLT_CONFIG_DIR,
+    DFLT_DATA_DIR,
     ProfileError,
     Settings,
     config_dir,
@@ -690,13 +692,24 @@ def clipped(text: str, limit: int) -> str:
 
 def settings_or_refusal() -> tuple[Settings, str]:
     """This machine's settings, and why its ``config.toml`` cannot be read (``""``: it can);
-    then the settings are the defaults, only to say where the log is."""
+    then the settings are the defaults, only to say where the config and the log are
+    (``data_dir`` is ``None`` where there is no home to keep one in)."""
     try:
         return load_settings(), ""
     except Exception as e:  # noqa: BLE001 - whatever is wrong in it, one line and a log line
-        return Settings(
-            config_dir=config_dir(), data_dir=data_dir()
-        ), f"{type(e).__name__}: {e}"
+        why = f"{type(e).__name__}: {e}"
+    try:
+        config = config_dir()
+    except ValueError:  # nothing is read or written there: only named, as it was given
+        config = Path(os.environ.get("HATCHWAY_CONFIG_DIR", DFLT_CONFIG_DIR))
+    try:
+        data = data_dir()
+    except ValueError:  # the refusal still leaves its line
+        try:
+            data = Path(DFLT_DATA_DIR).expanduser()
+        except RuntimeError:
+            data = None
+    return Settings(config_dir=config, data_dir=data), why
 
 
 def gate(
@@ -749,6 +762,8 @@ def gate(
         path of this machine; the log keeps the reason, and of the request only its length,
         since the rule that would say its words are private is not there to ask."""
         sys.stderr.write(f"hatchway: refused: {said}\n")
+        if settings.data_dir is None:  # no home, so no log: refused all the same
+            return REFUSED
         log_call(
             {
                 **record,

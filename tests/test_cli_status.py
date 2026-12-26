@@ -90,3 +90,68 @@ def test_the_readme_s_mcp_commands_are_ones_the_parser_takes(box, monkeypatch):
     for line in lines:  # the profile is another package's: a bundled one stands in
         assert main(["mcp", *line.replace("claude-ai", "listening").split()]) == 0, line
     assert {"transport": "streamable-http", "host": "127.0.0.1", "port": 8799} in served
+
+
+def _one_line(capsys):
+    said = capsys.readouterr()
+    assert said.out == "" and len(said.err.splitlines()) == 1
+    return said.err
+
+
+@pytest.mark.parametrize("variable", ["HATCHWAY_CONFIG_DIR", "HATCHWAY_DATA_DIR"])
+def test_a_folder_in_the_home_of_nobody_is_one_line(box, monkeypatch, capsys, variable):
+    monkeypatch.setenv(variable, "~nosuchuser/x")
+    assert main(["log"]) == 2
+    assert f"{variable} is '~nosuchuser/x'" in _one_line(capsys)
+    assert main(["gate", "--request", "help"]) == 126  # and the gate refuses, in one line
+    assert "config.toml does not load" in _one_line(capsys)
+    data = box / (
+        "data" if variable == "HATCHWAY_CONFIG_DIR" else "home/.local/share/hatchway"
+    )
+    logged = json.loads((data / "calls.jsonl").read_text())
+    assert logged["decision"] == "refused" and variable in logged["reason"]
+
+
+@pytest.mark.parametrize("given", [(), ("CONFIG",), ("DATA",)])
+def test_without_a_home_the_gate_refuses_in_one_line(box, monkeypatch, capsys, given):
+    def nobody(uid):
+        raise KeyError(uid)
+
+    monkeypatch.setattr("pwd.getpwuid", nobody)
+    monkeypatch.delenv("HOME")
+    for one in {"CONFIG", "DATA"} - set(given):
+        monkeypatch.delenv(f"HATCHWAY_{one}_DIR")
+    monkeypatch.chdir(box)
+    before = sorted(box.rglob("*"))
+    assert main(["gate", "--request", "help"]) == 126
+    assert "config.toml does not load" in _one_line(capsys)
+    assert (box / "data" / "calls.jsonl").exists() == ("DATA" in given)
+    if "DATA" not in given:
+        assert sorted(box.rglob("*")) == before
+    assert main(["log"]) == 2
+    assert "is not set, so it is '~/" in _one_line(capsys)
+
+
+def test_a_config_that_is_no_file_is_said(box, capsys):
+    path = box / "cfg" / "config.toml"
+    path.symlink_to(box / "nowhere.toml")
+    assert main(["log"]) == 2
+    assert "config.toml is a link that leads to no file" in _one_line(capsys)
+    path.rename(box / "aside")
+    path.mkdir()
+    assert main(["log"]) == 2
+    assert "config.toml is a folder" in _one_line(capsys)
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        '[trees."a\\nb"]\nroots = {}\n',
+        '[trees.files]\nroots = { "a\\nb" = 5 }\n',
+        '[trees.files]\nroots = { "a\\nb" = "not/absolute" }\n',
+    ],
+)
+def test_a_name_with_a_line_break_is_shown_on_one_line(box, capsys, config):
+    (box / "cfg" / "config.toml").write_text(config)
+    assert main(["log"]) == 2
+    assert r"a\nb" in _one_line(capsys)

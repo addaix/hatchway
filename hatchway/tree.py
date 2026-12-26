@@ -212,7 +212,7 @@ class Tree:
         ...
         ValueError: [trees.files] roots must name at least one folder: {NAME = "path"}
         """
-        where = f"[trees.{name}]"
+        where = f"[trees.{_shown(name)}]"
         unknown = set(d) - {"roots", "deny", "max_bytes", "max_entries"}
         if unknown:
             raise ValueError(f"{where}: unknown keys {sorted(unknown)}")
@@ -222,12 +222,12 @@ class Tree:
         made = []
         for rname, path in roots.items():
             if not isinstance(path, str) or not path.strip():
-                raise ValueError(f"{where} roots.{rname} must be a path")
+                raise ValueError(f"{where} roots.{_shown(rname)} must be a path")
             if not rname or "/" in rname or rname.startswith(("$", "~", ".")):
                 raise ValueError(f"{where}: root name {rname!r} must be a plain word")
             given = _expand(path)
             if not given.is_absolute():
-                raise ValueError(f"{where} roots.{rname}: {path!r} is not absolute")
+                raise ValueError(f"{where} roots.{_shown(rname)}: {path!r} is not absolute")
             made.append(Root(rname, Path(os.path.normpath(given)), given.resolve()))
         if "deny" not in d:
             raise ValueError(
@@ -260,6 +260,15 @@ def trees_from_config(d: Mapping) -> dict[str, Tree]:
     if not isinstance(d, Mapping):
         raise ValueError("[trees] must be a table of trees: [trees.NAME]")  # noqa: TRY004  # a config error, read as one
     return {name: Tree.from_mapping(t, name=name) for name, t in d.items()}
+
+
+def _shown(name: str) -> str:
+    """A name of the config in a message of one line.
+
+    >>> print(_shown("files"), _shown("a" + chr(10) + "b"))
+    files 'a\\nb'
+    """
+    return name if name.isprintable() else repr(name)
 
 
 @dataclass(frozen=True)
