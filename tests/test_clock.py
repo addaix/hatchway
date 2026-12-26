@@ -120,3 +120,36 @@ def test_a_tool_answers_when_its_output_holds_a_time_that_cannot_be_placed():
     rule = Rule.from_dict({"match": ["ol"], "argv": ["ol"], "tool": "ol"})
     out = mk_tool(rule, runner=lambda r: Result(0, "due 2026-02-30 10:00 UTC", ""), tz=PARIS)()
     assert out == "due 2026-02-30 10:00 UTC"
+
+
+@pytest.mark.parametrize(
+    "written, shown",
+    [
+        ("2026-12-04, 23:30 UTC", "2026-12-05 00:30 CET"),
+        ("2026-12-04,23:30 UTC", "2026-12-05 00:30 CET"),
+        ("2026-12-04 , 23:30:15 UTC", "2026-12-05 00:30 CET"),
+        ("2026-12-04  23:30 UTC", "2026-12-05 00:30 CET"),
+        ("2026-12-04\t23:30Z", "2026-12-05 00:30 CET"),
+        ("2026-12-04 9:00 UTC", "2026-12-04 10:00 CET"),
+        ("2026-12-04, 9:00 UTC", "2026-12-04 10:00 CET"),
+    ],
+)
+def test_the_date_beside_a_time_moves_with_it_however_they_are_written(written, shown):
+    assert localize(f"due {written}.", PARIS, now=NOW).splitlines()[1] == f"due {shown}."
+
+
+def test_a_one_digit_hour_moves_the_day_back_too():
+    out = localize("2026-12-04 2:00 UTC", NEW_YORK, now=NOW)
+    assert out.splitlines()[1] == "2026-12-03 21:00 EST"
+
+
+@pytest.mark.parametrize(
+    "written", ["2026-02-30, 10:00 UTC", "2026-12-04, 24:00 UTC", "2026-02-30  9:00 UTC"]
+)
+def test_a_date_that_cannot_be_placed_keeps_its_hour_however_it_is_written(written):
+    assert localize(written, PARIS, now=NOW) == written
+
+
+def test_a_date_on_the_line_above_is_not_that_of_a_time():
+    out = localize("2026-12-01\n18:17 UTC", PARIS, now=NOW)
+    assert out.splitlines()[1:] == ["2026-12-01", "19:17 CET"]
