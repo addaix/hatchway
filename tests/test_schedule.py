@@ -1226,3 +1226,25 @@ def test_a_wrapper_path_with_a_control_byte_anywhere_is_refused(quote, middle):
     q = quote.encode()
     line = b"'''exec' " + q + b"/opt/" + middle + b"/bin/python" + q + b' "$0" "$@"\n'
     assert install._script_interpreter(b"#!/bin/sh\n", line) is None
+
+
+@pytest.mark.parametrize("bad_call", ["dry run", "add"])
+@pytest.mark.parametrize("answer", ["Welcome!", "", ["a", "list"]])
+def test_a_whenthen_that_answers_something_else_is_an_error(
+    monkeypatch, tmp_path, bad_call, answer
+):
+    """It leaves with 0 all the same: nothing says that the job is there."""
+    fake, stopped = _setup(monkeypatch, tmp_path)
+
+    def says(*args):
+        dry = "--dry-run" in args
+        if args[0] == "add" and dry == (bad_call == "dry run"):
+            return 0, answer
+        return fake(*args)
+
+    restored = []
+    monkeypatch.setattr(install, "_whenthen", says)
+    monkeypatch.setattr(install, "install_schedule", lambda **k: restored.append(k))
+    res = install.schedule_via_whenthen(every=300)
+    assert "something else than a JSON object" in res["error"] and repr(answer) in res["error"]
+    assert len(stopped) == len(restored) == (bad_call == "add")

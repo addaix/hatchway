@@ -126,15 +126,21 @@ def load_user_job(
 
     As root (``euid()``, default :func:`effective_uid`, is 0), a unit is written only where no other user can steer the write
     (:func:`refuse_steerable_path`): ``sudo`` without ``-H`` keeps the invoker's ``HOME``, and a
-    link they plant there would make root overwrite its target.
+    link they plant there would make root overwrite its target. A unit that cannot be written
+    is a :class:`~hatchway.config.UnitNotWritten`, and nothing is loaded.
     """
+    from hatchway.config import UnitNotWritten
     from hatchway.snapshot import write_atomic
 
     refuse_steerable_units(units, euid=euid)
     for path, text in units.items():
         # replaced whole: launchd or systemd reading the file mid-write never sees half a job
         # through a link to its target, as a plain write would, rather than over the link
-        write_atomic(Path(path).resolve(), text)
+        try:
+            write_atomic(Path(path).resolve(), text)
+        except OSError as e:
+            why = e.strerror or type(e).__name__
+            raise UnitNotWritten(f"{path} cannot be written: {why}") from e
     if (platform or sys.platform) == "darwin":
         domain = f"gui/{uid()}"
         run(["launchctl", "bootout", f"{domain}/{name}"], capture_output=True, check=False)

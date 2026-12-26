@@ -27,7 +27,7 @@ import shlex
 import subprocess
 import sys
 
-from hatchway.config import ProfileError, RootRefusal, load_profile
+from hatchway.config import ProfileError, RootRefusal, UnitNotWritten, load_profile
 
 _FROM_REQUIRED = (
     "hatchway: say where the agent connects from: --from <its address> "
@@ -402,6 +402,9 @@ def main(argv: list[str] | None = None) -> int:
     except (ProfileError, RootRefusal) as e:  # one line, not a traceback: refused at load,
         print(f"hatchway: {e}", file=sys.stderr)  # or as root (authorize, setup, connector)
         return 2
+    except UnitNotWritten as e:
+        print(f"hatchway: {e}", file=sys.stderr)
+        return 1
     except subprocess.CalledProcessError as e:  # launchctl, systemctl, rsync: it said why
         print(
             f"hatchway: {' '.join(map(str, e.cmd))} failed ({e.returncode})", file=sys.stderr

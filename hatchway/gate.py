@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from hatchway.config import (
+    DFLT_DATA_DIR,
     ProfileError,
     Settings,
     config_dir,
@@ -604,13 +605,20 @@ def clipped(text: str, limit: int) -> str:
 
 def settings_or_refusal() -> tuple[Settings, str]:
     """This machine's settings, and why its ``config.toml`` cannot be read (``""``: it can);
-    then the settings are the defaults, only to say where the log is."""
+    then the settings are the defaults, only to say where the config and the log are."""
     try:
         return load_settings(), ""
     except Exception as e:  # noqa: BLE001 - whatever is wrong in it, one line and a log line
-        return Settings(
-            config_dir=config_dir(), data_dir=data_dir()
-        ), f"{type(e).__name__}: {e}"
+        why = f"{type(e).__name__}: {e}"
+    try:
+        config = config_dir()
+    except ValueError:  # nothing is read or written there: only named, as it was given
+        config = Path(os.environ["HATCHWAY_CONFIG_DIR"])
+    try:
+        data = data_dir()
+    except ValueError:  # the refusal still leaves its line
+        data = Path(DFLT_DATA_DIR).expanduser()
+    return Settings(config_dir=config, data_dir=data), why
 
 
 def gate(

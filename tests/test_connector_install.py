@@ -141,3 +141,17 @@ def test_the_tunnel_s_unit_is_written_the_same_way(tmp_path):
     (text,) = tunnel.tunnel_units("me@host", 2222, home=tmp_path, platform="linux").values()
     assert "\nExecStart=/usr/bin/ssh -N -o " in text
     assert text.count(" -R 127.0.0.1:2222:127.0.0.1:22 me@host\n") == 1
+
+
+@pytest.mark.parametrize(
+    "command", [["connector", *ALLOW, "--install"], ["schedule", "--no-whenthen"]]
+)
+def test_a_unit_that_cannot_be_written_is_one_line(box, monkeypatch, capsys, command):
+    monkeypatch.setattr(install, "hatchway_bin", lambda: "/opt/hatchway")
+    (box / "home").mkdir()
+    (box / "home/.config").write_text("a file where the folder should be")
+    assert main(command) == 1
+    said = capsys.readouterr().err.splitlines()
+    assert len(said) == 1 and _calls(box) == []
+    assert said[0].startswith(f"hatchway: {box}/home/.config/systemd/user/")
+    assert " cannot be written: " in said[0]
