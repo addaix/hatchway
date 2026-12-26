@@ -256,3 +256,67 @@ def test_an_agent_that_hung_up_leaves_the_status_and_the_end_line(tmp_path, monk
     monkeypatch.setattr(g.sys, "stdout", Closed())
     status, lines = _gate(tmp_path, "sh", "-c", "echo out; exit 3")
     assert status == 3 and lines[-1]["phase"] == "end" and lines[-1]["status"] == 3
+
+
+def _slow_profile(tmp_path, monkeypatch, *, script):
+    """A profile whose one rule runs ``script``, for a gate started from this process."""
+    (tmp_path / "cfg" / "profiles").mkdir(parents=True)
+    (tmp_path / "cfg" / "profiles" / "p.toml").write_text(
+        f'[[rule]]\nmatch = ["x"]\nargv = ["sh", "-c", {json.dumps(script)}]\n'
+    )
+    monkeypatch.setenv("HATCHWAY_CONFIG_DIR", str(tmp_path / "cfg"))
+    monkeypatch.setenv("HATCHWAY_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(sys.path))
+    monkeypatch.delenv("SSH_CONNECTION", raising=False)
+
+
+def _logged(tmp_path):
+    lines = (tmp_path / "data" / "calls.jsonl").read_text().splitlines()
+    return [json.loads(line) for line in lines]
+
+
+def test_a_call_the_connector_gives_up_on_ends_its_command(tmp_path, monkeypatch):
+    """The gate, its command and what that command started all end."""
+    from hatchway.mcp import local_runner
+
+    pid_file = tmp_path / "pid"
+    script = f"sleep 60 & echo $$ $! > {pid_file}; wait"
+    _slow_profile(tmp_path, monkeypatch, script=script)
+    began = time.monotonic()
+    said = local_runner(profile="p", timeout=3)("x")
+    took = time.monotonic() - began
+    pids = [int(pid) for pid in pid_file.read_text().split()]
+    ended = [_ends(pid) for pid in pids]
+    for pid, gone in zip(pids, ended, strict=True):
+        if not gone:
+            os.kill(pid, signal.SIGKILL)
+    assert ended == [True, True] and took < 20
+    assert (said.status, said.out, said.err) == (124, "", "no answer after 3s")
+    assert [r["phase"] for r in _logged(tmp_path)] == ["start", "end"]
+    assert _logged(tmp_path)[-1]["status"] == -signal.SIGTERM
+
+
+def test_a_gate_that_will_not_end_is_killed(monkeypatch):
+    from hatchway import mcp
+
+    monkeypatch.setattr(mcp, "GATE_END_S", 0.2)
+    deaf = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)"
+    began = time.monotonic()
+    said = mcp._run_gate([sys.executable, "-c", deaf], timeout=2, busy_retries=0)
+    assert time.monotonic() - began < 20
+    assert said.status == 124 and said.err == "no answer after 2s"
+
+
+@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGHUP])
+def test_a_gate_that_is_ended_ends_its_command(tmp_path, monkeypatch, signum):
+    pid_file = tmp_path / "pid"
+    script = f"echo $$ > {pid_file}.new; mv {pid_file}.new {pid_file}; exec sleep 30"
+    _slow_profile(tmp_path, monkeypatch, script=script)
+    code = (
+        "import signal; signal.signal(signal.SIGHUP, signal.SIG_DFL)\n"  # CI may ignore it
+        "from hatchway.gate import gate; gate('x', profile='p')\n"
+    )
+    p = subprocess.Popen([sys.executable, "-c", code], start_new_session=True)
+    status, gone = _send_once_running(p, pid_file, lambda: os.kill(p.pid, signum))
+    assert status == -signum and gone  # ended by it, as if nothing had caught it
+    assert _logged(tmp_path)[-1]["status"] == -signum

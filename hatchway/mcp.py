@@ -28,6 +28,7 @@ holding any of their credentials. Building the server needs ``fastmcp``
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import inspect
 import keyword
@@ -48,6 +49,7 @@ from hatchway.gate import (
     CLASS_ENV,
     COMMAND_SAID_255,
     EXPECT_ENV,
+    KILLED_WAIT_S,
     MODE_ENV,
     is_private,
     mark_request,
@@ -286,18 +288,38 @@ def _not_sent(e: Exception) -> Result:
 BUSY_LINE = "hatchway: busy:"
 
 
+#: Seconds a gate that is told to end has for it: to stop its command and take it in
+#: (:data:`hatchway.gate.KILLED_WAIT_S`), and a margin.
+GATE_END_S = KILLED_WAIT_S + 3
+
+
+def _call_gate(argv: Sequence[str], *, env, timeout: float) -> subprocess.CompletedProcess:
+    """``subprocess.run`` for the gate. When the wait ends before the gate does, the gate is
+    told to end (``SIGTERM``), which stops its command first, and is killed only if it stays."""
+    with subprocess.Popen(
+        list(argv),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+    ) as gate:
+        try:
+            out, err = gate.communicate(timeout=timeout)
+        except BaseException:
+            gate.terminate()
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                gate.wait(timeout=GATE_END_S)
+            gate.kill()  # nothing to a gate that has ended
+            raise
+    return subprocess.CompletedProcess(gate.args, gate.returncode, out, err)
+
+
 def _run_gate(argv: Sequence[str], *, env=None, timeout: float, busy_retries: int) -> Result:
     for attempt in range(busy_retries + 1):
         try:
-            p = subprocess.run(  # noqa: PLW1510
-                list(argv),
-                capture_output=True,
-                encoding="utf-8",
-                errors="replace",
-                stdin=subprocess.DEVNULL,
-                timeout=timeout,
-                env=env,
-            )
+            p = _call_gate(argv, env=env, timeout=timeout)
         except subprocess.TimeoutExpired:
             return Result(124, "", f"no answer after {timeout:.0f}s")
         except (OSError, ValueError) as e:  # too long, a NUL, a character with no encoding
@@ -325,9 +347,8 @@ def local_runner(
     exactly as they do behind sshd.
 
     ``timeout`` left out: this machine's ``busy_wait`` plus its command ``timeout`` plus a
-    margin, read at each call as the gate reads them. A shorter one would kill the gate while
-    its command (in its own session) runs on, and the freed lock would let the next call run
-    beside it.
+    margin, read at each call as the gate reads them. A call that takes longer is ended, and
+    the command it started with it.
     """
 
     def wait() -> float:

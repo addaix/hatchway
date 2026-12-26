@@ -335,6 +335,53 @@ def run_command(decision: Decision, *, settings: Settings) -> Ran:
     return Ran(proc.returncode, _decoded(raw_out), _decoded(raw_err))
 
 
+class _Ended(BaseException):
+    """A signal (``signum``) that ends this process came while a command was running."""
+
+    def __init__(self, signum: int = 0):
+        super().__init__(signum)
+        self.signum = signum
+
+
+@contextlib.contextmanager
+def _ending_with_its_command():
+    """While this lasts, a signal that ends this process ends the command it runs first.
+
+    A command has a process group of its own (:func:`run_command`), so one sent
+    to this process's group, by a scheduler's time limit or a closed terminal, does not reach
+    it. A signal this process ignores (``nohup``) or handles itself is left as it is.
+    """
+    if threading.current_thread() is not threading.main_thread():  # signals are its alone
+        yield
+        return
+
+    ended = None
+
+    def end(signum, _frame):
+        nonlocal ended
+        if ended is None:  # a second one must not cut short the stopping of the command
+            ended = signum
+            raise _Ended(signum)
+
+    ours = [
+        n
+        for n in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
+        if signal.getsignal(n) is signal.SIG_DFL
+    ]
+    try:
+        for n in ours:
+            signal.signal(n, end)
+        yield
+    except _Ended:  # the command is stopped by now
+        pass
+    finally:
+        for n in ours:
+            signal.signal(n, signal.SIG_DFL)
+    if ended is not None:  # as if it had not been caught: whoever sent it sees it so
+        os.kill(os.getpid(), ended)
+        raise _Ended(ended)
+
+
 def run_decision(
     decision: Decision,
     *,
@@ -776,16 +823,21 @@ def gate(
     try:
         # Logged before it runs: a call whose connection drops still leaves its line.
         log_call({**allowed, "phase": "start"}, settings=settings)
-        status = run_decision(decision, settings=settings)
-        log_call(
-            {
-                **allowed,
-                "phase": "end",
-                "status": status,
-                "seconds": round(time.time() - started, 2),
-            },
-            settings=settings,
-        )
+
+        def log_end(status: int) -> None:
+            seconds = round(time.time() - started, 2)
+            log_call(
+                {**allowed, "phase": "end", "status": status, "seconds": seconds},
+                settings=settings,
+            )
+
+        with _ending_with_its_command():
+            try:
+                status = run_decision(decision, settings=settings)
+            except _Ended as e:
+                log_end(-e.signum)
+                raise
+        log_end(status)
     finally:
         os.close(lock)
     return _answered(status)  # the log keeps the command's own
