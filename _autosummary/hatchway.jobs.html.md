@@ -72,7 +72,8 @@ already be running with the old text. Returns `launchd gui/<uid>/<name>` or
 
 As root (`euid()`, default [`effective_uid()`](#hatchway.jobs.effective_uid), is 0), a unit is written only where no other user can steer the write
 ([`refuse_steerable_path()`](#hatchway.jobs.refuse_steerable_path)): `sudo` without `-H` keeps the invoker’s `HOME`, and a
-link they plant there would make root overwrite its target.
+link they plant there would make root overwrite its target. A unit that cannot be written
+is a [`UnitNotWritten`](hatchway.config.html.md#hatchway.config.UnitNotWritten), and nothing is loaded.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)

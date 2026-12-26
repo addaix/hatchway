@@ -744,6 +744,8 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">NamedTuple</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.config</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">DFLT_CONFIG_DIR</span><span class="p">,</span>
+    <span class="n">DFLT_DATA_DIR</span><span class="p">,</span>
     <span class="n">ProfileError</span><span class="p">,</span>
     <span class="n">Settings</span><span class="p">,</span>
     <span class="n">config_dir</span><span class="p">,</span>
@@ -1404,13 +1406,24 @@ window.runMermaid = runMermaid;</script>
 
 <span class="k">def</span><span class="w"> </span><span class="nf">settings_or_refusal</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Settings</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""This machine's settings, and why its ``config.toml`` cannot be read (``""``: it can);</span>
-<span class="sd">    then the settings are the defaults, only to say where the log is."""</span>
+<span class="sd">    then the settings are the defaults, only to say where the config and the log are</span>
+<span class="sd">    (``data_dir`` is ``None`` where there is no home to keep one in)."""</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">load_settings</span><span class="p">(),</span> <span class="s2">""</span>
     <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - whatever is wrong in it, one line and a log line</span>
-        <span class="k">return</span> <span class="n">Settings</span><span class="p">(</span>
-            <span class="n">config_dir</span><span class="o">=</span><span class="n">config_dir</span><span class="p">(),</span> <span class="n">data_dir</span><span class="o">=</span><span class="n">data_dir</span><span class="p">()</span>
-        <span class="p">),</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span>
+        <span class="n">why</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">config</span> <span class="o">=</span> <span class="n">config_dir</span><span class="p">()</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>  <span class="c1"># nothing is read or written there: only named, as it was given</span>
+        <span class="n">config</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"HATCHWAY_CONFIG_DIR"</span><span class="p">,</span> <span class="n">DFLT_CONFIG_DIR</span><span class="p">))</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">data</span> <span class="o">=</span> <span class="n">data_dir</span><span class="p">()</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>  <span class="c1"># the refusal still leaves its line</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">data</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">DFLT_DATA_DIR</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span>
+        <span class="k">except</span> <span class="ne">RuntimeError</span><span class="p">:</span>
+            <span class="n">data</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">Settings</span><span class="p">(</span><span class="n">config_dir</span><span class="o">=</span><span class="n">config</span><span class="p">,</span> <span class="n">data_dir</span><span class="o">=</span><span class="n">data</span><span class="p">),</span> <span class="n">why</span>
 
 
 <div class="viewcode-block" id="gate">
@@ -1465,6 +1478,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        path of this machine; the log keeps the reason, and of the request only its length,</span>
 <span class="sd">        since the rule that would say its words are private is not there to ask."""</span>
         <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="sa">f</span><span class="s2">"hatchway: refused: </span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">settings</span><span class="o">.</span><span class="n">data_dir</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># no home, so no log: refused all the same</span>
+            <span class="k">return</span> <span class="n">REFUSED</span>
         <span class="n">log_call</span><span class="p">(</span>
             <span class="p">{</span>
                 <span class="o">**</span><span class="n">record</span><span class="p">,</span>

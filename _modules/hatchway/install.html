@@ -2471,6 +2471,22 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">r</span><span class="o">.</span><span class="n">returncode</span><span class="p">,</span> <span class="n">out</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_no_answer</span><span class="p">(</span><span class="n">code</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">answer</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">|</span> <span class="nb">list</span> <span class="o">|</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span> <span class="o">|</span> <span class="nb">list</span> <span class="o">|</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What went wrong in a call of :func:`_whenthen` that is answered with an object;</span>
+<span class="sd">    ``""`` when nothing did.</span>
+
+<span class="sd">    &gt;&gt;&gt; _no_answer(0, {"echo": "x"}), _no_answer(1, "no such job")</span>
+<span class="sd">    ('', 'no such job')</span>
+<span class="sd">    &gt;&gt;&gt; _no_answer(0, "Traceback")</span>
+<span class="sd">    "whenthen answered with something else than a JSON object: 'Traceback'"</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">code</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">answer</span> <span class="ow">or</span> <span class="sa">f</span><span class="s2">"whenthen ended with status </span><span class="si">{</span><span class="n">code</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">answer</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"whenthen answered with something else than a JSON object: </span><span class="si">{</span><span class="n">answer</span><span class="si">!r:</span><span class="s2">.200</span><span class="si">}</span><span class="s2">"</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_every_flag</span><span class="p">(</span><span class="n">every</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
     <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">every</span><span class="w"> </span><span class="o">//</span><span class="w"> </span><span class="mi">60</span><span class="si">}</span><span class="s2">m"</span> <span class="k">if</span> <span class="n">every</span> <span class="o">%</span> <span class="mi">60</span> <span class="o">==</span> <span class="mi">0</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">every</span><span class="si">}</span><span class="s2">s"</span>
 
@@ -2610,8 +2626,8 @@ window.runMermaid = runMermaid;</script>
         <span class="s2">"--replace"</span><span class="p">,</span>
     <span class="p">]</span>
     <span class="n">code</span><span class="p">,</span> <span class="n">dry</span> <span class="o">=</span> <span class="n">_whenthen</span><span class="p">(</span><span class="o">*</span><span class="n">add</span><span class="p">,</span> <span class="s2">"--dry-run"</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">code</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
-        <span class="k">return</span> <span class="p">{</span><span class="s2">"scheduler"</span><span class="p">:</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="s2">"error"</span><span class="p">:</span> <span class="n">dry</span><span class="p">}</span>
+    <span class="k">if</span> <span class="n">error</span> <span class="o">:=</span> <span class="n">_no_answer</span><span class="p">(</span><span class="n">code</span><span class="p">,</span> <span class="n">dry</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"scheduler"</span><span class="p">:</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="s2">"error"</span><span class="p">:</span> <span class="n">error</span><span class="p">}</span>
     <span class="k">if</span> <span class="n">dry_run</span><span class="p">:</span>
         <span class="n">out</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"scheduler"</span><span class="p">:</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="s2">"dry_run"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"echo"</span><span class="p">:</span> <span class="n">dry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"echo"</span><span class="p">)}</span>
         <span class="k">if</span> <span class="n">stale</span><span class="p">:</span>
@@ -2622,10 +2638,13 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">out</span>
     <span class="n">removed</span> <span class="o">=</span> <span class="n">_stop_os_timer</span><span class="p">()</span>
     <span class="n">code</span><span class="p">,</span> <span class="n">added</span> <span class="o">=</span> <span class="n">_whenthen</span><span class="p">(</span><span class="o">*</span><span class="n">add</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">code</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">error</span> <span class="o">:=</span> <span class="n">_no_answer</span><span class="p">(</span><span class="n">code</span><span class="p">,</span> <span class="n">added</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">code</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_no_answer</span><span class="p">(</span><span class="o">*</span><span class="n">_whenthen</span><span class="p">(</span><span class="s2">"show"</span><span class="p">,</span> <span class="n">WHENTHEN_JOB</span><span class="p">)):</span>
+            <span class="c1"># the job is there all the same: the old timer beside it would run it twice</span>
+            <span class="k">return</span> <span class="p">{</span><span class="s2">"scheduler"</span><span class="p">:</span> <span class="s2">"whenthen"</span><span class="p">,</span> <span class="s2">"error"</span><span class="p">:</span> <span class="n">error</span><span class="p">,</span> <span class="s2">"restored"</span><span class="p">:</span> <span class="kc">False</span><span class="p">}</span>
         <span class="k">if</span> <span class="n">removed</span><span class="p">:</span>
             <span class="n">install_schedule</span><span class="p">(</span><span class="n">every</span><span class="o">=</span><span class="n">every</span><span class="p">,</span> <span class="n">use_whenthen</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-        <span class="k">return</span> <span class="p">{</span><span class="s2">"scheduler"</span><span class="p">:</span> <span class="s2">"launchd/systemd"</span><span class="p">,</span> <span class="s2">"error"</span><span class="p">:</span> <span class="n">added</span><span class="p">,</span> <span class="s2">"restored"</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="n">removed</span><span class="p">)}</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"scheduler"</span><span class="p">:</span> <span class="s2">"launchd/systemd"</span><span class="p">,</span> <span class="s2">"error"</span><span class="p">:</span> <span class="n">error</span><span class="p">,</span> <span class="s2">"restored"</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="n">removed</span><span class="p">)}</span>
     <span class="n">result</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"scheduler"</span><span class="p">:</span> <span class="s2">"whenthen"</span><span class="p">,</span>
         <span class="s2">"job"</span><span class="p">:</span> <span class="n">WHENTHEN_JOB</span><span class="p">,</span>
@@ -2732,6 +2751,23 @@ window.runMermaid = runMermaid;</script>
 <span class="n">DFLT_TOOLS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"crowsnest"</span><span class="p">,</span> <span class="s2">"ol"</span><span class="p">,</span> <span class="s2">"claude"</span><span class="p">,</span> <span class="s2">"gh"</span><span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_utf8</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">name</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">UnicodeEncodeError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">return</span> <span class="kc">True</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_toml</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``text`` as a TOML basic string: a JSON one, but for the one character JSON leaves bare.</span>
+
+<span class="sd">    &gt;&gt;&gt; print(_toml("/opt/o'brien/a" + chr(34) + "b"))</span>
+<span class="sd">    "/opt/o'brien/a\\"b"</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"</span><span class="se">\x7f</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"</span><span class="se">\\</span><span class="s2">u007f"</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="write_config">
 <a class="viewcode-back" href="../../_autosummary/hatchway.install.html#hatchway.write_config">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">write_config</span><span class="p">(</span>
@@ -2740,21 +2776,34 @@ window.runMermaid = runMermaid;</script>
     <span class="n">profile</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"claude-fleet"</span><span class="p">,</span>
     <span class="n">settings</span><span class="p">:</span> <span class="n">Settings</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Write ``config.toml`` with ``path`` set to where ``tools`` live, unless one exists."""</span>
+<span class="w">    </span><span class="sd">"""Write ``config.toml`` with ``path`` set to where ``tools`` live, unless one exists.</span>
+<span class="sd">    One that cannot be written is a :class:`~hatchway.config.UnitNotWritten`, and none is left."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnitNotWritten</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.snapshot</span><span class="w"> </span><span class="kn">import</span> <span class="n">write_atomic</span>
+
     <span class="n">settings</span> <span class="o">=</span> <span class="n">settings</span> <span class="ow">or</span> <span class="n">load_settings</span><span class="p">()</span>
     <span class="n">path</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">config_dir</span> <span class="o">/</span> <span class="s2">"config.toml"</span>
     <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"action"</span><span class="p">:</span> <span class="s2">"ok"</span><span class="p">,</span> <span class="s2">"path"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">)}</span>
     <span class="n">dirs</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">w</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">tools</span> <span class="k">if</span> <span class="p">(</span><span class="n">w</span> <span class="o">:=</span> <span class="n">shutil</span><span class="o">.</span><span class="n">which</span><span class="p">(</span><span class="n">t</span><span class="p">))))</span>
     <span class="n">missing</span> <span class="o">=</span> <span class="p">[</span><span class="n">t</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">tools</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">shutil</span><span class="o">.</span><span class="n">which</span><span class="p">(</span><span class="n">t</span><span class="p">)]</span>
-    <span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">body</span> <span class="o">=</span> <span class="p">(</span>
-        <span class="sa">f</span><span class="s1">'profile = "</span><span class="si">{</span><span class="n">profile</span><span class="si">}</span><span class="s1">"</span><span class="se">\n</span><span class="s1">'</span>
+        <span class="sa">f</span><span class="s2">"profile = </span><span class="si">{</span><span class="n">_toml</span><span class="p">(</span><span class="n">profile</span><span class="p">)</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span>
         <span class="sa">f</span><span class="s2">"# sshd hands a forced command a minimal PATH: where </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tools</span><span class="p">)</span><span class="si">}</span><span class="s2"> live</span><span class="se">\n</span><span class="s2">"</span>
-        <span class="sa">f</span><span class="s2">"path = [</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">repr</span><span class="p">(</span><span class="n">d</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="nb">chr</span><span class="p">(</span><span class="mi">39</span><span class="p">),</span><span class="w"> </span><span class="nb">chr</span><span class="p">(</span><span class="mi">34</span><span class="p">))</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">d</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">dirs</span><span class="p">)</span><span class="si">}</span><span class="s2">]</span><span class="se">\n</span><span class="s2">"</span>
+        <span class="sa">f</span><span class="s2">"path = [</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="n">_toml</span><span class="p">,</span><span class="w"> </span><span class="n">dirs</span><span class="p">))</span><span class="si">}</span><span class="s2">]</span><span class="se">\n</span><span class="s2">"</span>
         <span class="sa">f</span><span class="s2">"timeout = 120</span><span class="se">\n</span><span class="s2">"</span>
     <span class="p">)</span>
-    <span class="n">path</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">body</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">write_atomic</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">body</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">UnicodeEncodeError</span><span class="p">:</span>
+        <span class="n">odd</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ascii</span><span class="p">(</span><span class="n">d</span><span class="p">)</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">dirs</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_utf8</span><span class="p">(</span><span class="n">d</span><span class="p">))</span>
+        <span class="k">raise</span> <span class="n">UnitNotWritten</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> cannot be written: TOML is UTF-8, and this folder's name is not: </span><span class="si">{</span><span class="n">odd</span><span class="si">}</span><span class="s2">"</span>
+        <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+    <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">UnitNotWritten</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> cannot be written: </span><span class="si">{</span><span class="n">e</span><span class="o">.</span><span class="n">strerror</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">"</span>
+        <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
     <span class="k">return</span> <span class="p">{</span><span class="s2">"action"</span><span class="p">:</span> <span class="s2">"written"</span><span class="p">,</span> <span class="s2">"path"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="s2">"path_dirs"</span><span class="p">:</span> <span class="n">dirs</span><span class="p">,</span> <span class="s2">"missing"</span><span class="p">:</span> <span class="n">missing</span><span class="p">}</span></div>
 
 

@@ -505,6 +505,9 @@ machine that installs it finds them with no config line), then hatchway’s bund
 <tr class="row-even"><td><p><a class="reference internal" href="#hatchway.config.RootRefusal" title="hatchway.config.RootRefusal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RootRefusal</span></code></a></p></td>
 <td><p>As root, a refusal to run or point root at something another user can change (<a class="reference internal" href="hatchway.install.html#hatchway.install.hatchway_bin" title="hatchway.install.hatchway_bin"><code class="xref py py-func docutils literal notranslate"><span class="pre">hatchway.install.hatchway_bin()</span></code></a>): the CLI prints it as one line, as it does a <a class="reference internal" href="#hatchway.config.ProfileError" title="hatchway.config.ProfileError"><code class="xref py py-class docutils literal notranslate"><span class="pre">ProfileError</span></code></a>.</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hatchway.config.UnitNotWritten" title="hatchway.config.UnitNotWritten"><code class="xref py py-obj docutils literal notranslate"><span class="pre">UnitNotWritten</span></code></a></p></td>
+<td><p>A file of a launchd or systemd job, or the <code class="docutils literal notranslate"><span class="pre">config.toml</span></code> of <code class="docutils literal notranslate"><span class="pre">setup</span></code>, that cannot be written, with its path and why (<a class="reference internal" href="hatchway.jobs.html#hatchway.jobs.load_user_job" title="hatchway.jobs.load_user_job"><code class="xref py py-func docutils literal notranslate"><span class="pre">hatchway.jobs.load_user_job()</span></code></a>).</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -626,6 +629,14 @@ installer on the gate’s path.</p>
 </dl>
 </dd></dl>
 
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="hatchway.config.UnitNotWritten">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hatchway.config.</span></span><span class="sig-name descname"><span class="pre">UnitNotWritten</span></span><a class="reference internal" href="../_modules/hatchway/config.html#UnitNotWritten"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hatchway.config.UnitNotWritten" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#OSError" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">OSError</span></code></a></p>
+<p>A file of a launchd or systemd job, or the <code class="docutils literal notranslate"><span class="pre">config.toml</span></code> of <code class="docutils literal notranslate"><span class="pre">setup</span></code>, that cannot be
+written, with its path and why (<a class="reference internal" href="hatchway.jobs.html#hatchway.jobs.load_user_job" title="hatchway.jobs.load_user_job"><code class="xref py py-func docutils literal notranslate"><span class="pre">hatchway.jobs.load_user_job()</span></code></a>). Here for the reason <a class="reference internal" href="#hatchway.config.RootRefusal" title="hatchway.config.RootRefusal"><code class="xref py py-class docutils literal notranslate"><span class="pre">RootRefusal</span></code></a> is.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -812,6 +823,7 @@ profile of the same name extends: <code class="docutils literal notranslate"><sp
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.Settings.trees"><code class="docutils literal notranslate"><span class="pre">Settings.trees</span></code></a></li>
 </ul>
 </li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.UnitNotWritten"><code class="docutils literal notranslate"><span class="pre">UnitNotWritten</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.contributed_profile_dirs"><code class="docutils literal notranslate"><span class="pre">contributed_profile_dirs()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.dropped_matches"><code class="docutils literal notranslate"><span class="pre">dropped_matches()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hatchway.config.dropped_rules"><code class="docutils literal notranslate"><span class="pre">dropped_rules()</span></code></a></li>

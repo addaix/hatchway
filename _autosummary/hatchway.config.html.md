@@ -65,6 +65,7 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 | [`ProfileError`](#hatchway.config.ProfileError)   | A profile refused when it loads, its message naming the file the refusal is in.                                                                                                                                                                                                                           |
 |-----------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | [`RootRefusal`](#hatchway.config.RootRefusal)    | As root, a refusal to run or point root at something another user can change ([`hatchway.install.hatchway_bin()`](hatchway.install.html.md#hatchway.install.hatchway_bin)): the CLI prints it as one line, as it does a [`ProfileError`](#hatchway.config.ProfileError). |
+| [`UnitNotWritten`](#hatchway.config.UnitNotWritten) | A file of a launchd or systemd job, or the `config.toml` of `setup`, that cannot be written, with its path and why ([`hatchway.jobs.load_user_job()`](hatchway.jobs.html.md#hatchway.jobs.load_user_job)).                                                                          |
 
 ### hatchway.config.Changed
 
@@ -153,6 +154,13 @@ the folders each tree rule may read, parsed (a bad table raises)
 
 * **Type:**
   `[trees.NAME]`
+
+### *exception* hatchway.config.UnitNotWritten
+
+Bases: [`OSError`](https://docs.python.org/3/builtins/exceptions.html#OSError)
+
+A file of a launchd or systemd job, or the `config.toml` of `setup`, that cannot be
+written, with its path and why ([`hatchway.jobs.load_user_job()`](hatchway.jobs.html.md#hatchway.jobs.load_user_job)). Here for the reason [`RootRefusal`](#hatchway.config.RootRefusal) is.
 
 ### hatchway.config.contributed_profile_dirs(group='hatchway.profiles')
 

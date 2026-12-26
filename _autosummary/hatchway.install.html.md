@@ -481,6 +481,7 @@ systemd clock folder: as root, neither may be another user’s.
 ### hatchway.install.write_config(`*`, tools=('crowsnest', 'ol', 'claude', 'gh'), profile='claude-fleet', settings=None)
 
 Write `config.toml` with `path` set to where `tools` live, unless one exists.
+One that cannot be written is a [`UnitNotWritten`](hatchway.config.html.md#hatchway.config.UnitNotWritten), and none is left.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)

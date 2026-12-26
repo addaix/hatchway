@@ -1,4 +1,4 @@
-> built 2026-12-26 03:45 UTC from 3f27c60 (main) · hatchway 0.0.126. Details: build_info.json
+> built 2026-12-26 03:59 UTC from 6c444d4 (main) · hatchway 0.0.126. Details: build_info.json
 
 # index.html.md
 
@@ -1024,6 +1024,7 @@ to = ""                       # optional extra copy: a local dir or host:path (r
 | [`ProfileError`](_autosummary/hatchway.config.html.md#hatchway.config.ProfileError)   | A profile refused when it loads, its message naming the file the refusal is in.                                                                                                                                                                                                                           |
 |-----------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | [`RootRefusal`](_autosummary/hatchway.config.html.md#hatchway.config.RootRefusal)    | As root, a refusal to run or point root at something another user can change ([`hatchway.install.hatchway_bin()`](_autosummary/hatchway.install.html.md#hatchway.install.hatchway_bin)): the CLI prints it as one line, as it does a [`ProfileError`](_autosummary/hatchway.config.html.md#hatchway.config.ProfileError). |
+| [`UnitNotWritten`](_autosummary/hatchway.config.html.md#hatchway.config.UnitNotWritten) | A file of a launchd or systemd job, or the `config.toml` of `setup`, that cannot be written, with its path and why ([`hatchway.jobs.load_user_job()`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.load_user_job)).                                                                          |
 
 ### hatchway.config.Changed
 
@@ -1112,6 +1113,13 @@ the folders each tree rule may read, parsed (a bad table raises)
 
 * **Type:**
   `[trees.NAME]`
+
+### *exception* hatchway.config.UnitNotWritten
+
+Bases: [`OSError`](https://docs.python.org/3/builtins/exceptions.html#OSError)
+
+A file of a launchd or systemd job, or the `config.toml` of `setup`, that cannot be
+written, with its path and why ([`hatchway.jobs.load_user_job()`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.load_user_job)). Here for the reason [`RootRefusal`](_autosummary/hatchway.config.html.md#hatchway.config.RootRefusal) is.
 
 ### hatchway.config.contributed_profile_dirs(group='hatchway.profiles')
 
@@ -1864,6 +1872,7 @@ systemd clock folder: as root, neither may be another user’s.
 ### hatchway.install.write_config(`*`, tools=('crowsnest', 'ol', 'claude', 'gh'), profile='claude-fleet', settings=None)
 
 Write `config.toml` with `path` set to where `tools` live, unless one exists.
+One that cannot be written is a [`UnitNotWritten`](_autosummary/hatchway.config.html.md#hatchway.config.UnitNotWritten), and none is left.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
@@ -1945,7 +1954,8 @@ already be running with the old text. Returns `launchd gui/<uid>/<name>` or
 
 As root (`euid()`, default [`effective_uid()`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.effective_uid), is 0), a unit is written only where no other user can steer the write
 ([`refuse_steerable_path()`](_autosummary/hatchway.jobs.html.md#hatchway.jobs.refuse_steerable_path)): `sudo` without `-H` keeps the invoker’s `HOME`, and a
-link they plant there would make root overwrite its target.
+link they plant there would make root overwrite its target. A unit that cannot be written
+is a [`UnitNotWritten`](_autosummary/hatchway.config.html.md#hatchway.config.UnitNotWritten), and nothing is loaded.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
@@ -3502,18 +3512,20 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-26 03:45 UTC** from commit 3f27c60 on branch main, for **hatchway 0.0.126** (from pyproject.toml).
+This documentation was built on **2026-12-26 03:59 UTC** from commit 6c444d4 on branch main, for **hatchway 0.0.126** (from pyproject.toml).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.126) is behind the latest release on PyPI (0.0.127): `pip install hatchway` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 3f27c607d6fea77406c4d0b66a860eb79b2da739 |
+| Commit              | 6c444d46ee78c749a2f52af116815024008a1e57 |
 | Branch              | main                                     |
-| Tags at this commit | 0.0.126                                  |
+| Tags at this commit | none                                     |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/hatchway       |
 
@@ -3522,9 +3534,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 51891959231                                                                   |
+| Run          | 51893368040                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 66152275d8286d75262ad4b016050ebb4813788f (in the history of the built commit) |
+| Event commit | 6c444d46ee78c749a2f52af116815024008a1e57 (in the history of the built commit) |
 
 ## Tools
 
@@ -3549,13 +3561,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.126, the same as the documented version.
+Latest release: 0.0.127, newer than the documented version (0.0.126).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 3f27c607d6fea77406c4d0b66a860eb79b2da739
+git checkout 6c444d46ee78c749a2f52af116815024008a1e57
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
