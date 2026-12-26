@@ -43,6 +43,7 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`CONFIRM_VALUE_CHARS`](#hatchway.mcp.CONFIRM_VALUE_CHARS)    | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                                                                        |
 | [`CONFIRM_QUESTION_CHARS`](#hatchway.mcp.CONFIRM_QUESTION_CHARS) | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                                                                        |
 | [`BUSY_LINE`](#hatchway.mcp.BUSY_LINE)              | it ran nothing.                                                                                                                                                                                                                                                                                                                                                                 |
+| [`GATE_END_S`](#hatchway.mcp.GATE_END_S)             | to stop its command and take it in (at most twice `hatchway.gate.KILLED_WAIT_S`), and a margin.                                                                                                                                                                                                                                                                                 |
 | [`COMPOSITE_ATTR`](#hatchway.mcp.COMPOSITE_ATTR)         | the attribute that marks a runner as more than one machine (see `_composite()`).                                                                                                                                                                                                                                                                                                |
 | [`IN_SESSION`](#hatchway.mcp.IN_SESSION)             | the command may have run.                                                                                                                                                                                                                                                                                                                                                       |
 | [`NOT_REACHED`](#hatchway.mcp.NOT_REACHED)            | What ssh says when it did not reach the far side at all.                                                                                                                                                                                                                                                                                                                        |
@@ -138,6 +139,14 @@ how many characters of a command’s output one tool call returns; the rest is p
 ### hatchway.mcp.DFLT_TAG_WORDS *= ('session', 'repo', 'issue', 'reminder', 'pile', 'handoff', 'message')*
 
 The words a tagged server’s instructions offer for a client’s tool search ([`tagged()`](#hatchway.mcp.tagged)).
+
+### hatchway.mcp.GATE_END_S *= 6*
+
+to stop its command and take it in
+(at most twice `hatchway.gate.KILLED_WAIT_S`), and a margin.
+
+* **Type:**
+  Seconds a gate that is told to end has for it
 
 ### hatchway.mcp.GATE_MARGIN_S *= 30*
 
@@ -328,9 +337,8 @@ A subprocess rather than a function call, so the gate’s lock, log and timeout 
 exactly as they do behind sshd.
 
 `timeout` left out: this machine’s `busy_wait` plus its command `timeout` plus a
-margin, read at each call as the gate reads them. A shorter one would kill the gate while
-its command (in its own session) runs on, and the freed lock would let the next call run
-beside it.
+margin, read at each call as the gate reads them. A call that takes longer is ended, and
+the command it started with it.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](#hatchway.mcp.Result)]

@@ -1,4 +1,4 @@
-> built 2026-12-25 22:52 UTC from 1a1b584 (main) · hatchway 0.0.124. Details: build_info.json
+> built 2026-12-26 03:45 UTC from 3f27c60 (main) · hatchway 0.0.126. Details: build_info.json
 
 # index.html.md
 
@@ -2052,6 +2052,7 @@ holding any of their credentials. Building the server needs `fastmcp`
 | [`CONFIRM_VALUE_CHARS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.CONFIRM_VALUE_CHARS)    | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                                                                        |
 | [`CONFIRM_QUESTION_CHARS`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.CONFIRM_QUESTION_CHARS) | How much of each value, and of the whole question, a confirmer is shown.                                                                                                                                                                                                                                                                                                        |
 | [`BUSY_LINE`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.BUSY_LINE)              | it ran nothing.                                                                                                                                                                                                                                                                                                                                                                 |
+| [`GATE_END_S`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.GATE_END_S)             | to stop its command and take it in (at most twice `hatchway.gate.KILLED_WAIT_S`), and a margin.                                                                                                                                                                                                                                                                                 |
 | [`COMPOSITE_ATTR`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.COMPOSITE_ATTR)         | the attribute that marks a runner as more than one machine (see `_composite()`).                                                                                                                                                                                                                                                                                                |
 | [`IN_SESSION`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.IN_SESSION)             | the command may have run.                                                                                                                                                                                                                                                                                                                                                       |
 | [`NOT_REACHED`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.NOT_REACHED)            | What ssh says when it did not reach the far side at all.                                                                                                                                                                                                                                                                                                                        |
@@ -2147,6 +2148,14 @@ how many characters of a command’s output one tool call returns; the rest is p
 ### hatchway.mcp.DFLT_TAG_WORDS *= ('session', 'repo', 'issue', 'reminder', 'pile', 'handoff', 'message')*
 
 The words a tagged server’s instructions offer for a client’s tool search ([`tagged()`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.tagged)).
+
+### hatchway.mcp.GATE_END_S *= 6*
+
+to stop its command and take it in
+(at most twice `hatchway.gate.KILLED_WAIT_S`), and a margin.
+
+* **Type:**
+  Seconds a gate that is told to end has for it
 
 ### hatchway.mcp.GATE_MARGIN_S *= 30*
 
@@ -2337,9 +2346,8 @@ A subprocess rather than a function call, so the gate’s lock, log and timeout 
 exactly as they do behind sshd.
 
 `timeout` left out: this machine’s `busy_wait` plus its command `timeout` plus a
-margin, read at each call as the gate reads them. A shorter one would kill the gate while
-its command (in its own session) runs on, and the freed lock would let the next call run
-beside it.
+margin, read at each call as the gate reads them. A call that takes longer is ended, and
+the command it started with it.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Result`](_autosummary/hatchway.mcp.html.md#hatchway.mcp.Result)]
@@ -3494,20 +3502,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-25 22:52 UTC** from commit 1a1b584 on branch main, for **hatchway 0.0.124** (from pyproject.toml).
+This documentation was built on **2026-12-26 03:45 UTC** from commit 3f27c60 on branch main, for **hatchway 0.0.126** (from pyproject.toml).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.124) is behind the latest release on PyPI (0.0.125): `pip install hatchway` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 1a1b58481b3195fd88aceb02efcab07ce294e4ff |
+| Commit              | 3f27c607d6fea77406c4d0b66a860eb79b2da739 |
 | Branch              | main                                     |
-| Tags at this commit | none                                     |
+| Tags at this commit | 0.0.126                                  |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/hatchway       |
 
@@ -3516,9 +3522,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/hatchway                                                               |
-| Run          | 51859845399                                                                   |
+| Run          | 51891959231                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 1a1b58481b3195fd88aceb02efcab07ce294e4ff (in the history of the built commit) |
+| Event commit | 66152275d8286d75262ad4b016050ebb4813788f (in the history of the built commit) |
 
 ## Tools
 
@@ -3543,13 +3549,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.125, newer than the documented version (0.0.124).
+Latest release: 0.0.126, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/hatchway && cd hatchway
-git checkout 1a1b58481b3195fd88aceb02efcab07ce294e4ff
+git checkout 3f27c607d6fea77406c4d0b66a860eb79b2da739
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

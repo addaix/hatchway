@@ -19,6 +19,7 @@ hatchway.mcp
       CONFIRM_VALUE_CHARS
       CONFIRM_QUESTION_CHARS
       BUSY_LINE
+      GATE_END_S
       COMPOSITE_ATTR
       IN_SESSION
       NOT_REACHED

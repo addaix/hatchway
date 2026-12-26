@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=95c30746"></script>
+    <script src="../../_static/documentation_options.js?v=06430935"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.124" />
+  <meta name="docsearch:version" content="0.0.126" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -729,15 +729,13 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">signal</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">Settings</span><span class="p">,</span> <span class="n">load_profile</span><span class="p">,</span> <span class="n">load_settings</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.gate</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_command</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.gate</span><span class="w"> </span><span class="kn">import</span> <span class="n">_Ended</span><span class="p">,</span> <span class="n">_ending_with_its_command</span><span class="p">,</span> <span class="n">_hold_signals</span><span class="p">,</span> <span class="n">run_command</span>  <span class="c1"># noqa: F401</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hatchway.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">decide</span>
 
 
@@ -780,49 +778,6 @@ window.runMermaid = runMermaid;</script>
         <span class="k">raise</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">_Ended</span><span class="p">(</span><span class="ne">BaseException</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""A signal that ends this process came while a command was running."""</span>
-
-
-<span class="nd">@contextlib</span><span class="o">.</span><span class="n">contextmanager</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">_ending_with_its_command</span><span class="p">():</span>
-<span class="w">    </span><span class="sd">"""While this lasts, a signal that ends this process ends the command it runs first.</span>
-
-<span class="sd">    A command has a process group of its own (:func:`hatchway.gate.run_command`), so one sent</span>
-<span class="sd">    to this process's group, by a scheduler's time limit or a closed terminal, does not reach</span>
-<span class="sd">    it. A signal this process ignores (``nohup``) or handles itself is left as it is.</span>
-<span class="sd">    """</span>
-    <span class="k">if</span> <span class="n">threading</span><span class="o">.</span><span class="n">current_thread</span><span class="p">()</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">threading</span><span class="o">.</span><span class="n">main_thread</span><span class="p">():</span>  <span class="c1"># signals are its alone</span>
-        <span class="k">yield</span>
-        <span class="k">return</span>
-
-    <span class="n">ended</span> <span class="o">=</span> <span class="kc">None</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">end</span><span class="p">(</span><span class="n">signum</span><span class="p">,</span> <span class="n">_frame</span><span class="p">):</span>
-        <span class="k">nonlocal</span> <span class="n">ended</span>
-        <span class="k">if</span> <span class="n">ended</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># a second one must not cut short the stopping of the command</span>
-            <span class="n">ended</span> <span class="o">=</span> <span class="n">signum</span>
-            <span class="k">raise</span> <span class="n">_Ended</span>
-
-    <span class="n">ours</span> <span class="o">=</span> <span class="p">[</span>
-        <span class="n">n</span>
-        <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="p">(</span><span class="n">signal</span><span class="o">.</span><span class="n">SIGTERM</span><span class="p">,</span> <span class="n">signal</span><span class="o">.</span><span class="n">SIGHUP</span><span class="p">,</span> <span class="n">signal</span><span class="o">.</span><span class="n">SIGQUIT</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">signal</span><span class="o">.</span><span class="n">getsignal</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="ow">is</span> <span class="n">signal</span><span class="o">.</span><span class="n">SIG_DFL</span>
-    <span class="p">]</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">ours</span><span class="p">:</span>
-            <span class="n">signal</span><span class="o">.</span><span class="n">signal</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">end</span><span class="p">)</span>
-        <span class="k">yield</span>
-    <span class="k">except</span> <span class="n">_Ended</span><span class="p">:</span>  <span class="c1"># the command is stopped by now</span>
-        <span class="k">pass</span>
-    <span class="k">finally</span><span class="p">:</span>
-        <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">ours</span><span class="p">:</span>
-            <span class="n">signal</span><span class="o">.</span><span class="n">signal</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">signal</span><span class="o">.</span><span class="n">SIG_DFL</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">ended</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># as if it had not been caught: whoever sent it sees it so</span>
-        <span class="n">os</span><span class="o">.</span><span class="n">kill</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">getpid</span><span class="p">(),</span> <span class="n">ended</span><span class="p">)</span>
-        <span class="k">raise</span> <span class="n">_Ended</span>
-
-
 <div class="viewcode-block" id="snapshot">
 <a class="viewcode-back" href="../../_autosummary/hatchway.html#hatchway.snapshot">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">snapshot</span><span class="p">(</span>
@@ -855,8 +810,9 @@ window.runMermaid = runMermaid;</script>
                 <span class="s2">"skipped"</span><span class="p">:</span> <span class="n">d</span><span class="o">.</span><span class="n">reason</span> <span class="ow">or</span> <span class="s2">"not a read command"</span><span class="p">,</span>
             <span class="p">}</span>
             <span class="k">continue</span>
-        <span class="k">with</span> <span class="n">_ending_with_its_command</span><span class="p">():</span>
+        <span class="k">with</span> <span class="n">_ending_with_its_command</span><span class="p">(</span><span class="n">held</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>  <span class="c1"># `run_command` lets a signal act</span>
             <span class="n">ran</span> <span class="o">=</span> <span class="n">run_command</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span>
+            <span class="n">_hold_signals</span><span class="p">()</span>
         <span class="n">text</span> <span class="o">=</span> <span class="n">ran</span><span class="o">.</span><span class="n">out</span> <span class="k">if</span> <span class="n">ran</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="mi">0</span> <span class="k">else</span> <span class="n">ran</span><span class="o">.</span><span class="n">out</span> <span class="o">+</span> <span class="n">ran</span><span class="o">.</span><span class="n">err</span>
         <span class="n">stamp</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span><span class="o">.</span><span class="n">isoformat</span><span class="p">(</span><span class="n">timespec</span><span class="o">=</span><span class="s2">"seconds"</span><span class="p">)</span>
         <span class="n">write_atomic</span><span class="p">(</span><span class="n">out</span> <span class="o">/</span> <span class="n">name</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span>
