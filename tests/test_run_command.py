@@ -5,6 +5,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -283,7 +284,7 @@ def test_a_call_the_connector_gives_up_on_ends_its_command(tmp_path, monkeypatch
     script = f"sleep 60 & echo $$ $! > {pid_file}; wait"
     _slow_profile(tmp_path, monkeypatch, script=script)
     began = time.monotonic()
-    said = local_runner(profile="p", timeout=3)("x")
+    said = local_runner(profile="p", timeout=5)("x")
     took = time.monotonic() - began
     pids = [int(pid) for pid in pid_file.read_text().split()]
     ended = [_ends(pid) for pid in pids]
@@ -291,7 +292,7 @@ def test_a_call_the_connector_gives_up_on_ends_its_command(tmp_path, monkeypatch
         if not gone:
             os.kill(pid, signal.SIGKILL)
     assert ended == [True, True] and took < 20
-    assert (said.status, said.out, said.err) == (124, "", "no answer after 3s")
+    assert (said.status, said.out, said.err) == (124, "", "no answer after 5s")
     assert [r["phase"] for r in _logged(tmp_path)] == ["start", "end"]
     assert _logged(tmp_path)[-1]["status"] == -signal.SIGTERM
 
@@ -346,6 +347,21 @@ class Popen(g.subprocess.Popen):
 
 g.subprocess.Popen = Popen
 """
+_AS_ITS_TIME_ENDS = (
+    _AS_IT_STARTS.replace(
+        "        finally:\n            signalled()", "        finally:\n            pass"
+    )
+    + """
+stop = g._stop_command
+def signalled_first(proc):
+    signalled()
+    stop(proc)
+g._stop_command = signalled_first
+"""
+)
+_AS_IT_READS = """
+g.run_decision = lambda *a, **kw: signalled() or 0  # a file, a folder: no command
+"""
 _AS_IT_IS_LOGGED = """
 log_call = g.log_call
 def slowly(record, **kw):
@@ -361,17 +377,26 @@ g.log_call = slowly
     [
         (_AS_IT_STARTS, ["sleep", "30"], -signal.SIGTERM),
         (_AS_IT_STARTS, ["no-such-command-here"], 127),
+        (_AS_ITS_TIME_ENDS, ["sleep", "30"], -signal.SIGTERM),
+        (_AS_IT_READS, ["true"], -signal.SIGTERM),
         (_AS_IT_IS_LOGGED, ["true"], 0),
     ],
-    ids=["as it starts", "as it cannot start", "as it is logged"],
+    ids=[
+        "as it starts",
+        "as it cannot start",
+        "as its time ends",
+        "as it reads",
+        "as it is logged",
+    ],
 )
-def test_a_signal_at_any_moment_leaves_no_command_and_one_end_line(
+def test_a_signal_in_an_awkward_moment_leaves_no_command_and_one_end_line(
     tmp_path, monkeypatch, when, argv, ended
 ):
     _slow_profile(tmp_path, monkeypatch, script="")
     (tmp_path / "cfg" / "profiles" / "p.toml").write_text(
         f'[[rule]]\nmatch = ["x"]\nargv = {json.dumps(argv)}\n'
     )
+    (tmp_path / "cfg" / "config.toml").write_text("timeout = 1\n")
     code = _SIGNALLED.format(when=when)
     p = subprocess.run(
         [sys.executable, "-c", code, "x"],
@@ -387,6 +412,36 @@ def test_a_signal_at_any_moment_leaves_no_command_and_one_end_line(
     assert gone and p.returncode == -signal.SIGTERM, p.stderr.decode()
     assert [r["phase"] for r in _logged(tmp_path)] == ["start", "end"]
     assert _logged(tmp_path)[-1]["status"] == ended
+
+
+def test_a_signal_as_the_block_is_left_is_acted_on_when_all_is_put_back(monkeypatch):
+    sent, set_back = [], []
+    monkeypatch.setattr(g.os, "kill", lambda pid, signum: sent.append(signum))
+    before = [(n, signal.signal(n, signal.SIG_DFL)) for n in (signal.SIGHUP, signal.SIGTERM)]
+    real = signal.signal
+
+    def handler(signum, action):
+        if action is signal.SIG_DFL and not set_back:
+            set_back.append(signum)
+            signal.raise_signal(signal.SIGHUP)
+        return real(signum, action)
+
+    try:
+        with pytest.raises(g._Ended), g._ending_with_its_command():
+            monkeypatch.setattr(g.signal, "signal", handler)
+        assert set_back and sent == [signal.SIGHUP] and g._ending is None
+        assert [signal.getsignal(n) for n, _ in before] == [signal.SIG_DFL] * 2
+    finally:
+        for n, was in before:
+            real(n, was)
+
+
+def test_a_command_run_beside_the_main_thread_holds_no_signal_of_it():
+    with g._ending_with_its_command():
+        other = threading.Thread(target=g._hold_signals)
+        other.start()
+        other.join()
+        assert g._ending is not None and not g._ending.held
 
 
 def test_a_wait_cut_short_as_it_began_still_stops_the_command():

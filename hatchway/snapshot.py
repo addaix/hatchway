@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from hatchway.config import Settings, load_profile, load_settings
-from hatchway.gate import _Ended, _ending_with_its_command, run_command  # noqa: F401
+from hatchway.gate import _Ended, _ending_with_its_command, _hold_signals, run_command  # noqa: F401
 from hatchway.policy import Profile, decide
 
 
@@ -94,8 +94,9 @@ def snapshot(
                 "skipped": d.reason or "not a read command",
             }
             continue
-        with _ending_with_its_command():
+        with _ending_with_its_command(held=True):  # `run_command` lets a signal act
             ran = run_command(d, settings=settings)
+            _hold_signals()
         text = ran.out if ran.status == 0 else ran.out + ran.err
         stamp = datetime.now(UTC).isoformat(timespec="seconds")
         write_atomic(out / name, text)

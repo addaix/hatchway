@@ -295,7 +295,8 @@ GATE_END_S = 2 * KILLED_WAIT_S + 2
 
 def _call_gate(argv: Sequence[str], *, env, timeout: float) -> subprocess.CompletedProcess:
     """``subprocess.run`` for the gate. When the wait ends before the gate does, the gate is
-    told to end (``SIGTERM``), which stops its command first, and is killed only if it stays."""
+    told to end (``SIGTERM``), which stops its command first, and is killed only if it stays.
+    Where ``argv`` is an ``ssh``, only that ends: the far gate has its own time limit."""
     with subprocess.Popen(
         list(argv),
         stdin=subprocess.DEVNULL,

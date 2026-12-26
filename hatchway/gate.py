@@ -307,8 +307,9 @@ def _hold_signals(held: bool = True) -> None:
 
 
 @contextlib.contextmanager
-def _ending_with_its_command():
+def _ending_with_its_command(*, held: bool = False):
     """While this lasts, a signal that ends this process ends the command it runs first.
+    With ``held`` it is only noted until :func:`_hold_signals` lets it act, inside the block.
 
     A command has a process group of its own (:func:`run_command`), so one sent to this
     process's group, by a scheduler's time limit or a closed terminal, does not reach it. A
@@ -319,7 +320,7 @@ def _ending_with_its_command():
         yield
         return
 
-    now = _Ending()
+    now = _Ending(held=True)  # until this block is entered
 
     def end(signum, _frame):
         if now.signum is None:  # a second one must not cut short the stopping of the command
@@ -336,6 +337,8 @@ def _ending_with_its_command():
     try:
         for n in ours:
             signal.signal(n, end)
+        if not held:
+            _hold_signals(False)
         yield
         now.held = True  # it is over: one that comes now is acted on below
     except _Ended:  # the command is stopped by now
@@ -358,8 +361,8 @@ def _stop_command(proc: subprocess.Popen) -> None:
         os.killpg(proc.pid, signal.SIGKILL)
     try:
         proc.communicate(timeout=KILLED_WAIT_S)
-    except (subprocess.TimeoutExpired, AttributeError):
-        # (AttributeError: the wait for it was cut short as it began, and cannot be taken up)
+    except (subprocess.TimeoutExpired, AttributeError, KeyError):
+        # (the last two: the wait for it was cut short as it began, and cannot be taken up)
         for pipe in (proc.stdin, proc.stdout, proc.stderr):
             if pipe is not None:
                 try:
@@ -406,11 +409,12 @@ def run_command(decision: Decision, *, settings: Settings) -> Ran:
     try:
         _hold_signals(False)
         given = None if decision.stdin is None else _encoded(decision.stdin)
-        raw_out, raw_err = proc.communicate(input=given, timeout=settings.timeout)
-    except subprocess.TimeoutExpired:
-        _stop_command(proc)
-        said = "stopped" if proc.poll() is not None else "it cannot be stopped; given up"
-        return Ran(TIMED_OUT, "", f"hatchway: {said} after {settings.timeout}s\n")
+        try:
+            raw_out, raw_err = proc.communicate(input=given, timeout=settings.timeout)
+        except subprocess.TimeoutExpired:  # inside the other: a signal may come just now
+            _stop_command(proc)
+            said = "stopped" if proc.poll() is not None else "it cannot be stopped; given up"
+            return Ran(TIMED_OUT, "", f"hatchway: {said} after {settings.timeout}s\n")
     except BaseException:  # Ctrl-C reaches this process only: the command has its own group
         _stop_command(proc)
         raise
@@ -866,8 +870,9 @@ def gate(
                 settings=settings,
             )
 
-        with _ending_with_its_command():
+        with _ending_with_its_command(held=True):
             try:
+                _hold_signals(False)
                 status = run_decision(decision, settings=settings)
                 _hold_signals()  # the line below is written whole, and once
             except _Ended as e:
