@@ -15,15 +15,13 @@ import contextlib
 import json
 import os
 import shutil
-import signal
 import subprocess
 import tempfile
-import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
 from hatchway.config import Settings, load_profile, load_settings
-from hatchway.gate import run_command
+from hatchway.gate import _Ended, _ending_with_its_command, _hold_signals, run_command  # noqa: F401
 from hatchway.policy import Profile, decide
 
 
@@ -66,49 +64,6 @@ def write_atomic(path: Path, text: str) -> None:
         raise
 
 
-class _Ended(BaseException):
-    """A signal that ends this process came while a command was running."""
-
-
-@contextlib.contextmanager
-def _ending_with_its_command():
-    """While this lasts, a signal that ends this process ends the command it runs first.
-
-    A command has a process group of its own (:func:`hatchway.gate.run_command`), so one sent
-    to this process's group, by a scheduler's time limit or a closed terminal, does not reach
-    it. A signal this process ignores (``nohup``) or handles itself is left as it is.
-    """
-    if threading.current_thread() is not threading.main_thread():  # signals are its alone
-        yield
-        return
-
-    ended = None
-
-    def end(signum, _frame):
-        nonlocal ended
-        if ended is None:  # a second one must not cut short the stopping of the command
-            ended = signum
-            raise _Ended
-
-    ours = [
-        n
-        for n in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
-        if signal.getsignal(n) is signal.SIG_DFL
-    ]
-    try:
-        for n in ours:
-            signal.signal(n, end)
-        yield
-    except _Ended:  # the command is stopped by now
-        pass
-    finally:
-        for n in ours:
-            signal.signal(n, signal.SIG_DFL)
-    if ended is not None:  # as if it had not been caught: whoever sent it sees it so
-        os.kill(os.getpid(), ended)
-        raise _Ended
-
-
 def snapshot(
     *, profile: str | Profile | None = None, settings: Settings | None = None
 ) -> dict:
@@ -139,8 +94,9 @@ def snapshot(
                 "skipped": d.reason or "not a read command",
             }
             continue
-        with _ending_with_its_command():
+        with _ending_with_its_command(held=True):  # `run_command` lets a signal act
             ran = run_command(d, settings=settings)
+            _hold_signals()
         text = ran.out if ran.status == 0 else ran.out + ran.err
         stamp = datetime.now(UTC).isoformat(timespec="seconds")
         write_atomic(out / name, text)

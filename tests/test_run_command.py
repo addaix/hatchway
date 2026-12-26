@@ -5,6 +5,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -256,3 +257,197 @@ def test_an_agent_that_hung_up_leaves_the_status_and_the_end_line(tmp_path, monk
     monkeypatch.setattr(g.sys, "stdout", Closed())
     status, lines = _gate(tmp_path, "sh", "-c", "echo out; exit 3")
     assert status == 3 and lines[-1]["phase"] == "end" and lines[-1]["status"] == 3
+
+
+def _slow_profile(tmp_path, monkeypatch, *, script):
+    """A profile whose one rule runs ``script``, for a gate started from this process."""
+    (tmp_path / "cfg" / "profiles").mkdir(parents=True)
+    (tmp_path / "cfg" / "profiles" / "p.toml").write_text(
+        f'[[rule]]\nmatch = ["x"]\nargv = ["sh", "-c", {json.dumps(script)}]\n'
+    )
+    monkeypatch.setenv("HATCHWAY_CONFIG_DIR", str(tmp_path / "cfg"))
+    monkeypatch.setenv("HATCHWAY_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(sys.path))
+    monkeypatch.delenv("SSH_CONNECTION", raising=False)
+
+
+def _logged(tmp_path):
+    lines = (tmp_path / "data" / "calls.jsonl").read_text().splitlines()
+    return [json.loads(line) for line in lines]
+
+
+def test_a_call_the_connector_gives_up_on_ends_its_command(tmp_path, monkeypatch):
+    """The gate, its command and what that command started all end."""
+    from hatchway.mcp import local_runner
+
+    pid_file = tmp_path / "pid"
+    script = f"sleep 60 & echo $$ $! > {pid_file}; wait"
+    _slow_profile(tmp_path, monkeypatch, script=script)
+    began = time.monotonic()
+    said = local_runner(profile="p", timeout=5)("x")
+    took = time.monotonic() - began
+    pids = [int(pid) for pid in pid_file.read_text().split()]
+    ended = [_ends(pid) for pid in pids]
+    for pid, gone in zip(pids, ended, strict=True):
+        if not gone:
+            os.kill(pid, signal.SIGKILL)
+    assert ended == [True, True] and took < 20
+    assert (said.status, said.out, said.err) == (124, "", "no answer after 5s")
+    assert [r["phase"] for r in _logged(tmp_path)] == ["start", "end"]
+    assert _logged(tmp_path)[-1]["status"] == -signal.SIGTERM
+
+
+def test_a_gate_that_will_not_end_is_killed(monkeypatch):
+    from hatchway import mcp
+
+    monkeypatch.setattr(mcp, "GATE_END_S", 0.2)
+    deaf = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)"
+    began = time.monotonic()
+    said = mcp._run_gate([sys.executable, "-c", deaf], timeout=2, busy_retries=0)
+    assert time.monotonic() - began < 20
+    assert said.status == 124 and said.err == "no answer after 2s"
+
+
+@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGHUP])
+def test_a_gate_that_is_ended_ends_its_command(tmp_path, monkeypatch, signum):
+    pid_file = tmp_path / "pid"
+    script = f"echo $$ > {pid_file}.new; mv {pid_file}.new {pid_file}; exec sleep 30"
+    _slow_profile(tmp_path, monkeypatch, script=script)
+    code = (
+        "import signal; signal.signal(signal.SIGHUP, signal.SIG_DFL)\n"  # CI may ignore it
+        "from hatchway.gate import gate; gate('x', profile='p')\n"
+    )
+    p = subprocess.Popen([sys.executable, "-c", code], start_new_session=True)
+    status, gone = _send_once_running(p, pid_file, lambda: os.kill(p.pid, signum))
+    assert status == -signum and gone  # ended by it, as if nothing had caught it
+    assert _logged(tmp_path)[-1]["status"] == -signum
+
+
+#: a gate whose process is sent SIGTERM by ``{when}``, in a process of its own
+_SIGNALLED = """
+import os, signal, sys
+from pathlib import Path
+import hatchway.gate
+g = sys.modules["hatchway.gate"]
+
+def signalled():
+    os.kill(os.getpid(), signal.SIGTERM)
+
+{when}
+g.gate(sys.argv[1], profile="p")
+"""
+_AS_IT_STARTS = """
+class Popen(g.subprocess.Popen):
+    def __init__(self, *args, **kw):
+        try:
+            super().__init__(*args, **kw)
+            Path("pid").write_text(str(self.pid))
+        finally:
+            signalled()
+
+g.subprocess.Popen = Popen
+"""
+_AS_ITS_TIME_ENDS = (
+    _AS_IT_STARTS.replace(
+        "        finally:\n            signalled()", "        finally:\n            pass"
+    )
+    + """
+stop = g._stop_command
+def signalled_first(proc):
+    signalled()
+    stop(proc)
+g._stop_command = signalled_first
+"""
+)
+_AS_IT_READS = """
+g.run_decision = lambda *a, **kw: signalled() or 0  # a file, a folder: no command
+"""
+_AS_IT_IS_LOGGED = """
+log_call = g.log_call
+def slowly(record, **kw):
+    if record.get("phase") == "end":
+        signalled()
+    log_call(record, **kw)
+g.log_call = slowly
+"""
+
+
+@pytest.mark.parametrize(
+    "when, argv, ended",
+    [
+        (_AS_IT_STARTS, ["sleep", "30"], -signal.SIGTERM),
+        (_AS_IT_STARTS, ["no-such-command-here"], 127),
+        (_AS_ITS_TIME_ENDS, ["sleep", "30"], -signal.SIGTERM),
+        (_AS_IT_READS, ["true"], -signal.SIGTERM),
+        (_AS_IT_IS_LOGGED, ["true"], 0),
+    ],
+    ids=[
+        "as it starts",
+        "as it cannot start",
+        "as its time ends",
+        "as it reads",
+        "as it is logged",
+    ],
+)
+def test_a_signal_in_an_awkward_moment_leaves_no_command_and_one_end_line(
+    tmp_path, monkeypatch, when, argv, ended
+):
+    _slow_profile(tmp_path, monkeypatch, script="")
+    (tmp_path / "cfg" / "profiles" / "p.toml").write_text(
+        f'[[rule]]\nmatch = ["x"]\nargv = {json.dumps(argv)}\n'
+    )
+    (tmp_path / "cfg" / "config.toml").write_text("timeout = 1\n")
+    code = _SIGNALLED.format(when=when)
+    p = subprocess.run(
+        [sys.executable, "-c", code, "x"],
+        cwd=tmp_path,
+        capture_output=True,
+        timeout=25,
+        check=False,
+    )
+    pid_file = tmp_path / "pid"
+    gone = True
+    if pid_file.exists() and not (gone := _ends(pid := int(pid_file.read_text()))):
+        os.kill(pid, signal.SIGKILL)
+    assert gone and p.returncode == -signal.SIGTERM, p.stderr.decode()
+    assert [r["phase"] for r in _logged(tmp_path)] == ["start", "end"]
+    assert _logged(tmp_path)[-1]["status"] == ended
+
+
+def test_a_signal_as_the_block_is_left_is_acted_on_when_all_is_put_back(monkeypatch):
+    sent, set_back = [], []
+    monkeypatch.setattr(g.os, "kill", lambda pid, signum: sent.append(signum))
+    before = [(n, signal.signal(n, signal.SIG_DFL)) for n in (signal.SIGHUP, signal.SIGTERM)]
+    real = signal.signal
+
+    def handler(signum, action):
+        if action is signal.SIG_DFL and not set_back:
+            set_back.append(signum)
+            signal.raise_signal(signal.SIGHUP)
+        return real(signum, action)
+
+    try:
+        with pytest.raises(g._Ended), g._ending_with_its_command():
+            monkeypatch.setattr(g.signal, "signal", handler)
+        assert set_back and sent == [signal.SIGHUP] and g._ending is None
+        assert [signal.getsignal(n) for n, _ in before] == [signal.SIG_DFL] * 2
+    finally:
+        for n, was in before:
+            real(n, was)
+
+
+def test_a_command_run_beside_the_main_thread_holds_no_signal_of_it():
+    with g._ending_with_its_command():
+        other = threading.Thread(target=g._hold_signals)
+        other.start()
+        other.join()
+        assert g._ending is not None and not g._ending.held
+
+
+def test_a_wait_cut_short_as_it_began_still_stops_the_command():
+    pipes = {"stdin": subprocess.PIPE, "stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
+    proc = subprocess.Popen(["sleep", "30"], start_new_session=True, **pipes)
+    proc._communication_started = True  # what `communicate` leaves behind when cut there
+    g._stop_command(proc)
+    assert proc.returncode == -signal.SIGKILL
+    assert proc.stdin.closed and proc.stdout.closed and proc.stderr.closed
